@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import i18n from '@/i18n'
 import { Plus, Edit2, Trash2, Save, ExternalLink } from 'lucide-react'
 import { useProgramStore } from '@/store/programStore'
 import { useAuth } from '@/auth/AuthProvider'
@@ -120,7 +121,7 @@ export default function DesignerPhases() {
   }
 
   async function deletePhase(name: string) {
-    if (!confirm(`Delete phase "${name}"?`)) return
+    if (!confirm(i18n.t('confirm.deletePhase', { name }))) return
     const updatedPhases = phases.filter(p => p.name !== name)
     await updatePhases(updatedPhases, selectedBlock)
   }

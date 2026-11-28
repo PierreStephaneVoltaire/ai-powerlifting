@@ -26,6 +26,7 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { MemoryRouter } from 'react-router-dom'
 import '@mantine/core/styles.css'
+import '/src/i18n'
 import { AuthProvider } from '/src/auth/AuthProvider'
 import { useProgramStore } from '/src/store/programStore'
 import SupplementsPage from '/src/pages/SupplementsPage'
@@ -90,7 +91,7 @@ try {
   })
   await page.goto('http://127.0.0.1:5184/__assistant_test__')
   await page.getByRole('button', { name: 'Assistant', exact: true }).click()
-  await page.getByPlaceholder('Write your request.').fill('Create current phase')
+  await page.getByPlaceholder('Ask your assistant...').fill('Create current phase')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await page.getByText('First reasoning.', { exact: false }).waitFor()
   const reasoning = page.getByText('First reasoning.', { exact: false })
@@ -100,7 +101,7 @@ try {
   assert.equal(await reasoning.evaluate((node) => node.parentElement.scrollTop), 0, 'stream must not scroll away while reading')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Assistant', exact: true }).click()
-  await page.getByRole('button', { name: 'Approve', exact: true }).click()
+  await page.getByRole('button', { name: 'Apply change', exact: true }).click()
   await page.keyboard.press('Escape')
   if (testPage === 'biometrics') {
     await page.getByPlaceholder('Notes, observations, how you felt...').waitFor()
@@ -109,7 +110,7 @@ try {
   await page.getByRole('button', { name: 'Assistant', exact: true }).click()
   await page.getByText('Thinking', { exact: true }).waitFor()
   assert.ok(programReads > 0, 'committed change must reload the program')
-  await page.getByPlaceholder('Write your request.').fill('Next message')
+  await page.getByPlaceholder('Ask your assistant...').fill('Next message')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   assert.ok(await page.getByText('First reasoning.', { exact: false }).count() >= 1, 'previous thinking must survive a new message')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()

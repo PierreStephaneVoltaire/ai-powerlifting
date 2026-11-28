@@ -18,6 +18,7 @@ import {
 } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { Trash2, UserPlus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/auth/AuthProvider'
 import {
   type Grant,
@@ -45,6 +46,7 @@ function isActiveGrant(g: Grant): boolean {
 }
 
 export function GrantsPanel() {
+  const { t } = useTranslation()
   const { user, mapped_pk, own_athlete_pk, readOnly } = useAuth()
   const [grants, setGrants] = useState<Grant[]>([])
   const [loading, setLoading] = useState(false)
@@ -137,7 +139,8 @@ export function GrantsPanel() {
   }
 
   const revoke = async (g: Grant) => {
-    if (!window.confirm(`Revoke ${g.grant_type} grant for ${g.grantee_mapped_pk}?`)) return
+    const personLabel = g.grantee_nickname || g.grantee_mapped_pk
+    if (!window.confirm(t('confirm.revokeAccess', { role: g.grant_type, name: personLabel }))) return
     setError(null)
     try {
       const relationshipId = (g as Grant & { relationship_id?: string }).relationship_id
@@ -161,7 +164,7 @@ export function GrantsPanel() {
   if (!user) {
     return (
       <Alert color="gray" variant="light">
-        Sign in to manage grants for your account.
+        {t('sharing.signInPrompt')}
       </Alert>
     )
   }
@@ -169,17 +172,16 @@ export function GrantsPanel() {
   return (
     <Stack gap="md">
       <Group justify="space-between" align="center">
-        <Title order={4}>Grants (coaches &amp; handlers)</Title>
+        <Title order={4}>{t('sharing.title')}</Title>
         {canRequest && (
           <Button leftSection={<UserPlus size={16} />} onClick={open} data-testid="open-grant-modal">
-            New grant
+            {t('sharing.newGrant')}
           </Button>
         )}
       </Group>
 
       <Text size="sm" c="dimmed">
-        Grant a coach or handler time-bound access to your training data. Grants auto-expire;
-        you can revoke them at any time.
+        {t('sharing.description')}
       </Text>
 
       <RelationshipInbox />
@@ -193,7 +195,7 @@ export function GrantsPanel() {
       {loading ? (
         <Center py="md"><Loader /></Center>
       ) : sorted.length === 0 ? (
-        <Text c="dimmed" size="sm">No grants issued yet.</Text>
+        <Text c="dimmed" size="sm">{t('sharing.empty')}</Text>
       ) : (
         <Stack gap="sm">
           {sorted.map((g) => {
@@ -210,7 +212,7 @@ export function GrantsPanel() {
                         {g.scope}
                       </Badge>
                       <Badge color={active ? 'green' : 'red'} variant="light">
-                        {active ? 'active' : 'revoked/expired'}
+                        {active ? t('sharing.active') : t('sharing.inactive')}
                       </Badge>
                     </Group>
                     <Text fw={500} size="sm">
@@ -237,7 +239,7 @@ export function GrantsPanel() {
                       leftSection={<Trash2 size={14} />}
                       onClick={() => revoke(g)}
                     >
-                      Revoke
+                      {t('sharing.revoke')}
                     </Button>
                   )}
                 </Group>
@@ -247,48 +249,48 @@ export function GrantsPanel() {
         </Stack>
       )}
 
-      <Modal opened={opened} onClose={close} title="New grant" size="md">
+      <Modal opened={opened} onClose={close} title={t('sharing.modalTitle')} size="md">
         <Stack>
           <TextInput
-            label={isAthleteOwner ? 'Search for a verified Coach or Handler' : 'Search for an Athlete to invite'}
-            placeholder="Display name or handle"
+            label={isAthleteOwner ? t('sharing.searchCoachOrHandler') : t('sharing.searchAthlete')}
+            placeholder={t('sharing.searchPlaceholder')}
             value={granteeInput}
             onChange={(e) => setGranteeInput(e.currentTarget.value)}
             required
             data-testid="grant-grantee-input"
           />
-          {profiles.length > 0 && <Select label="Verified profile" data={profiles.map(profile => ({ value: profile.athlete_pk, label: `${profile.display_name} (${profile.nickname})` }))} value={selectedProfile?.athlete_pk || null} onChange={value => setSelectedProfile(profiles.find(profile => profile.athlete_pk === value) || null)} />}
+          {profiles.length > 0 && <Select label={t('sharing.selectProfile')} data={profiles.map(profile => ({ value: profile.athlete_pk, label: `${profile.display_name} (${profile.nickname})` }))} value={selectedProfile?.athlete_pk || null} onChange={value => setSelectedProfile(profiles.find(profile => profile.athlete_pk === value) || null)} />}
           <Select
-            label="Grant type"
+            label={t('sharing.roleType')}
             data={isAthleteOwner ? [
-              { value: 'coach', label: 'Coach (read-only access to programming)' },
-              { value: 'handler', label: "Handler (can edit sessions on the athlete's behalf)" },
-              { value: 'peer', label: 'Peer (selected read-only domains)' },
-            ] : [{ value: user?.active_role || 'coach', label: `${user?.active_role || 'coach'} invitation` }]}
+              { value: 'coach', label: t('sharing.roleCoach') },
+              { value: 'handler', label: t('sharing.roleHandler') },
+              { value: 'peer', label: t('sharing.rolePeer') },
+            ] : [{ value: user?.active_role || 'coach', label: t('sharing.roleInvite', { role: user?.active_role || 'coach' }) }]}
             value={grantType}
             onChange={(v) => setGrantType((v as GrantType) ?? 'coach')}
             allowDeselect={false}
           />
           {isAthleteOwner && <MultiSelect
-            label="Tied competition entries"
-            placeholder="Select competition entries"
+            label={t('sharing.linkedMeets')}
+            placeholder={t('sharing.linkedMeetsPlaceholder')}
             value={tiedCompetitionIds.split(',').filter(Boolean)}
             onChange={(value) => setTiedCompetitionIds(value.join(','))}
             data={competitions.map(competition => ({ value: competition.master_id, label: `${competition.name} (${competition.start_date})` }))}
             searchable
           />}
-          {isAthleteOwner && activeReplacement.length > 0 && <Select label="Replace current relationship (Athlete confirmation)" placeholder="Select the relationship to replace" data={activeReplacement.map(item => ({ value: item.id, label: item.label }))} value={replacementId} onChange={setReplacementId} clearable />}
+          {isAthleteOwner && activeReplacement.length > 0 && <Select label={t('sharing.replaceLabel')} placeholder={t('sharing.replacePlaceholder')} data={activeReplacement.map(item => ({ value: item.id, label: item.label }))} value={replacementId} onChange={setReplacementId} clearable />}
           <Textarea
-            label="Note (optional)"
+            label={t('sharing.noteOptional')}
             value={note}
             onChange={(e) => setNote(e.currentTarget.value)}
             minRows={2}
             maxRows={4}
           />
           <Group justify="flex-end">
-            <Button variant="default" onClick={close}>Cancel</Button>
+            <Button variant="default" onClick={close}>{t('common.cancel')}</Button>
             <Button onClick={submit} loading={submitting} disabled={!selectedProfile || (isAthleteOwner && grantType !== 'peer' && !tiedCompetitionIds)}>
-              {isAthleteOwner ? 'Send request' : 'Invite Athlete'}
+              {isAthleteOwner ? t('sharing.sendRequest') : t('sharing.inviteAthlete')}
             </Button>
           </Group>
         </Stack>

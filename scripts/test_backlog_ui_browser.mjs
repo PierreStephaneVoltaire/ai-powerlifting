@@ -221,12 +221,12 @@ try {
 
   const blocks = scenario('blocks')
   await openScenario(blocks, '/designer', async page => {
-    await page.getByRole('button', { name: 'Complete and start next Block' }).click()
-    await page.getByText('2 unfinished Sessions will stay in the archived Block with their current statuses.').waitFor()
-    check(await page.getByText('2 unfinished Sessions will stay in the archived Block with their current statuses.').count() === 1, 'Block transition warns about unfinished Sessions')
-    await page.getByLabel('Next Block name').fill('Peak')
+    await page.getByRole('button', { name: 'Finish & start next block' }).click()
+    await page.getByText('2 unfinished sessions will stay in the archived block as-is.').waitFor()
+    check(await page.getByText('2 unfinished sessions will stay in the archived block as-is.').count() === 1, 'Block transition warns about unfinished Sessions')
+    await page.getByLabel('Next block name').fill('Peak')
     const transitionResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/programs/current/blocks/transition')
-    await page.getByRole('button', { name: 'Start Block' }).click()
+    await page.getByRole('button', { name: 'Start block' }).click()
     await transitionResponse
     const transition = blocks.requests.find(item => item.path === '/programs/current/blocks/transition')
     check(Boolean(transition), 'Block transition uses the shared transition endpoint')

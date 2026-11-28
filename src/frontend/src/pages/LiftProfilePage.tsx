@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import i18n from '@/i18n'
 import { AlertCircle, ArrowLeft, Film, RotateCcw, Save, Sparkles, Upload } from 'lucide-react'
 import {
   Alert,
@@ -131,7 +132,7 @@ export default function LiftProfilePage() {
       return
     }
     const existing = draft.form_videos?.[angle]
-    if (existing?.video_id && !globalThis.confirm(`Replace the existing ${FORM_ANGLE_LABELS[angle].toLowerCase()} recording?`)) return
+    if (existing?.video_id && !globalThis.confirm(i18n.t('confirm.replaceFormVideo', { angle: FORM_ANGLE_LABELS[angle].toLowerCase() }))) return
     setUploadingAngle(angle)
     try {
       const result = await trackUpload({ file }, (onProgress) => uploadVideo({

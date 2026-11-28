@@ -1,10 +1,12 @@
 import { Button, Group } from '@mantine/core'
+import { useTranslation } from 'react-i18next'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useUiStore } from '@/store/uiStore'
 import { Settings } from 'lucide-react'
 import { UploadIndicator } from './UploadIndicator'
 
 export default function TopBar() {
+  const { t } = useTranslation()
   const { unit, toggleUnit } = useSettingsStore()
   const { openDrawer } = useUiStore()
 
@@ -19,7 +21,7 @@ export default function TopBar() {
         <Button
           variant="subtle"
           size="sm"
-          aria-label="Settings"
+          aria-label={t('nav.settings')}
           onClick={() => openDrawer('settings')}
           data-testid="settings-button"
         >

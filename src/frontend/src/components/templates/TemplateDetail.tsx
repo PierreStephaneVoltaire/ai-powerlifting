@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Stack, Group, Title, Button, Text, Badge, Divider, LoadingOverlay, Grid, Modal, Alert } from '@mantine/core'
 import { Edit2, Eye, EyeOff, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Template } from '@powerlifting/types'
 import { SessionGrid } from './SessionGrid'
 import { EvaluationPanel } from './EvaluationPanel'
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefresh, readOnly }) => {
+  const { t } = useTranslation()
   const [applyModalOpened, setApplyModalOpened] = useState(false)
   const [missingMaxes, setMissingMaxes] = useState<string[] | null>(null)
   const [applyData, setApplyData] = useState<any>(null)
@@ -103,13 +105,13 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
   return (
     <Stack gap="xl">
       <LoadingOverlay visible={loading} />
-      <Modal opened={deleteOpened} onClose={() => setDeleteOpened(false)} title="Delete template" centered>
+      <Modal opened={deleteOpened} onClose={() => setDeleteOpened(false)} title={t('templates.deleteTitle')} centered>
         <Stack gap="md">
-          <Text size="sm">Permanently delete “{template.meta.name}”? This cannot be undone. Programs already created from it are not affected.</Text>
+          <Text size="sm">{t('templates.deleteBody', { name: template.meta.name })}</Text>
           {deleteError && <Alert color="red">{deleteError}</Alert>}
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDeleteOpened(false)} disabled={deleting}>Cancel</Button>
-            <Button color="red" onClick={handleDelete} loading={deleting}>Delete</Button>
+            <Button variant="default" onClick={() => setDeleteOpened(false)} disabled={deleting}>{t('common.cancel')}</Button>
+            <Button color="red" onClick={handleDelete} loading={deleting}>{t('templates.deleteButton')}</Button>
           </Group>
         </Stack>
       </Modal>
@@ -132,7 +134,7 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
             onClick={handlePublishToggle}
             disabled={!canEdit}
           >
-            {template.meta.published === false ? 'Publish' : 'Unpublish'}
+            {template.meta.published === false ? t('templates.publish') : t('templates.unpublish')}
           </Button>
           <Button
             variant="default"
@@ -140,7 +142,7 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
             onClick={() => resolvedTemplateSk && navigate(templateEditRoute(resolvedTemplateSk))}
             disabled={!canEdit}
           >
-            Edit
+            {t('common.edit')}
           </Button>
           <Button
             variant="default"
@@ -149,14 +151,14 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
             onClick={() => setDeleteOpened(true)}
             disabled={!canEdit}
           >
-            Delete
+            {t('common.delete')}
           </Button>
           <Button
             size="lg"
             onClick={() => setApplyModalOpened(true)}
             disabled={!resolvedTemplateSk || readOnly}
           >
-            Apply Template
+            {t('templates.applyButton')}
           </Button>
         </Group>
       </Group>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import type { BlockTransitionInput, TemplateListEntry, WeekStartDay } from '@powerlifting/types'
 import { confirmApplyTemplate, fetchTemplates, transitionBlock } from '@/api/client'
 import { useAuth } from '@/auth/AuthProvider'
@@ -11,6 +12,7 @@ const weekdays: WeekStartDay[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 
 const lifts = ['squat', 'bench', 'deadlift'] as const
 
 export default function BlockTransitionPanel() {
+  const { t } = useTranslation()
   const { program, isDirty, loadProgram } = useProgramStore()
   const { permissions } = useAuth()
   const navigate = useNavigate()
@@ -67,40 +69,40 @@ export default function BlockTransitionPanel() {
       setAction(null)
       if (starting) navigate(template === 'designer' ? '/designer/phases' : '/sessions')
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Block transition failed. Your existing Sessions are preserved.')
+      setError(error instanceof Error ? error.message : t('blocks.transitionFailed'))
     } finally { setPending(false) }
   }
 
   return <Stack gap="xs">
-    <Text fw={600}>{active?.name || (hasActive ? program.meta.program_name : 'Block completed')}</Text>
-    {isDirty && <Alert color="yellow">Save your Session changes before changing Blocks.</Alert>}
+    <Text fw={600}>{active?.name || (hasActive ? program.meta.program_name : t('blocks.completedFallback'))}</Text>
+    {isDirty && <Alert color="yellow">{t('blocks.unsavedWarning')}</Alert>}
     <Group>
-      <Button mih={44} variant="subtle" disabled={isDirty || !sourceId} onClick={() => open('rename')}>Rename Block</Button>
-      {hasActive && <Button mih={44} variant="default" disabled={isDirty} onClick={() => open('complete')}>Complete Block</Button>}
+      <Button mih={44} variant="subtle" disabled={isDirty || !sourceId} onClick={() => open('rename')}>{t('blocks.rename')}</Button>
+      {hasActive && <Button mih={44} variant="default" disabled={isDirty} onClick={() => open('complete')}>{t('blocks.complete')}</Button>}
       <Button mih={44} disabled={isDirty || !sourceId} onClick={() => open(hasActive ? 'complete_and_start' : 'start_next')}>
-        {hasActive ? 'Complete and start next Block' : 'Start next Block'}
+        {hasActive ? t('blocks.completeAndStart') : t('blocks.startNext')}
       </Button>
     </Group>
-    <Modal opened={Boolean(action)} onClose={() => !pending && setAction(null)} title={action === 'rename' ? 'Rename Block' : action === 'complete' ? 'Complete Block' : 'Start next Block'} closeOnClickOutside={!pending} closeOnEscape={!pending}>
+    <Modal opened={Boolean(action)} onClose={() => !pending && setAction(null)} title={action === 'rename' ? t('blocks.rename') : action === 'complete' ? t('blocks.complete') : t('blocks.startNext')} closeOnClickOutside={!pending} closeOnEscape={!pending}>
       <Stack>
         {action === 'rename' && <>
-          <Select label="Block" value={renameId} data={blocks.length ? blocks.map(block => ({ value: block.id, label: block.name })) : [{ value: 'current', label: program.meta.program_name || 'Current Block' }]} onChange={value => { setRenameId(value || ''); setCurrentName(blocks.find(block => block.id === value)?.name || program.meta.program_name || '') }} />
-          <TextInput label="Block name" required maxLength={80} value={currentName} onChange={event => setCurrentName(event.currentTarget.value)} />
+          <Select label={t('blocks.blockLabel')} value={renameId} data={blocks.length ? blocks.map(block => ({ value: block.id, label: block.name })) : [{ value: 'current', label: program.meta.program_name || t('blocks.currentBlock') }]} onChange={value => { setRenameId(value || ''); setCurrentName(blocks.find(block => block.id === value)?.name || program.meta.program_name || '') }} />
+          <TextInput label={t('blocks.blockName')} required maxLength={80} value={currentName} onChange={event => setCurrentName(event.currentTarget.value)} />
         </>}
-        {hasActive && action !== 'rename' && <Alert color={unfinished ? 'yellow' : 'blue'}>{unfinished ? `${unfinished} unfinished Sessions will stay in the archived Block with their current statuses.` : 'The Block and its Session history will be archived.'}</Alert>}
+        {hasActive && action !== 'rename' && <Alert color={unfinished ? 'yellow' : 'blue'}>{unfinished ? t('blocks.unfinishedWarning', { count: unfinished }) : t('blocks.archiveNotice')}</Alert>}
         {action && !['complete', 'rename'].includes(action) && <>
-          <Select label="Start from" value={template} onChange={value => setTemplate(value || 'designer')} data={[{ value: 'designer', label: 'Program designer' }, ...(permissions.includes('templates:write') ? templates.map(item => ({ value: item.sk, label: item.name })) : [])]} searchable />
-          <TextInput label="Next Block name" required maxLength={80} value={name} onChange={event => setName(event.currentTarget.value)} />
-          <TextInput label="Start date" type="date" required value={startDate} onChange={event => setStartDate(event.currentTarget.value)} />
-          <Select label="Week starts" data={weekdays} value={weekStart} onChange={value => value && setWeekStart(value as WeekStartDay)} />
-          <Text size="sm">Confirm best-known current maxes in kg. Week numbering restarts at 1.</Text>
+          <Select label={t('blocks.startFrom')} value={template} onChange={value => setTemplate(value || 'designer')} data={[{ value: 'designer', label: t('blocks.programDesigner') }, ...(permissions.includes('templates:write') ? templates.map(item => ({ value: item.sk, label: item.name })) : [])]} searchable />
+          <TextInput label={t('blocks.nextBlockName')} required maxLength={80} value={name} onChange={event => setName(event.currentTarget.value)} />
+          <TextInput label={t('blocks.startDate')} type="date" required value={startDate} onChange={event => setStartDate(event.currentTarget.value)} />
+          <Select label={t('blocks.weekStarts')} data={weekdays} value={weekStart} onChange={value => value && setWeekStart(value as WeekStartDay)} />
+          <Text size="sm">{t('blocks.confirmMaxes')}</Text>
           {lifts.map(lift => <NumberInput key={lift} label={`${lift[0].toUpperCase()}${lift.slice(1)} 1RM (kg${maxes[lift] ? ` / ${Number((maxes[lift] * 2.20462).toFixed(2))} lb` : ''})`} min={0.5} step={2.5} value={maxes[lift] || ''} onChange={value => setMaxes(previous => ({ ...previous, [lift]: Number(value) }))} required />)}
         </>}
-        {error && <Alert color="red">{error}<Button variant="subtle" onClick={() => loadProgram()}>Reload program</Button></Alert>}
+        {error && <Alert color="red">{error}<Button variant="subtle" onClick={() => loadProgram()}>{t('common.reloadProgram')}</Button></Alert>}
         <Group justify="flex-end">
-          <Button variant="default" mih={44} disabled={pending} onClick={() => setAction(null)}>Cancel</Button>
+          <Button variant="default" mih={44} disabled={pending} onClick={() => setAction(null)}>{t('common.cancel')}</Button>
           <Button mih={44} loading={pending} disabled={action === 'rename' ? !currentName.trim() : action !== 'complete' && (!name.trim() || !startDate || lifts.some(lift => !(maxes[lift] > 0)))} onClick={submit}>
-            {action === 'rename' ? 'Save name' : action === 'complete' ? 'Complete Block' : 'Start Block'}
+            {action === 'rename' ? t('blocks.saveName') : action === 'complete' ? t('blocks.complete') : t('blocks.startBlock')}
           </Button>
         </Group>
       </Stack>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import i18n from '@/i18n'
 import { LiftProfileSummary } from '@/components/lift-profiles/LiftProfileSummary'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -433,7 +434,7 @@ export default function AnalysisPage() {
   }, [activeSection])
 
   const handleRegenerateAnalysis = async () => {
-    if (!window.confirm('Regenerate weekly analysis? Cached analysis will be cleared and recalculated.')) return
+    if (!window.confirm(i18n.t('confirm.regenerateAnalysis'))) return
     setRegenerating(true)
     setError(null)
     try {

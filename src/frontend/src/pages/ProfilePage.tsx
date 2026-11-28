@@ -44,6 +44,7 @@ import VideoCard from '@/components/videos/VideoCard'
 import VideoPlayerModal from '@/components/videos/VideoPlayerModal'
 import { sortVideos, VIDEO_SORTS, type VideoSort } from '@/utils/videoSort'
 import { useVideoModalFromUrl } from '@/utils/useVideoModalFromUrl'
+import { currentOrigin, usePageMeta } from '@/utils/pageMeta'
 import type { Session, VideoLibraryItem, MasterFederation } from '@powerlifting/types'
 import { AGE_CATEGORY_OPTIONS, type AgeCategory } from '@powerlifting/types'
 
@@ -156,6 +157,41 @@ export default function ProfilePage() {
   const [federations, setFederations] = useState<MasterFederation[]>([])
   const [otherExercise, setOtherExercise] = useState<string | null>(null)
   const viewingOther = Boolean(targetNickname) && publicProfile?.is_self !== true
+
+  const profilePageMeta = useMemo(() => {
+    if (!publicProfile || publicProfile.profile_visibility !== 'public') return null
+    const origin = currentOrigin()
+    const profilePath = `/profiles/${encodeURIComponent(publicProfile.nickname)}`
+    const profileUrl = `${origin}${profilePath}`
+    const summaryText = federationSummary(publicProfile.federation, publicProfile.practicing_for, publicProfile.weight_class_kg)
+    const description = publicProfile.bio?.trim()
+      || `${publicProfile.display_name} (@${publicProfile.nickname}) — ${summaryText} powerlifting profile on NoLift.`
+    return {
+      title: `${publicProfile.display_name} (@${publicProfile.nickname}) — NoLift`,
+      description,
+      path: profilePath,
+      type: 'profile' as const,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'ProfilePage',
+        url: profileUrl,
+        name: `${publicProfile.display_name} (@${publicProfile.nickname})`,
+        mainEntity: {
+          '@type': 'Person',
+          name: publicProfile.display_name,
+          alternateName: `@${publicProfile.nickname}`,
+          description,
+          url: profileUrl,
+          ...(publicProfile.tags?.length ? { keywords: publicProfile.tags.join(', ') } : {}),
+          ...(publicProfile.federations?.length
+            ? { affiliation: publicProfile.federations.map((name) => ({ '@type': 'Organization', name })) }
+            : {}),
+        },
+      },
+    }
+  }, [publicProfile])
+
+  usePageMeta(profilePageMeta)
 
   // The page renders one of two video grids (own-videos when signed in,
   // public-videos when reading someone else's profile). Both grids feed
