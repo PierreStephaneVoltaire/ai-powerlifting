@@ -765,6 +765,16 @@ export default function AnalysisPage() {
             Export Markdown
           </Button>
           <Button
+            component="a"
+            href={programExportUrl('pdf', analysisWindow)}
+            download
+            size="sm"
+            variant="light"
+            leftSection={<Download size={16} />}
+          >
+            Export PDF
+          </Button>
+          <Button
             size="sm"
             variant="light"
             color="orange"

@@ -670,6 +670,9 @@ export default function Dashboard() {
           <a className="if-mock-button" href={programExportUrl('markdown')} download="program_history.md">
             <Download size={12} /> Markdown
           </a>
+          <a className="if-mock-button" href={programExportUrl('pdf')} download="program_history.pdf">
+            <Download size={12} /> PDF
+          </a>
         </div>
       </div>
 

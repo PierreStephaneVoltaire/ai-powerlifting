@@ -14,6 +14,7 @@ import (
 	"powerlifting/export/internal/auth"
 	"powerlifting/export/internal/cache"
 	"powerlifting/export/internal/markdown"
+	"powerlifting/export/internal/pdfdoc"
 	"powerlifting/export/internal/publication"
 	"powerlifting/export/internal/report"
 	"powerlifting/export/internal/scope"
@@ -186,14 +187,29 @@ func (s *Service) history(ctx context.Context, args, access map[string]any, call
 	}
 	extension := "xlsx"
 	var content []byte
-	if format == "markdown" {
+	switch format {
+	case "markdown":
 		extension = "md"
 		text, err := markdown.Render(markdown.Input{Program: program, Weekly: weekly, PK: athlete, Sex: strings.ToLower(values.Str2(meta["sex"])), Today: s.Now().UTC(), WeightLog: context.WeightLog, MaxHistory: context.MaxHistory, Federations: context.Federations, Correlation: context.Correlation, Evaluation: context.Evaluation})
 		if err != nil {
 			return nil, err
 		}
 		content = []byte(text)
-	} else {
+	case "pdf":
+		extension = "pdf"
+		text, err := markdown.Render(markdown.Input{Program: program, Weekly: weekly, PK: athlete, Sex: strings.ToLower(values.Str2(meta["sex"])), Today: s.Now().UTC(), WeightLog: context.WeightLog, MaxHistory: context.MaxHistory, Federations: context.Federations, Correlation: context.Correlation, Evaluation: context.Evaluation})
+		if err != nil {
+			return nil, err
+		}
+		subtitle := fmt.Sprintf("Generated: %s", s.Now().UTC().Format("2006-01-02T15:04:05Z"))
+		if historyStart != "" || historyEnd != "" {
+			subtitle = fmt.Sprintf("Window: %s to %s | %s", historyStart, historyEnd, subtitle)
+		}
+		content, err = pdfdoc.RenderMarkdown(name+" — Analytics Export", subtitle, text)
+		if err != nil {
+			return nil, err
+		}
+	default:
 		content, err = workbook.Render(program, weekly, context)
 		if err != nil {
 			return nil, err

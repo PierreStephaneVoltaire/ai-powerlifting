@@ -48,6 +48,7 @@ import {
   fetchBlockProgramEvaluation,
   fetchProgramBlocks,
   blockAnalysisExportUrl,
+  lifetimeExportUrl,
   updateBlockStartMaxes,
   type AiBlockComparisonResult,
   type BlockAnalysisBundle,
@@ -323,6 +324,16 @@ function BlockAnalysisDetails({
           leftSection={<Download size={16} />}
         >
           Export Markdown
+        </Button>
+        <Button
+          component="a"
+          href={blockAnalysisExportUrl(bundle.block.blockKey, 'pdf')}
+          download
+          size="sm"
+          variant="light"
+          leftSection={<Download size={16} />}
+        >
+          Export PDF
         </Button>
       </Group>}
       <SimpleGrid cols={{ base: 1, sm: 2, xl: 4 }}>
@@ -669,6 +680,16 @@ export function PastBlocksPanel({ unit, readOnly = false, viewAthlete, viewProgr
                             leftSection={<Download size={14} />}
                           >
                             Markdown
+                          </Button>
+                          <Button
+                            component="a"
+                            href={blockAnalysisExportUrl(block.blockKey, 'pdf')}
+                            download
+                            size="xs"
+                            variant="subtle"
+                            leftSection={<Download size={14} />}
+                          >
+                            PDF
                           </Button>
                         </>
                       )}
@@ -1073,8 +1094,21 @@ export function LifetimeComparePanel({ unit, readOnly = false, viewAthlete }: { 
             <Title order={3} fz="lg">Lifetime Compare</Title>
           </Group>
           {!viewAthlete && (
-            <Group gap="xs">
+            <Group gap="xs" wrap="wrap">
               <Button size="xs" variant="light" onClick={setAllPastBlocks} disabled={readOnly}>All stored past blocks</Button>
+              {comparison && !isMissingAiResult && (
+                <>
+                  <Button component="a" href={lifetimeExportUrl('xlsx')} download size="xs" variant="light" leftSection={<Download size={14} />}>
+                    Export Excel
+                  </Button>
+                  <Button component="a" href={lifetimeExportUrl('markdown')} download size="xs" variant="light" leftSection={<Download size={14} />}>
+                    Export Markdown
+                  </Button>
+                  <Button component="a" href={lifetimeExportUrl('pdf')} download size="xs" variant="light" leftSection={<Download size={14} />}>
+                    Export PDF
+                  </Button>
+                </>
+              )}
               <Button size="xs" leftSection={<Brain size={14} />} onClick={runComparison} disabled={!hasSourceBlocks || loading || readOnly}>
                 {comparison && !isMissingAiResult ? 'Regenerate AI Analysis' : 'Run AI Lifetime Analysis'}
               </Button>
