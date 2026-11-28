@@ -1,0 +1,78 @@
+# NoLift — Powerlifting Meet-Prep Portal
+
+> Competition-geared meet-prep portal for powerlifters, coaches, and handlers. Tracks programs, sessions, wellness, lift profiles, competitions, post-meet reports, goals, supplements, diet averages, body metrics, and deterministic peaking analytics. Personal training data stays private unless an Athlete explicitly publishes specific domains on a public profile.
+
+## Public Pages
+
+- `/` — Landing page and overview of NoLift.
+- `/about` — Methodology, mathematical formulas (e1RM, Theil-Sen progression, PRR projection calibration, 4D fatigue, INOL, EWMA ACWR, Banister FFM, monotony/strain, decoupling, taper quality, specificity ratio, readiness, DOTS, IPF GL, RPE drift, compliance), known limitations, roadmap, and full inventory of captured data.
+- `/profiles` — Public directory search for Athletes and Coaches by query, federation, role, and approved tags.
+- `/profiles/{nickname}` — Public lifter profile (display name, bio, federations, weight class, approved tags, and any domains the Athlete opted to publish such as summary metrics, lift videos, current-block sessions, and analysis).
+
+## Machine-Readable API Documentation
+
+- OpenAPI 3.1 spec (public, unauthenticated, read-only endpoints only): `/openapi.json`
+
+## Public Read-Only API (No Authentication Required)
+
+All endpoints below are `GET`-only and return `{ "data": ..., "error": null }` (or `{ "data": ... }` on `/api/profiles/tags`). Writes and unpublished/private data are rejected (`401` / `404`) by server-side access checks. Internal MCP tools are not publicly exposed.
+
+### 1. Directory & Reference Data
+
+- `GET /api/profiles/search`
+  - Search public Athlete and Coach profiles.
+  - Query params:
+    - `q` (string, optional): matches display name or handle/nickname.
+    - `tag` (string, repeatable, optional): filter by approved profile tags.
+    - `tag_mode` (`and` | `or`, default `and`): match all or any supplied tags.
+    - `federation` (string, repeatable, optional): filter by federation key (from `GET /api/federations`).
+    - `role` (`athlete` | `coach`, optional): filter by role.
+    - `cursor` (string, optional): pagination cursor from `data.next_cursor` (page size 20).
+  - Example: `GET /api/profiles/search?q=failure&role=athlete`
+
+- `GET /api/profiles/tags`
+  - Returns the tag catalog (`data: [{ tag, status, ... }]`). Only entries with `status: "approved"` appear on public profiles and work as search filters.
+
+- `GET /api/profiles/{nickname}`
+  - Fetch a single public profile by handle/nickname.
+  - Returns `athlete_pk` (needed as `X-Selected-Athlete-Pk` for published-domain reads below), `sessions_public`, `public_training_summary_enabled`, `summary` (squat/bench/deadlift/total/DOTS/bodyweight when published), `lift_videos` (when sessions + videos are published), `lift_profiles` (when published), `tags`, `federations`, and `roles`.
+  - Example: `GET /api/profiles/failure`
+
+- `GET /api/federations`
+  - Lists active master federations (name, abbreviation, region, website, qualification standards).
+  - Query params: `country` (optional ISO/region code, e.g. `CA`, `US`).
+
+### 2. Published Athlete Training & Analysis Reads
+
+When a public profile has opted to publish specific training domains, read-only callers can query those domains by passing the `athlete_pk` returned from `GET /api/profiles/{nickname}` in the `X-Selected-Athlete-Pk` request header. Requests for unpublished domains return `401`. Private block notes are always stripped for non-owners.
+
+- `GET /api/programs/current` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Returns the Athlete's current-block program, phases, and sessions when `program` and `sessions` are published (`sessions_public: true`).
+
+- `GET /api/analytics/blocks` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Lists training blocks available for deterministic analysis when `analytics` is published (`public_training_summary_enabled: true`).
+
+- `GET /api/analytics/blocks/{blockKey}/analysis` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Returns the deterministic block analysis bundle (`weekly` + `historical` summaries) for `blockKey` (e.g. `current` or a key from `/api/analytics/blocks`). Optional query param: `cacheOnly=true|false` (do not pass `refresh=true`, which requires write access).
+
+- `GET /api/analytics/analysis/weekly` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Returns deterministic weekly analytics. Optional query params: `weeks`, `block` (default `current`), `refDate` (`YYYY-MM-DD`), `weekStart`, `weekEnd`, `windowStart`, `windowEnd`.
+
+- `GET /api/maxes/current` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Returns current target maxes and dated max history when `performance` is published.
+
+- `GET /api/competitions` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Returns the Athlete's competition entries, targets, attempts, and results when `competition` is published. Optional query params: `country`, `state`.
+
+- `GET /api/weight/current` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Returns the Athlete's dated bodyweight log when `weight-log` is published.
+
+- `GET /api/goals` (header `X-Selected-Athlete-Pk: <athlete_pk>`)
+  - Returns the Athlete's competition and performance goals when `goals` is published.
+
+## Privacy & Security Boundaries
+
+- No write operations (`POST`, `PUT`, `PATCH`, `DELETE`) are permitted without authentication.
+- Private profiles return `404` and never appear in `/api/profiles/search`.
+- Unpublished domains on public profiles return `401`.
+- Private log notes, account settings, grants, private favorites, and AI assistant conversations are never exposed publicly.

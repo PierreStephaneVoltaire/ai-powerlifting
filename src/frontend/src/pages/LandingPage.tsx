@@ -1,9 +1,12 @@
 import { Activity, Info, Search, ShieldCheck, User } from 'lucide-react'
 import { Button, Center, Container, Group, Paper, SimpleGrid, Stack, Text, Title, Box } from '@mantine/core'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
+import { currentOrigin, usePageMeta } from '@/utils/pageMeta'
 
 export function PublicLayout({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   return (
     <Stack gap={0} mih="100dvh">
       <Group
@@ -19,10 +22,10 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           <Activity size={19} />
         </Button>
         <Group gap={2} wrap="nowrap">
-          <Button component={Link} to="/" variant="subtle" size="xs" px={7} style={{ minHeight: 44 }}>Home</Button>
-          <Button component={Link} to="/profiles" variant="subtle" size="xs" px={7} style={{ minHeight: 44 }}>Search</Button>
-          <Button component={Link} to="/about" variant="subtle" size="xs" px={7} style={{ minHeight: 44 }}>About</Button>
-          <Button component={Link} to="/login" variant="light" size="xs" px={7} style={{ minHeight: 44 }}>Sign in</Button>
+          <Button component={Link} to="/" variant="subtle" size="xs" px={7} style={{ minHeight: 44 }}>{t('nav.home')}</Button>
+          <Button component={Link} to="/profiles" variant="subtle" size="xs" px={7} style={{ minHeight: 44 }}>{t('nav.search')}</Button>
+          <Button component={Link} to="/about" variant="subtle" size="xs" px={7} style={{ minHeight: 44 }}>{t('nav.about')}</Button>
+          <Button component={Link} to="/login" variant="light" size="xs" px={7} style={{ minHeight: 44 }}>{t('nav.signIn')}</Button>
         </Group>
       </Group>
       <Box component="main" px={{ base: 'md', sm: 'lg' }} py={{ base: 'md', sm: 'lg' }} maw={1280} mx="auto" w="100%" style={{ flex: 1 }}>{children}</Box>
@@ -33,6 +36,25 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 const EXAMPLE_HANDLE = 'failure'
 
 export default function LandingPage() {
+  const origin = currentOrigin()
+  usePageMeta({
+    title: 'NoLift — Powerlifting Meet-Prep Portal',
+    description: 'Train with a plan. Peak with proof. Sessions, readiness analytics, attempt selection, and public powerlifting athlete and coach profiles.',
+    path: '/',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'NoLift',
+      url: `${origin}/`,
+      description: 'Competition-geared powerlifting meet-prep portal and public athlete/coach directory.',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${origin}/profiles?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  })
+
   return (
     <Center mih="calc(100dvh - 140px)">
       <Container size="md" w="100%" px={0}>

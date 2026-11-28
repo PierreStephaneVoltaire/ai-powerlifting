@@ -1,5 +1,6 @@
 import React from 'react'
 import { Stack, Text, Badge, Button, Paper } from '@mantine/core'
+import { useTranslation } from 'react-i18next'
 import type { ImportPending, ImportType } from '@powerlifting/types'
 import { AmbiguityResolver } from './AmbiguityResolver'
 
@@ -16,6 +17,7 @@ export const Step2_Classification: React.FC<Props> = ({
   onOverride,
   onNext,
 }) => {
+  const { t } = useTranslation()
   if (!pendingImport) return null
 
   const classification = classificationOverride || pendingImport.classification
@@ -35,17 +37,15 @@ export const Step2_Classification: React.FC<Props> = ({
       <Paper withBorder p="lg" radius="md" style={{ width: '100%', maxWidth: 500 }}>
         <Stack align="center" gap="md">
           <Text size="lg" fw={500}>
-            {classificationOverride ? 'Import Type (changed)' : 'Import Type Selected'}
+            {classificationOverride ? t('imports.changedTitle') : t('imports.detectedTitle')}
           </Text>
 
           <Badge size="xl" color={classification === 'template' ? 'blue' : 'green'}>
-            {classification === 'template' ? 'Reusable Template' : 'Session Log / Dated Import'}
+            {classification === 'template' ? t('imports.templateBadge') : t('imports.sessionBadge')}
           </Badge>
 
           <Text size="sm" c="dimmed" ta="center">
-            {classification === 'template'
-              ? 'This file contains relative weeks/days and RPE/% based loads. It will be added to your Template Library.'
-              : 'This file contains calendar dates and absolute kg values. It will be merged into your training history.'}
+            {classification === 'template' ? t('imports.templateHint') : t('imports.sessionHint')}
           </Text>
 
           {pendingImport.classification === 'ambiguous' && (
@@ -54,12 +54,12 @@ export const Step2_Classification: React.FC<Props> = ({
               size="xs"
               onClick={() => onOverride(classification === 'template' ? 'session_import' : 'template')}
             >
-              Change
+              {t('imports.switchType')}
             </Button>
           )}
 
           <Button onClick={onNext} fullWidth mt="md">
-            Confirm & Continue
+            {t('imports.continue')}
           </Button>
         </Stack>
       </Paper>

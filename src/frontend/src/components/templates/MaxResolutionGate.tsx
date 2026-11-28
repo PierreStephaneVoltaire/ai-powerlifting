@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Modal, Stack, TextInput, Button, Group, Table, Alert } from '@mantine/core'
 import { Info } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { estimateExercises, fetchGlossary } from '../../api/client'
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export const MaxResolutionGate: React.FC<Props> = ({ missingMaxes, onResolved, onCancel }) => {
+  const { t } = useTranslation()
   const [values, setValues] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState<Record<string, boolean>>({})
 
@@ -36,19 +38,18 @@ export const MaxResolutionGate: React.FC<Props> = ({ missingMaxes, onResolved, o
   const isComplete = missingMaxes.every(m => !!values[m])
 
   return (
-    <Modal opened={true} onClose={onCancel} title="Missing Exercise Maxes" size="lg">
+    <Modal opened={true} onClose={onCancel} title={t('templates.missingMaxesTitle')} size="lg">
       <Stack gap="md">
         <Alert icon={<Info size={16} />} color="blue">
-          The following exercises are used in the template but don't have a recorded max. 
-          Please provide an estimate for percentage-based calculations.
+          {t('templates.missingMaxesBody')}
         </Alert>
 
         <Table verticalSpacing="sm">
           <thead>
             <tr>
-              <th>Exercise</th>
-              <th>Estimate (kg)</th>
-              <th>Actions</th>
+              <th>{t('templates.exerciseCol')}</th>
+              <th>{t('templates.estimateCol')}</th>
+              <th>{t('templates.actionsCol')}</th>
             </tr>
           </thead>
           <tbody>
@@ -71,7 +72,7 @@ export const MaxResolutionGate: React.FC<Props> = ({ missingMaxes, onResolved, o
                     onClick={() => handleEstimate(m)}
                     loading={loading[m]}
                   >
-                    AI Estimate
+                    {t('templates.aiEstimate')}
                   </Button>
                 </td>
               </tr>
@@ -80,9 +81,9 @@ export const MaxResolutionGate: React.FC<Props> = ({ missingMaxes, onResolved, o
         </Table>
 
         <Group justify="flex-end" mt="xl">
-          <Button variant="subtle" onClick={onCancel}>Cancel</Button>
+          <Button variant="subtle" onClick={onCancel}>{t('common.cancel')}</Button>
           <Button disabled={!isComplete} onClick={() => onResolved(values)}>
-            Confirm & Apply
+            {t('templates.confirmAndApply')}
           </Button>
         </Group>
       </Stack>

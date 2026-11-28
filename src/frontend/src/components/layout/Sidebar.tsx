@@ -1,6 +1,7 @@
 import { useAuth } from '@/auth/AuthProvider'
 import { routePermission } from '@/auth/routes'
 import { useLocation, NavLink as RouterNavLink } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   NavLink,
   Menu,
@@ -33,43 +34,43 @@ interface SidebarProps {
 
 interface NavItem {
   to: string
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   icon: React.ComponentType<any>
-  label: string
+  labelKey: string
+  testId: string
   activePaths?: string[]
 }
 
 const DESKTOP_NAV_ITEMS: NavItem[] = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/sessions', icon: Calendar, label: 'Sessions' },
-  { to: '/designer', icon: ClipboardList, label: 'Designer' },
-  { to: '/analysis', icon: Activity, label: 'Analysis' },
-  { to: '/log', icon: BookOpen, label: 'Log', activePaths: ['/log', '/notes', '/supplements', '/biometrics', '/diet'] },
-  { to: '/tools', icon: Wrench, label: 'Tools', activePaths: ['/tools', '/rankings'] },
-  { to: '/profile', icon: User, label: 'Profile' },
-  { to: '/assistant', icon: Bot, label: 'Assistant' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
-  { to: '/profiles', icon: Search, label: 'Search' },
-  { to: '/designer/competitions', icon: Trophy, label: 'Competitions' },
-  { to: '/about', icon: Info, label: 'About' },
+  { to: '/', icon: LayoutDashboard, labelKey: 'nav.dashboard', testId: 'dashboard' },
+  { to: '/sessions', icon: Calendar, labelKey: 'nav.sessions', testId: 'sessions' },
+  { to: '/designer', icon: ClipboardList, labelKey: 'nav.designer', testId: 'designer' },
+  { to: '/analysis', icon: Activity, labelKey: 'nav.analysis', testId: 'analysis' },
+  { to: '/log', icon: BookOpen, labelKey: 'nav.log', testId: 'log', activePaths: ['/log', '/notes', '/supplements', '/biometrics', '/diet'] },
+  { to: '/tools', icon: Wrench, labelKey: 'nav.tools', testId: 'tools', activePaths: ['/tools', '/rankings'] },
+  { to: '/profile', icon: User, labelKey: 'nav.profile', testId: 'profile' },
+  { to: '/assistant', icon: Bot, labelKey: 'nav.assistant', testId: 'assistant' },
+  { to: '/settings', icon: Settings, labelKey: 'nav.settings', testId: 'settings' },
+  { to: '/profiles', icon: Search, labelKey: 'nav.search', testId: 'search' },
+  { to: '/designer/competitions', icon: Trophy, labelKey: 'nav.competitions', testId: 'competitions' },
+  { to: '/about', icon: Info, labelKey: 'nav.about', testId: 'about' },
 ]
 
 const MOBILE_MAIN_ITEMS: NavItem[] = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/sessions', icon: Calendar, label: 'Sessions' },
-  { to: '/analysis', icon: Activity, label: 'Analysis' },
-  { to: '/log', icon: BookOpen, label: 'Log', activePaths: ['/log', '/notes', '/supplements', '/biometrics', '/diet'] },
+  { to: '/', icon: LayoutDashboard, labelKey: 'nav.dashboard', testId: 'dashboard' },
+  { to: '/sessions', icon: Calendar, labelKey: 'nav.sessions', testId: 'sessions' },
+  { to: '/analysis', icon: Activity, labelKey: 'nav.analysis', testId: 'analysis' },
+  { to: '/log', icon: BookOpen, labelKey: 'nav.log', testId: 'log', activePaths: ['/log', '/notes', '/supplements', '/biometrics', '/diet'] },
 ]
 
 const MOBILE_MORE_ITEMS: NavItem[] = [
-  { to: '/designer', icon: ClipboardList, label: 'Designer' },
-  { to: '/tools', icon: Wrench, label: 'Tools', activePaths: ['/tools', '/rankings'] },
-  { to: '/profile', icon: User, label: 'Profile' },
-  { to: '/assistant', icon: Bot, label: 'Assistant' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
-  { to: '/profiles', icon: Search, label: 'Search' },
-  { to: '/designer/competitions', icon: Trophy, label: 'Competitions' },
-  { to: '/about', icon: Info, label: 'About' },
+  { to: '/designer', icon: ClipboardList, labelKey: 'nav.designer', testId: 'designer' },
+  { to: '/tools', icon: Wrench, labelKey: 'nav.tools', testId: 'tools', activePaths: ['/tools', '/rankings'] },
+  { to: '/profile', icon: User, labelKey: 'nav.profile', testId: 'profile' },
+  { to: '/assistant', icon: Bot, labelKey: 'nav.assistant', testId: 'assistant' },
+  { to: '/settings', icon: Settings, labelKey: 'nav.settings', testId: 'settings' },
+  { to: '/profiles', icon: Search, labelKey: 'nav.search', testId: 'search' },
+  { to: '/designer/competitions', icon: Trophy, labelKey: 'nav.competitions', testId: 'competitions' },
+  { to: '/about', icon: Info, labelKey: 'nav.about', testId: 'about' },
 ]
 
 function isActiveItem(item: NavItem, pathname: string): boolean {
@@ -82,6 +83,7 @@ function isActiveItem(item: NavItem, pathname: string): boolean {
 }
 
 function DesktopSidebar() {
+  const { t } = useTranslation()
   const location = useLocation()
   const { permissions } = useAuth()
   const visible = (item: NavItem) => !routePermission(item.to) || permissions.includes(routePermission(item.to)!)
@@ -94,7 +96,8 @@ function DesktopSidebar() {
       <ScrollArea offsetScrollbars style={{ minHeight: 0, flex: 1 }}>
         <Stack gap={4} p={12}>
           {DESKTOP_NAV_ITEMS.filter(visible).map((item) => {
-            const { to, icon: Icon, label } = item
+            const { to, icon: Icon, labelKey, testId } = item
+            const label = t(labelKey)
             const isActive = isActiveItem(item, location.pathname)
 
             return (
@@ -108,7 +111,7 @@ function DesktopSidebar() {
                 active={isActive}
                 variant="subtle"
                 className="if-sidebar-link"
-                data-testid={`desktop-nav-${label.toLowerCase()}`}
+                data-testid={`desktop-nav-${testId}`}
                 styles={{
                   label: {
                     fontSize: 13,
@@ -125,6 +128,7 @@ function DesktopSidebar() {
 }
 
 function MobileMoreMenu() {
+  const { t } = useTranslation()
   const location = useLocation()
   const { permissions } = useAuth()
   const visible = (item: NavItem) => !routePermission(item.to) || permissions.includes(routePermission(item.to)!)
@@ -134,7 +138,7 @@ function MobileMoreMenu() {
     <Menu shadow="md" position="top-end" withArrow offset={8}>
       <Menu.Target>
         <UnstyledButton
-          aria-label="More"
+          aria-label={t('nav.more')}
           data-active={isMoreActive || undefined}
           data-testid="mobile-nav-more"
           style={{
@@ -153,13 +157,14 @@ function MobileMoreMenu() {
           }}
         >
           <MoreHorizontal size={22} strokeWidth={2} style={{ display: 'block' }} />
-          <Text fz={10} fw={600} lh={1} ta="center" style={{ width: '100%' }}>More</Text>
+          <Text fz={10} fw={600} lh={1} ta="center" style={{ width: '100%' }}>{t('nav.more')}</Text>
         </UnstyledButton>
       </Menu.Target>
 
       <Menu.Dropdown style={{ maxHeight: 'calc(var(--app-viewport-height, 100dvh) - 96px)', overflowY: 'auto' }}>
         {MOBILE_MORE_ITEMS.filter(visible).map((item) => {
-          const { to, icon: Icon, label } = item
+          const { to, icon: Icon, labelKey } = item
+          const label = t(labelKey)
           const isActive = isActiveItem(item, location.pathname)
 
           return (
@@ -180,6 +185,7 @@ function MobileMoreMenu() {
 }
 
 function MobileSidebar() {
+  const { t } = useTranslation()
   const location = useLocation()
   const { permissions } = useAuth()
   const visible = (item: NavItem) => !routePermission(item.to) || permissions.includes(routePermission(item.to)!)
@@ -187,7 +193,8 @@ function MobileSidebar() {
   return (
     <Group justify="space-around" wrap="nowrap" p={6} style={{ height: '100%' }}>
       {MOBILE_MAIN_ITEMS.filter(visible).map((item) => {
-        const { to, icon: Icon, label } = item
+        const { to, icon: Icon, labelKey, testId } = item
+        const label = t(labelKey)
         const isActive = isActiveItem(item, location.pathname)
 
         return (
@@ -198,7 +205,7 @@ function MobileSidebar() {
             end={to === '/'}
             aria-label={label}
             data-active={isActive || undefined}
-            data-testid={`mobile-nav-${label.toLowerCase()}`}
+            data-testid={`mobile-nav-${testId}`}
             style={{
               display: 'flex',
               flex: '1 1 0',

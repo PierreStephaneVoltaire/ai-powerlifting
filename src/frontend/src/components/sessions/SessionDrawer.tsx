@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Drawer, Button, Group, Stack, Paper, SimpleGrid, Textarea, Autocomplete, ActionIcon, Text, Box, Divider, SegmentedControl, Slider, Modal, Badge, Menu, Tooltip, Checkbox } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
+import { useTranslation } from 'react-i18next'
 import { useProgramStore } from '@/store/programStore'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useUiStore } from '@/store/uiStore'
@@ -607,6 +608,7 @@ export default function SessionDrawer({
   const { readOnly: authReadOnly } = useAuth('sessions')
   const readOnly = readOnlyProp ?? authReadOnly
   const persistSession = useProgramStore(s => s.persistSession)
+  const { t } = useTranslation()
   const deleteSession = useProgramStore(s => s.deleteSession)
   const phases = useProgramStore(s => s.program?.phases)
   const unit = useSettingsStore(s => s.unit)
@@ -1155,7 +1157,7 @@ export default function SessionDrawer({
   }
 
   const toggleComplete = () => {
-    if (!window.confirm(localSession?.completed ? 'Mark this session incomplete?' : 'Mark this session done?')) return
+    if (!window.confirm(localSession?.completed ? t('confirm.markSessionIncomplete') : t('confirm.markSessionDone'))) return
     setLocalSession((prev) => {
       if (!prev) return prev
       const completed = !prev.completed
@@ -1274,12 +1276,12 @@ export default function SessionDrawer({
           styles={{ item: { minHeight: 44, paddingInline: 12 } }}
           onClick={() => {
             const label = exercise.name || 'this exercise'
-            if (window.confirm(`Delete "${label}"? This set's logged state will be removed. This cannot be undone.`)) {
+            if (window.confirm(t('confirm.deleteExerciseFromSession', { name: label }))) {
               removeExercise(exerciseIndex)
             }
           }}
         >
-          Delete exercise
+          {t('session.deleteExercise')}
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
@@ -1720,9 +1722,9 @@ export default function SessionDrawer({
             variant="default"
             color="red"
             onClick={async () => {
-              if (confirm('Are you sure you want to delete this entire session? This cannot be undone.')) {
+              if (confirm(t('confirm.deleteSession'))) {
                 await deleteSession(localSession.date, sessionArrayIndex, localSession.id)
-                pushToast({ message: 'Session deleted successfully', type: 'success' })
+                pushToast({ message: t('session.deletedToast'), type: 'success' })
                 onClose()
                 if (onDeleteSuccess) onDeleteSuccess()
               }
@@ -1740,11 +1742,11 @@ export default function SessionDrawer({
               fontWeight: 500,
             }}
           >
-            Delete session
+            {t('session.deleteButton')}
           </Button>
           <Group gap="sm" wrap="wrap" className="if-session-action-bar">
             <Text size="xs" c={hasChanges ? 'yellow' : 'dimmed'} style={{ alignSelf: 'center' }}>
-              {isSaving ? 'Saving...' : hasChanges ? 'Unsaved changes' : lastSavedAt ? 'Saved' : 'No changes'}
+              {isSaving ? t('common.saving') : hasChanges ? t('common.unsavedChanges') : lastSavedAt ? t('common.saved') : t('common.noChanges')}
             </Text>
             <Button
               variant="default"
@@ -1755,7 +1757,7 @@ export default function SessionDrawer({
               leftSection={<RotateCcw size={16} />}
               data-testid="session-discard"
             >
-              Discard
+              {t('common.discard')}
             </Button>
             <Button
               h={44}
@@ -1765,7 +1767,7 @@ export default function SessionDrawer({
               leftSection={<Save size={16} />}
               data-testid="session-save"
             >
-              Save
+              {t('common.save')}
             </Button>
             <Button
               h={44}
@@ -1775,7 +1777,7 @@ export default function SessionDrawer({
               disabled={readOnly}
               data-testid="session-toggle-complete"
             >
-              {localSession.completed ? 'Mark incomplete' : 'Mark done'}
+              {localSession.completed ? t('session.markIncomplete') : t('session.markDone')}
             </Button>
           </Group>
         </Stack>
@@ -1816,18 +1818,18 @@ export default function SessionDrawer({
       <Modal
         opened={discardIntent !== null}
         onClose={() => setDiscardIntent(null)}
-        title="Discard changes?"
+        title={t('session.discardTitle')}
         centered
       >
         <Stack gap="md">
           <Text size="sm">
             {discardIntent === 'close'
-              ? 'You have unsaved changes. Discard them and leave this page?'
-              : 'Discard all unsaved changes to this session?'}
+              ? t('session.discardLeaveBody')
+              : t('session.discardResetBody')}
           </Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDiscardIntent(null)}>Cancel</Button>
-            <Button color="red" onClick={confirmDiscard}>Discard</Button>
+            <Button variant="default" onClick={() => setDiscardIntent(null)}>{t('common.keepEditing')}</Button>
+            <Button color="red" onClick={confirmDiscard}>{t('session.discardConfirm')}</Button>
           </Group>
         </Stack>
       </Modal>
@@ -1858,7 +1860,7 @@ export default function SessionDrawer({
           setFailedReasonTarget(null)
           setFailedReasonDraft([])
         }}
-        title={failedReasonTarget ? `Set ${failedReasonTarget.setIndex + 1} failure reasons` : 'Failure reasons'}
+        title={failedReasonTarget ? t('session.failureReasonsTitle', { number: failedReasonTarget.setIndex + 1 }) : t('session.failureReasonsFallback')}
         size="lg"
         centered
       >
@@ -1886,10 +1888,10 @@ export default function SessionDrawer({
                 setFailedReasonDraft([])
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button onClick={saveFailedSetReasons} disabled={failedReasonDraft.length === 0} data-testid="failed-set-reasons-save">
-              Save
+              {t('common.save')}
             </Button>
           </Group>
         </Stack>

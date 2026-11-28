@@ -13,6 +13,7 @@ import {
   Center,
   SimpleGrid,
   Container,
+  Anchor,
 } from '@mantine/core'
 import {
   Activity,
@@ -30,8 +31,34 @@ import {
   Info,
 } from 'lucide-react'
 import { FORMULA_DESCRIPTIONS } from '@/constants/formulaDescriptions'
+import { CAPTURED_DATA_ITEMS } from '@/constants/capturedData'
+import { currentOrigin, usePageMeta } from '@/utils/pageMeta'
 
 export default function AboutPage() {
+  const origin = currentOrigin()
+  usePageMeta({
+    title: 'About — NoLift Powerlifting Meet-Prep Portal',
+    description:
+      'Methodology, mathematical formulas (e1RM, INOL, EWMA ACWR, Banister FFM, PRR calibration, readiness, DOTS, IPF GL), limitations, roadmap, and complete inventory of data collected in NoLift.',
+    path: '/about',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'AboutPage',
+      name: 'About the Peaking Portal — NoLift',
+      url: `${origin}/about`,
+      description:
+        'Overview of NoLift powerlifting meet-prep methodology, mathematical formulas, limitations, roadmap, and captured training data domains.',
+      mainEntity: {
+        '@type': 'WebApplication',
+        name: 'NoLift',
+        url: `${origin}/`,
+        applicationCategory: 'HealthApplication',
+        operatingSystem: 'Web',
+      },
+      isBasedOn: `${origin}/openapi.json`,
+    },
+  })
+
   return (
     <Container size="lg" px={0}>
       <Stack gap="xl">
@@ -109,83 +136,6 @@ export default function AboutPage() {
 
         <Divider />
 
-        {/* Data we capture (and why we don't capture more) */}
-        <Stack gap="md">
-          <Group gap="sm">
-            <Database size={24} />
-            <Title order={2}>Data we capture (and why we don&apos;t capture more)</Title>
-          </Group>
-          <Text>
-            Everything below is either a direct input to a formula, a direct input to an
-            AI reasoning tool, or context that changes how an output is interpreted. Fields
-            the athlete would have to log obsessively to keep fresh are deliberately kept out.
-          </Text>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-            <Paper withBorder p="md">
-              <Text fw={600} size="sm" mb={4}>Sessions</Text>
-              <Text size="sm" c="dimmed">
-                Sets, reps, kilograms, RPE, failed-set flags per exercise. Session-level
-                bodyweight, subjective RPE, and an optional pre-session wellness snapshot.
-                Optional session notes. These are the raw inputs to e1RM, INOL, volume,
-                EWMA ACWR, fatigue index, RPE drift, and readiness.
-              </Text>
-            </Paper>
-            <Paper withBorder p="md">
-              <Text fw={600} size="sm" mb={4}>Subjective wellness</Text>
-              <Text size="sm" c="dimmed">
-                A compact 1-5 capture of sleep, soreness, mood, stress, and energy before
-                training. It is optional, fast to skip, and feeds the readiness score when
-                present.
-              </Text>
-            </Paper>
-            <Paper withBorder p="md">
-              <Text fw={600} size="sm" mb={4}>Competitions</Text>
-              <Text size="sm" c="dimmed">
-                Federation, weight class, date, planned attempts, and results. Drives
-                weeks-to-comp, peaking bonus, DOTS target, and attempt-selection math.
-              </Text>
-            </Paper>
-            <Paper withBorder p="md">
-              <Text fw={600} size="sm" mb={4}>Lift profiles</Text>
-              <Text size="sm" c="dimmed">
-                Per-lift style notes, sticking points, primary muscle dominance, volume
-                tolerance. Used by the correlation and program-evaluation AIs to weight
-                accessory relevance and to interpret metrics through the athlete&apos;s
-                actual movement, not a generic textbook.
-              </Text>
-            </Paper>
-            <Paper withBorder p="md">
-              <Text fw={600} size="sm" mb={4}>Body metrics</Text>
-              <Text size="sm" c="dimmed">
-                Height, bodyweight, arm wingspan, leg length. Passed to the AI tools as soft
-                context for leverages (e.g., long femurs shift squat loading toward the
-                posterior chain). Not used in the rigid formulas.
-              </Text>
-            </Paper>
-            <Paper withBorder p="md">
-              <Text fw={600} size="sm" mb={4}>Diet notes (averages only)</Text>
-              <Text size="sm" c="dimmed">
-                Average daily calories, macros, sleep hours, water intake, consistency flag.
-                Recorded per note window, not per meal or per night. The program-evaluation
-                AI uses these to explain bodyweight trends and flag recovery confounders.
-                Per-meal / per-night tracking is out of scope by design.
-              </Text>
-            </Paper>
-            <Paper withBorder p="md">
-              <Text fw={600} size="sm" mb={4}>Supplements (captured, summarized in evaluation)</Text>
-              <Text size="sm" c="dimmed">
-                Current stack and dosing are stored, and program evaluation already includes
-                supplement summary context. Raw names and doses are still too coarse to drive
-                deterministic formulas — the planned Examine.com integration will map each
-                item to its evidence base before it reaches the models.
-              </Text>
-            </Paper>
-          </SimpleGrid>
-        </Stack>
-
-        <Divider />
-
-        {/* Detailed Formula Section */}
         <Stack gap="lg">
           <Group gap="sm">
             <Calculator size={24} />
@@ -431,12 +381,40 @@ export default function AboutPage() {
 
         <Divider />
 
-        {/* Footer info */}
-        <Center pb="xl">
-          <Text size="xs" c="dimmed" ta="center">
-            Developed for statistical analysis of peaking programs. <br />
-            Data is strictly used for performance modeling and visualization.
+        <Stack gap="md" id="data-collected">
+          <Group gap="sm">
+            <Database size={24} />
+            <Title order={2}>Data we capture (and why we don&apos;t capture more)</Title>
+          </Group>
+          <Text>
+            Everything below is either a direct input to a formula, a direct input to an
+            AI reasoning tool, or context that changes how an output is interpreted. Fields
+            the athlete would have to log obsessively to keep fresh are deliberately kept out.
           </Text>
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+            {CAPTURED_DATA_ITEMS.map((item) => (
+              <Paper key={item.title} withBorder p="md">
+                <Text fw={600} size="sm" mb={4}>{item.title}</Text>
+                <Text size="sm" c="dimmed">{item.description}</Text>
+              </Paper>
+            ))}
+          </SimpleGrid>
+        </Stack>
+
+        <Divider />
+
+        <Center pb="xl">
+          <Stack gap={4} align="center">
+            <Text size="xs" c="dimmed" ta="center">
+              Developed for statistical analysis of peaking programs. <br />
+              Data is strictly used for performance modeling and visualization.
+            </Text>
+            <Group gap="xs">
+              <Anchor href="/llms.txt" size="xs" c="dimmed">llms.txt</Anchor>
+              <Text size="xs" c="dimmed">·</Text>
+              <Anchor href="/openapi.json" size="xs" c="dimmed">Public Read-Only OpenAPI</Anchor>
+            </Group>
+          </Stack>
         </Center>
       </Stack>
     </Container>

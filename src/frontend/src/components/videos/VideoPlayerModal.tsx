@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Modal, Group, Button, Text, Box, Stack } from '@mantine/core'
 import { Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { useUiStore } from '@/store/uiStore'
 import { useProgramStore } from '@/store/programStore'
 import * as api from '@/api/client'
@@ -15,6 +16,7 @@ interface VideoPlayerModalProps {
 }
 
 export default function VideoPlayerModal({ item, onClose, onDeleted, readOnly = false }: VideoPlayerModalProps) {
+  const { t } = useTranslation()
   const { pushToast } = useUiStore()
   const [showConfirm, setShowConfirm] = useState(false)
 
@@ -26,12 +28,12 @@ export default function VideoPlayerModal({ item, onClose, onDeleted, readOnly = 
     if (readOnly) return
     try {
       await api.removeSessionVideo(session_date, video.video_id, session_id)
-      pushToast({ message: 'Video deleted', type: 'success' })
+      pushToast({ message: t('videos.deletedToast'), type: 'success' })
       onDeleted?.()
       onClose()
     } catch (err) {
       console.error('Delete failed:', err)
-      pushToast({ message: 'Failed to delete video', type: 'error' })
+      pushToast({ message: t('videos.deleteFailedToast'), type: 'error' })
     }
   }
 
@@ -78,7 +80,7 @@ export default function VideoPlayerModal({ item, onClose, onDeleted, readOnly = 
                   size="compact-sm"
                   onClick={() => setShowConfirm(false)}
                 >
-                  Cancel
+                  {t('common.keepIt')}
                 </Button>
                 <Button
                   color="red"
@@ -87,7 +89,7 @@ export default function VideoPlayerModal({ item, onClose, onDeleted, readOnly = 
                   onClick={handleDelete}
                   disabled={readOnly}
                 >
-                  Confirm Delete
+                  {t('common.yesDelete')}
                 </Button>
               </Group>
             ) : (
@@ -99,7 +101,7 @@ export default function VideoPlayerModal({ item, onClose, onDeleted, readOnly = 
                 onClick={() => setShowConfirm(true)}
                 disabled={readOnly}
               >
-                Delete Video
+                {t('videos.deleteButton')}
               </Button>
             )}
           </Group>

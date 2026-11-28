@@ -51,7 +51,7 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/oauth2\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/oauth2\//, /^\/(llms\.txt|openapi\.json|robots\.txt|sitemap\.xml)$/],
       },
       devOptions: {
         enabled: false,

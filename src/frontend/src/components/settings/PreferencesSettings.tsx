@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, SegmentedControl, Select, Stack, Text, TextInput, Title } from '@mantine/core'
-import { defaultBarWeightKgForUnit, useSettingsStore, type Theme } from '@/store/settingsStore'
+import { useTranslation } from 'react-i18next'
+import { defaultBarWeightKgForUnit, useSettingsStore, type Language, type Theme } from '@/store/settingsStore'
+import { SUPPORTED_LANGUAGES } from '@/i18n'
 import { useProgramStore } from '@/store/programStore'
 import { useAuth } from '@/auth/AuthProvider'
 import { fromDisplayUnit, toDisplayUnit } from '@/utils/units'
@@ -9,21 +11,18 @@ import { AGE_CATEGORY_OPTIONS, type Sex, type WeekStartDay } from '@powerlifting
 import { getSettings, updateAgeClass, updateRankingLocation, type UserSettings } from '@/api/settings'
 import { RankingLocationFields } from '@/components/settings/RankingLocationFields'
 
-const themeOptions: { value: Theme; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
-]
-
 function SectionTitle({ children }: { children: string }) {
   return <Title order={4}>{children}</Title>
 }
 
 export default function PreferencesSettings() {
+  const { t } = useTranslation()
   const {
     unit,
     theme,
     setTheme,
+    language,
+    setLanguage,
     sex,
     setSex,
     barWeightKg,
@@ -86,10 +85,16 @@ export default function PreferencesSettings() {
     }
   }, [user, ageClass])
 
+  const themeOptions: { value: Theme; label: string }[] = [
+    { value: 'light', label: t('settings.theme.light') },
+    { value: 'dark', label: t('settings.theme.dark') },
+    { value: 'system', label: t('settings.theme.system') },
+  ]
+
   return (
     <Stack gap="xl">
       <Stack gap="xs">
-        <SectionTitle>Appearance</SectionTitle>
+        <SectionTitle>{t('settings.appearance')}</SectionTitle>
         <SegmentedControl
           value={theme}
           onChange={(value) => setTheme(value as Theme)}
@@ -99,21 +104,34 @@ export default function PreferencesSettings() {
         />
       </Stack>
 
+      <Stack gap="xs">
+        <SectionTitle>{t('settings.language')}</SectionTitle>
+        <Text size="xs" c="dimmed">{t('settings.languageDescription')}</Text>
+        <SegmentedControl
+          value={language}
+          onChange={(value) => setLanguage(value as Language)}
+          data={SUPPORTED_LANGUAGES.map((item) => ({ value: item.value, label: item.label }))}
+          fullWidth
+          className="if-segmented"
+          data-testid="settings-language"
+        />
+      </Stack>
+
       <Stack gap="md">
-        <SectionTitle>Training preferences</SectionTitle>
+        <SectionTitle>{t('settings.trainingPreferences')}</SectionTitle>
         <Select
-          label="Default Sessions View"
+          label={t('settings.defaultSessionsView')}
           value={defaultSessionsView}
           onChange={(value) => value && setDefaultSessionsView(value as 'Month' | 'Agenda' | 'Compact')}
           data={[
-            { label: 'Agenda', value: 'Agenda' },
-            { label: 'Month', value: 'Month' },
-            { label: 'Compact', value: 'Compact' },
+            { label: t('settings.views.agenda'), value: 'Agenda' },
+            { label: t('settings.views.month'), value: 'Month' },
+            { label: t('settings.views.compact'), value: 'Compact' },
           ]}
           data-testid="settings-default-sessions-view"
         />
         <div>
-          <Text size="sm" fw={500} mb="xs">Sex (for DOTS calculation)</Text>
+          <Text size="sm" fw={500} mb="xs">{t('settings.sexLabel')}</Text>
           <SegmentedControl
             value={effectiveSex}
             onChange={(value) => {
@@ -122,8 +140,8 @@ export default function PreferencesSettings() {
               if (program) programSetSex(next).catch(console.error)
             }}
             data={[
-              { label: 'Male', value: 'male' },
-              { label: 'Female', value: 'female' },
+              { label: t('settings.sex.male'), value: 'male' },
+              { label: t('settings.sex.female'), value: 'female' },
             ]}
             fullWidth
             className="if-segmented"
@@ -132,7 +150,7 @@ export default function PreferencesSettings() {
           />
         </div>
         <Select
-          label="Training Week Start"
+          label={t('settings.weekStart')}
           value={weekStartForBlock(program, 'current')}
           onChange={(value) => value && setWeekStartDay(value as WeekStartDay).catch(console.error)}
           data={WEEK_START_DAYS.map((day) => ({ value: day, label: day }))}
@@ -140,8 +158,8 @@ export default function PreferencesSettings() {
           data-testid="settings-week-start"
         />
         <TextInput
-          label={`Bar Weight (${unit})`}
-          description="Used for plate calculator. Default is 20kg in metric mode and 45lb in imperial mode."
+          label={t('settings.barWeight', { unit })}
+          description={t('settings.barWeightDescription')}
           type="number"
           value={toDisplayUnit(barWeightKg, unit)}
           onChange={(e) => setBarWeight(
@@ -156,10 +174,9 @@ export default function PreferencesSettings() {
       </Stack>
 
       <Stack gap="xs">
-        <SectionTitle>Rankings Location</SectionTitle>
+        <SectionTitle>{t('settings.rankingsLocation')}</SectionTitle>
         <Text size="xs" c="dimmed">
-          Used for national and regional percentile cards on the dashboard.
-          Options come from the app's country and region reference data.
+          {t('settings.rankingsLocationDescription')}
         </Text>
         <RankingLocationFields
           country={rankingCountry}
@@ -173,15 +190,15 @@ export default function PreferencesSettings() {
           onClick={saveRankingLocation}
           data-testid="settings-save-ranking-location"
         >
-          Save Rankings Location
+          {t('settings.saveRankingsLocation')}
         </Button>
       </Stack>
 
       <Stack gap="xs">
-        <SectionTitle>Age Class</SectionTitle>
-        <Text size="xs" c="dimmed">IPF age class used for qualifying standards. Defaults to Open.</Text>
+        <SectionTitle>{t('settings.ageClass')}</SectionTitle>
+        <Text size="xs" c="dimmed">{t('settings.ageClassDescription')}</Text>
         <Select
-          label="Age class"
+          label={t('settings.ageClass')}
           data={AGE_CATEGORY_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
           value={ageClass}
           onChange={(value) => value && setAgeClass(value)}
@@ -196,7 +213,7 @@ export default function PreferencesSettings() {
           disabled={readOnly}
           data-testid="settings-save-age-class"
         >
-          Save Age Class
+          {t('settings.saveAgeClass')}
         </Button>
       </Stack>
     </Stack>

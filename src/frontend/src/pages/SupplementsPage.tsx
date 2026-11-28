@@ -1,5 +1,6 @@
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges'
 import { useState, useEffect, useMemo, useRef } from 'react'
+import i18n from '@/i18n'
 import { Plus, Trash2, Edit2, Save, ChevronDown, ChevronUp, CopyPlus } from 'lucide-react'
 import {
   Stack, Group, Text, Button,
@@ -148,7 +149,7 @@ export default function SupplementsPage() {
   }
 
   function removePhase(index: number) {
-    if (!confirm('Delete this phase?')) return
+    if (!confirm(i18n.t('confirm.deleteSupplementPhase'))) return
     setPhases((prev) => prev.filter((_, i) => i !== index))
     setHasChanges(true)
   }

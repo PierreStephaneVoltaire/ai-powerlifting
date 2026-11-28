@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import i18n from '@/i18n'
 import { Search, Plus, Trash2, Edit2, RefreshCw, Info, Wand2, ExternalLink } from 'lucide-react'
 import {
   Stack,
@@ -281,7 +282,7 @@ export default function GlossaryPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Delete this exercise?')) return
+    if (!confirm(i18n.t('confirm.deleteGlossaryExercise'))) return
 
     try {
       await api.deleteExercise(id)
@@ -393,7 +394,7 @@ export default function GlossaryPage() {
       formData.how_to_perform?.trim() ||
       formData.why_do_it?.trim()
     )
-    if (aspects.includes('text') && hasExistingText && !window.confirm('Replace the existing exercise text with AI-generated text?')) {
+    if (aspects.includes('text') && hasExistingText && !window.confirm(i18n.t('confirm.replaceExerciseText'))) {
       return
     }
 
@@ -427,7 +428,10 @@ export default function GlossaryPage() {
     }
 
     const calls = Math.ceil(toEstimate.length / api.ESTIMATE_BATCH_SIZE)
-    if (!window.confirm(`${reEstimateAll ? 'Re-estimate' : 'Estimate'} ${label} for ${toEstimate.length} exercises in ${calls} AI ${calls === 1 ? 'call' : 'calls'}${reEstimateAll ? ` and overwrite ${overwrites}` : ''}?`)) return
+    const prompt = reEstimateAll
+      ? i18n.t('confirm.bulkReestimate', { label, count: toEstimate.length, calls, overwrites })
+      : i18n.t('confirm.bulkEstimate', { label, count: toEstimate.length, calls })
+    if (!window.confirm(prompt)) return
 
     setBulkEstimating(aspect)
     try {

@@ -1,5 +1,6 @@
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges'
 import { useState, useEffect, useRef } from 'react'
+import i18n from '@/i18n'
 import { Plus, Trash2, Save, Calendar, Droplets, Flame, CheckCircle, XCircle, Moon, Beef } from 'lucide-react'
 import { useProgramStore } from '@/store/programStore'
 import { useUiStore } from '@/store/uiStore'
@@ -60,7 +61,7 @@ export default function BiometricsPage() {
   }
 
   function removeNote(date: string) {
-    if (!confirm('Delete this entry?')) return
+    if (!confirm(i18n.t('confirm.deleteBiometric'))) return
     setNotes((prev) => prev.filter((n) => n.date !== date))
     setHasChanges(true)
   }

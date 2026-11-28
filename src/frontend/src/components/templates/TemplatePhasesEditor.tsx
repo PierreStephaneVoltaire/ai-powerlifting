@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import i18n from '@/i18n'
 import { Plus, Edit2, Trash2, Save } from 'lucide-react'
 import {
   Stack, Group, Text, Paper, Box, Button, ActionIcon,
@@ -70,7 +71,7 @@ export function TemplatePhasesEditor({ phases, onChange, disabled, templateSk, o
   }
 
   function deletePhase(name: string) {
-    if (!confirm(`Delete phase "${name}"?`)) return
+    if (!confirm(i18n.t('confirm.deletePhase', { name }))) return
     onChange(phases.filter(p => p.name !== name))
   }
 

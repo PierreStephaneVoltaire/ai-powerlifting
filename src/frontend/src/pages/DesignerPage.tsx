@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, Save, BarChart3, Copy, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, GripVertical } from 'lucide-react'
 import {
   Stack, Group, Text, Button, Modal,
@@ -546,6 +547,7 @@ export default function DesignerPage() {
   // Copy session state
   const [copySourceWeek, setCopySourceWeek] = useState<number | null>(null)
   const [isCopyModalOpen, setIsCopyModalOpen] = useState(false)
+  const { t } = useTranslation()
   const [copyCollisionMode, setCopyCollisionMode] = useState<'overwrite' | 'add'>('add')
 
   async function handleCopySessions(sourceWeek: number) {
@@ -1028,10 +1030,10 @@ export default function DesignerPage() {
                 className="if-designer-btn if-designer-btn-danger"
                 disabled={readOnly}
                 onClick={async () => {
-                  if (confirm('Are you sure you want to delete this session? This cannot be undone.')) {
+                  if (confirm(t('confirm.deletePlannedSession'))) {
                     try {
                       await api.deleteSession(editingSessionDate, editingSessionGlobalIndex, api.sessionTarget(editingSession.id))
-                      pushToast({ message: 'Session deleted successfully', type: 'success' })
+                      pushToast({ message: t('session.deletedToast'), type: 'success' })
                       closeSessionEditor()
                       useProgramStore.getState().loadProgram()
                     } catch (err) {
@@ -1041,13 +1043,13 @@ export default function DesignerPage() {
                   }
                 }}
               >
-                <Trash2 size={14} /> Delete Session
+                <Trash2 size={14} /> {t('designer.deleteSession')}
               </button>
             ) : <Box />}
             
             <div className="if-designer-modal-actions">
               <button type="button" className="if-designer-btn" onClick={closeSessionEditor}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -1056,39 +1058,37 @@ export default function DesignerPage() {
                 disabled={readOnly}
               >
                 <Save size={14} />
-                {editingSession ? 'Update' : 'Create'} Session
+                {editingSession ? t('designer.updateSession') : t('designer.createSession')}
               </button>
             </div>
           </div>
         </div>
       </Modal>
 
-      {/* Copy Confirmation Modal */}
       <Modal
         opened={isCopyModalOpen}
         onClose={() => setIsCopyModalOpen(false)}
-        title={`Copy Sessions from Week ${copySourceWeek}`}
+        title={t('designer.copyTitle', { sourceWeek: copySourceWeek, targetWeek: selectedWeek })}
       >
         <Stack gap="md">
           <Text size="sm">
-            You are about to copy all planned sessions from Week {copySourceWeek} to Week {selectedWeek}.
-            Existing sessions in Week {selectedWeek} that fall on the same day will be handled based on your choice below.
-            <Text fw={700} c="orange" mt="sm">Completed sessions will never be overwritten.</Text>
+            {t('designer.copyBody', { sourceWeek: copySourceWeek, targetWeek: selectedWeek })}
+            <Text fw={700} c="orange" mt="sm">{t('designer.copyCompletedSafe')}</Text>
           </Text>
 
           <Select
-            label="Collision Handling"
+            label={t('designer.copyCollisionLabel')}
             value={copyCollisionMode}
             onChange={(v) => setCopyCollisionMode(v as 'overwrite' | 'add')}
             data={[
-              { value: 'overwrite', label: 'Overwrite - Replace target day sets' },
-              { value: 'add', label: 'Add - Keep existing and add new sets' },
+              { value: 'overwrite', label: t('designer.copyOverwrite') },
+              { value: 'add', label: t('designer.copyAdd') },
             ]}
           />
 
           <Group justify="flex-end" mt="md">
-            <Button variant="default" onClick={() => setIsCopyModalOpen(false)}>Cancel</Button>
-            <Button color="blue" onClick={executeCopy}>Copy Sessions</Button>
+            <Button variant="default" onClick={() => setIsCopyModalOpen(false)}>{t('common.cancel')}</Button>
+            <Button color="blue" onClick={executeCopy}>{t('designer.copyButton')}</Button>
           </Group>
         </Stack>
       </Modal>

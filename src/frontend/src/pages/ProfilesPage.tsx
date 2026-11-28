@@ -8,6 +8,7 @@ import api from '@/api/http'
 import { useAuth } from '@/auth/AuthProvider'
 import { resolveAvatarUrl } from '@/utils/media'
 import { listFavoritesApi, setFavoriteApi } from '@/api/relationships'
+import { currentOrigin, usePageMeta } from '@/utils/pageMeta'
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -31,6 +32,24 @@ function ProfileCard({ profile }: { profile: PublicProfile }) {
 
 export default function ProfilesPage() {
   const { user } = useAuth()
+  const origin = currentOrigin()
+  usePageMeta({
+    title: 'Search Public Profiles — NoLift',
+    description: 'Browse and filter public powerlifting Athletes and Coaches on NoLift by handle, display name, federation, role, and approved tags.',
+    path: '/profiles',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'NoLift Public Profiles Directory',
+      url: `${origin}/profiles`,
+      description: 'Searchable directory of public powerlifting athletes and coaches on NoLift.',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${origin}/profiles?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  })
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState(() => searchParams.get('q') || '')
   const [profiles, setProfiles] = useState<PublicProfile[]>([])

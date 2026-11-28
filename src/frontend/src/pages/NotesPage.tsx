@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import i18n from '@/i18n'
 import { Save, BookOpen, Plus, Trash2, Calendar, X, Lock } from 'lucide-react'
 import { useProgramStore } from '@/store/programStore'
 import { useUiStore } from '@/store/uiStore'
@@ -128,7 +129,7 @@ export default function NotesPage() {
 
   function startEdit(note: BlockNote) {
     if (readOnly) return
-    if (editingDirty && !window.confirm('Discard unsaved changes to this note?')) return
+    if (editingDirty && !window.confirm(i18n.t('confirm.discardNote'))) return
     setEditingDate(note.date)
     setEditDate(note.date)
     setEditText(note.notes)
@@ -143,7 +144,7 @@ export default function NotesPage() {
   }
 
   function cancelEdit() {
-    if (editingDirty && !window.confirm('Discard unsaved changes to this note?')) return
+    if (editingDirty && !window.confirm(i18n.t('confirm.discardNote'))) return
     clearEdit()
   }
 
@@ -186,7 +187,7 @@ export default function NotesPage() {
   }
 
   async function removeNote(date: string) {
-    if (!confirm('Delete this note?')) return
+    if (!confirm(i18n.t('confirm.deleteNote'))) return
     if (await persistNotes(notes.filter((note) => note.date !== date), 'Note deleted') && editingDate === date) clearEdit()
   }
 

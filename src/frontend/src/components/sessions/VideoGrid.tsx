@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import i18n from '@/i18n'
 import {
   SimpleGrid,
   ActionIcon,
@@ -81,7 +82,7 @@ export default function VideoGrid({ session, onVideoUpdated, onVideoRemoved }: V
   }, [playingVideo])
 
   async function handleDelete(video: SessionVideo) {
-    if (!confirm('Delete this video?')) return
+    if (!confirm(i18n.t('confirm.deleteVideo'))) return
 
     setDeletingId(video.video_id)
 
