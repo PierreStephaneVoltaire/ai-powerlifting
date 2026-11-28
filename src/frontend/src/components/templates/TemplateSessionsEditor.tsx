@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import i18n from '@/i18n'
 import { Plus, Edit2, Trash2 } from 'lucide-react'
 import {
   Stack, Group, Title, Text, Paper, Badge, ActionIcon, SimpleGrid, Button, Box, Alert,
@@ -54,7 +55,7 @@ export function TemplateSessionsEditor({ sessions, onChange, disabled }: Props) 
   }
 
   function handleDelete(id: string, label: string) {
-    if (!confirm(`Delete session "${label || id}"?`)) return
+    if (!confirm(i18n.t('confirm.deleteTemplateSession', { name: label || id }))) return
     onChange(sessions.filter(s => s.id !== id))
   }
 

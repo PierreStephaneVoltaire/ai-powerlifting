@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Badge, Button, Card, Group, Loader, MultiSelect, Select, SegmentedControl, Stack, Text } from '@mantine/core'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/auth/AuthProvider'
 import {
   cancelRelationshipApi,
@@ -17,6 +18,7 @@ const PERMISSION_OPTIONS = ['profile', 'program', 'sessions', 'competition', 'fe
 type View = 'received' | 'sent' | 'history'
 
 function RequestCard({ item, view, competitions, currentRelationships, onChanged }: { item: RelationshipRequest; view: View; competitions: Array<{ master_id: string; name: string; start_date: string }>; currentRelationships: RelationshipRequest[]; onChanged: () => void }) {
+  const { t } = useTranslation()
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<'read' | 'write'>('write')
@@ -53,16 +55,17 @@ function RequestCard({ item, view, competitions, currentRelationships, onChanged
         <Text size="xs" c="dimmed">Permissions: {item.permissions.join(', ') || 'none'}</Text>
         {item.tied_competition_ids.length > 0 && <Text size="xs" c="dimmed">Competitions: {item.tied_competition_ids.join(', ')}</Text>}
         {error && <Alert color="red">{error}</Alert>}
-        {pending && view === 'received' && item.request_direction === 'coach_to_athlete' && <><Select label="Authorized scope" data={[{ value: 'read', label: 'Read only' }, { value: 'write', label: 'Read and write' }]} value={scope} onChange={value => setScope((value as 'read' | 'write') || 'write')} /><MultiSelect label="Authorized permissions" data={PERMISSION_OPTIONS} value={permissions} onChange={setPermissions} searchable /><MultiSelect label="Tied competition entries" data={competitions.map(competition => ({ value: competition.master_id, label: `${competition.name} (${competition.start_date})` }))} value={tied} onChange={setTied} searchable />{currentRelationships.length > 0 && <Select label="Replace current relationship (Athlete confirmation)" placeholder="Choose a current Coach or Handler" data={currentRelationships.map(current => ({ value: current.relationship_id, label: `${current.relationship_type} · ${current.recipient_person_pk} · ${current.expires_at ? new Date(current.expires_at).toLocaleDateString() : 'no expiry'}` }))} value={replacementId} onChange={setReplacementId} clearable />}</>}
-        {pending && view === 'received' && <Group><Button size="xs" loading={working} onClick={() => act('approve')}>Approve</Button><Button size="xs" color="red" variant="light" loading={working} onClick={() => act('reject')}>Reject</Button></Group>}
-        {pending && view === 'sent' && <Button size="xs" variant="light" loading={working} onClick={() => act('cancel')}>Cancel request</Button>}
-        {item.state === 'approved' && view === 'received' && <Button size="xs" color="red" variant="light" loading={working} onClick={() => act('revoke')}>Revoke</Button>}
+        {pending && view === 'received' && item.request_direction === 'coach_to_athlete' && <><Select label={t('sharing.authorizedScope')} data={[{ value: 'read', label: t('sharing.readOnly') }, { value: 'write', label: t('sharing.readAndWrite') }]} value={scope} onChange={value => setScope((value as 'read' | 'write') || 'write')} /><MultiSelect label={t('sharing.authorizedPermissions')} data={PERMISSION_OPTIONS} value={permissions} onChange={setPermissions} searchable /><MultiSelect label={t('sharing.linkedMeets')} data={competitions.map(competition => ({ value: competition.master_id, label: `${competition.name} (${competition.start_date})` }))} value={tied} onChange={setTied} searchable />{currentRelationships.length > 0 && <Select label={t('sharing.replaceLabel')} placeholder={t('sharing.replacePlaceholder')} data={currentRelationships.map(current => ({ value: current.relationship_id, label: `${current.relationship_type} · ${current.recipient_person_pk} · ${current.expires_at ? new Date(current.expires_at).toLocaleDateString() : 'no expiry'}` }))} value={replacementId} onChange={setReplacementId} clearable />}</>}
+        {pending && view === 'received' && <Group><Button size="xs" loading={working} onClick={() => act('approve')}>{t('sharing.approve')}</Button><Button size="xs" color="red" variant="light" loading={working} onClick={() => act('reject')}>{t('sharing.reject')}</Button></Group>}
+        {pending && view === 'sent' && <Button size="xs" variant="light" loading={working} onClick={() => act('cancel')}>{t('sharing.cancelRequest')}</Button>}
+        {item.state === 'approved' && view === 'received' && <Button size="xs" color="red" variant="light" loading={working} onClick={() => act('revoke')}>{t('sharing.revoke')}</Button>}
       </Stack>
     </Card>
   )
 }
 
 export function RelationshipInbox() {
+  const { t } = useTranslation()
   const { user, person_pk } = useAuth()
   const [view, setView] = useState<View>('received')
   const [data, setData] = useState<{ sent: RelationshipRequest[]; received: RelationshipRequest[]; history: RelationshipRequest[] }>({ sent: [], received: [], history: [] })
@@ -87,10 +90,10 @@ export function RelationshipInbox() {
   const currentRelationships = data.history.filter(item => item.state === 'approved' && item.active && item.relationship_type !== 'peer')
   return (
     <Stack gap="sm">
-      <SegmentedControl value={view} onChange={(value) => setView(value as View)} data={[{ value: 'received', label: 'Received' }, { value: 'sent', label: 'Sent' }, { value: 'history', label: 'History' }]} fullWidth />
+      <SegmentedControl value={view} onChange={(value) => setView(value as View)} data={[{ value: 'received', label: t('sharing.received') }, { value: 'sent', label: t('sharing.sent') }, { value: 'history', label: t('sharing.history') }]} fullWidth />
       {error && <Alert color="red" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
-      {notifications.some(notification => !notification.read_at) && <Card withBorder padding="sm"><Group justify="space-between"><Text size="sm" fw={600}>Notifications</Text><Button size="xs" variant="light" onClick={() => markNotificationsReadApi(notifications.filter(notification => !notification.read_at).map(notification => notification.notification_id)).then(() => void load())}>Mark all read</Button></Group><Stack gap={2}>{notifications.filter(notification => !notification.read_at).slice(0, 5).map(notification => <Text size="xs" key={notification.notification_id}>{typeof notification.payload?.message === 'string' ? notification.payload.message : notification.kind} · {new Date(notification.created_at).toLocaleString()}</Text>)}</Stack></Card>}
-      {loading ? <Loader size="sm" /> : items.length === 0 ? <Text size="sm" c="dimmed">No relationship requests.</Text> : items.map((item) => <RequestCard key={item.relationship_id} item={item} competitions={competitions} currentRelationships={currentRelationships.filter(current => current.athlete_mapped_pk === item.athlete_mapped_pk && current.relationship_type === item.relationship_type && current.relationship_id !== item.relationship_id)} view={view === 'history' ? (item.recipient_person_pk === person_pk ? 'received' : 'sent') : view} onChanged={() => void load()} />)}
+      {notifications.some(notification => !notification.read_at) && <Card withBorder padding="sm"><Group justify="space-between"><Text size="sm" fw={600}>{t('sharing.notifications')}</Text><Button size="xs" variant="light" onClick={() => markNotificationsReadApi(notifications.filter(notification => !notification.read_at).map(notification => notification.notification_id)).then(() => void load())}>{t('sharing.markAllRead')}</Button></Group><Stack gap={2}>{notifications.filter(notification => !notification.read_at).slice(0, 5).map(notification => <Text size="xs" key={notification.notification_id}>{typeof notification.payload?.message === 'string' ? notification.payload.message : notification.kind} · {new Date(notification.created_at).toLocaleString()}</Text>)}</Stack></Card>}
+      {loading ? <Loader size="sm" /> : items.length === 0 ? <Text size="sm" c="dimmed">{t('sharing.noRequests')}</Text> : items.map((item) => <RequestCard key={item.relationship_id} item={item} competitions={competitions} currentRelationships={currentRelationships.filter(current => current.athlete_mapped_pk === item.athlete_mapped_pk && current.relationship_type === item.relationship_type && current.relationship_id !== item.relationship_id)} view={view === 'history' ? (item.recipient_person_pk === person_pk ? 'received' : 'sent') : view} onChanged={() => void load()} />)}
     </Stack>
   )
 }

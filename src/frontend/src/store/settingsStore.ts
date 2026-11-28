@@ -3,9 +3,11 @@ import { persist } from 'zustand/middleware'
 import type { Sex } from '@powerlifting/types'
 import { normalizePlateInventory } from '@/utils/plateInventory'
 import { lbToKg } from '@/utils/units'
+import { applyLanguage, resolveInitialLanguage, type Language } from '@/i18n'
 
 export type Unit = 'kg' | 'lb'
 export type Theme = 'light' | 'dark' | 'system'
+export type { Language }
 type SessionsView = 'Month' | 'Agenda' | 'Compact'
 
 interface SettingsState {
@@ -14,15 +16,16 @@ interface SettingsState {
   barWeightCustomized: boolean
   sex: Sex
   theme: Theme
+  language: Language
   defaultSessionsView: SessionsView
   plateInventoryKg: number[]
   plateInventoryLb: number[]
 
-  // Actions
   toggleUnit: () => void
   setBarWeight: (kg: number) => void
   setSex: (sex: Sex) => void
   setTheme: (theme: Theme) => void
+  setLanguage: (language: Language) => void
   setDefaultSessionsView: (view: SessionsView) => void
   setPlateInventoryKg: (plates: number[]) => void
   setPlateInventoryLb: (plates: number[]) => void
@@ -72,6 +75,7 @@ export const useSettingsStore = create<SettingsState>()(
       barWeightCustomized: false,
       sex: 'male',
       theme: 'system',
+      language: resolveInitialLanguage(),
       defaultSessionsView: 'Agenda',
       plateInventoryKg: [],
       plateInventoryLb: [],
@@ -100,6 +104,11 @@ export const useSettingsStore = create<SettingsState>()(
         set({ theme })
       },
 
+      setLanguage: (language) => {
+        applyLanguage(language)
+        set({ language })
+      },
+
       setDefaultSessionsView: (defaultSessionsView) => set({ defaultSessionsView }),
 
       setPlateInventoryKg: (plates) => set({ plateInventoryKg: normalizePlateInventory(plates) }),
@@ -109,9 +118,11 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'pl-settings',
       onRehydrateStorage: () => (state) => {
-        // Apply theme on load
         if (state?.theme) {
           applyTheme(state.theme)
+        }
+        if (state?.language) {
+          applyLanguage(state.language)
         }
       },
     }

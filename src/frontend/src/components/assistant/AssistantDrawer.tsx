@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Drawer, Stack, Group, Paper, Text, Textarea, Button, Badge, Checkbox, Code, Loader, UnstyledButton, Alert } from '@mantine/core'
 import { ChevronDown, ChevronRight, Send, Square } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import {
   approveProposal,
   cancelJob,
@@ -42,20 +43,6 @@ function formatDiff(diff: unknown): string {
   return JSON.stringify(diff, null, 2)
 }
 
-function stateLabel(state: string) {
-  switch (state) {
-    case 'committed':
-    case 'applied':
-      return 'Applied'
-    case 'rejected':
-      return 'Rejected'
-    case 'failed':
-    case 'stale':
-      return 'Failed'
-  }
-  return state
-}
-
 function stateColor(state: string) {
   switch (state) {
     case 'pending':
@@ -71,10 +58,18 @@ function stateColor(state: string) {
 }
 
 function ProposalCard({ proposal, readOnly, onChange }: { proposal: AssistantProposal; readOnly?: boolean; onChange: (next: AssistantProposal) => void }) {
+  const { t } = useTranslation()
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pending = proposal.state === 'pending'
+
+  const labelForState = (state: string) => {
+    if (state === 'committed' || state === 'applied') return t('assistant.state.applied')
+    if (state === 'rejected') return t('assistant.state.rejected')
+    if (state === 'failed' || state === 'stale') return t('assistant.state.failed')
+    return state
+  }
 
   const decide = async (approve: boolean) => {
     setBusy(true)
@@ -94,8 +89,8 @@ function ProposalCard({ proposal, readOnly, onChange }: { proposal: AssistantPro
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm" fw={600}>{proposal.summary || proposal.operation}</Text>
           <Group gap={4} wrap="nowrap">
-            {proposal.destructive && <Badge color="red" variant="light">Destructive</Badge>}
-            <Badge color={stateColor(proposal.state)} variant="light">{stateLabel(proposal.state)}</Badge>
+            {proposal.destructive && <Badge color="red" variant="light">{t('assistant.destructiveBadge')}</Badge>}
+            <Badge color={stateColor(proposal.state)} variant="light">{labelForState(proposal.state)}</Badge>
           </Group>
         </Group>
         <Code block style={{ ...wrapText, maxHeight: '40dvh', overflowY: 'auto', overflowX: 'hidden' }}>{formatDiff(proposal.diff)}</Code>
@@ -103,12 +98,12 @@ function ProposalCard({ proposal, readOnly, onChange }: { proposal: AssistantPro
           <Checkbox
             checked={confirmed}
             onChange={(event) => setConfirmed(event.currentTarget.checked)}
-            label={`Delete target ${proposal.target_id}.`}
+            label={t('assistant.destructiveConfirm', { target: proposal.target_id })}
           />
         )}
         {(proposal.state === 'failed' || proposal.state === 'stale') && (
           <Stack gap={2}>
-            <Text size="sm" fw={600} c="red">Approved, but the write failed</Text>
+            <Text size="sm" fw={600} c="red">{t('assistant.writeFailed')}</Text>
             {proposal.commit_error && <Text size="xs" c="red" style={wrapText}>{proposal.commit_error}</Text>}
           </Stack>
         )}
@@ -116,10 +111,10 @@ function ProposalCard({ proposal, readOnly, onChange }: { proposal: AssistantPro
         {pending && (
           <Group gap="xs">
             <Button size="xs" color={proposal.destructive ? 'red' : undefined} loading={busy} disabled={readOnly || (proposal.destructive && !confirmed)} onClick={() => decide(true)}>
-              Approve
+              {t('assistant.approve')}
             </Button>
             <Button size="xs" variant="default" disabled={busy || readOnly} onClick={() => decide(false)}>
-              Reject
+              {t('assistant.reject')}
             </Button>
           </Group>
         )}
@@ -129,6 +124,7 @@ function ProposalCard({ proposal, readOnly, onChange }: { proposal: AssistantPro
 }
 
 export default function AssistantDrawer({ opened, onClose, scope, context, readOnly, conversationId, onApplied }: AssistantDrawerProps) {
+  const { t } = useTranslation()
   const [turns, setTurns] = useState<AssistantHistoryTurn[]>([])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [message, setMessage] = useState('')
@@ -277,12 +273,12 @@ export default function AssistantDrawer({ opened, onClose, scope, context, readO
       onClose={onClose}
       position="right"
       size="lg"
-      title="Assistant"
+      title={t('assistant.title')}
       styles={{ content: { display: 'flex', flexDirection: 'column' }, body: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } }}
     >
       <Stack gap="md" style={{ flex: 1, minHeight: 0 }}>
         <Stack gap="md" ref={scroller} onScroll={onScroll} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
-        {turns.length === 0 && <Text size="sm" c="dimmed">No turns yet.</Text>}
+        {turns.length === 0 && <Text size="sm" c="dimmed">{t('assistant.empty')}</Text>}
         <Stack gap={4}>
           {turns.map((turn) => (
             <Paper key={turn.id} withBorder p="xs" radius="sm">
@@ -319,10 +315,10 @@ export default function AssistantDrawer({ opened, onClose, scope, context, readO
             <AssistantProgress progress={job.progress} running={running} activity={activity} />
             {running && (
               <Group gap="xs" justify="space-between" wrap="nowrap">
-                <Button size="compact-xs" variant="default" leftSection={<Square size={12} />} onClick={() => void stop()}>Stop</Button>
+                <Button size="compact-xs" variant="default" leftSection={<Square size={12} />} onClick={() => void stop()}>{t('common.stop')}</Button>
               </Group>
             )}
-            {job.status === 'cancelled' && <Text size="sm" c="dimmed">Stopped</Text>}
+            {job.status === 'cancelled' && <Text size="sm" c="dimmed">{t('common.stopped')}</Text>}
             {job.result?.content && <Text size="sm" style={wrapText}>{job.result.content}</Text>}
             {job.status === 'failed' && job.error && <Alert color="red">{job.error}</Alert>}
             {job.proposals.map((proposal) => (
@@ -337,7 +333,7 @@ export default function AssistantDrawer({ opened, onClose, scope, context, readO
         {!conversationId && <Textarea
           value={message}
           onChange={(event) => setMessage(event.currentTarget.value)}
-          placeholder="Write your request."
+          placeholder={t('assistant.placeholder')}
           autosize
           minRows={2}
           maxRows={6}
@@ -346,7 +342,7 @@ export default function AssistantDrawer({ opened, onClose, scope, context, readO
         />}
         {!conversationId && <Group justify="flex-end">
           <Button leftSection={<Send size={16} />} onClick={() => void send()} loading={sending} disabled={readOnly || !message.trim() || running}>
-            Send
+            {t('common.send')}
           </Button>
         </Group>}
       </Stack>

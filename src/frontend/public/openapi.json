@@ -1,0 +1,392 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NoLift Public Read-Only API",
+    "version": "1.0.0",
+    "summary": "Unauthenticated read-only endpoints for public lifter search, profiles, federations, and athlete-published training/analysis data.",
+    "description": "Documents only the public, unauthenticated, read-only GET endpoints of NoLift. All mutating requests and unpublished or private athlete data are rejected by server-side authorization. Pass an athlete's `athlete_pk` (obtained from `GET /api/profiles/{nickname}`) in the `X-Selected-Athlete-Pk` header to read domains that the athlete explicitly published."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Current deployment API origin"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Directory",
+      "description": "Always-public profile search, approved tags, profile lookup, and master federations."
+    },
+    {
+      "name": "Published Athlete Data",
+      "description": "Read-only training and analytics endpoints accessible when an athlete explicitly publishes the corresponding domain on a public profile."
+    }
+  ],
+  "components": {
+    "parameters": {
+      "SelectedAthleteHeader": {
+        "name": "X-Selected-Athlete-Pk",
+        "in": "header",
+        "required": true,
+        "description": "The `athlete_pk` returned by `GET /api/profiles/{nickname}`.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_#-]{1,128}$"
+        }
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "null" },
+          "error": { "type": "string" }
+        }
+      },
+      "PublicProfileSummary": {
+        "type": "object",
+        "properties": {
+          "squat_kg": { "type": ["number", "null"] },
+          "bench_kg": { "type": ["number", "null"] },
+          "deadlift_kg": { "type": ["number", "null"] },
+          "total_kg": { "type": ["number", "null"] },
+          "bodyweight_kg": { "type": ["number", "null"] },
+          "dots": { "type": ["number", "null"] }
+        }
+      },
+      "PublicProfile": {
+        "type": "object",
+        "required": ["athlete_pk", "nickname", "display_name", "profile_visibility", "tags"],
+        "properties": {
+          "athlete_pk": { "type": "string" },
+          "nickname": { "type": "string" },
+          "display_name": { "type": "string" },
+          "avatar_url": { "type": ["string", "null"] },
+          "bio": { "type": "string" },
+          "profile_visibility": { "type": "string", "enum": ["public", "private"] },
+          "public_training_summary_enabled": { "type": "boolean" },
+          "sessions_public": { "type": "boolean" },
+          "is_self": { "type": "boolean" },
+          "roles": { "type": "array", "items": { "type": "string" } },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "federations": { "type": "array", "items": { "type": "string" } },
+          "federation": { "type": ["string", "null"] },
+          "weight_class_kg": { "type": ["number", "null"] },
+          "practicing_for": { "type": ["string", "null"] },
+          "sex": { "type": ["string", "null"], "enum": ["male", "female", null] },
+          "summary": { "$ref": "#/components/schemas/PublicProfileSummary" },
+          "lift_videos": { "type": "array", "items": { "type": "object" } },
+          "lift_profiles": { "type": "array", "items": { "type": "object" } }
+        }
+      },
+      "TagCatalogEntry": {
+        "type": "object",
+        "properties": {
+          "tag": { "type": "string" },
+          "status": { "type": "string", "enum": ["approved", "pending", "rejected"] }
+        }
+      },
+      "MasterFederation": {
+        "type": "object",
+        "properties": {
+          "pk": { "type": "string" },
+          "name": { "type": "string" },
+          "abbreviation": { "type": ["string", "null"] },
+          "region": { "type": ["string", "null"] },
+          "website_url": { "type": ["string", "null"] },
+          "status": { "type": "string" },
+          "has_standards": { "type": "boolean" },
+          "standard_unit": { "type": ["string", "null"] },
+          "standards": { "type": "object" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/profiles/search": {
+      "get": {
+        "tags": ["Directory"],
+        "operationId": "searchPublicProfiles",
+        "summary": "Search public Athlete and Coach profiles",
+        "parameters": [
+          { "name": "q", "in": "query", "description": "Case-insensitive substring matched against display name or handle.", "schema": { "type": "string" } },
+          { "name": "tag", "in": "query", "description": "Approved profile tag filter. May be repeated.", "schema": { "type": "string" } },
+          { "name": "tag_mode", "in": "query", "description": "Whether multiple `tag` parameters match all (`and`) or any (`or`).", "schema": { "type": "string", "enum": ["and", "or"], "default": "and" } },
+          { "name": "federation", "in": "query", "description": "Federation key filter (from `GET /api/federations`). May be repeated.", "schema": { "type": "string" } },
+          { "name": "role", "in": "query", "description": "Filter by profile role.", "schema": { "type": "string", "enum": ["athlete", "coach"] } },
+          { "name": "cursor", "in": "query", "description": "Opaque cursor from `data.next_cursor` for pagination (20 items per page).", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching public profiles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "profiles": { "type": "array", "items": { "$ref": "#/components/schemas/PublicProfile" } },
+                        "next_cursor": { "type": ["string", "null"] }
+                      }
+                    },
+                    "error": { "type": "null" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/tags": {
+      "get": {
+        "tags": ["Directory"],
+        "operationId": "listProfileTags",
+        "summary": "List profile tags in the catalog",
+        "description": "Returns tag catalog entries. Filter for `status === \"approved\"` to obtain valid search filter tags.",
+        "responses": {
+          "200": {
+            "description": "Tag catalog entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/TagCatalogEntry" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/{nickname}": {
+      "get": {
+        "tags": ["Directory"],
+        "operationId": "getPublicProfile",
+        "summary": "Get a single public profile by nickname",
+        "parameters": [
+          { "name": "nickname", "in": "path", "required": true, "description": "Public handle / nickname.", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public profile record including published summary, videos, and lift profiles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "$ref": "#/components/schemas/PublicProfile" },
+                    "error": { "type": "null" }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile does not exist or is private",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/federations": {
+      "get": {
+        "tags": ["Directory"],
+        "operationId": "listFederations",
+        "summary": "List active master powerlifting federations and qualification standards",
+        "parameters": [
+          { "name": "country", "in": "query", "description": "Optional region/country filter (e.g. `CA`, `US`). Global federations are included.", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active federations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/MasterFederation" } },
+                    "error": { "type": "null" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/programs/current": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "getPublishedCurrentProgram",
+        "summary": "Get a public athlete's current-block program and sessions",
+        "description": "Accessible only when the athlete has published the `program` and `sessions` domains (`sessions_public: true`). Private block notes are excluded.",
+        "parameters": [{ "$ref": "#/components/parameters/SelectedAthleteHeader" }],
+        "responses": {
+          "200": {
+            "description": "Current-block program object including phases and sessions",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "object" }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/analytics/blocks": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "listPublishedAnalyticsBlocks",
+        "summary": "List training blocks available for deterministic analysis",
+        "description": "Accessible only when the athlete has published the `analytics` domain (`public_training_summary_enabled: true`).",
+        "parameters": [{ "$ref": "#/components/parameters/SelectedAthleteHeader" }],
+        "responses": {
+          "200": {
+            "description": "Block index entries",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "type": "object" } }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Analytics domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/analytics/blocks/{blockKey}/analysis": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "getPublishedBlockAnalysis",
+        "summary": "Get deterministic block analysis bundle for a published athlete",
+        "description": "Accessible only when the athlete has published the `analytics` domain. Unauthenticated callers cannot trigger `refresh=true`.",
+        "parameters": [
+          { "$ref": "#/components/parameters/SelectedAthleteHeader" },
+          { "name": "blockKey", "in": "path", "required": true, "description": "Block key from `/analytics/blocks` or `current`.", "schema": { "type": "string" } },
+          { "name": "cacheOnly", "in": "query", "description": "Return cached bundle only if true.", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deterministic block analysis bundle (`weekly` + `historical`)",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "object" }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Analytics domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/analytics/analysis/weekly": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "getPublishedWeeklyAnalysis",
+        "summary": "Get deterministic weekly analysis for a published athlete",
+        "description": "Accessible only when the athlete has published the `analytics` domain.",
+        "parameters": [
+          { "$ref": "#/components/parameters/SelectedAthleteHeader" },
+          { "name": "weeks", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "block", "in": "query", "schema": { "type": "string", "default": "current" } },
+          { "name": "refDate", "in": "query", "description": "Reference ISO date (`YYYY-MM-DD`).", "schema": { "type": "string", "format": "date" } },
+          { "name": "weekStart", "in": "query", "schema": { "type": "integer" } },
+          { "name": "weekEnd", "in": "query", "schema": { "type": "integer" } },
+          { "name": "windowStart", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "windowEnd", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deterministic weekly analysis payload",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "object" }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Analytics domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/maxes/current": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "getPublishedMaxes",
+        "summary": "Get target maxes and max history for a published athlete",
+        "description": "Accessible only when the athlete has published the `performance` domain.",
+        "parameters": [{ "$ref": "#/components/parameters/SelectedAthleteHeader" }],
+        "responses": {
+          "200": {
+            "description": "Target maxes and dated max history",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "object" }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Performance domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/competitions": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "getPublishedCompetitions",
+        "summary": "Get competition entries for a published athlete",
+        "description": "Accessible only when the athlete has published the `competition` domain.",
+        "parameters": [
+          { "$ref": "#/components/parameters/SelectedAthleteHeader" },
+          { "name": "country", "in": "query", "schema": { "type": "string" } },
+          { "name": "state", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Athlete competition entries",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "type": "object" } }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Competition domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/weight/current": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "getPublishedWeightLog",
+        "summary": "Get dated bodyweight log for a published athlete",
+        "description": "Accessible only when the athlete has published the `weight-log` domain.",
+        "parameters": [{ "$ref": "#/components/parameters/SelectedAthleteHeader" }],
+        "responses": {
+          "200": {
+            "description": "Dated bodyweight log",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "object" }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Weight-log domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/goals": {
+      "get": {
+        "tags": ["Published Athlete Data"],
+        "operationId": "getPublishedGoals",
+        "summary": "Get goals for a published athlete",
+        "description": "Accessible only when the athlete has published the `goals` domain.",
+        "parameters": [{ "$ref": "#/components/parameters/SelectedAthleteHeader" }],
+        "responses": {
+          "200": {
+            "description": "Athlete goals",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "data": { "type": "array", "items": { "type": "object" } }, "error": { "type": "null" } } } } }
+          },
+          "401": {
+            "description": "Goals domain not published by this athlete",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    }
+  }
+}
