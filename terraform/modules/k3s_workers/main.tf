@@ -34,6 +34,7 @@ resource "aws_subnet" "workers" {
   availability_zone       = each.key
   cidr_block              = cidrsubnet(local.vpc_cidr, 8, each.value)
   map_public_ip_on_launch = false
+  tags                    = { NoLiftPool = "k3s" }
 }
 resource "aws_route_table" "workers" {
   lifecycle { prevent_destroy = true }
@@ -59,6 +60,7 @@ resource "aws_security_group" "workers" {
   lifecycle { prevent_destroy = true }
   name   = "nolift-k3s-workers"
   vpc_id = aws_vpc.workers.id
+  tags   = { NoLiftPool = "k3s" }
   egress {
     from_port   = 0
     to_port     = 0
@@ -68,8 +70,9 @@ resource "aws_security_group" "workers" {
 }
 resource "aws_iam_role" "workers" {
   lifecycle { prevent_destroy = true }
-  name               = "nolift-k3s-workers"
-  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }] })
+  name                 = "nolift-k3s-workers"
+  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/nolift-workload-boundary"
+  assume_role_policy   = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }] })
 }
 resource "aws_iam_role_policy_attachment" "ssm" {
   lifecycle { prevent_destroy = true }
@@ -78,8 +81,23 @@ resource "aws_iam_role_policy_attachment" "ssm" {
 }
 resource "aws_iam_role_policy" "parameters" {
   lifecycle { prevent_destroy = true }
-  role   = aws_iam_role.workers.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["ssm:GetParameter", "ssm:GetParameters"], Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/nolift/k3s/*" }] })
+  role = aws_iam_role.workers.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters"]
+        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/nolift/k3s/*"
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["kms:Decrypt", "kms:DescribeKey"]
+        Resource  = "arn:aws:kms:${var.region}:${data.aws_caller_identity.current.account_id}:key/*"
+        Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } }
+      },
+    ]
+  })
 }
 resource "aws_iam_instance_profile" "workers" {
   lifecycle { prevent_destroy = true }
@@ -89,9 +107,14 @@ resource "aws_iam_instance_profile" "workers" {
 resource "aws_launch_template" "workers" {
   lifecycle { prevent_destroy = true }
   name_prefix                          = "nolift-k3s-worker-"
+  tags                                 = { Name = "nolift-k3s-workers" }
   image_id                             = data.aws_ssm_parameter.ami.value
   instance_initiated_shutdown_behavior = "terminate"
   iam_instance_profile { name = aws_iam_instance_profile.workers.name }
+  tag_specifications {
+    resource_type = "instance"
+    tags          = { Name = "nolift-k3s-worker" }
+  }
   network_interfaces {
     associate_public_ip_address = false
     device_index                = 0

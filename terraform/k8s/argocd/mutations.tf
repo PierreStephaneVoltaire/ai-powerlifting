@@ -1,8 +1,13 @@
+data "aws_ssm_parameter" "csp_media_base_url" {
+  name = "/powerlifting/media/cloudfront-base-url"
+}
+
 locals {
   hosts = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, argocd = var.argocd_domain }
   private_values = {
     app_domain             = var.app_domain
     auth_domain            = var.auth_domain
+    csp_media_origin       = regex("^https://[a-z0-9.-]+", nonsensitive(data.aws_ssm_parameter.csp_media_base_url.value))
     llm_domain             = var.llm_domain
     region                 = var.region
     dataset_bucket         = var.dataset_bucket
@@ -63,5 +68,15 @@ locals {
     }
   ] }
 
-  mutations = { for app in local.apps : app => concat(local.workload_patches[app], local.route_patches[app], local.policy_patches[app], local.waypoint_patches[app]) }
+  edge_csp_patches = { for app, docs in local.docs : app => [
+    for doc in docs : {
+      target = { kind = "SnippetsFilter", name = doc.metadata.name }
+      patch = yamlencode([{ op = "replace", path = "/spec/snippets/0/value", value = replace(
+        replace(doc.spec.snippets[0].value, "${local.marker}auth_domain", local.private_values.auth_domain),
+        "${local.marker}csp_media_origin", local.private_values.csp_media_origin
+      ) }])
+    } if doc.kind == "SnippetsFilter" && doc.metadata.name == "edge-headers"
+  ] }
+
+  mutations = { for app in local.apps : app => concat(local.workload_patches[app], local.route_patches[app], local.edge_csp_patches[app], local.policy_patches[app], local.waypoint_patches[app]) }
 }

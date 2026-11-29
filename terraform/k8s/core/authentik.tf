@@ -1,10 +1,14 @@
 locals {
   authentik_version          = "2026.5.3"
   authentik_bootstrap_script = <<-EOT
-    import os, sys, django
+    import os, django
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "authentik.root.settings")
     django.setup()
     from authentik.core.models import User, Token
+
+    password = os.environ["AUTHENTIK_BOOTSTRAP_PASSWORD"]
+    if not password:
+        raise ValueError("AUTHENTIK_BOOTSTRAP_PASSWORD must be non-empty")
 
     user, created = User.objects.get_or_create(
         username="akadmin",
@@ -15,7 +19,7 @@ locals {
         },
     )
     if created:
-        user.set_password(os.environ.get("AUTHENTIK_BOOTSTRAP_PASSWORD", "authentik"))
+        user.set_password(password)
         user.save()
 
     token, tok_created = Token.objects.get_or_create(
@@ -26,8 +30,6 @@ locals {
     if tok_created:
         token.key = os.environ["AUTHENTIK_BOOTSTRAP_TOKEN"]
         token.save()
-
-    print("TOKEN:" + token.key)
   EOT
 }
 

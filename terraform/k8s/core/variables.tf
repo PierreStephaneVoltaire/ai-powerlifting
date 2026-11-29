@@ -112,11 +112,6 @@ variable "metrics_retention_days" {
   type = number
 }
 
-variable "grafana_admin_password" {
-  type      = string
-  sensitive = true
-}
-
 variable "authentik_client_secret" {
   type      = string
   sensitive = true

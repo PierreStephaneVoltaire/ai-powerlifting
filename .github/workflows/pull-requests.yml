@@ -37,8 +37,8 @@ jobs:
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
       node: ${{ steps.filter.outputs.node }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: .github/image-filters.yml
@@ -66,11 +66,11 @@ jobs:
       matrix:
         image: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         if: ${{ contains(fromJSON('["powerlifting-analytics","powerlifting-imports","powerlifting-rankings"]'), matrix.image) }}
       - name: Test Rust service
         if: ${{ contains(fromJSON('["powerlifting-analytics","powerlifting-imports","powerlifting-rankings"]'), matrix.image) }}
@@ -80,7 +80,7 @@ jobs:
           CARGO_INCREMENTAL: '0'
         run: cd "src/services/${IMAGE#powerlifting-}" && cargo test --locked
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         if: ${{ contains(fromJSON('["powerlifting-calculations","powerlifting-weight-log","powerlifting-goals","powerlifting-export","powerlifting-templates","powerlifting-lift-profiles","powerlifting-federation","powerlifting-performance","powerlifting-assistant"]'), matrix.image) }}
         with:
           go-version: '1.26'
@@ -93,7 +93,7 @@ jobs:
           cd "src/services/$directory"
           go test ./...
 
-      - uses: hashicorp/setup-packer@v3
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3
         with:
           version: 1.13.x
       - working-directory: docker
@@ -111,10 +111,10 @@ jobs:
     if: ${{ needs.changes.outputs.node == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
           cache: npm
@@ -137,8 +137,8 @@ jobs:
       matrix:
         directory: [terraform, terraform/ci-access, terraform/security, terraform/k8s/core, terraform/k8s/perms, terraform/k8s/network, terraform/k8s/mesh, terraform/k8s/app, terraform/k8s/modules/workload-aws, terraform/coach]
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
           terraform_version: 1.15.x
       - working-directory: ${{ matrix.directory }}
@@ -153,5 +153,5 @@ jobs:
     if: ${{ needs.changes.outputs.terraform == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: python3 -m compileall -q src/lambda

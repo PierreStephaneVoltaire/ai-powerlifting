@@ -15,7 +15,7 @@ resource "aws_subnet" "nat" {
   vpc_id            = aws_vpc.workers.id
   availability_zone = var.azs[0]
   cidr_block        = cidrsubnet(local.vpc_cidr, 8, 255)
-  tags              = { Name = "nolift-k3s-nat" }
+  tags              = { Name = "nolift-k3s-nat", NoLiftPool = "k3s" }
 }
 
 resource "aws_route_table" "nat" {
@@ -37,6 +37,7 @@ resource "aws_security_group" "nat" {
   lifecycle { prevent_destroy = true }
   name   = "nolift-k3s-fck-nat"
   vpc_id = aws_vpc.workers.id
+  tags   = { NoLiftPool = "k3s" }
   ingress {
     from_port   = 0
     to_port     = 0

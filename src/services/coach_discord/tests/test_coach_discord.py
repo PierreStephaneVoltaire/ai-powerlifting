@@ -1,7 +1,9 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
+from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 
 from services.coach_discord.app import create_app
@@ -23,10 +25,16 @@ class Directory:
 
 
 class FakeTable:
+    class ConditionalCheckFailedException(Exception):
+        pass
+
     def __init__(self, items=None):
         self.items = {(item["pk"], item["sk"]): item for item in items or []}
+        self.meta = SimpleNamespace(client=SimpleNamespace(exceptions=self))
 
-    def put_item(self, Item):
+    def put_item(self, Item, ConditionExpression):
+        if (Item["pk"], Item["sk"]) in self.items:
+            raise self.ConditionalCheckFailedException()
         self.items[(Item["pk"], Item["sk"])] = dict(Item)
 
     def get_item(self, Key):
@@ -41,8 +49,37 @@ class FakeTable:
             items = [item for item in items if item.get("status") == wanted]
         return {"Items": items}
 
-    def update_item(self, Key, UpdateExpression, ExpressionAttributeNames, ExpressionAttributeValues):
-        self.items[(Key["pk"], Key["sk"])]["status"] = ExpressionAttributeValues[":inactive"]
+    def update_item(self, Key, UpdateExpression, ExpressionAttributeValues, ExpressionAttributeNames=None, ConditionExpression=None):
+        item = self.items[(Key["pk"], Key["sk"])]
+        if UpdateExpression == "SET config_json = :config":
+            expected = ConditionExpression.get_expression()["values"][1]
+            if item["config_json"] != expected:
+                raise self.ConditionalCheckFailedException()
+            item["config_json"] = ExpressionAttributeValues[":config"]
+        else:
+            item["status"] = ExpressionAttributeValues[":inactive"]
+
+
+class FakeSSM:
+    class ParameterAlreadyExists(Exception):
+        pass
+
+    def __init__(self):
+        self.parameters = {}
+        self.exceptions = self
+
+    def put_parameter(self, *, Name, Value, Type, Tier):
+        assert Type == "SecureString" and Tier == "Standard"
+        if Name in self.parameters:
+            raise self.ParameterAlreadyExists()
+        self.parameters[Name] = Value
+
+    def get_parameter(self, *, Name, WithDecryption):
+        assert WithDecryption is True
+        return {"Parameter": {"Value": self.parameters[Name]}}
+
+    def delete_parameter(self, *, Name):
+        self.parameters.pop(Name, None)
 
 
 class FakeGateway:
@@ -113,7 +150,7 @@ class FakeMessage:
 
 
 def store_with(items=None):
-    return RegistrationStore("if-webhooks", "powerlifting", "ca-central-1", table=FakeTable(items))
+    return RegistrationStore("if-webhooks", "powerlifting", "ca-central-1", table=FakeTable(items), ssm=FakeSSM())
 
 
 def test_store_writes_if_webhooks_items_under_its_own_partition():
@@ -121,7 +158,9 @@ def test_store_writes_if_webhooks_items_under_its_own_partition():
     registration = store.create(Registration(label="workout", bot_token="bot", channel_id="42"))
     item = store.table.items[("powerlifting", registration.webhook_id)]
     assert item["platform"] == "discord" and item["status"] == "active"
-    assert json.loads(item["config_json"]) == {"bot_token": "bot", "channel_id": "42"}
+    parameter = f"/nolift/discord/webhooks/{registration.webhook_id}"
+    assert json.loads(item["config_json"]) == {"bot_token_ssm_param": parameter, "channel_id": "42"}
+    assert store.ssm.parameters == {parameter: "bot"}
     assert store.get(registration.webhook_id).bot_token == "bot"
 
 
@@ -132,8 +171,50 @@ def test_store_ignores_other_partitions_activity_rows_and_inactive_on_startup_li
         {"pk": "powerlifting", "sk": "wh_on", "webhook_id": "wh_on", "platform": "discord", "label": "workout", "status": "active", "conversation_id": "c", "created_at": "t", "config_json": json.dumps({"bot_token": "b", "channel_id": "2"})},
         {"pk": "powerlifting", "sk": "wh_off", "webhook_id": "wh_off", "platform": "discord", "label": "old", "status": "inactive", "conversation_id": "c", "created_at": "t", "config_json": json.dumps({"bot_token": "b", "channel_id": "3"})},
     ])
-    assert [r.webhook_id for r in store.list(active_only=True)] == ["wh_on"]
+    assert [(r.webhook_id, r.bot_token) for r in store.list(active_only=True)] == [("wh_on", "b")]
+    assert store.ssm.parameters == {"/nolift/discord/webhooks/wh_on": "b"}
+    assert json.loads(store.table.items[("powerlifting", "wh_on")]["config_json"]) == {
+        "bot_token_ssm_param": "/nolift/discord/webhooks/wh_on",
+        "channel_id": "2",
+    }
     assert sorted(r.webhook_id for r in store.list()) == ["wh_off", "wh_on"]
+    assert "/nolift/discord/webhooks/wh_if" not in store.ssm.parameters
+
+
+def test_legacy_token_remains_available_until_migration_can_complete(monkeypatch):
+    item = {"pk": "powerlifting", "sk": "wh_old", "webhook_id": "wh_old", "platform": "discord", "label": "old",
+            "status": "active", "conversation_id": "c", "created_at": "t",
+            "config_json": json.dumps({"bot_token": "legacy", "channel_id": "42", "extra": "kept"})}
+    store = store_with([item])
+
+    def unavailable(**kwargs):
+        raise ClientError({"Error": {"Code": "AccessDeniedException"}}, "PutParameter")
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(store.ssm, "put_parameter", unavailable)
+        assert store.get("wh_old").bot_token == "legacy"
+        assert json.loads(item["config_json"])["bot_token"] == "legacy"
+
+    store.ssm.parameters["/nolift/discord/webhooks/wh_old"] = "legacy"
+    assert store.get("wh_old").bot_token == "legacy"
+    assert json.loads(item["config_json"]) == {
+        "bot_token_ssm_param": "/nolift/discord/webhooks/wh_old",
+        "channel_id": "42",
+        "extra": "kept",
+    }
+
+
+def test_create_cleans_up_ssm_parameter_when_table_write_fails():
+    existing = {"pk": "powerlifting", "sk": "wh_dup", "webhook_id": "wh_dup", "platform": "discord", "label": "dup",
+                "status": "active", "conversation_id": "c", "created_at": "t",
+                "config_json": json.dumps({"bot_token_ssm_param": "/nolift/discord/webhooks/wh_dup", "channel_id": "42"})}
+    store = store_with([existing])
+    try:
+        store.create(Registration(label="dup", bot_token="secret", channel_id="42", webhook_id="wh_dup"))
+        assert False
+    except FakeTable.ConditionalCheckFailedException:
+        pass
+    assert "/nolift/discord/webhooks/wh_dup" not in store.ssm.parameters
 
 
 def client_with(store, gateway):

@@ -66,8 +66,8 @@ This ADR locks the exact **$0/month**, low-regression hardening scope complement
 2. **Authentik bootstrap token leak & default password (`terraform/k8s/core/authentik.tf`)**:
    - Remove `print("TOKEN:" + token.key)` so the Authentik superuser API token is never written to container logs or Loki.
    - Remove the `"authentik"` default fallback password (`os.environ["AUTHENTIK_BOOTSTRAP_PASSWORD"]`, failing closed if unset or empty).
-3. **Grafana admin password via SSM Parameter Store → K8s Secret (`terraform/k8s/core/grafana.tf`)**:
-   - Source Grafana's admin password from an SSM Parameter Store `SecureString` (`data.aws_ssm_parameter`) into a `kubernetes_secret_v1` referenced via `value_from.secret_key_ref` instead of a plaintext Deployment `env.value`. Keep Grafana `ClusterIP`-only.
+3. **Grafana admin password via Terraform-managed SSM Parameter Store → K8s Secret (`terraform/k8s/core/grafana.tf`)**:
+   - Generate Grafana's admin password via `random_password`, store it as an SSM Parameter Store `SecureString` (`/powerlifting/grafana/admin_password`, matching `assistant_postgres.tf` and `litellm_postgres.tf`), and pass it into the pod via `kubernetes_secret_v1` `value_from.secret_key_ref` instead of a plaintext Deployment `env.value`. Keep Grafana `ClusterIP`-only.
 
 ### 2.3 IAM, RBAC, and CI supply-chain hardening
 

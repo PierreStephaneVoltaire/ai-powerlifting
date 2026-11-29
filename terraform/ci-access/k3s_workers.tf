@@ -11,9 +11,55 @@ resource "aws_iam_role_policy" "k3s_workers" {
           "ec2:CreateSubnet", "ec2:ModifySubnetAttribute", "ec2:CreateRouteTable", "ec2:CreateRoute", "ec2:ReplaceRoute", "ec2:DeleteRoute", "ec2:AssociateRouteTable", "ec2:ReplaceRouteTableAssociation",
           "ec2:CreateVpcEndpoint", "ec2:ModifyVpcEndpoint", "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress", "ec2:RevokeSecurityGroupIngress",
           "ec2:AuthorizeSecurityGroupEgress", "ec2:RevokeSecurityGroupEgress", "ec2:CreateLaunchTemplate", "ec2:CreateLaunchTemplateVersion",
-          "ec2:ModifyLaunchTemplate", "ec2:CreateTags", "ec2:DeleteTags", "ec2:RunInstances"
+          "ec2:ModifyLaunchTemplate", "ec2:CreateTags", "ec2:DeleteTags"
         ]
         Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = "ec2:RunInstances"
+        Resource = [
+          "arn:aws:ec2:${var.region}::image/*",
+          "arn:aws:ec2:${var.region}:${local.account}:network-interface/*",
+          "arn:aws:ec2:${var.region}:${local.account}:spot-instances-request/*",
+          "arn:aws:ec2:${var.region}:${local.account}:volume/*",
+        ]
+        Condition = { StringEquals = { "ec2:Region" = var.region } }
+      },
+      {
+        Effect = "Allow"
+        Action = "ec2:RunInstances"
+        Resource = [
+          "arn:aws:ec2:${var.region}:${local.account}:security-group/*",
+          "arn:aws:ec2:${var.region}:${local.account}:subnet/*",
+        ]
+        Condition = { StringEquals = { "ec2:Region" = var.region, "aws:ResourceTag/NoLiftPool" = "k3s" } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ec2:RunInstances"
+        Resource = "arn:aws:ec2:${var.region}:${local.account}:launch-template/*"
+        Condition = {
+          StringEquals = { "ec2:Region" = var.region, "aws:ResourceTag/Name" = "nolift-k3s-workers" }
+        }
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ec2:RunInstances"
+        Resource = "arn:aws:ec2:${var.region}:${local.account}:instance/*"
+        Condition = {
+          ArnLike      = { "ec2:LaunchTemplate" = "arn:aws:ec2:${var.region}:${local.account}:launch-template/*" }
+          StringEquals = { "ec2:Region" = var.region, "aws:RequestTag/Name" = "nolift-k3s-worker" }
+        }
+      },
+      {
+        Effect   = "Allow"
+        Action   = "ec2:RunInstances"
+        Resource = "arn:aws:ec2:${var.region}:${local.account}:instance/*"
+        Condition = {
+          Null         = { "ec2:LaunchTemplate" = "true" }
+          StringEquals = { "ec2:Region" = var.region, "aws:RequestTag/Name" = "nolift-k3s-fck-nat", "ec2:InstanceType" = "t4g.nano" }
+        }
       },
       {
         Effect    = "Allow"

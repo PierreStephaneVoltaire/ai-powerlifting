@@ -35,7 +35,7 @@ func decider(cfg config.Config) decision.Decider {
 		slog.Warn("OPENAI_API_KEY is not set; semantic decisions always miss")
 		return decision.Miss{}
 	}
-	return decision.OpenAI{URL: cfg.DecisionsURL, Key: cfg.OpenAIKey, Model: cfg.DecisionModel, MinConfidence: cfg.MinConfidence, HTTP: &http.Client{}}
+	return decision.OpenAI{URL: cfg.DecisionsURL, Key: cfg.OpenAIKey, Model: cfg.DecisionModel, MinConfidence: cfg.MinConfidence, HTTP: &http.Client{Timeout: 30 * time.Second}}
 }
 
 func run() error {

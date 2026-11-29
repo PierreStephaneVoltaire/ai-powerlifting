@@ -7,6 +7,8 @@ import { coachUrl } from './coachUrl'
 
 type Operation = { name: string; domain: string }
 const SERVICE_BASE_URL = process.env.POWERLIFTING_SERVICE_BASE_URL
+const REQUEST_TIMEOUT_MS = 30_000
+const JOB_POLL_TIMEOUT_MS = 15 * 60_000
 const operations = new Map<string, Operation>()
 for (const domain of ['program', 'sessions', 'competition', 'federation', 'glossary', 'goals', 'calculations', 'performance', 'weight-log', 'templates', 'imports', 'profile', 'lift-profiles', 'analytics', 'analytics-ai', 'analytics-export', 'videos', 'export', 'rankings']) {
   const records = JSON.parse(readFileSync(resolve(__dirname, '../../../services/operations', `${domain}.json`), 'utf8')) as Operation[]
@@ -20,9 +22,13 @@ function serviceUrl(domain: string): string {
 }
 
 export async function pollJob(jobId: string, operation: string, person: string, athlete?: string, baseUrl?: string): Promise<any> {
-  for (let attempt = 0; attempt < 1800; attempt += 1) {
+  const deadline = Date.now() + JOB_POLL_TIMEOUT_MS
+  for (let remaining = deadline - Date.now(); remaining > 0; remaining = deadline - Date.now()) {
     const scope = operationScope.getStore()
-    const response = await fetch(`${baseUrl || coachUrl()}/v1/jobs/${encodeURIComponent(jobId)}/result`, { headers: serviceHeaders({ athlete: athlete || scope?.athlete || '', person }) })
+    const response = await fetch(`${baseUrl || coachUrl()}/v1/jobs/${encodeURIComponent(jobId)}/result`, {
+      headers: serviceHeaders({ athlete: athlete || scope?.athlete || '', person }),
+      signal: AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining)),
+    })
     if (response.status === 202) { await new Promise((done) => setTimeout(done, 500)); continue }
     if (!response.ok) throw new Error(`Job error ${response.status} for ${operation}: ${await response.text()}`)
     const body: any = await response.json()
@@ -43,6 +49,7 @@ export async function callOperationAs(name: string, payload: Record<string, unkn
     method: 'POST',
     headers: { ...serviceHeaders(scope), ...(scope.ifJobId ? { 'X-IF-Turn-Id': scope.ifJobId, 'X-PL-Nested-Operation': 'true' } : {}) },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { detail?: { code?: string; message?: string; current_revision?: number; current_record?: unknown } }
@@ -64,7 +71,7 @@ export async function callOperation(name: string, payload: Record<string, unknow
 export async function readGeneration(generationId: string, athlete: string): Promise<any> {
   const scope = operationScope.getStore()
   if (!scope || scope.athlete !== athlete) throw new AppError('Authenticated scope required', 401)
-  const response = await fetch(`${serviceUrl('analytics-ai')}/generations/${encodeURIComponent(generationId)}`, { headers: serviceHeaders(scope) })
+  const response = await fetch(`${serviceUrl('analytics-ai')}/generations/${encodeURIComponent(generationId)}`, { headers: serviceHeaders(scope), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
   if (!response.ok) throw new Error(`Generation status failed ${response.status}: ${await response.text()}`)
   return response.json()
 }

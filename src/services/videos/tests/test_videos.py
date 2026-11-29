@@ -11,6 +11,19 @@ from services.runtime.contract import load_operations
 from services.videos import _video_store as video_store
 
 
+@pytest.mark.parametrize("filename, expected", [
+    ("lift.MP4", "mp4"),
+    ("lift.mov", "mov"),
+    ("lift.webm", "webm"),
+    ("lift.m4v", "m4v"),
+    ("lift.mkv", "mkv"),
+    ("lift.exe", "mp4"),
+    ("lift", "mp4"),
+])
+def test_video_extension_whitelists_supported_formats(filename, expected):
+    assert video_store.video_extension(filename) == expected
+
+
 class FakeHealthTable:
     def __init__(self):
         self.items = {}

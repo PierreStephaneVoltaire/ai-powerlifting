@@ -175,8 +175,9 @@ resource "aws_iam_role" "workload_identity" {
   lifecycle {
     prevent_destroy = true
   }
-  for_each = local.workload_identity_accounts
-  name     = "nolift-${each.key}"
+  for_each             = local.workload_identity_accounts
+  name                 = "nolift-${each.key}"
+  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.workload_identity.account_id}:policy/nolift-workload-boundary"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -231,6 +232,16 @@ resource "aws_iam_role_policy" "workload_identity" {
       each.key == "powerlifting-app-backend" ? [{
         Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::powerlifting-session-videos/*"
       }] : [],
+      flatten([for enabled in(each.key == "pl-coach-discord" ? [true] : []) : [{
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"]
+        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:parameter/nolift/discord/webhooks/*"
+        }, {
+        Effect    = "Allow"
+        Action    = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey*", "kms:DescribeKey"]
+        Resource  = "arn:aws:kms:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:key/*"
+        Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } }
+      }]]),
       flatten([for enabled in(each.key == "pl-assistant" ? [true] : []) : [{
         Effect    = "Allow", Action = "s3:ListBucketVersions", Resource = aws_s3_bucket.reference_documents.arn
         Condition = { StringLike = { "s3:prefix" = local.reference_prefixes } }
@@ -258,8 +269,9 @@ output "workload_identity_role_arns" {
 
 resource "aws_iam_role" "node_termination_handler" {
   lifecycle { prevent_destroy = true }
-  count = var.workers_enabled ? 1 : 0
-  name  = "nolift-aws-node-termination-handler"
+  count                = var.workers_enabled ? 1 : 0
+  name                 = "nolift-aws-node-termination-handler"
+  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.workload_identity.account_id}:policy/nolift-workload-boundary"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
