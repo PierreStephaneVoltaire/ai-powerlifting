@@ -321,6 +321,11 @@ the portal's data stores and approved parameter prefixes. The legacy
 `powerlifting-pods` static IAM identity is retired and no longer managed by
 Terraform.
 
+Provisioning Custom Analytics Frames requires scoped access to its DynamoDB
+table and Lambda function in both the backend role policy and its permissions
+boundary. Batch backtests also require scoped access to the configured EMR
+application, execution role, and S3 prefixes.
+
 ### Secrets and edge controls
 
 Discord webhook records in DynamoDB contain an SSM parameter pointer for each
@@ -333,9 +338,14 @@ Grafana's admin password is read from SSM and copied into a Kubernetes Secret
 for the Grafana pod. Grafana remains available through its internal ClusterIP
 service and operator port-forward.
 
+Authentik bootstrap requires a configured password and keeps the bootstrap
+token out of logs. Kube-state-metrics can list and watch an explicit set of
+resources that excludes Kubernetes Secrets.
+
 The NGINX Gateway adds a scoped `Content-Security-Policy-Report-Only` header so
-browser violations can be observed before enforcement. It allows the portal,
-media CDN, Authentik login redirects, and the inline styles used by the UI.
+violations can be observed in the browser console before enforcement. It
+allows the portal, media CDN, Authentik login redirects, and the inline styles
+used by the UI.
 Cloudflare handles edge rate limiting.
 
 ### Workload delivery

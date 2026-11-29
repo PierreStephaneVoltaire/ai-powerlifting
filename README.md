@@ -366,9 +366,9 @@ the cluster; Grafana is reached by port-forward on `localhost:3000`.
 The NGINX Gateway adds a Content Security Policy in report-only mode while
 browser behavior is observed. Cloudflare handles edge rate limiting. Discord
 bot tokens are stored as SSM Standard SecureString parameters encrypted with
-the AWS-managed `aws/ssm` key; DynamoDB stores parameter pointers and migrates
-legacy token rows on read. Grafana's admin password comes from SSM into a
-Kubernetes Secret. Workloads use scoped IAM roles protected by a CI-managed
+the AWS-managed `aws/ssm` key. The Discord service replaces legacy tokens in
+DynamoDB with parameter pointers on read. Grafana's admin password comes from
+SSM into a Kubernetes Secret. Workloads use scoped IAM roles protected by a CI-managed
 permissions boundary. The retired `powerlifting-pods` static IAM identity has
 been removed from Terraform.
 
