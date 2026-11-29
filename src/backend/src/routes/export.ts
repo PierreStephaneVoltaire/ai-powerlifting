@@ -3,7 +3,7 @@ import { callOperation } from '../utils/operations'
 
 export const exportRouter = Router()
 
-type ExportFormat = 'xlsx' | 'markdown'
+type ExportFormat = 'xlsx' | 'markdown' | 'pdf'
 
 const EXPORT_DEFAULTS: Record<ExportFormat, { filename: string; contentType: string }> = {
   xlsx: {
@@ -13,6 +13,10 @@ const EXPORT_DEFAULTS: Record<ExportFormat, { filename: string; contentType: str
   markdown: {
     filename: 'program_history.md',
     contentType: 'text/markdown; charset=utf-8',
+  },
+  pdf: {
+    filename: 'program_history.pdf',
+    contentType: 'application/pdf',
   },
 }
 
@@ -49,4 +53,8 @@ exportRouter.get('/xlsx', async (req, res) => {
 
 exportRouter.get('/markdown', async (req, res) => {
   await proxyExport(req, res, 'markdown')
+})
+
+exportRouter.get('/pdf', async (req, res) => {
+  await proxyExport(req, res, 'pdf')
 })

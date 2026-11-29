@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"io"
 	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +27,7 @@ func TestHistoryExportsOnlyRequestedWeeks(t *testing.T) {
 	svc.Now = func() time.Time { return time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC) }
 	svc.Programs = testLoader{program: map[string]any{"meta": map[string]any{"program_name": "Prep"}, "sessions": []any{map[string]any{"date": "2026-11-01", "week_number": 1, "day": "Old Day"}, map[string]any{"date": "2026-11-08", "week_number": 2, "day": "New Day"}}}}
 	caller := auth.Caller{Person: "person", Athlete: "athlete"}
-	for _, format := range []string{"markdown", "xlsx"} {
+	for _, format := range []string{"markdown", "xlsx", "pdf"} {
 		result, err := svc.Call(context.Background(), "export_program_history", map[string]any{"format": format, "week_start": 2, "week_end": 2}, caller)
 		if err != nil {
 			t.Fatal(err)
@@ -34,11 +37,29 @@ func TestHistoryExportsOnlyRequestedWeeks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if format == "markdown" {
+		switch format {
+		case "markdown":
 			if strings.Contains(string(content), "Old Day") || !strings.Contains(string(content), "New Day") {
 				t.Fatalf("unexpected markdown: %s", content)
 			}
-		} else {
+		case "pdf":
+			if !strings.HasSuffix(out["filename"].(string), ".pdf") || !bytes.HasPrefix(content, []byte("%PDF-1.4\n")) {
+				t.Fatalf("unexpected pdf result: filename=%v prefix=%q", out["filename"], content[:min(16, len(content))])
+			}
+			if pdftotext, err := exec.LookPath("pdftotext"); err == nil {
+				file := filepath.Join(t.TempDir(), "history.pdf")
+				if err := os.WriteFile(file, content, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				extracted, err := exec.Command(pdftotext, file, "-").CombinedOutput()
+				if err != nil {
+					t.Fatalf("pdftotext failed: %v\n%s", err, extracted)
+				}
+				if strings.Contains(string(extracted), "Old Day") || !strings.Contains(string(extracted), "New Day") {
+					t.Fatalf("unexpected pdf content: %s", extracted)
+				}
+			}
+		default:
 			book, err := excelize.OpenReader(bytes.NewReader(content))
 			if err != nil {
 				t.Fatal(err)

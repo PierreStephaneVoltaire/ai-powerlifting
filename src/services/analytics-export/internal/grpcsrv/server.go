@@ -78,12 +78,17 @@ func (e *Exports) SaveLifetimeReport(ctx context.Context, request *exportv1.Life
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
+	pdfBytes, err := report.PDF()
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
 	files := []struct {
 		extension, contentType string
 		content                []byte
 	}{
 		{"md", render.MarkdownType, []byte(report.Markdown())},
 		{"xlsx", render.XLSXType, workbook},
+		{"pdf", render.PDFType, pdfBytes},
 	}
 	stamp := e.Now()
 	keys := map[string]string{}

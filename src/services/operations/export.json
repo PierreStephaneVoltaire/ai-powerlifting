@@ -2,13 +2,13 @@
   {
     "name": "export_program_history",
     "domain": "export",
-    "description": "Export one training block (default: the active block), optionally limited to an analysis window, to Excel (.xlsx) or Markdown (.md) format.",
+    "description": "Export one training block (default: the active block), optionally limited to an analysis window, to Excel (.xlsx), Markdown (.md), or PDF (.pdf) format.",
     "input_schema": {
       "type": "object",
       "properties": {
         "format": {
           "type": "string",
-          "description": "Export format: \"xlsx\" or \"md\"."
+          "description": "Export format: \"xlsx\", \"md\", or \"pdf\"."
         },
         "block": {
           "type": "string",
@@ -54,7 +54,8 @@
         "format": {
           "enum": [
             "xlsx",
-            "markdown"
+            "markdown",
+            "pdf"
           ]
         },
         "content_base64": {

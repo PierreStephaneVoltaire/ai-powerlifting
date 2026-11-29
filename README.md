@@ -66,7 +66,7 @@ the roadmap.
 - **Analysis** the analytics hub with four tabs:
   - **Weekly** current maxes, compliance, fatigue, readiness, peaking,
     workload, alerts, and AI correlation + program evaluation.
-  - **Blocks** per-block deterministic analytics, AI evaluation, and exports.
+  - **Blocks** per-block deterministic analytics, AI evaluation, and Excel / Markdown / PDF exports ([ADR 0018](docs/adr/0018-analytics-pdf-export.md)).
   - **Compare** cross-block and lifetime comparison (deterministic + AI).
   - **Maxes** all-time and windowed max history.
 - **Designer** phase CRUD, drag-and-drop session design, goals, federations,
@@ -399,6 +399,7 @@ erDiagram
   ATHLETE ||--o{ PROGRAM_NOTE : "collaborates on"
 ```
 
+- **Custom structured exports** ([ADR 0019](docs/adr/0019-custom-structured-export.md), Proposed): a dedicated Custom Export designer (separate from standard one-click exports) where athletes upload/update namespaced template files, select data sections, ranges, and formats (Excel, Markdown, PDF) via radios, and define AI-assisted formatting rules (e.g., populating a coach's Excel check-in workbook while preserving formulas).
 - **Profiles** for athletes, handlers, and coaches.
 - **Coach / athlete relationships** one-to-many: a coach can have multiple
   athletes; to avoid complexity, an athlete can only have **one coach** and

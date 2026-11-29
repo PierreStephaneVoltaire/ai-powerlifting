@@ -133,7 +133,7 @@ flowchart TB
     direction TB
     Analytics["pl-analytics<br/>deterministic analysis · Rust"]
     AnalyticsAI["pl-analytics-ai<br/>AI report workflows · Go"]
-    AnalyticsExport["pl-analytics-export<br/>block + lifetime exports · Go"]
+    AnalyticsExport["pl-analytics-export<br/>block + lifetime exports (XLSX/MD/PDF) · Go"]
     Performance["pl-performance<br/>current maxes, history, targets"]
     Calculations["pl-calculations<br/>e1RM, DOTS, units, percentages"]
     Rankings["pl-rankings<br/>OpenPowerlifting comparisons · Rust"]
@@ -145,7 +145,7 @@ flowchart TB
     Profile["pl-profile<br/>identity, grants, relationships, notes"]
     Videos["pl-videos<br/>lift library + media metadata"]
     Imports["pl-imports<br/>parse, review, apply spreadsheets"]
-    Export["pl-export<br/>program history + Markdown"]
+    Export["pl-export<br/>program history (XLSX/MD/PDF) · Go"]
     Profile ~~~ Videos ~~~ Imports ~~~ Export
   end
   BE --> Training & MeetPrep & Analysis & Records
@@ -634,6 +634,15 @@ flowchart TB
 - Historical exports preserve archived Program/Session data and merge independent
   Competition Entries through the same read projection. Exporting does not
   generate a missing AI report.
+- Standard analytics exports (`pl-export` via `GET /api/export/{xlsx,markdown,pdf}`
+  and `pl-analytics-export` via `GET /api/analytics/blocks/:blockKey/export/:format`
+  and `GET /api/analytics/lifetime/export/:format`) emit Excel, Markdown, and PDF
+  from the same permission-filtered projection. Both Go services share the
+  zero-dependency `src/services/pdfdoc` PDF 1.4 layout module
+  ([ADR 0018](adr/0018-analytics-pdf-export.md)); `SaveLifetimeReport` persists
+  `.md`, `.xlsx`, and `.pdf` in S3 and falls back to rendering PDF from `latest.md`
+  for older saved lifetime reports. User-designed template exports remain a
+  separate roadmap track ([ADR 0019](adr/0019-custom-structured-export.md)).
 
 ### Cache design rules
 

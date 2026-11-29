@@ -143,14 +143,26 @@ analyticsServiceRouter.get('/blocks/:blockKey/correlation', async (req: Request,
   catch (error) { failed(res, error, 'Block correlation error') }
 })
 
+const EXPORT_FORMATS = new Set(['xlsx', 'markdown', 'pdf'])
+
 analyticsServiceRouter.get('/blocks/:blockKey/export/:format', async (req: Request, res: Response) => {
   try {
-    if (req.params.format !== 'xlsx' && req.params.format !== 'markdown') { res.status(400).json({ data: null, error: 'Unsupported export format. Use xlsx or markdown.' }); return }
+    if (!EXPORT_FORMATS.has(req.params.format)) { res.status(400).json({ data: null, error: 'Unsupported export format. Use xlsx, markdown, or pdf.' }); return }
     const result = await invokeAnalyticsOperation<{ content_base64: string; content_type: string; content_disposition: string }>('analytics.export', req.mapped_pk!, { blockKey: req.params.blockKey, format: req.params.format })
     res.setHeader('Content-Type', result.content_type)
     if (result.content_disposition) res.setHeader('Content-Disposition', result.content_disposition)
     res.send(Buffer.from(result.content_base64, 'base64'))
   } catch (error) { failed(res, error, 'Block analysis export error') }
+})
+
+analyticsServiceRouter.get('/lifetime/export/:format', async (req: Request, res: Response) => {
+  try {
+    if (!EXPORT_FORMATS.has(req.params.format)) { res.status(400).json({ data: null, error: 'Unsupported export format. Use xlsx, markdown, or pdf.' }); return }
+    const result = await invokeAnalyticsOperation<{ content_base64: string; content_type: string; content_disposition: string }>('analytics.lifetime_export', req.mapped_pk!, { format: req.params.format })
+    res.setHeader('Content-Type', result.content_type)
+    if (result.content_disposition) res.setHeader('Content-Disposition', result.content_disposition)
+    res.send(Buffer.from(result.content_base64, 'base64'))
+  } catch (error) { failed(res, error, 'Lifetime export error') }
 })
 
 analyticsServiceRouter.post('/block-comparison', async (req: Request, res: Response) => {

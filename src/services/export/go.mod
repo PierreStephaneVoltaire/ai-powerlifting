@@ -11,7 +11,10 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/redis/go-redis/v9 v9.23.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
+	powerlifting/pdfdoc v0.0.0
 )
+
+replace powerlifting/pdfdoc => ../pdfdoc
 
 require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.0 // indirect
