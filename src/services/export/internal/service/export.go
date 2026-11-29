@@ -14,12 +14,12 @@ import (
 	"powerlifting/export/internal/auth"
 	"powerlifting/export/internal/cache"
 	"powerlifting/export/internal/markdown"
-	"powerlifting/export/internal/pdfdoc"
 	"powerlifting/export/internal/publication"
 	"powerlifting/export/internal/report"
 	"powerlifting/export/internal/scope"
 	"powerlifting/export/internal/values"
 	"powerlifting/export/internal/workbook"
+	"powerlifting/pdfdoc"
 )
 
 func (s *Service) export(ctx context.Context, name string, args, access map[string]any, caller auth.Caller) (any, error) {

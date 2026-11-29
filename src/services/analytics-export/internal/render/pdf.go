@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"powerlifting/analytics-export/internal/pdfdoc"
+	"powerlifting/pdfdoc"
 )
 
 const PDFType = "application/pdf"

@@ -66,7 +66,7 @@ the roadmap.
 - **Analysis** the analytics hub with four tabs:
   - **Weekly** current maxes, compliance, fatigue, readiness, peaking,
     workload, alerts, and AI correlation + program evaluation.
-  - **Blocks** per-block deterministic analytics, AI evaluation, and exports.
+  - **Blocks** per-block deterministic analytics, AI evaluation, and Excel / Markdown / PDF exports ([ADR 0018](docs/adr/0018-analytics-pdf-export.md)).
   - **Compare** cross-block and lifetime comparison (deterministic + AI).
   - **Maxes** all-time and windowed max history.
 - **Designer** phase CRUD, drag-and-drop session design, goals, federations,

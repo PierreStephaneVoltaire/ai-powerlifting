@@ -40,12 +40,14 @@ Add first-class PDF export support across the full analytics export stack using 
 
 ### 2. Service & operation contracts
 
+- **`src/services/pdfdoc` (shared Go module)**:
+  - Zero-dependency pure-Go PDF 1.4 writer and Markdown-to-PDF layout engine referenced by both `src/services/export` and `src/services/analytics-export` via `replace powerlifting/pdfdoc => ../pdfdoc` (matching Packer's `/workspace/services:ro` build context; stripped from `docker/powerlifting-services.pkr.hcl`).
 - **`src/services/export` (`pl-export`)**:
   - Update `src/services/operations/export.json` and embedded `internal/contract/operations.json` so `export_program_history` accepts `format: "pdf"` (alongside `"xlsx"` and `"md"`/`"markdown"`) and returns `format: "pdf"` with `.pdf` filename and base64 PDF payload.
-  - Add `internal/pdfdoc` implementing the zero-dependency PDF 1.4 writer and Markdown-to-PDF renderer.
+  - Render the permission- and window-scoped Markdown report via `powerlifting/pdfdoc`.
 - **`src/services/analytics-export` (`pl-analytics-export`)**:
   - Update `src/services/operations/analytics-export.json` and embedded `internal/contract/operations.json` so `analytics.export` and `analytics.lifetime_export` accept `format: "pdf"` alongside `"xlsx"` and `"markdown"`.
-  - Add `internal/render/pdf.go` implementing the zero-dependency PDF 1.4 table/document renderer, `BlockPDF(bundle, now)`, `Lifetime.PDF()`, and `MarkdownPDF(title, markdown)` fallback.
+  - Add `internal/render/pdf.go` calling `powerlifting/pdfdoc` for `BlockPDF(bundle, now)`, `Lifetime.PDF()`, and `MarkdownPDF(title, subtitle, md)` fallback.
   - Persist `latest.pdf` and `<stamp>.pdf` in `grpcsrv.SaveLifetimeReport` without breaking the existing `export.proto` `SaveResult` schema (`markdown_key`, `xlsx_key`).
   - In `analytics.lifetime_export`, if `format == "pdf"` and `latest.pdf` does not yet exist in S3 (for reports saved prior to this change), fall back to reading `latest.md` and rendering the PDF on demand before returning `404`.
 
