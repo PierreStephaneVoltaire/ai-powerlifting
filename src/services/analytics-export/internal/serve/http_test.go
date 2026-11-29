@@ -280,7 +280,7 @@ func TestPkConflictIs403AndValidationIs422(t *testing.T) {
 	if response := e.do("POST", "/operations/analytics.export", `{"pk":"someone_else","blockKey":"b","format":"markdown"}`, identity); response.Code != http.StatusForbidden {
 		t.Fatalf("conflict status %d", response.Code)
 	}
-	if response := e.do("POST", "/operations/analytics.export", `{"blockKey":"b","format":"pdf"}`, identity); response.Code != http.StatusUnprocessableEntity {
+	if response := e.do("POST", "/operations/analytics.export", `{"blockKey":"b","format":"csv"}`, identity); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("validation status %d", response.Code)
 	}
 	if response := e.do("POST", "/operations/analytics.export", `[]`, identity); response.Code != http.StatusUnprocessableEntity {
@@ -308,6 +308,18 @@ func TestBlockExportReturnsEnvelope(t *testing.T) {
 	xlsx := e.do("POST", "/operations/analytics.export", `{"blockKey":"block_1","format":"xlsx"}`, identity)
 	if !strings.Contains(xlsx.Body.String(), "spreadsheetml.sheet") {
 		t.Fatalf("xlsx body %s", xlsx.Body)
+	}
+	pdfResp := e.do("POST", "/operations/analytics.export", `{"blockKey":"block_1","format":"pdf"}`, identity)
+	if pdfResp.Code != http.StatusOK {
+		t.Fatalf("pdf status %d body %s", pdfResp.Code, pdfResp.Body)
+	}
+	var pdfResult map[string]string
+	_ = json.Unmarshal(pdfResp.Body.Bytes(), &pdfResult)
+	pdfBytes, _ := base64.StdEncoding.DecodeString(pdfResult["content_base64"])
+	if !strings.HasPrefix(string(pdfBytes), "%PDF-1.4\n") ||
+		pdfResult["content_type"] != "application/pdf" ||
+		pdfResult["content_disposition"] != `attachment; filename="block-analysis-block-one.pdf"` {
+		t.Fatalf("pdf result %v", pdfResult)
 	}
 }
 
@@ -339,6 +351,18 @@ func TestLifetimeExportReadsLatestOrIs404(t *testing.T) {
 	content, _ := base64.StdEncoding.DecodeString(result["content_base64"])
 	if response.Code != http.StatusOK || string(content) != "# saved" || result["content_disposition"] != `attachment; filename="lifetime-report.md"` {
 		t.Fatalf("status %d result %v", response.Code, result)
+	}
+	fallbackPDF := e.do("POST", "/operations/analytics.lifetime_export", `{"format":"pdf"}`, identity)
+	if fallbackPDF.Code != http.StatusOK {
+		t.Fatalf("fallback pdf status %d body %s", fallbackPDF.Code, fallbackPDF.Body)
+	}
+	var pdfResult map[string]string
+	_ = json.Unmarshal(fallbackPDF.Body.Bytes(), &pdfResult)
+	pdfBytes, _ := base64.StdEncoding.DecodeString(pdfResult["content_base64"])
+	if !strings.HasPrefix(string(pdfBytes), "%PDF-1.4\n") ||
+		pdfResult["content_type"] != "application/pdf" ||
+		pdfResult["content_disposition"] != `attachment; filename="lifetime-report.pdf"` {
+		t.Fatalf("fallback pdf result %v", pdfResult)
 	}
 }
 

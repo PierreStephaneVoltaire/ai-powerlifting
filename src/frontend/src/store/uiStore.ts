@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { notifications } from '@mantine/notifications'
 
-type DrawerType = 'session' | 'maxManager' | 'exercise' | 'settings' | null
+type DrawerType = 'session' | 'maxManager' | 'exercise' | 'settings' | 'assistant' | null
 
 interface Toast {
   id: string

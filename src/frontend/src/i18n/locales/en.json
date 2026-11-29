@@ -82,6 +82,7 @@
     "rankingsLocation": "Rankings location",
     "rankingsLocationDescription": "Used for national and regional percentile cards on your dashboard.",
     "saveRankingsLocation": "Save location",
+    "saveRankingsLocationFailed": "Could not save rankings location",
     "ageClass": "Age class",
     "ageClassDescription": "IPF age class for qualifying standards. Defaults to Open.",
     "saveAgeClass": "Save age class"
@@ -223,6 +224,7 @@
   },
   "assistant": {
     "title": "Assistant",
+    "globalChat": "Global assistant chat",
     "empty": "Ask a question about your training, meets, or programming.",
     "placeholder": "Ask your assistant...",
     "destructiveBadge": "Deletes data",

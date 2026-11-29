@@ -12,7 +12,10 @@ require (
 	github.com/xuri/excelize/v2 v2.11.1
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
+	powerlifting/pdfdoc v0.0.0
 )
+
+replace powerlifting/pdfdoc => ../pdfdoc
 
 require (
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect

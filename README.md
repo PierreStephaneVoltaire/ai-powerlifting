@@ -66,9 +66,13 @@ the roadmap.
 - **Analysis** the analytics hub with four tabs:
   - **Weekly** current maxes, compliance, fatigue, readiness, peaking,
     workload, alerts, and AI correlation + program evaluation.
-  - **Blocks** per-block deterministic analytics, AI evaluation, and exports.
+  - **Blocks** per-block deterministic analytics, AI evaluation, and Excel / Markdown / PDF exports ([ADR 0018](docs/adr/0018-analytics-pdf-export.md)).
   - **Compare** cross-block and lifetime comparison (deterministic + AI).
   - **Maxes** all-time and windowed max history.
+  - **Custom Frames** visual Formula Builder (no coding required) to fork and
+    tune training metrics (INOL, Fatigue Index, Readiness, Rolling Progression,
+    Recovery Decay) with live Rust Lambda previews and Spark batch backtesting
+    ([ADR 0017](docs/adr/0017-custom-formulas-and-analytics-frames.md)).
 - **Designer** phase CRUD, drag-and-drop session design, goals, federations,
   competitions, glossary.
 - **Templates** library, creation, block-to-template conversion, AI
@@ -187,9 +191,10 @@ validated against the operation's input schema, stored with a structured diff
 and the target version, and committed after you approve it (buttons in the web
 drawer, a reply in Discord). The commit re-checks the version, is idempotent,
 and reports any failure back to you. Everything is written to an append-only
-audit table. The web drawer opens from sessions, goals, supplements, biometrics
-and templates, streams the model's text as it's produced, and has a Stop
-button that terminates the workflow. See ADR-0007 and ADR-0008.
+audit table. The global assistant drawer opens from the top bar on any page,
+alongside scoped drawers in sessions, goals, supplements, biometrics and
+templates, streams the model's text as it's produced, and has a Stop button that
+terminates the workflow. See ADR-0007 and ADR-0008.
 
 ### How a request runs
 
@@ -299,6 +304,8 @@ flowchart LR
     CDN["CloudFront<br/>signed media"]
     Sync["Lambda<br/>master-sync"]
     Thumbs["Lambda<br/>video thumbnails"]
+    CustomFrames["Lambda (Rust)<br/>custom-frames preview"]
+    EMR["EMR Serverless<br/>Spark backtests"]
   end
 
   UI --> CF --> Tunnel --> Gateway
@@ -326,6 +333,8 @@ flowchart LR
   STS -->|"temporary role credentials"| Services
   Services --> DDB
   Services --> S3
+  BE -->|"custom frames"| CustomFrames
+  BE -->|"batch backtests"| EMR --> S3
   Rankings --> S3
   S3 --> CDN --> UI
   S3 -->|"upload event"| Thumbs --> DDB
@@ -339,8 +348,11 @@ program, templates, analytics, rankings and so on) is its own small service, so
 something heavy like loading the OpenPowerlifting dataset for rankings can't
 take the rest down with it. Only the heavy compute (analytics and rankings) is
 Rust; the AI reports and exports split off from it are small Go services. AWS
-holds the data, plus two Lambdas that are still around: master-sync, which
-copies the competition directory to every athlete, and video thumbnails.
+holds the data, plus three Lambdas: `master-sync` (copies the competition
+directory to every athlete), `video-thumbnail` (FFmpeg thumbnails), and
+`powerlifting-custom-frames` (a Packer-built Rust Lambda evaluating declarative
+custom formulas for Tier 1 live previews, paired with optional EMR Serverless
+Spark batch backtests; see [ADR 0017](docs/adr/0017-custom-formulas-and-analytics-frames.md)).
 
 Every model call goes through LiteLLM at `llm.nolift.training`. The ChatGPT
 subscription is logged in there once instead of in each pod, and the app only
@@ -399,6 +411,7 @@ erDiagram
   ATHLETE ||--o{ PROGRAM_NOTE : "collaborates on"
 ```
 
+- **Custom structured exports** ([ADR 0019](docs/adr/0019-custom-structured-export.md), Proposed): a dedicated Custom Export designer (separate from standard one-click exports) where athletes upload/update namespaced template files, select data sections, ranges, and formats (Excel, Markdown, PDF) via radios, and define AI-assisted formatting rules (e.g., populating a coach's Excel check-in workbook while preserving formulas).
 - **Profiles** for athletes, handlers, and coaches.
 - **Coach / athlete relationships** one-to-many: a coach can have multiple
   athletes; to avoid complexity, an athlete can only have **one coach** and
@@ -421,9 +434,10 @@ powerlifting-app/
 │   ├── backend/              Express API (thin transport → typed services)
 │   ├── frontend/             React 19 + Vite PWA
 │   ├── services/             One folder per typed HTTP/MCP domain service, shared `runtime/`, and operation manifests
-│   ├── lambda/               Retained AWS Lambdas: master-sync and video-thumbnail
+│   ├── lambda/               AWS Lambdas: master-sync, video-thumbnail, and Rust custom-frame-runner (Packer)
+│   ├── pipeline/             Apache Spark (EMR Serverless) batch jobs (custom analytics frames backtesting)
 │   └── dependencies/types/   Shared TypeScript types
-├── docker/         Container build context
+├── docker/         Packer image builds (`*.pkr.hcl`)
 ├── deploy/argocd/  Portal, Coach and network Kubernetes manifests
 ├── terraform/      AWS, Cloudflare and Kubernetes platform stacks
 └── docs/           Architecture, formulas, and the implementation reference

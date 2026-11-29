@@ -76,8 +76,11 @@ func BlockFilename(bundle map[string]any, format string) string {
 		slug = text(meta["blockKey"])
 	}
 	extension := "md"
-	if format == "xlsx" {
+	switch format {
+	case "xlsx":
 		extension = "xlsx"
+	case "pdf":
+		extension = "pdf"
 	}
 	return fmt.Sprintf("block-analysis-%s.%s", slug, extension)
 }

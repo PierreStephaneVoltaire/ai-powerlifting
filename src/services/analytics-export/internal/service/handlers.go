@@ -56,8 +56,8 @@ func envelope(content []byte, contentType, filename string) map[string]any {
 func (s *Service) blockExport(ctx context.Context, arguments map[string]any, caller auth.Caller, access map[string]any) (map[string]any, error) {
 	blockKey, _ := arguments["blockKey"].(string)
 	format, _ := arguments["format"].(string)
-	if format != "xlsx" && format != "markdown" {
-		return nil, apperr.BadRequest("Unsupported export format. Use xlsx or markdown.")
+	if format != "xlsx" && format != "markdown" && format != "pdf" {
+		return nil, apperr.BadRequest("Unsupported export format. Use xlsx, markdown, or pdf.")
 	}
 	if blockKey == currentBlockKey {
 		return nil, apperr.BadRequest("Use the existing current-block program export for current analysis.")
@@ -107,6 +107,13 @@ func (s *Service) blockExport(ctx context.Context, arguments map[string]any, cal
 	if format == "markdown" {
 		return envelope([]byte(render.BlockMarkdown(bundle, s.now())), render.MarkdownType, filename), nil
 	}
+	if format == "pdf" {
+		content, err := render.BlockPDF(bundle, s.now())
+		if err != nil {
+			return nil, apperr.Upstream("Block analysis export error: " + err.Error())
+		}
+		return envelope(content, render.PDFType, filename), nil
+	}
 	content, err := render.BlockWorkbook(bundle)
 	if err != nil {
 		return nil, apperr.Upstream("Block analysis export error: " + err.Error())
@@ -122,10 +129,27 @@ func (s *Service) lifetimeExport(ctx context.Context, arguments map[string]any, 
 	athlete, _ := arguments["pk"].(string)
 	format, _ := arguments["format"].(string)
 	extension, contentType := "md", render.MarkdownType
-	if format == "xlsx" {
+	switch format {
+	case "xlsx":
 		extension, contentType = "xlsx", render.XLSXType
+	case "pdf":
+		extension, contentType = "pdf", render.PDFType
 	}
 	content, err := s.store.Get(ctx, store.LatestKey(athlete, extension))
+	if errors.Is(err, store.ErrNotFound) && format == "pdf" {
+		markdownBytes, mdErr := s.store.Get(ctx, store.LatestKey(athlete, "md"))
+		if errors.Is(mdErr, store.ErrNotFound) {
+			return nil, apperr.NotFound("No saved lifetime report found. Run the lifetime analysis over all past blocks first.")
+		}
+		if mdErr != nil {
+			return nil, apperr.Upstream("Lifetime export error: " + mdErr.Error())
+		}
+		rendered, renderErr := render.MarkdownPDF("Lifetime Analysis", "Athlete: "+athlete, string(markdownBytes))
+		if renderErr != nil {
+			return nil, apperr.Upstream("Lifetime export error: " + renderErr.Error())
+		}
+		return envelope(rendered, render.PDFType, "lifetime-report.pdf"), nil
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, apperr.NotFound("No saved lifetime report found. Run the lifetime analysis over all past blocks first.")
 	}
