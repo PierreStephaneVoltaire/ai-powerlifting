@@ -11,6 +11,7 @@ import {
   Grid,
   Group,
   Loader,
+  NumberInput,
   Paper,
   SegmentedControl,
   SimpleGrid,
@@ -326,6 +327,21 @@ export default function LiftProfilePage() {
           )}
 
           <LiftProfileForm profile={draft} onChange={(next) => setDraft(normalizeProfile(next))} readOnly={readOnly} />
+
+          <Paper withBorder p="md">
+            <Stack gap="xs">
+              <Text fw={600}>Recovery half-life</Text>
+              <Text size="xs" c="dimmed">Optional manual override in days. Leave blank to use the learned estimate.</Text>
+              <NumberInput
+                label="Manual override (days)"
+                value={draft.recovery_half_life_days ?? ''}
+                min={0.5}
+                decimalScale={1}
+                onChange={(value) => updateDraft({ recovery_half_life_days: typeof value === 'number' && value > 0 ? value : undefined })}
+                disabled={readOnly}
+              />
+            </Stack>
+          </Paper>
 
           <Paper withBorder p="md">
             <Stack gap="sm">

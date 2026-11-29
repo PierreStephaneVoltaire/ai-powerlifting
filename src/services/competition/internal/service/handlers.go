@@ -130,14 +130,18 @@ func (s *Service) snapshot(ctx context.Context, arguments map[string]any) (any, 
 			continue
 		}
 		fields := []store.Field{}
+		uncertainty := map[string]any{}
 		for _, lift := range []string{"squat", "bench", "deadlift"} {
 			var value any
 			if projected, present := computed.Lifts[lift]; present {
 				value = projected.Projected
+				uncertainty[lift] = map[string]any{"low": projected.UncertaintyLow, "high": projected.UncertaintyHigh}
 			}
 			fields = append(fields, store.Field{Name: lift + "_kg", Value: value})
 		}
 		fields = append(fields, store.Field{Name: "total_kg", Value: computed.Total})
+		fields = append(fields, store.Field{Name: "rpe_table", Value: program.RpeTable})
+		fields = append(fields, store.Field{Name: "uncertainty", Value: uncertainty})
 		updates = append(updates, update{sk: entry["sk"].(string), name: entry["name"], values: fields})
 	}
 
@@ -164,11 +168,11 @@ func (s *Service) snapshot(ctx context.Context, arguments map[string]any) (any, 
 }
 
 func (s *Service) snapshotProgram(ctx context.Context, athlete string, rows []store.Item) (projection.Program, error) {
-	sk, item, err := s.locateProgram(ctx, athlete)
+	_, item, err := s.locateProgram(ctx, athlete)
 	if err != nil {
 		return projection.Program{}, err
 	}
-	items, err := s.Programs.Sessions(ctx, athlete, sk)
+	items, err := s.Programs.Sessions(ctx, athlete, "")
 	if err != nil {
 		return projection.Program{}, err
 	}
@@ -185,9 +189,18 @@ func (s *Service) snapshotProgram(ctx context.Context, athlete string, rows []st
 		return projection.Program{}, err
 	}
 	meta, _ := item["meta"].(map[string]any)
+	settings, _ := item["settings"].(map[string]any)
+	rpeTable, _ := meta["e1rm_rpe_table"].(string)
+	if rpeTable == "" {
+		rpeTable, _ = settings["e1rm_rpe_table"].(string)
+	}
+	if rpeTable != "helms" {
+		rpeTable = "rts"
+	}
 	return projection.Program{
 		Glossary:     projection.GlossaryFromItems(exercises),
 		Meta:         meta,
+		RpeTable:     rpeTable,
 		Sessions:     projection.SessionsFromItems(sessionItems),
 		Competitions: projection.CompetitionsFromEntries(entryItems),
 	}, nil

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::cache::Cache;
+use crate::constants::RpeTable;
 use crate::windows::{self, WindowKey};
 
 pub const SECTION_KEYS: [&str; 7] = [
@@ -120,6 +121,7 @@ pub struct AnalysisKey {
     pub start: Option<String>,
     pub end: Option<String>,
     pub fingerprint: String,
+    pub rpe_table: RpeTable,
 }
 
 impl AnalysisKey {
@@ -130,9 +132,10 @@ impl AnalysisKey {
         window_key: WindowKey,
         start: Option<String>,
         end: Option<String>,
+        rpe_table: RpeTable,
     ) -> Self {
         let version = cache.version(athlete).await;
-        let fingerprint = windows::source_key(&version, start.as_deref(), end.as_deref());
+        let fingerprint = windows::source_key(&format!("{version}-{}", rpe_table.key()), start.as_deref(), end.as_deref());
         Self {
             athlete: athlete.to_owned(),
             as_of,
@@ -140,6 +143,7 @@ impl AnalysisKey {
             start,
             end,
             fingerprint,
+            rpe_table,
         }
     }
 
@@ -241,7 +245,8 @@ mod tests {
             window_key: WindowKey::Previous4,
             start: None,
             end: None,
-            fingerprint: windows::source_key("54", None, None),
+            fingerprint: windows::source_key("54-rts", None, None),
+            rpe_table: RpeTable::Rts,
         }
     }
 
@@ -259,9 +264,9 @@ mod tests {
         let key = key();
         assert_eq!(
             key.section_record("overview"),
-            "native_section#2026-11-11#previous_4#overview#v54--"
+            "native_section#2026-11-11#previous_4#overview#v54-rts--"
         );
-        assert_eq!(key.windows_record(), "native_windows#2026-11-11#v54--");
+        assert_eq!(key.windows_record(), "native_windows#2026-11-11#v54-rts--");
     }
 
     #[test]

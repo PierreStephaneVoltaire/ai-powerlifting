@@ -75,6 +75,18 @@ pub fn resolve_intensity(
     rpe: Option<f64>,
     maxes: &Maxes,
 ) -> f64 {
+    resolve_intensity_with(env, name_key, weight, reps, rpe, maxes, Default::default())
+}
+
+fn resolve_intensity_with(
+    env: Env<'_>,
+    name_key: &str,
+    weight: f64,
+    reps: i64,
+    rpe: Option<f64>,
+    maxes: &Maxes,
+    table: crate::constants::RpeTable,
+) -> f64 {
     let direct = match name_key {
         "squat" => maxes.squat,
         "bench press" | "bench" => maxes.bench,
@@ -94,7 +106,7 @@ pub fn resolve_intensity(
         category = entry.category.as_str();
     }
     if let Some(rpe) = rpe.filter(|rpe| *rpe > 0.0)
-        && let Some(estimate) = e1rm::estimate(weight, reps, Some(rpe)).filter(|value| *value > 0.0)
+        && let Some(estimate) = e1rm::estimate_with(table, weight, reps, Some(rpe)).filter(|value| *value > 0.0)
     {
         return 1.0_f64.min(weight / estimate);
     }
@@ -128,7 +140,8 @@ pub fn resolve_intensity(
 fn exercise_dims(
     env: Env<'_>,
     exercise: &Exercise,
-    session_rpe: Option<f64>,
+    rpe: Option<f64>,
+    table: crate::constants::RpeTable,
     maxes: &Maxes,
 ) -> Option<(Dims, i64)> {
     let (kg, sets, reps) = (exercise.kg, exercise.sets_int(), exercise.reps_int());
@@ -136,8 +149,7 @@ fn exercise_dims(
         return None;
     }
     let profile = profile_for(env, &exercise.key);
-    let rpe = exercise.rpe.or(session_rpe);
-    let intensity = resolve_intensity(env, &exercise.key, kg, reps, rpe, maxes);
+    let intensity = resolve_intensity_with(env, &exercise.key, kg, reps, rpe, maxes, table);
     Some((per_set(kg, reps, profile, intensity, rpe), sets))
 }
 
@@ -153,8 +165,8 @@ pub fn weekly_by_dimension(
             continue;
         };
         let entry = weekly.entry(week).or_default();
-        for exercise in &session.exercises {
-            if let Some((dims, sets)) = exercise_dims(env, exercise, session.session_rpe, maxes) {
+        for (index, exercise) in session.exercises.iter().enumerate() {
+            if let Some((dims, sets)) = exercise_dims(env, exercise, session.exercise_rpe(index), session.rpe_table, maxes) {
                 entry.add(dims, sets as f64);
             }
         }
@@ -173,8 +185,8 @@ pub fn daily_by_dimension(
             continue;
         };
         let entry = daily.entry(date).or_default();
-        for exercise in &session.exercises {
-            if let Some((dims, sets)) = exercise_dims(env, exercise, session.session_rpe, maxes) {
+        for (index, exercise) in session.exercises.iter().enumerate() {
+            if let Some((dims, sets)) = exercise_dims(env, exercise, session.exercise_rpe(index), session.rpe_table, maxes) {
                 entry.add(dims, sets as f64);
             }
         }

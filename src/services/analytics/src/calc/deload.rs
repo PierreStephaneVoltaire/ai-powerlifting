@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use super::weeks::infer_program_start;
 use super::{Sessions, e1rm, is_primary};
+use crate::model::Lift;
 use crate::util::median;
 
 #[derive(Debug, Clone)]
@@ -23,52 +24,17 @@ const VOLUME_THRESHOLD_NO_MAIN: f64 = 0.75;
 const ROLLING_WINDOW: usize = 4;
 
 pub fn best_primary_e1rm(sessions: Sessions<'_>) -> Option<f64> {
-    let mut best: Option<f64> = None;
-    for session in sessions {
-        for exercise in &session.exercises {
-            if !is_primary(&exercise.key)
-                || exercise.failed_sets() > 0
-                || exercise.executed_sets() <= 0.0
-            {
-                continue;
-            }
-            if exercise.kg <= 0.0 || exercise.reps_int() <= 0 {
-                continue;
-            }
-            let estimate = e1rm::estimate(exercise.kg, exercise.reps_int(), session.session_rpe);
-            if let Some(value) =
-                estimate.filter(|value| best.is_none_or(|current| *value > current))
-            {
-                best = Some(value);
-            }
-        }
-    }
-    best
+    let best = e1rm::window_bests(sessions);
+    Lift::ALL.into_iter().filter_map(|lift| best.get(lift)).max_by(f64::total_cmp)
 }
 
 fn primary_rpes(week: Sessions<'_>) -> Vec<f64> {
-    let mut rpes = Vec::new();
-    for session in week {
-        if !session
-            .exercises
-            .iter()
-            .any(|exercise| is_primary(&exercise.key))
-        {
-            continue;
-        }
-        if let Some(rpe) = session.session_rpe {
-            rpes.push(rpe);
-            continue;
-        }
-        rpes.extend(
-            session
-                .exercises
-                .iter()
-                .filter(|exercise| is_primary(&exercise.key))
-                .filter_map(|exercise| exercise.rpe),
-        );
-    }
-    rpes
+    week.iter().flat_map(|session| {
+        session.exercises.iter().enumerate().filter_map(|(index, exercise)| {
+            (is_primary(&exercise.key) && exercise.completed_sets() > 0.0)
+                .then(|| session.exercise_rpe(index)).flatten()
+        })
+    }).collect()
 }
 
 pub fn detect(sessions: Sessions<'_>, program_start: &str) -> Vec<WeekLoad> {

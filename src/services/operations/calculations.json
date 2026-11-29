@@ -247,10 +247,16 @@
           "description": "Number of repetitions performed."
         },
         "rpe": {
-          "type": "integer",
+          "type": "number",
           "minimum": 6,
           "maximum": 10,
-          "description": "RPE of the set (6-10). Optional; omit to use the conservative rep-percentage method."
+          "multipleOf": 0.5,
+          "description": "RPE of the set in half-point increments (6-10). Omit to assume RPE 10."
+        },
+        "rpe_table": {
+          "type": "string",
+          "enum": ["rts", "helms"],
+          "description": "RPE table to use. Defaults to RTS."
         }
       },
       "required": [

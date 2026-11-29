@@ -3,9 +3,8 @@ use std::collections::BTreeMap;
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use super::weeks::infer_program_start;
-use super::{Computed, Env, Sessions, deload, e1rm, fatigue, readiness};
-use crate::model::{Lift, Maxes, ProgramData, Session};
+use super::{Computed, Env, Sessions, e1rm};
+use crate::model::{Lift, Maxes, Session};
 use crate::util::round;
 
 const MIN_WEEKS: usize = 12;
@@ -30,16 +29,16 @@ pub struct Landmarks {
 struct Delta {
     sets: f64,
     delta: f64,
-    next_fi: Option<f64>,
-    next_readiness: Option<f64>,
+    rpe_drift: Option<f64>,
+    failure_rate: Option<f64>,
 }
 
 struct Summary {
     avg_sets: f64,
     avg_delta: f64,
     prob_negative: f64,
-    median_fi: Option<f64>,
-    median_readiness: Option<f64>,
+    median_rpe_drift: Option<f64>,
+    median_failure_rate: Option<f64>,
     count: usize,
 }
 
@@ -67,10 +66,10 @@ fn synonyms(lift: Lift) -> &'static [&'static str] {
 }
 
 pub fn compute(
-    env: Env<'_>,
+    _env: Env<'_>,
     sessions: Sessions<'_>,
-    maxes: &Maxes,
-    program_start: &str,
+    _maxes: &Maxes,
+    _program_start: &str,
     reference: NaiveDate,
 ) -> Landmarks {
     let eligible: Vec<&Session> = sessions
@@ -85,56 +84,27 @@ pub fn compute(
             deadlift: lacking(Lift::Deadlift),
         };
     }
-    let owned_start;
-    let program_start = if program_start.is_empty() {
-        owned_start = infer_program_start(sessions);
-        owned_start.as_str()
-    } else {
-        program_start
-    };
-    let estimated;
-    let maxes = if maxes.is_empty() {
-        estimated = e1rm::from_sessions_default(&eligible, reference);
-        &estimated
-    } else {
-        maxes
-    };
-    let excluded: Vec<i64> = deload::detect(&eligible, program_start)
-        .iter()
-        .filter(|load| load.excluded())
-        .map(|load| load.week)
-        .collect();
     Landmarks {
-        squat: lift_landmark(env, &eligible, Lift::Squat, maxes, program_start, &excluded),
-        bench: lift_landmark(env, &eligible, Lift::Bench, maxes, program_start, &excluded),
-        deadlift: lift_landmark(
-            env,
-            &eligible,
-            Lift::Deadlift,
-            maxes,
-            program_start,
-            &excluded,
-        ),
+        squat: lift_landmark(&eligible, Lift::Squat),
+        bench: lift_landmark(&eligible, Lift::Bench),
+        deadlift: lift_landmark(&eligible, Lift::Deadlift),
     }
 }
 
-fn lift_landmark(
-    env: Env<'_>,
-    eligible: &[&Session],
-    lift: Lift,
-    maxes: &Maxes,
-    program_start: &str,
-    excluded: &[i64],
-) -> Computed<Landmark> {
+fn lift_landmark(eligible: &[&Session], lift: Lift) -> Computed<Landmark> {
     let names = synonyms(lift);
     let mut by_week: BTreeMap<i64, Vec<&Session>> = BTreeMap::new();
+    let Some(start) = eligible.iter().filter_map(|session| session.date).min() else {
+        return lacking(lift);
+    };
     for session in eligible.iter().copied().filter(|session| {
         session
             .exercises
             .iter()
             .any(|exercise| names.contains(&exercise.key.as_str()))
     }) {
-        if let Some(week) = session.week(program_start) {
+        if let Some(date) = session.date {
+            let week = (date - start).num_days().div_euclid(7);
             by_week.entry(week).or_default().push(session);
         }
     }
@@ -143,9 +113,6 @@ fn lift_landmark(
     }
     let mut weeks: BTreeMap<i64, (f64, Option<f64>)> = BTreeMap::new();
     for (week, members) in &by_week {
-        if excluded.contains(week) {
-            continue;
-        }
         let sets: f64 = members
             .iter()
             .flat_map(|session| &session.exercises)
@@ -154,58 +121,57 @@ fn lift_landmark(
             })
             .map(|exercise| exercise.executed_sets())
             .sum();
-        weeks.insert(*week, (sets, deload::best_primary_e1rm(members)));
+        weeks.insert(*week, (sets, e1rm::window_bests(members).get(lift)));
     }
     let history_weeks = weeks.len();
     if history_weeks < MIN_WEEKS {
         return lacking(lift);
     }
     let mut records: Vec<Delta> = Vec::new();
-    let mut previous: Option<f64> = None;
     for (week, (sets, best)) in &weeks {
-        let Some(best) = best else {
-            previous = None;
+        let (Some(best), Some((_, Some(next_best))), Some(current), Some(next)) = (
+            best,
+            weeks.get(&(week + 1)),
+            by_week.get(week),
+            by_week.get(&(week + 1)),
+        ) else {
             continue;
         };
-        let delta = previous.map(|previous| best - previous);
-        let (mut next_fi, mut next_readiness) = (None, None);
-        if let Some(next) = by_week.get(&(week + 1))
-            && let Some(reference) = next.iter().filter_map(|session| session.date).max()
-        {
-            next_fi = fatigue::fatigue_index(
-                env,
-                next,
-                fatigue::FatigueWindow {
-                    days: 7,
-                    reference: Some(reference),
-                    ..Default::default()
-                },
-                maxes,
-                program_start,
-            )
-            .ready()
-            .map(|result| result.score);
-            next_readiness = Some(
-                readiness::compute(
-                    env,
-                    next,
-                    ProgramData::empty(),
-                    program_start,
-                    Some(reference),
-                    None,
-                )
-                .score,
-            );
+        let mut drifts = Vec::new();
+        let mut failed = 0.0;
+        let mut executed = 0.0;
+        for next_session in next {
+            for (next_index, next_exercise) in next_session.exercises.iter().enumerate() {
+                if !names.contains(&next_exercise.key.as_str()) {
+                    continue;
+                }
+                failed += next_exercise.failed_sets() as f64;
+                executed += next_exercise.executed_sets();
+                let Some(next_rpe) = next_session.exercise_rpe(next_index) else {
+                    continue;
+                };
+                for session in current {
+                    for (index, exercise) in session.exercises.iter().enumerate() {
+                        if names.contains(&exercise.key.as_str())
+                            && exercise.completed_sets() > 0.0
+                            && next_exercise.completed_sets() > 0.0
+                            && exercise.reps_int() == next_exercise.reps_int()
+                            && exercise.kg > 0.0
+                            && (exercise.kg - next_exercise.kg).abs() / exercise.kg <= 0.025
+                            && let Some(rpe) = session.exercise_rpe(index)
+                        {
+                            drifts.push(next_rpe - rpe);
+                        }
+                    }
+                }
+            }
         }
-        if let Some(delta) = delta {
-            records.push(Delta {
-                sets: *sets,
-                delta,
-                next_fi,
-                next_readiness,
-            });
-        }
-        previous = Some(*best);
+        records.push(Delta {
+            sets: *sets,
+            delta: next_best - best,
+            rpe_drift: upper_median(drifts),
+            failure_rate: (executed > 0.0).then_some(failed / executed),
+        });
     }
     if records.is_empty() {
         return lacking(lift);
@@ -231,9 +197,11 @@ fn lift_landmark(
                 avg_delta: round(deltas.iter().sum::<f64>() / deltas.len() as f64, 3),
                 prob_negative: deltas.iter().filter(|delta| **delta < 0.0).count() as f64
                     / deltas.len() as f64,
-                median_fi: upper_median(rows.iter().filter_map(|row| row.next_fi).collect()),
-                median_readiness: upper_median(
-                    rows.iter().filter_map(|row| row.next_readiness).collect(),
+                median_rpe_drift: upper_median(
+                    rows.iter().filter_map(|row| row.rpe_drift).collect(),
+                ),
+                median_failure_rate: upper_median(
+                    rows.iter().filter_map(|row| row.failure_rate).collect(),
                 ),
                 count,
             }
@@ -255,22 +223,18 @@ fn lift_landmark(
             _ => Some(row),
         })
         .map(|row| row.avg_sets);
-    let mut mrv = summaries
-        .iter()
-        .find(|row| {
-            let flagged = row.median_fi.is_some_and(|fi| fi >= 0.55)
-                || row.prob_negative >= 0.60
-                || row.median_readiness.is_some_and(|score| score < 60.0);
-            row.count >= 3 && flagged
-        })
-        .map(|row| row.avg_sets);
-    if mrv.is_none() {
-        let max_count = summaries.iter().map(|row| row.count).max().unwrap_or(0);
-        mrv = summaries
+    let mrv = mav.or(mev).and_then(|productive| {
+        summaries
             .iter()
-            .find(|row| row.count == max_count && row.prob_negative >= 0.60)
-            .map(|row| row.avg_sets);
-    }
+            .find(|row| {
+                row.avg_sets > productive
+                    && row.count >= 3
+                    && (row.prob_negative >= 0.60
+                        || row.median_rpe_drift.is_some_and(|drift| drift >= 0.5)
+                        || row.median_failure_rate.is_some_and(|rate| rate >= 0.1))
+            })
+            .map(|row| row.avg_sets)
+    });
     Computed::Ready(Landmark {
         mv: mv.map(|value| round(value, 1)),
         mev: mev.map(|value| round(value, 1)),
@@ -285,4 +249,35 @@ fn lift_landmark(
         },
         history_weeks_used: history_weeks,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Duration;
+    use serde_json::json;
+
+    #[test]
+    fn landmark_uses_lift_specific_history_across_block_week_resets() {
+        let start = NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
+        let sessions: Vec<Session> = (0..18)
+            .map(|week| {
+                Session::from_value(json!({
+                    "date": (start + Duration::days(week * 7)).to_string(),
+                    "week_number": week % 4 + 1,
+                    "completed": true,
+                    "exercises": [
+                        {"name": "bench press", "kg": 80.0 + week as f64, "reps": 5, "sets": 3, "rpe": 8},
+                        {"name": "squat", "kg": 200.0 - week as f64 * 4.0, "reps": 5, "sets": 4, "rpe": 8}
+                    ]
+                }))
+            })
+            .collect();
+        let refs: Vec<&Session> = sessions.iter().collect();
+        let result = lift_landmark(&refs, Lift::Bench).into_ready().unwrap();
+        assert_eq!(result.history_weeks_used, 18);
+        assert_eq!(result.mv, Some(3.0));
+        assert_eq!(result.mev, Some(3.0));
+        assert_eq!(result.mrv, None);
+    }
 }

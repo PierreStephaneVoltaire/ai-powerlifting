@@ -76,6 +76,13 @@ type Exercise struct {
 	Sets     float64
 	RPE      *float64
 	Statuses []string
+	SetData  []ExerciseSet
+}
+
+type ExerciseSet struct {
+	Kg   float64
+	Reps float64
+	RPE  *float64
 }
 
 func (e Exercise) FailedSets() int {
@@ -127,10 +134,11 @@ func (s Session) Week(programStart string) (int64, bool) {
 }
 
 type Competition struct {
-	DateText string
-	Date     *Day
-	Status   string
-	Results  map[string]any
+	DateText               string
+	Date                   *Day
+	Status                 string
+	Results                map[string]any
+	ExcludeFromCalibration bool
 }
 
 func (c Competition) resultKg(key string) (float64, bool) {
@@ -155,6 +163,7 @@ func (c Competition) prrTotal() (float64, bool) {
 
 type Program struct {
 	Meta         map[string]any
+	RpeTable     string
 	Sessions     []Session
 	Competitions []Competition
 	Glossary     Glossary

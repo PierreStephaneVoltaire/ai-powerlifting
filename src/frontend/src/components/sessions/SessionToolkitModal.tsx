@@ -13,6 +13,7 @@ import {
   Text,
 } from '@mantine/core'
 import { useSettingsStore } from '@/store/settingsStore'
+import { useProgramStore } from '@/store/programStore'
 import { closestLbLoadout, getPlateColor, getPlateLoadout } from '@/utils/plates'
 import { displayWeight, fromDisplayUnit, toDisplayUnit } from '@/utils/units'
 import { buildPercentRows, buildRpeRows, estimateSetE1rm } from '@/utils/rpe'
@@ -50,6 +51,7 @@ export default function SessionToolkitModal({
     setPlateInventoryKg,
     setPlateInventoryLb,
   } = useSettingsStore()
+  const rpeTable = useProgramStore((state) => state.program?.meta.e1rm_rpe_table ?? 'rts')
 
   const [weightKg, setWeightKg] = useState<number | null>(targetKg)
   const [barWeightKgInput, setBarWeightKgInput] = useState<number>(isBarbell ? barWeightKg : 0)
@@ -90,8 +92,8 @@ export default function SessionToolkitModal({
 
   const estimate = useMemo(() => {
     if (weightKg == null || repsInput == null) return null
-    return estimateSetE1rm(weightKg, repsInput, rpeInput)
-  }, [rpeInput, repsInput, weightKg])
+    return estimateSetE1rm(weightKg, repsInput, rpeInput, rpeTable)
+  }, [rpeInput, repsInput, rpeTable, weightKg])
 
   const percentRows = useMemo(() => {
     if (!estimate) return []
@@ -100,8 +102,8 @@ export default function SessionToolkitModal({
 
   const rpeRows = useMemo(() => {
     if (!estimate || repsInput == null) return []
-    return buildRpeRows(repsInput, estimate.e1rmKg)
-  }, [estimate, repsInput])
+    return buildRpeRows(repsInput, estimate.e1rmKg, rpeTable)
+  }, [estimate, repsInput, rpeTable])
 
   const currentPct = estimate ? estimate.pct * 100 : null
   const highlightedPercent = currentPct == null

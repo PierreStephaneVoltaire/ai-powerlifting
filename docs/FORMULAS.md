@@ -41,28 +41,29 @@ exist to be robust to bad data or to avoid a one-size-fits-all assumption.
 
 ## 1. Estimated 1RM and current max selection
 
-Used by: backend current maxes, meet projection, INOL / ACWR / RI distribution.
-The frontend trend table uses a *separate* local RPE-table / conservative-percent
-path, so the two can legitimately differ.
+Used by: backend current maxes, meet projection, INOL / ACWR / RI distribution,
+and the frontend e1RM display. All use the selected athlete RPE table.
 
 ### Equation
 
 ```text
-If session RPE exists and reps are 1..6 and RPE is 6..10:
-  e1RM = weight / RPE_TABLE[(reps, RPE)]
-
-Else if no RPE exists and reps are 1..5:
-  e1RM = weight / CONSERVATIVE_REP_PCT[reps]
+e1RM = weight / RPE_TABLE[(reps, resolved_RPE)]
+resolved_RPE = set.rpe ?? exercise.rpe ?? session.session_rpe on the
+  heaviest completed working set for that lift in the session
+No RPE = RPE 10
 ```
 
 ### Selection rules
 
-- ignore failed sets for the per-set estimate path
-- use only recent session estimates within the last **42 days**
-- take the **90th percentile** per lift
+- ignore failed sets individually, retaining successful sets in the exercise
+- session RPE applies only to the heaviest completed working set per lift
+- take each lift's best qualifying estimate per session, then the **90th
+  percentile** of those session estimates in the last **42 days**
 - require at least **3 qualifying estimates** per lift
 - require at least **2 lifts total** for a session-derived current-max object
 - **real competition results override estimates** when available
+- the athlete setting selects the full half-RPE `rts` or `helms` table, defaulting
+  to `rts`
 
 ### Variables
 
@@ -78,10 +79,7 @@ Else if no RPE exists and reps are 1..5:
 Textbook e1RM (Epley, Brzycki, Lombardi) is a single closed-form equation fitted
 to broad populations. Here it is **not used as the primary truth path**. Instead:
 
-- an **RPE table** is preferred when reps are at most 6 and RPE is present (RPE
-  encodes proximity-to-failure directly, which is what these equations are
-  *estimating*)
-- a **conservative percent table** is the fallback for reps at most 5 with no RPE
+- a sourced 1-10 rep by RPE 6.0-10.0 table is used, including half-RPE steps
 - the **90th percentile** dampens one-off inflated sets instead of taking the max
 - real meet results override estimates
 
@@ -94,8 +92,7 @@ to broad populations. Here it is **not used as the primary truth path**. Instead
 
 ### Cons
 
-- Requires RPE discipline in the log; without it, you fall back to the
-  conservative table.
+- Missing RPE uses the RPE 10 column.
 - The 3-estimate / 2-lift gates mean early in a program the card can be empty.
 - Conservative by design: it will understate a true 1RM more often than it
   overstates it. That's intentional for projection math, but worth knowing.
@@ -165,10 +162,12 @@ kendall_tau = KendallTau(effective_week_index, best_weekly_e1RM)
 fit_quality = 1 - MAD(residuals) / MAD(series)
 ```
 
-- Cutoff: last **90 days**.
+- Cutoff: last **90 days** of full program history, across blocks.
 - Only completed/logged sessions count.
 - Deload and break weeks are excluded (effective-week indexing).
 - The weekly point uses the **best** qualifying set, not the average.
+- Dashboard deltas divide change by elapsed calendar weeks between dates, so
+  calendar-week display rates are distinct from this effective-week slope.
 
 ### Variables
 
@@ -344,6 +343,9 @@ FI = 0.10*fail + 0.12*spike + 0.15*rpe + 0.34*reservoir
    + 0.10*overload_streak + 0.09*intensity_density + 0.10*monotony
 ```
 
+Per-lift `recovery_half_life_days` can override learned decay and is labeled as
+a manual override. Empirical estimates include uncertainty intervals.
+
 ### Thresholds
 
 | State | Range |
@@ -396,22 +398,37 @@ stimulus_adjusted_INOL = INOL * stimulus_coefficient
 
 ### Thresholds
 
-Thresholds are defined on raw INOL and scaled by the stimulus coefficient (and
-the phase multiplier) before they are compared with the adjusted value, so the
-comparison is the same as comparing raw INOL with raw thresholds.
+Only raw INOL is multiplied by the mechanical stimulus coefficient, bounded to
+`0.80–1.30` and centered at `1.00`. Thresholds are not multiplied by this
+coefficient. Recovery frequency and rep-range points do not contribute to the
+mechanics coefficient.
 
 | Label | Low | High |
 |-------|-----|------|
-| Underwork | below `inol_low_threshold * coefficient` | - |
-| Sweet spot | at least low | at most high |
-| Overreach | - | above `inol_high_threshold * coefficient` |
+| Underwork | below personal per-lift lower threshold | - |
+| Sweet spot | at least lower threshold | at most upper threshold |
+| Overreach | - | above personal per-lift upper threshold |
+
+Personal lower and upper thresholds are derived separately for squat, bench,
+and deadlift from reported volume tolerance and recoverable weekly frequency,
+then adjusted by phase. Hristov's generic reference ranges remain visible:
+squat `1.6–3.5`, bench `2.0–5.0`, deadlift `1.0–2.5`. Empirical personal
+ceilings require at least 12 adjacent lift-week outcomes, three recovery
+observations below the ceiling, and three observations in a higher 0.5-INOL bin
+with at least 60% strain. Otherwise `personal_ceiling_status` is
+`insufficient_evidence`. Low-stimulus volume alerts are suppressed when that
+lift already has strain signals.
+
+Base personal bounds default to the lift's generic range, multiplied by the
+volume-tolerance factor (`low` 0.85, `moderate` 1.00, `high` 1.15) and the
+recoverable-frequency factor (1 day 0.90, 2 days 1.00, 3–4 days 1.10, 5+ days
+1.20). Legacy explicit per-lift thresholds seed the personal bounds when present.
 
 ### What's different
 
-Standard INOL is a single formula for all lifts. This multiplies by a
-**per-lift stimulus coefficient** (with confidence + reasoning, AI-tuned) so the
-same set/rep/intensity scheme can be appropriately dosed differently for squat vs
-bench vs deadlift based on *your* lift profile.
+Standard INOL is a single formula for all lifts. This multiplies raw INOL by a
+bounded, per-lift mechanical stimulus coefficient so the same work can reflect
+individual lift mechanics. Personal thresholds are separate from that coefficient.
 
 ### Pros
 
@@ -420,7 +437,7 @@ bench vs deadlift based on *your* lift profile.
 
 ### Cons
 
-- Depends on a good stimulus coefficient estimate (AI).
+- Depends on the athlete's mechanics profile.
 - Adds a tuned parameter where INOL had none.
 
 ---
@@ -428,6 +445,10 @@ bench vs deadlift based on *your* lift profile.
 ## 9. ACWR
 
 Used by: fatigue/readiness.
+
+The Analysis UI keeps ACWR secondary and explains the mathematical coupling
+critique described by Impellizzeri et al. (2020). Interpret it as workload
+context rather than an injury-risk prediction.
 
 ### Equation
 
@@ -477,7 +498,7 @@ weekly_sets_bin = floor(weekly_sets / 2) * 2
 MV  = first bin with delta_e1rm >= 0
 MEV = first bin with delta_e1rm > 0
 MAV = bin with max delta_e1rm
-MRV = first bin where next_week_fi > 0.60 or delta_e1rm < 0
+MRV = first bin above MAV where outcome-based recovery signals indicate strain
 ```
 
 ### Confidence by history length
@@ -490,16 +511,16 @@ MRV = first bin where next_week_fi > 0.60 or delta_e1rm < 0
 
 ### What's different
 
-Textbook landmarks (Reinaro/Helms) are fixed heuristics. These are **derived
-from your own history**: weekly sets are binned, and the landmarks are read off
-the e1RM-delta and next-week-fatigue response. MRV uses a fatigue-index gate
-(`next_week_fi > 0.60`) rather than a fixed volume cap.
+Textbook landmarks (Reinaro/Helms) are fixed heuristics. These are derived from
+your own per-lift history. MRV is searched only above the productive
+range and uses subsequent per-lift e1RM decline, rising RPE residual drift, or
+failed-set rate. It does not use next-week fatigue/readiness as a circular gate.
 
 ### Pros
 
 - Personalized to your response curve.
-- The fatigue-index MRV gate ties recovery capacity to your actual fatigue
-  state, not a generic number.
+- Outcome signals avoid defining high volume from a fatigue score that itself
+  depends on training volume.
 
 ### Cons
 
@@ -677,7 +698,10 @@ OverallReadiness   = 0.70*TrainingReadiness + 0.30*ExternalReadiness
 
 ### What's different
 
-Most readiness scores either ignore missing data or penalize it. This
+The training component uses fatigue `0.45`, RPE drift `0.30`, and performance
+trend `0.25`. The external component uses wellness `0.60` and bodyweight `0.40`.
+Each component reweights only the available inputs. Most readiness scores either
+ignore missing data or penalize it. This
 **re-weights** the available components so a day with no wellness log isn't a
 zero: it just shifts weight to fatigue/RPE/trend. It also splits training vs
 external readiness (70/30) so subjective context can't fully mask training
@@ -687,6 +711,8 @@ stress.
 
 - Doesn't punish you for not logging wellness one day.
 - `readiness_confidence` (available/total weight) tells you how much to trust it.
+- Training inner weights are fatigue `0.45`, RPE drift `0.30`, and performance
+  trend `0.25`; external weights are wellness `0.60` and bodyweight `0.40`.
 
 ### Cons
 
@@ -702,28 +728,32 @@ Used by: projection card, attempt selection.
 ### Equation
 
 ```text
-C_max = [E_now + delta_w * lambda_effective * (1 - lambda_effective^n) / (1 - lambda_effective)] * P
-lambda_effective = min(lambda_tier * lambda_multiplier, 0.995)
-ceiling_pct      = min(20%, 10% + 0.5% * max(0, weeks_to_comp - 8))
-clamped to [E_now, E_now * (1 + ceiling_pct)]
+For horizon <= 4 weeks:
+  projected = E_now with an explicit uncertainty band
 
-n = weeks_remaining - taper_weeks - planned_deloads
+For horizon > 4 weeks:
+  C_max = geometric_projection(E_now, delta_w, lambda_effective, n)
+  lambda_effective = min(lambda(DOTS) * lambda_multiplier, 0.995)
+  clamped to [E_now, E_now * (1 + ceiling_pct)]
+  n = weeks_remaining - taper_weeks - planned_deloads
+  P applies only to tapered meet projections
 ```
 
 ### Tiered decay and peak factors (by DOTS)
 
 | DOTS | lambda (decay) | P (peak) |
 |------|----------------|----------|
-| below 300 | 0.96 | 1.01 |
-| 300 - 400 | 0.90 | 1.03 |
-| at least 400 | 0.85 | 1.05 |
+| DOTS 250 or lower | 0.96 | 1.01 |
+| DOTS 450 or higher | 0.85 | 1.05 |
+| Between 250 and 450 | Smooth linear interpolation | Smooth linear interpolation |
 
 ### What's different
 
 Textbook projection is often a linear extrapolation of progression rate. This is
 a **diminishing-returns geometric series** with three extra guards:
 
-1. **DOTS-tiered lambda and P**: stronger lifters decay faster and peak higher.
+1. **Smooth DOTS interpolation**: lambda and P change continuously from 250 to
+   450 DOTS.
 2. **PRR-calibrated lambda** (section 16): `lambda_multiplier` re-tunes decay
    from actual meet results.
 3. **Time-scaled ceiling**: gain is clamped to `E_now * (1 + ceiling_pct)`,
@@ -749,7 +779,6 @@ Used by: competition projection (feeds `lambda_multiplier`).
 ### Equation
 
 ```text
-PRR_lift  = actual_lift / projected_at_t_minus_1w_lift
 PRR_total = actual_total / projected_total   (only when all 3 lifts are valid)
 lambda_multiplier = clamp(median(PRR_total over last 3 completed meets), 0.92, 1.05)
 ```
@@ -763,14 +792,11 @@ against actual results (the **Projection-to-Result Ratio**) and uses the median
 over the last 3 meets to nudge the decay factor, clamped to `[0.92, 1.05]` so a
 single meet can't wildly swing it.
 
-### Worked example (real data)
+### Calibration scope
 
-At the Ottawa Open (CPU, 2025-10-04), the T-1w projection was **546.4 kg** total
-and the actual was **520 kg** (185/115/220 at 78.2 kg). That's a total PRR of
-**0.952**: the model over-projected by about 5%. Per-lift: squat 1.012 (under-
-projected), bench 0.969, deadlift 0.898 (most over-projected, consistent with the
-athlete's own note: *"sandbagged deadlifts: had at least 10 kg in me"*). Feeding
-this back tightens future deadlift decay.
+Meets marked `exclude_from_calibration` do not contribute. Calibration uses
+global total PRR only. The saved `projected_at_t_minus_1w` snapshot carries the
+RPE table used so the estimate can be reproduced later.
 
 ### Pros
 

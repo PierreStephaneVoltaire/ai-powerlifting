@@ -14,11 +14,11 @@ import (
 
 type allowAccess struct{}
 
-func (allowAccess) Fetch(_ context.Context, _ string, _ map[string]any, caller auth.Caller) error {
+func (allowAccess) Fetch(_ context.Context, _ string, _ map[string]any, caller auth.Caller) (map[string]any, error) {
 	if caller.Person == "" || caller.Athlete == "" {
-		return apperr.Forbidden("scope required")
+		return nil, apperr.Forbidden("scope required")
 	}
-	return nil
+	return map[string]any{"athlete_sex": "female"}, nil
 }
 
 type noCache struct{}

@@ -37,16 +37,18 @@ impl Engine {
             .map_or_else(|| self.clock.today().to_string(), str::to_owned)
     }
 
-    async fn key(&self, args: &WindowArgs) -> AnalysisKey {
-        AnalysisKey::resolve(
+    async fn key(&self, args: &WindowArgs) -> Result<AnalysisKey, Error> {
+        let rpe_table = self.rpe_table(&args.pk).await?;
+        Ok(AnalysisKey::resolve(
             &self.cache,
             &args.pk,
             self.as_of(args.as_of_date.as_deref()),
             WindowKey::parse(args.window.as_deref().unwrap_or_default()),
             None,
             None,
+            rpe_table,
         )
-        .await
+        .await)
     }
 
     async fn current_program(&self, key: &AnalysisKey) -> Result<Loaded, Error> {
@@ -54,8 +56,11 @@ impl Engine {
             start: key.start.clone(),
             end: key.end.clone(),
         };
-        self.load(&key.athlete, &window, Scope::Block("current"))
-            .await
+        let loaded = self.load(&key.athlete, &window, Scope::Block("current")).await?;
+        if loaded.program.rpe_table() != key.rpe_table {
+            return Err(Error::Internal("RPE table changed while loading analysis. Retry the request.".into()));
+        }
+        Ok(loaded)
     }
 
     async fn windows_for(&self, key: &AnalysisKey) -> Result<Windows, Error> {
@@ -79,7 +84,7 @@ impl Engine {
 
     pub async fn manifest(&self, arguments: Map<String, Value>) -> Result<Value, Error> {
         let args: WindowArgs = args::parse(arguments)?;
-        let key = self.key(&args).await;
+        let key = self.key(&args).await?;
         let mut sections = Map::new();
         for section in SECTION_KEYS {
             let status = section_status(&self.cache, &key, section)
@@ -105,7 +110,7 @@ impl Engine {
                 "Unknown analysis section: {section}"
             )));
         }
-        let key = self.key(&args).await;
+        let key = self.key(&args).await?;
         let status = section_status(&self.cache, &key, &section).await;
         let fingerprint = status
             .source_fingerprint
@@ -122,7 +127,7 @@ impl Engine {
 
     pub async fn sections_queue(&self, arguments: Map<String, Value>) -> Result<Value, Error> {
         let args: WindowArgs = args::parse(arguments)?;
-        let key = self.key(&args).await;
+        let key = self.key(&args).await?;
         let requested = normalize_sections(args.sections.as_deref(), &SECTION_KEYS);
         let queued = queue(&self.cache, &key, &requested, QueueMode::Missing).await;
         self.spawn_sections(key.clone(), queued.clone());
@@ -137,7 +142,7 @@ impl Engine {
 
     pub async fn sections_invalidate(&self, arguments: Map<String, Value>) -> Result<Value, Error> {
         let args: WindowArgs = args::parse(arguments)?;
-        let key = self.key(&args).await;
+        let key = self.key(&args).await?;
         let requested = normalize_sections(args.sections.as_deref(), &SECTION_KEYS);
         let queued = queue(&self.cache, &key, &requested, QueueMode::Regenerate).await;
         self.spawn_sections(key.clone(), queued.clone());
@@ -159,7 +164,7 @@ impl Engine {
                 .as_ref()
                 .and_then(|windows| windows.first().cloned());
         }
-        let key = self.key(&args).await;
+        let key = self.key(&args).await?;
         let requested = normalize_sections(args.sections.as_deref(), &SECTION_KEYS);
         let queued = queue(&self.cache, &key, &requested, QueueMode::Regenerate).await;
         self.spawn_sections(key.clone(), queued.clone());
@@ -176,7 +181,7 @@ impl Engine {
 
     pub async fn bundle(&self, arguments: Map<String, Value>) -> Result<Value, Error> {
         let args: WindowArgs = args::parse(arguments)?;
-        let key = self.key(&args).await;
+        let key = self.key(&args).await?;
         let refresh = args.refresh.unwrap_or(false);
         if !refresh
             && let Some(Value::Object(mut saved)) = self
@@ -187,9 +192,7 @@ impl Engine {
             saved.insert("cached".to_owned(), json!(true));
             return Ok(Value::Object(saved));
         }
-        let loaded = self
-            .load(&key.athlete, &Window::default(), Scope::Block("current"))
-            .await?;
+        let loaded = self.current_program(&key).await?;
         let as_of = parse_date(&key.as_of).unwrap_or_else(|| self.clock.today());
         let windows = windows::build(&loaded.program, as_of)?;
         let env = self.env(&loaded);

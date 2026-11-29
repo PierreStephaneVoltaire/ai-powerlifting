@@ -6,7 +6,7 @@ use serde::Serialize;
 use super::weeks::week_start_for;
 use super::{Computed, Dims, Env, Sessions, e1rm, fatigue};
 use crate::model::{Lift, Maxes, Session};
-use crate::util::{median, ols_slope, parse_date, population_sd, round};
+use crate::util::{median, parse_date, population_sd, round, theil_sen};
 
 const CTL_LAMBDA: f64 = 2.0 / 43.0;
 const ATL_LAMBDA: f64 = 2.0 / 8.0;
@@ -14,7 +14,7 @@ const SEED_DAYS: usize = 14;
 const MONOTONY_RELATIVE_SD_FLOOR: f64 = 0.10;
 const MONOTONY_ABSOLUTE_SD_FLOOR: f64 = 1.0;
 const MONOTONY_DISPLAY_CAP: f64 = 7.0;
-const DECOUPLING_WINDOW: usize = 3;
+const DECOUPLING_WINDOW: usize = 6;
 
 fn resolved_maxes<'a>(
     env: Env<'_>,
@@ -309,27 +309,6 @@ pub fn monotony_strain(
     MonotonyStrain { weekly, latest }
 }
 
-fn weekly_sbd_total(sessions: &[&Session]) -> Option<f64> {
-    let mut best: HashMap<Lift, f64> = HashMap::new();
-    for session in sessions {
-        for exercise in &session.exercises {
-            let Some(lift) = Lift::from_name(&exercise.key) else {
-                continue;
-            };
-            if exercise.kg <= 0.0 || exercise.reps_int() <= 0 {
-                continue;
-            }
-            if let Some(value) =
-                e1rm::estimate(exercise.kg, exercise.reps_int(), session.session_rpe)
-            {
-                let slot = best.entry(lift).or_insert(0.0);
-                *slot = slot.max(value);
-            }
-        }
-    }
-    (!best.is_empty()).then(|| Lift::ALL.iter().filter_map(|lift| best.get(lift)).sum())
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct DecouplingPoint {
     pub week_start: String,
@@ -379,20 +358,22 @@ pub fn decoupling(
         cursor += Duration::days(7);
     }
     if starts.len() < DECOUPLING_WINDOW {
-        return Computed::insufficient("Need at least 3 weekly training windows for decoupling");
+        return Computed::insufficient("Need at least 6 weekly training windows for decoupling");
     }
     let mut index_cache: HashMap<NaiveDate, Option<f64>> = HashMap::new();
     let mut points: Vec<DecouplingPoint> = Vec::new();
     for index in (DECOUPLING_WINDOW - 1)..starts.len() {
         let window = &starts[index + 1 - DECOUPLING_WINDOW..=index];
-        let (mut e1rms, mut indices) = (Vec::new(), Vec::new());
-        for week_start in window {
+        let mut lift_values: [Vec<(f64, f64)>; 3] = Default::default();
+        let mut indices = Vec::new();
+        for (week_index, week_start) in window.iter().enumerate() {
             let members = by_week.get(week_start).map_or(&[][..], Vec::as_slice);
-            let Some(total) = weekly_sbd_total(members) else {
-                e1rms.clear();
-                indices.clear();
-                break;
-            };
+            let best = e1rm::window_bests(members);
+            for lift in Lift::ALL {
+                if let Some(value) = best.get(lift) {
+                    lift_values[lift as usize].push((week_index as f64, value));
+                }
+            }
             let week_end = std::cmp::min(*week_start + Duration::days(6), reference);
             let score = *index_cache.entry(week_end).or_insert_with(|| {
                 fatigue::fatigue_index(
@@ -409,36 +390,71 @@ pub fn decoupling(
                 .ready()
                 .map(|result| result.score)
             });
-            let Some(score) = score else {
-                e1rms.clear();
-                indices.clear();
-                break;
-            };
-            e1rms.push(total);
-            indices.push(score);
+            if let Some(score) = score {
+                indices.push((week_index as f64, score));
+            }
         }
-        if e1rms.len() != DECOUPLING_WINDOW || indices.len() != DECOUPLING_WINDOW {
+        let slopes: Vec<f64> = lift_values
+            .iter()
+            .filter_map(|values| {
+                if values.len() < 2 {
+                    return None;
+                }
+                let xs: Vec<f64> = values.iter().map(|(x, _)| *x).collect();
+                let ys: Vec<f64> = values.iter().map(|(_, y)| *y).collect();
+                let baseline = median(&ys);
+                (baseline > 0.0).then(|| theil_sen(&ys, &xs).slope / baseline * 100.0)
+            })
+            .collect();
+        if slopes.is_empty() || indices.len() < 2 {
             continue;
         }
-        let xs = [0.0, 1.0, 2.0];
-        let e1rm_slope = ols_slope(&xs, &e1rms);
-        let fi_slope = ols_slope(&xs, &indices);
-        let baseline = if e1rms[0].abs() > 1e-12 {
-            e1rms[0]
-        } else {
-            1e-12
-        };
-        let e1rm_pct = round(e1rm_slope / baseline * 100.0, 3);
-        let fi_points = round(fi_slope * 100.0, 3);
+        let xs: Vec<f64> = indices.iter().map(|(x, _)| *x).collect();
+        let ys: Vec<f64> = indices.iter().map(|(_, y)| *y).collect();
+        let e1rm_pct = round(slopes.iter().sum::<f64>() / slopes.len() as f64, 3);
+        let fi_points = round(theil_sen(&ys, &xs).slope * 100.0, 3);
         points.push(DecouplingPoint {
             week_start: window[0].to_string(),
-            decoupling: round(e1rm_pct - fi_points, 3),
+            decoupling: 0.0,
             e1rm_slope_pct_per_week: e1rm_pct,
             fi_slope_pct_points_per_week: fi_points,
         });
     }
+    let e1rm_slopes: Vec<f64> = points
+        .iter()
+        .map(|point| point.e1rm_slope_pct_per_week)
+        .collect();
+    let fatigue_slopes: Vec<f64> = points
+        .iter()
+        .map(|point| point.fi_slope_pct_points_per_week)
+        .collect();
+    let e1rm_mean = if points.is_empty() {
+        0.0
+    } else {
+        e1rm_slopes.iter().sum::<f64>() / points.len() as f64
+    };
+    let fatigue_mean = if points.is_empty() {
+        0.0
+    } else {
+        fatigue_slopes.iter().sum::<f64>() / points.len() as f64
+    };
+    let e1rm_sd = population_sd(&e1rm_slopes);
+    let fatigue_sd = population_sd(&fatigue_slopes);
+    for point in &mut points {
+        let e1rm_z = if e1rm_sd > 0.0 {
+            (point.e1rm_slope_pct_per_week - e1rm_mean) / e1rm_sd
+        } else {
+            0.0
+        };
+        let fatigue_z = if fatigue_sd > 0.0 {
+            (point.fi_slope_pct_points_per_week - fatigue_mean) / fatigue_sd
+        } else {
+            0.0
+        };
+        point.decoupling = round(e1rm_z - fatigue_z, 3);
+    }
     let Some(current) = points.last().cloned() else {
-        return Computed::insufficient("No qualifying 3-week windows for decoupling");
+        return Computed::insufficient("No qualifying 6-week windows for decoupling");
     };
     let mut flags = Vec::new();
     if points.len() >= 3

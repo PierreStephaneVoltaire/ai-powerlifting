@@ -20,8 +20,9 @@ type dotsCoefficients struct {
 }
 
 type constants struct {
-	RPEPercent       map[string]float64          `json:"rpe_percent"`
-	DotsCoefficients map[string]dotsCoefficients `json:"dots_coefficients"`
+	RPEPercent       map[string]float64            `json:"rpe_percent"`
+	RPETables        map[string]map[string]float64 `json:"rpe_tables"`
+	DotsCoefficients map[string]dotsCoefficients   `json:"dots_coefficients"`
 }
 
 var loadConstants = sync.OnceValue(func() constants {
@@ -32,8 +33,16 @@ var loadConstants = sync.OnceValue(func() constants {
 	return loaded
 })
 
-func rpePercent(reps, rpe int) (float64, bool) {
-	value, ok := loadConstants().RPEPercent[strconv.Itoa(reps)+"-"+strconv.Itoa(rpe)]
+func rpePercent(reps int, rpe float64, table string) (float64, bool) {
+	loaded := loadConstants()
+	if table == "" {
+		table = "rts"
+	}
+	if rows := loaded.RPETables[table]; rows != nil {
+		value, ok := rows[strconv.Itoa(reps)+"-"+strconv.FormatFloat(rpe, 'f', -1, 64)]
+		return value, ok
+	}
+	value, ok := loaded.RPEPercent[strconv.Itoa(reps)+"-"+strconv.Itoa(int(rpe))]
 	return value, ok
 }
 

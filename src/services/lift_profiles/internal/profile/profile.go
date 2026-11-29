@@ -83,6 +83,16 @@ func (d Definitions) Clean(input map[string]any) map[string]any {
 		tolerance = "moderate"
 	}
 	result["volume_tolerance"] = tolerance
+	days, ok := input["recovery_half_life_days"].(float64)
+	if !ok {
+		if value, integer := input["recovery_half_life_days"].(int); integer {
+			days, ok = float64(value), true
+		}
+	}
+	if ok && days >= 1 && days <= 42 {
+		result["recovery_half_life_days"] = days
+		result["recovery_half_life_source"] = "manual_override"
+	}
 	notes, _ := input["notes"].(string)
 	runes := []rune(strings.TrimSpace(notes))
 	if len(runes) > 1000 {

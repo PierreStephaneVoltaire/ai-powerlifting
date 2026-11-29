@@ -537,11 +537,7 @@ fn planned_weight(exercise: &Map<String, Value>, maxes: &Maxes) -> Option<f64> {
     }
     let rpe = rpe?;
     let reps = int_of(num_of(exercise.get("reps")));
-    let rpe_int = int_of(num(rpe));
-    if (1..=10).contains(&reps) && (6..=10).contains(&rpe_int) {
-        return constants::rpe_percent(reps, rpe_int).map(|pct| round(max * pct, 3));
-    }
-    None
+    constants::rpe_percent(reps, num(rpe)).map(|pct| round(max * pct, 3))
 }
 
 fn future_planned(

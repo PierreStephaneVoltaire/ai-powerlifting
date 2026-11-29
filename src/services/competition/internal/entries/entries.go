@@ -16,7 +16,7 @@ var mutableFields = map[string]bool{
 	"targets": true, "results": true, "post_meet_report": true, "hotel_required": true,
 	"counts_toward_federation_ids": true, "between_comp_plan": true, "comp_day_protocol": true,
 	"decision_date": true, "attempt_selection": true, "projected_at_t_minus_1w": true,
-	"projection_snapshot_date": true, "notes": true,
+	"projection_snapshot_date": true, "exclude_from_calibration": true, "notes": true,
 }
 
 type Service struct {

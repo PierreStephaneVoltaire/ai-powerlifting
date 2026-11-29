@@ -4,7 +4,6 @@ import {
   Beef,
   Brain,
   CheckCircle,
-  Dumbbell,
   Moon,
   RefreshCw,
   Ruler,
@@ -28,11 +27,11 @@ import {
 import type { Program, Session, WeightEntry } from '@powerlifting/types'
 import type { Sex } from '@powerlifting/types'
 import type { Unit } from '@/store/settingsStore'
-import { calculateDots } from '@/utils/dots'
-import { bestSetE1rm, mainLiftFor } from '@/utils/sbdE1rm'
-import { calculateIpfGl, getIpfGlModeLabel, type IpfGlMode } from '@/utils/ipfGl'
+import { getIpfGlModeLabel } from '@/utils/ipfGl'
+import { buildStrengthTrend } from '@/utils/analysisStrength'
+import { E1rmSummary } from '@/components/analysis/E1rmSummary'
 import { toDisplayUnit, formatBodyweight, formatDisplayWeight } from '@/utils/units'
-import { buildBodyweightTrend, latestBodyweightOnOrBefore, mergeBodyweightEntries } from '@/utils/bodyweight'
+import { buildBodyweightTrend, mergeBodyweightEntries } from '@/utils/bodyweight'
 import { fetchWeightLog } from '@/api/client'
 import { fetchViewedWeightLog } from '@/api/profiles'
 import {
@@ -266,91 +265,11 @@ export function BlockWeeklySurface({
     [analysisWindow.end, analysisWindow.start, bodyweightEntries],
   )
 
-  const dotsTrend = useMemo(() => {
-    if (!filteredSessions.length) return null
-    type WeekData = { squat: number; bench: number; deadlift: number; bw: number; date: string | null; hasSquat: boolean; hasBench: boolean; hasDeadlift: boolean }
-    const byWeek = new Map<number, WeekData>()
-    for (const s of filteredSessions) {
-      const wn = s.week_number
-      if (!wn) continue
-      if (!byWeek.has(wn)) byWeek.set(wn, { squat: 0, bench: 0, deadlift: 0, bw: 0, date: null, hasSquat: false, hasBench: false, hasDeadlift: false })
-      const w = byWeek.get(wn)!
-      if (!w.date || s.date < w.date) w.date = s.date
-      if (s.body_weight_kg && s.body_weight_kg > w.bw) w.bw = s.body_weight_kg
-      for (const ex of s.exercises || []) {
-        const lift = mainLiftFor(ex.name)
-        if (!lift) continue
-        const e1rm = bestSetE1rm(ex, s.session_rpe)
-        if (e1rm == null) continue
-        if (lift === 'squat') {
-          w.squat = Math.max(w.squat, e1rm)
-          w.hasSquat = true
-        } else if (lift === 'bench') {
-          w.bench = Math.max(w.bench, e1rm)
-          w.hasBench = true
-        } else {
-          w.deadlift = Math.max(w.deadlift, e1rm)
-          w.hasDeadlift = true
-        }
-      }
-    }
-    const rows = Array.from(byWeek.entries()).sort(([a], [b]) => a - b).map(([wn, d]) => {
-      let bw = d.bw
-      if (!bw) bw = latestBodyweightOnOrBefore(bodyweightEntries, d.date ?? analysisWindow.end, fallbackBodyweight) ?? 0
-      const total = (d.squat > 0 ? d.squat : 0) + (d.bench > 0 ? d.bench : 0) + (d.deadlift > 0 ? d.deadlift : 0)
-      const dots = sex && total > 0 && bw > 0 ? calculateDots(total, bw, sex) : null
-      const hasFullSbd = d.hasSquat && d.hasBench && d.hasDeadlift
-      const hasBenchOnly = d.hasBench && !d.hasSquat && !d.hasDeadlift
-      const ipfGl = !sex ? null : bw > 0 && hasFullSbd && total > 0
-        ? calculateIpfGl(total, bw, sex, 'classic_powerlifting')
-        : bw > 0 && hasBenchOnly && d.bench > 0
-          ? calculateIpfGl(d.bench, bw, sex, 'classic_bench')
-          : null
-      const ipfGlMode: IpfGlMode | null = hasFullSbd && total > 0 ? 'classic_powerlifting' : hasBenchOnly && d.bench > 0 ? 'classic_bench' : null
-      return {
-        week: wn,
-        squat: d.squat > 0 ? Math.round(d.squat * 10) / 10 : null,
-        bench: d.bench > 0 ? Math.round(d.bench * 10) / 10 : null,
-        deadlift: d.deadlift > 0 ? Math.round(d.deadlift * 10) / 10 : null,
-        total: total > 0 ? Math.round(total * 10) / 10 : null,
-        dots,
-        ipfGl,
-        ipfGlMode,
-      }
-    }).filter((r) => r.squat || r.bench || r.deadlift)
-    if (!rows.length) return null
-    const withDots = rows.filter(r => r.dots !== null)
-    let dotsChange: number | null = null
-    if (withDots.length >= 2) {
-      dotsChange = Math.round(((withDots[withDots.length - 1].dots! - withDots[0].dots!) / Math.max(1, withDots.length - 1)) * 100) / 100
-    }
-    return { rows, dotsChange }
-  }, [analysisWindow.end, bodyweightEntries, fallbackBodyweight, filteredSessions, sex])
-
-  const ipfGlTrend = useMemo(() => {
-    if (!dotsTrend?.rows.length) return null
-    const comparable = dotsTrend.rows.filter((r): r is typeof r & { ipfGl: number; ipfGlMode: IpfGlMode } => r.ipfGl !== null && r.ipfGlMode !== null)
-    if (comparable.length < 2) return null
-    const modes = new Set(comparable.map(r => r.ipfGlMode))
-    if (modes.size !== 1) return null
-    const change = Math.round(((comparable[comparable.length - 1].ipfGl - comparable[0].ipfGl) / Math.max(1, comparable.length - 1)) * 100) / 100
-    return { change, mode: comparable[0].ipfGlMode }
-  }, [dotsTrend])
-
-  const highestMaxes = useMemo(() => {
-    if (!dotsTrend || !dotsTrend.rows.length) return null
-    let squat = 0, bench = 0, deadlift = 0
-    for (const r of dotsTrend.rows) {
-      if (r.squat && r.squat > squat) squat = r.squat
-      if (r.bench && r.bench > bench) bench = r.bench
-      if (r.deadlift && r.deadlift > deadlift) deadlift = r.deadlift
-    }
-    if (!squat && !bench && !deadlift) return null
-    const total = squat + bench + deadlift
-    let bw = weightTrend?.latest || fallbackBodyweight || 0
-    const dots = sex && total > 0 && bw > 0 ? calculateDots(total, bw, sex) : null
-    return { squat: squat || null, bench: bench || null, deadlift: deadlift || null, total, dots }
-  }, [dotsTrend, fallbackBodyweight, sex, weightTrend?.latest])
+  const dotsTrend = useMemo(
+    () => buildStrengthTrend(bundle.weekly.e1rm, bodyweightEntries, sex, fallbackBodyweight),
+    [bodyweightEntries, bundle.weekly.e1rm, fallbackBodyweight, sex],
+  )
+  const ipfGlTrend = dotsTrend?.ipfGlTrend
 
   const actualProjectedTotalKg = bundle.historical.competitionOutcome?.results?.total_kg ?? null
 
@@ -380,38 +299,7 @@ export function BlockWeeklySurface({
       {viewAthlete && <AnalysisFlags flags={bundle.weekly.flags ?? []} />}
 
       <SimpleGrid cols={{ base: 1, sm: 2, xl: publicView ? 3 : 4 }} spacing="md">
-        <Paper withBorder p="md">
-          <Group gap="xs" mb="xs"><Dumbbell size={18} /><Text fw={500}>Estimated 1 Rep Maxes</Text></Group>
-          {highestMaxes ? (
-            <Stack gap="xs">
-              <SimpleGrid cols={3}>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Squat</Text><Text fz="lg" fw={700}>{highestMaxes.squat !== null ? formatDisplayWeight(highestMaxes.squat, unit) : '--'}</Text></Stack>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Bench</Text><Text fz="lg" fw={700}>{highestMaxes.bench !== null ? formatDisplayWeight(highestMaxes.bench, unit) : '--'}</Text></Stack>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Deadlift</Text><Text fz="lg" fw={700}>{highestMaxes.deadlift !== null ? formatDisplayWeight(highestMaxes.deadlift, unit) : '--'}</Text></Stack>
-              </SimpleGrid>
-              {highestMaxes.dots !== null && <Text fz="sm" c="dimmed">Est. DOTS: <Text span fw={500}>{highestMaxes.dots.toFixed(2)}</Text></Text>}
-              <Text fz="xs" c="dimmed">via session e1RM</Text>
-            </Stack>
-          ) : bundle.weekly.current_maxes ? (
-            <Stack gap="xs">
-              <SimpleGrid cols={3}>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Squat</Text><Text fz="lg" fw={700}>{bundle.weekly.current_maxes.squat ? formatDisplayWeight(bundle.weekly.current_maxes.squat, unit) : '--'}</Text></Stack>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Bench</Text><Text fz="lg" fw={700}>{bundle.weekly.current_maxes.bench ? formatDisplayWeight(bundle.weekly.current_maxes.bench, unit) : '--'}</Text></Stack>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Deadlift</Text><Text fz="lg" fw={700}>{bundle.weekly.current_maxes.deadlift ? formatDisplayWeight(bundle.weekly.current_maxes.deadlift, unit) : '--'}</Text></Stack>
-              </SimpleGrid>
-              {bundle.weekly.estimated_dots !== null && <Text fz="sm" c="dimmed">Est. DOTS: <Text span fw={500}>{bundle.weekly.estimated_dots.toFixed(2)}</Text></Text>}
-            </Stack>
-          ) : (bundle.historical.endStrength.squat || bundle.historical.endStrength.bench || bundle.historical.endStrength.deadlift) ? (
-            <Stack gap="xs">
-              <SimpleGrid cols={3}>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Squat</Text><Text fz="lg" fw={700}>{bundle.historical.endStrength.squat ? formatDisplayWeight(bundle.historical.endStrength.squat, unit) : '--'}</Text></Stack>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Bench</Text><Text fz="lg" fw={700}>{bundle.historical.endStrength.bench ? formatDisplayWeight(bundle.historical.endStrength.bench, unit) : '--'}</Text></Stack>
-                <Stack gap={2} ta="center"><Text fz="xs" c="dimmed">Deadlift</Text><Text fz="lg" fw={700}>{bundle.historical.endStrength.deadlift ? formatDisplayWeight(bundle.historical.endStrength.deadlift, unit) : '--'}</Text></Stack>
-              </SimpleGrid>
-              <Text fz="xs" c="dimmed">via block end strength</Text>
-            </Stack>
-          ) : <Text fz="sm" c="dimmed">No max data available</Text>}
-        </Paper>
+        <E1rmSummary e1rm={bundle.weekly.e1rm} unit={unit} />
 
         <Paper withBorder p="md">
           <Group gap="xs" mb="xs"><CheckCircle size={18} /><Text fw={500}>Compliance</Text></Group>
@@ -537,7 +425,7 @@ export function BlockWeeklySurface({
           </Group>
           <Table fz="sm">
             <Table.Thead><Table.Tr><Table.Th>W</Table.Th><Table.Th ta="right">Squat</Table.Th><Table.Th ta="right">Bench</Table.Th><Table.Th ta="right">Deadlift</Table.Th><Table.Th ta="right" visibleFrom="sm">Total</Table.Th><Table.Th ta="right">DOTS</Table.Th><Table.Th ta="right">IPF GL</Table.Th></Table.Tr></Table.Thead>
-            <Table.Tbody>{dotsTrend.rows.map((r) => <Table.Tr key={r.week}><Table.Td fw={500}>W{r.week}</Table.Td><Table.Td ta="right">{r.squat !== null ? formatDisplayWeight(r.squat, unit) : '--'}</Table.Td><Table.Td ta="right">{r.bench !== null ? formatDisplayWeight(r.bench, unit) : '--'}</Table.Td><Table.Td ta="right">{r.deadlift !== null ? formatDisplayWeight(r.deadlift, unit) : '--'}</Table.Td><Table.Td ta="right" fw={500} visibleFrom="sm">{r.total !== null ? formatDisplayWeight(r.total, unit) : '--'}</Table.Td><Table.Td ta="right" fw={700} c="blue">{r.dots?.toFixed(2) ?? '--'}</Table.Td><Table.Td ta="right">{r.ipfGl !== null && r.ipfGlMode !== null ? <Stack gap={0} align="flex-end"><Text span fw={700} fz="sm">{r.ipfGl.toFixed(2)}</Text><Text span fz="xs" c="dimmed">{getIpfGlModeLabel(r.ipfGlMode)}</Text></Stack> : <Text span fz="sm" c="dimmed">--</Text>}</Table.Td></Table.Tr>)}</Table.Tbody>
+            <Table.Tbody>{dotsTrend.rows.map((r) => <Table.Tr key={r.date}><Table.Td fw={500}>W{r.week}</Table.Td><Table.Td ta="right">{r.squat !== null ? formatDisplayWeight(r.squat, unit) : '--'}</Table.Td><Table.Td ta="right">{r.bench !== null ? formatDisplayWeight(r.bench, unit) : '--'}</Table.Td><Table.Td ta="right">{r.deadlift !== null ? formatDisplayWeight(r.deadlift, unit) : '--'}</Table.Td><Table.Td ta="right" fw={500} visibleFrom="sm">{r.total !== null ? formatDisplayWeight(r.total, unit) : '--'}</Table.Td><Table.Td ta="right" fw={700} c="blue">{r.dots?.toFixed(2) ?? '--'}</Table.Td><Table.Td ta="right">{r.ipfGl !== null && r.ipfGlMode !== null ? <Stack gap={0} align="flex-end"><Text span fw={700} fz="sm">{r.ipfGl.toFixed(2)}</Text><Text span fz="xs" c="dimmed">{getIpfGlModeLabel(r.ipfGlMode)}</Text></Stack> : <Text span fz="sm" c="dimmed">--</Text>}</Table.Td></Table.Tr>)}</Table.Tbody>
           </Table>
         </Paper>
       )}

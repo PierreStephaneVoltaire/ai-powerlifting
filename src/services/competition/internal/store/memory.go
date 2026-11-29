@@ -150,7 +150,11 @@ func (m *Memory) GlossaryEntries(_ context.Context, pk string) ([]Item, error) {
 func (m *Memory) Sessions(_ context.Context, pk, programSK string) ([]Item, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return pick(m.SessionItems, pk, SessionSKPrefix+programSK+"#", all), nil
+	prefix := SessionSKPrefix
+	if programSK != "" {
+		prefix += programSK + "#"
+	}
+	return pick(m.SessionItems, pk, prefix, all), nil
 }
 
 func (m *Memory) Bump(_ context.Context, athlete string) error {

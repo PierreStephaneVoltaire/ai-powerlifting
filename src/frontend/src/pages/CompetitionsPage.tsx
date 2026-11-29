@@ -143,6 +143,7 @@ const EMPTY_COMP: UserCompetition = {
   counts_toward_federation_ids: [], between_comp_plan: null, comp_day_protocol: null,
   decision_date: null, attempt_selection: null,
   projected_at_t_minus_1w: null, projection_snapshot_date: null,
+  exclude_from_calibration: false,
   notes: '', created_at: '', updated_at: '',
   units: 'kg',
 }
@@ -387,6 +388,7 @@ export default function CompetitionsPage() {
                       <DraftNumberInput label={`Weight Class (${unit})`} value={view.weight_class_kg} toDisplay={(kg) => toDisplayUnit(kg, unit)} fromDisplay={(value) => fromDisplayUnit(value, unit)} isValid={isPositive} onValueChange={(next) => { if (!readOnly && !isCancelled) setDraft(comp.master_id, { weight_class_kg: next }) }} disabled={readOnly || isCancelled} />
                       {view.user_status === 'completed' && <DraftNumberInput label={`Body Weight (${unit})`} value={view.body_weight_kg} toDisplay={(kg) => toDisplayBodyweight(kg, unit)} fromDisplay={(value) => fromDisplayBodyweight(value, unit)} isValid={isPositive} onValueChange={(next) => { if (!readOnly && !isCancelled) setDraft(comp.master_id, { body_weight_kg: next }) }} disabled={readOnly || isCancelled} />}
                       <Checkbox mt={30} label="Hotel required" checked={view.hotel_required} onChange={(event) => { if (!readOnly && !isCancelled) setDraft(comp.master_id, { hotel_required: event.currentTarget.checked }) }} disabled={readOnly || isCancelled} />
+                      <Checkbox mt={30} label="Exclude from projection calibration" checked={view.exclude_from_calibration} onChange={(event) => { if (!readOnly && !isCancelled) setDraft(comp.master_id, { exclude_from_calibration: event.currentTarget.checked }) }} disabled={readOnly || isCancelled} />
                     </SimpleGrid>
                     <Stack gap="xs">
                       <Text size="xs" c="dimmed">{view.user_status === 'completed' ? `Results (${unit})` : `Targets (${unit})`}</Text>

@@ -13,6 +13,7 @@ export function userCompToCompetition(uc: UserCompetition): Competition {
     body_weight_kg: uc.body_weight_kg ?? undefined,
     targets: uc.targets ?? undefined,
     projected_at_t_minus_1w: uc.projected_at_t_minus_1w ?? undefined,
+    exclude_from_calibration: uc.exclude_from_calibration ?? false,
     projection_snapshot_date: uc.projection_snapshot_date ?? undefined,
     results: uc.results ?? undefined,
     post_meet_report: uc.post_meet_report ?? undefined,

@@ -39,6 +39,8 @@ export interface ProgramMeta {
   height_cm?: number
   arm_wingspan_cm?: number
   leg_length_cm?: number
+  leg_length_landmark?: "inseam" | "trochanterion" | null
+  e1rm_rpe_table?: RpeTable
   body_fat_range?: string
   manual_maxes?: {
     squat: number
@@ -211,7 +213,8 @@ export interface Competition {
   weight_class_kg: number
   body_weight_kg?: number  // Actual weigh-in weight for completed competitions
   targets?: LiftResults    // For upcoming competitions
-  projected_at_t_minus_1w?: LiftResults
+  projected_at_t_minus_1w?: ProjectionSnapshot
+  exclude_from_calibration?: boolean
   projection_snapshot_date?: string
   results?: CompetitionResults    // For completed competitions
   post_meet_report?: PostMeetReport
@@ -221,6 +224,8 @@ export interface Competition {
   comp_day_protocol?: CompDayProtocol
 }
 
+export type ProjectionSnapshot = LiftResults & { rpe_table?: RpeTable }
+
 export interface CompetitionPrr {
   squat: number | null
   bench: number | null
@@ -229,7 +234,7 @@ export interface CompetitionPrr {
 }
 
 export interface CompetitionResults extends LiftResults {
-  projected_at_t_minus_1w?: LiftResults
+  projected_at_t_minus_1w?: ProjectionSnapshot
   prr?: CompetitionPrr
 }
 
@@ -483,6 +488,7 @@ export interface LiftProfile {
   volume_tolerance: 'low' | 'moderate' | 'high'
   notes?: string
   e1rm_multiplier?: number    // manual correction for raw estimates (0.85-1.10)
+  recovery_half_life_days?: number | null
   stimulus_coefficient?: number
   stimulus_coefficient_reasoning?: string
   stimulus_coefficient_confidence?: 'low' | 'medium' | 'high'
@@ -806,6 +812,8 @@ export interface PlateLoadout {
 }
 
 
+export type RpeTable = 'rts' | 'helms'
+
 export type Sex = 'male' | 'female'
 
 export interface DotsResult {
@@ -961,7 +969,8 @@ export interface UserCompetition {
   comp_day_protocol: CompDayProtocol | null
   decision_date: string | null
   attempt_selection: AttemptSelection | null
-  projected_at_t_minus_1w: LiftResults | null
+  projected_at_t_minus_1w: ProjectionSnapshot | null
+  exclude_from_calibration?: boolean
   projection_snapshot_date: string | null
   notes: string
   created_at: string
@@ -1213,7 +1222,8 @@ export interface UserCompetitionUpdate {
   comp_day_protocol?: CompDayProtocol | null
   decision_date?: string | null
   attempt_selection?: AttemptSelection | null
-  projected_at_t_minus_1w?: LiftResults | null
+  projected_at_t_minus_1w?: ProjectionSnapshot | null
+  exclude_from_calibration?: boolean
   projection_snapshot_date?: string | null
   notes?: string
 }

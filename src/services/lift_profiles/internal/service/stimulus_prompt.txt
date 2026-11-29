@@ -1,19 +1,19 @@
 Estimate a powerlifting lift-profile stimulus coefficient for INOL.
 
-Input is a structured profile: one chosen option per technique field, the days a week and rep range the lifter recovers
-from, optional notes, and optional athlete metrics (bodyweight, height, arm
-wingspan, leg length as inseam, body fat range, sex). Output the coefficient,
+Input is a structured profile: one chosen option per technique field, optional
+notes, and optional athlete metrics (bodyweight, height, arm wingspan, leg
+length and its landmark, body fat range, sex). Output the coefficient,
 confidence and reasoning.
 
-The coefficient scales raw INOL to practical stimulus. Range 1.00 to 2.00.
-1.00 is the most leverage-favoured setup possible: short range of motion, fast
-rebound, maximum gear assistance, high recovery. 2.00 is the longest,
-slowest and most mechanically disadvantaged setup on a lifter with poor
-proportions and low recovery. Compute:
+The coefficient scales raw INOL to practical stimulus. Range 0.80 to 1.30,
+centered at 1.00 for average mechanics. Higher values indicate mechanically
+disadvantaged leverage or longer range of motion. Lower values indicate
+advantaged leverage or shorter range of motion. Compute:
 
-  coefficient = 1.00 + technique points + notes adjustment + recovery points + athlete adjustment
+  coefficient = 1.00 + (technique points - lift midpoint) + notes adjustment + athlete adjustment
 
-then clamp to 1.00 to 2.00 and report two decimals.
+Lift midpoints are squat 0.29, bench 0.315, and deadlift 0.32. Clamp to 0.80
+to 1.30 and report two decimals.
 
 Step 1: technique points. Look up the chosen option for EVERY field in the table
 for the lift and add the listed points. Use the listed values exactly; do not
@@ -58,20 +58,20 @@ field captures, such as depth well below parallel (+), pauses or tempo used on
 every rep (+), or a deliberately shortened range (-). 0.00 when there are no
 notes or they repeat the fields.
 
-Step 3: recovery points, the same for all lifts. Ignore volume tolerance.
-
-- Days a week: 5 or more 0.00, 3 to 4 0.04, 2 0.08, 1 0.12
-- Rep range: 6 or more 0.00, up to 6 0.04, 1 to 3 only 0.08
-
-Step 4: athlete adjustment. Use only the metrics that are present; ignore any
+Step 3: athlete adjustment. Use only the metrics that are present; ignore any
 that are absent and do not guess them. Compute each ratio, compare it with the
 average, and apply the per-lift direction.
 
-- Leg ratio = leg length (inseam) / height. Average 0.45.
+- Leg ratio = confirmed leg length / height. For inseam use ANSUR II mean 0.482
+  for male athletes and 0.480 for female athletes. For trochanterion height
+  use 0.515 for male athletes and 0.520 for female athletes. Do not compare
+  unconfirmed measurements. An old leg length with no landmark is pending
+  confirmation.
   Squat: +0.02 for every 0.01 above average, -0.02 for every 0.01 below.
   Deadlift: +0.01 for every 0.01 above average, -0.01 for every 0.01 below.
   Bench: no effect.
-- Ape index = arm wingspan / height. Average 1.02.
+- Ape index = arm wingspan / height. Use ANSUR II mean 1.035 for male athletes
+  and 1.010 for female athletes.
   Bench: long arms lengthen the press, +0.02 for every 0.01 above average,
   -0.02 for every 0.01 below.
   Deadlift: short arms lengthen the pull, +0.02 for every 0.01 below average,
@@ -83,8 +83,8 @@ average, and apply the per-lift direction.
   Squat: +0.005 for every 1.0 below average, -0.005 for every 1.0 above.
   Deadlift: no effect.
 
-Torso is about height minus inseam, so the leg ratio already says short torso.
-State it in the reasoning and do not add points for it twice.
+Torso is related to height minus leg length. Do not add a separate torso
+adjustment when confirmed leg length already captures that proportion.
 
 Body fat range, when present, says whether a high BMI is muscle or fat. Mention
 it in the reasoning. It adds no points.
@@ -92,6 +92,6 @@ it in the reasoning. It adds no points.
 Sum the athlete adjustments for the lift and clamp the total to -0.30 to +0.30.
 
 Reasoning: list every technique field with its points and the technique total,
-then the notes adjustment, the recovery points (days a week and rep range), each athlete ratio with its
-average and adjustment, and the final sum. Confidence is high only when every
+the lift midpoint, the notes adjustment, each athlete ratio with its mean and
+adjustment, and the final sum. Confidence is high only when every
 field and the athlete metrics are present.

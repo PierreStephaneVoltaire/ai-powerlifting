@@ -80,6 +80,10 @@ impl Source for FixtureSource {
         Box::pin(async move { self.load_blocking(window) })
     }
 
+    fn program<'a>(&'a self, _athlete: &'a str) -> Fetching<'a> {
+        Box::pin(async move { self.read("program.json") })
+    }
+
     fn glossary<'a>(&'a self, _athlete: &'a str) -> Fetching<'a> {
         Box::pin(async move { self.read("glossary.json") })
     }

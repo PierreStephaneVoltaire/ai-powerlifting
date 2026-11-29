@@ -133,15 +133,10 @@ fn progression_by(
         else {
             continue;
         };
-        for item in session.exercises.iter().filter(|item| matches(&item.key)) {
-            if item.failed_sets() > 0
-                || item.executed_sets() <= 0.0
-                || item.kg <= 0.0
-                || item.reps_int() <= 0
+        for (index_in_session, item) in session.exercises.iter().enumerate() {
+            if matches(&item.key)
+                && let Some(value) = e1rm::exercise_estimate(session, index_in_session)
             {
-                continue;
-            }
-            if let Some(value) = e1rm::estimate(item.kg, item.reps_int(), session.session_rpe) {
                 by_week.entry(index).or_default().push(value);
             }
         }
@@ -263,14 +258,11 @@ pub fn rpe_drift(
         let Some(week) = session.week(program_start) else {
             continue;
         };
-        let rpe = match session.session_rpe {
-            Some(rpe) => Some(rpe),
-            None => session
-                .exercises
-                .iter()
-                .find(|item| item.key == name_lower)
-                .and_then(|item| item.rpe),
-        };
+        let rpe = session.exercises.iter().enumerate()
+            .filter(|(_, item)| item.key == name_lower && item.completed_sets() > 0.0)
+            .filter_map(|(index, item)| Some((item.kg, session.exercise_rpe(index)?)))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, rpe)| rpe);
         if let Some(rpe) = rpe {
             points.push((week, rpe));
         }

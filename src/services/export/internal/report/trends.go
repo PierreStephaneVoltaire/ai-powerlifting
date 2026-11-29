@@ -20,8 +20,8 @@ type weekTrend struct {
 	weight, squat, bench, deadlift float64
 }
 
-func LiftTrends(sessions, weights []map[string]any, sex string) [][]any {
-	return trendWeeks(sessions, weightPoints(sessions, weights), sex)
+func LiftTrends(sessions, weights []map[string]any, sex string, tables ...string) [][]any {
+	return trendWeeks(sessions, weightPoints(sessions, weights), sex, tables...)
 }
 
 func BodyweightTrend(sessions, weights []map[string]any) [][]any {
@@ -65,7 +65,7 @@ func weightPoints(sessions, weights []map[string]any) []weightPoint {
 	return points
 }
 
-func trendWeeks(sessions []map[string]any, weights []weightPoint, sex string) [][]any {
+func trendWeeks(sessions []map[string]any, weights []weightPoint, sex string, tables ...string) [][]any {
 	weeks := map[int]*weekTrend{}
 	for _, session := range sessions {
 		if session["completed"] != true && session["status"] != "logged" && session["status"] != "completed" {
@@ -138,7 +138,7 @@ func trendWeeks(sessions []map[string]any, weights []weightPoint, sex string) []
 				}
 				rpe = &parsed
 			}
-			estimate, ok := calc.EstimatedMax(weight, reps, rpe)
+			estimate, ok := calc.EstimatedMax(weight, reps, rpe, tables...)
 			if !ok {
 				continue
 			}

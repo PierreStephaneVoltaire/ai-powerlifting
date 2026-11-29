@@ -4,6 +4,7 @@ use chrono::NaiveDate;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use crate::constants::RpeTable;
 use crate::util::{int_of, normalize_name, num, num_of, parse_date, present, text, truthy_of};
 
 pub const DEFAULT_BLOCK: &str = "current";
@@ -15,7 +16,7 @@ pub fn timed_exercise(value: &Value) -> bool {
     ) || present(value.get("duration_minutes")).is_some()
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Exercise {
     pub name: String,
     pub lower: String,
@@ -58,6 +59,30 @@ impl Exercise {
         }
     }
 
+    fn execution_rows(self, raw: &Value) -> impl Iterator<Item = Self> {
+        let details = raw.get("sets_data").and_then(Value::as_array)
+            .filter(|sets| !sets.is_empty());
+        (0..details.map_or(1, Vec::len)).map(move |index| {
+            let mut row = self.clone();
+            if let Some(set) = details.map(|sets| &sets[index]) {
+                row.kg = present(set.get("kg")).map_or(self.kg, num);
+                row.reps = present(set.get("reps")).map_or(self.reps, num);
+                row.rpe = present(set.get("rpe")).map(num).or(self.rpe);
+                row.declared_sets = 1.0;
+                row.statuses = if self.statuses.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![self.statuses.get(index).cloned().unwrap_or_default()]
+                };
+            }
+            row
+        })
+    }
+
+    pub fn completed_sets(&self) -> f64 {
+        self.executed_sets() - self.failed_sets() as f64
+    }
+
     pub fn failed_sets(&self) -> i64 {
         self.statuses
             .iter()
@@ -97,6 +122,8 @@ pub struct Session {
     pub completed: bool,
     pub status: Option<String>,
     pub session_rpe: Option<f64>,
+    pub rpe_table: RpeTable,
+    heaviest: [Option<usize>; 3],
     pub body_weight_kg: Option<f64>,
     pub block: String,
     pub block_key: String,
@@ -147,17 +174,27 @@ impl Session {
         } else {
             block_id
         };
-        let exercises = raw
+        let exercises: Vec<Exercise> = raw
             .get("exercises")
             .and_then(Value::as_array)
             .map(|items| {
                 items
                     .iter()
                     .filter(|item| !timed_exercise(item))
-                    .map(Exercise::from_value)
+                    .flat_map(|item| Exercise::from_value(item).execution_rows(item))
                     .collect()
             })
             .unwrap_or_default();
+        let mut heaviest: [Option<usize>; 3] = [None; 3];
+        for (index, exercise) in exercises.iter().enumerate() {
+            let Some(lift) = Lift::from_name(&exercise.key) else { continue };
+            if exercise.completed_sets() > 0.0 && exercise.kg > 0.0 && exercise.reps > 0.0 {
+                let slot = &mut heaviest[lift as usize];
+                if slot.is_none_or(|previous| exercises[previous].kg < exercise.kg) {
+                    *slot = Some(index);
+                }
+            }
+        }
         let wellness = raw
             .get("wellness")
             .and_then(Value::as_object)
@@ -177,6 +214,8 @@ impl Session {
             completed,
             status,
             session_rpe: present(raw.get("session_rpe")).map(num),
+            rpe_table: RpeTable::default(),
+            heaviest,
             body_weight_kg: present(raw.get("body_weight_kg")).map(num),
             block,
             block_key,
@@ -185,6 +224,12 @@ impl Session {
             inferred_skipped: truthy_of(raw.get("_inferred_skipped")),
             raw,
         }
+    }
+
+    pub fn exercise_rpe(&self, index: usize) -> Option<f64> {
+        self.exercises[index].rpe.or_else(|| {
+            self.heaviest.contains(&Some(index)).then_some(self.session_rpe).flatten()
+        })
     }
 
     pub fn week(&self, program_start: &str) -> Option<i64> {
@@ -298,6 +343,8 @@ pub struct LiftProfile {
     pub lift: String,
     pub stimulus_coefficient: Option<f64>,
     pub e1rm_multiplier: Option<f64>,
+    pub volume_tolerance: String,
+    pub weekly_frequency: String,
     pub inol_low_threshold: Option<f64>,
     pub inol_high_threshold: Option<f64>,
 }
@@ -309,6 +356,12 @@ impl LiftProfile {
             lift: text(map, "lift").to_lowercase().trim().to_owned(),
             stimulus_coefficient: present(map.get("stimulus_coefficient")).map(num),
             e1rm_multiplier: map.get("e1rm_multiplier").map(num),
+            volume_tolerance: text(map, "volume_tolerance").to_owned(),
+            weekly_frequency: value
+                .pointer("/options/weekly_frequency")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
             inol_low_threshold: present(map.get("inol_low_threshold")).map(num),
             inol_high_threshold: present(map.get("inol_high_threshold")).map(num),
         })
@@ -649,7 +702,11 @@ impl ProgramData {
         &EMPTY
     }
 
-    pub fn with_history(mut self, history: Vec<Session>) -> Self {
+    pub fn with_history(mut self, mut history: Vec<Session>) -> Self {
+        let table = self.rpe_table();
+        for session in &mut history {
+            session.rpe_table = table;
+        }
         self.history = history;
         self
     }
@@ -662,7 +719,15 @@ impl ProgramData {
         }
     }
 
-    pub fn from_value(program: &Value, sessions: Vec<Session>) -> Self {
+    pub fn rpe_table(&self) -> RpeTable {
+        RpeTable::for_program(&self.root)
+    }
+
+    pub fn from_value(program: &Value, mut sessions: Vec<Session>) -> Self {
+        let table = RpeTable::for_program(program);
+        for session in &mut sessions {
+            session.rpe_table = table;
+        }
         let list = |key: &str| {
             program
                 .get(key)

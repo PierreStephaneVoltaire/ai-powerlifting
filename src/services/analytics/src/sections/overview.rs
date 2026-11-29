@@ -1,11 +1,12 @@
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use super::Context;
 use crate::calc::alerts::{ProjectionEntry, rounded_maxes};
 use crate::calc::compliance::{self, Compliance};
 use crate::calc::projection::{self, AttemptSelection, Calibration, Projection, meet_projection};
-use crate::calc::{deload, scoring};
+use crate::calc::{deload, e1rm, scoring};
 use crate::model::{Lift, Maxes, Session};
 use crate::util::truthy_of;
 
@@ -39,6 +40,7 @@ pub struct Overview<'a> {
     pub block: &'a str,
     pub compliance: Compliance,
     pub current_maxes: CurrentMaxes,
+    pub e1rm: Value,
     pub estimated_dots: Option<f64>,
     pub estimated_dots_reason: Option<&'static str>,
     pub projections: Vec<ProjectionEntry>,
@@ -68,6 +70,34 @@ pub fn current_maxes(context: &Context<'_>) -> CurrentMaxes {
         deadlift: rounded.deadlift,
         method: context.maxes_method,
     }
+}
+
+fn display_e1rm(context: &Context<'_>) -> Value {
+    let mut weeks: BTreeMap<(i64, String), Vec<&Session>> = BTreeMap::new();
+    for session in &context.completed_in_window {
+        if let (Some(week), Some(date)) = (session.week(&context.program_start), session.date) {
+            let anchor = crate::calc::fatigue::week_anchor(&context.program_start, &context.sessions)
+                .unwrap_or(date);
+            let start = crate::calc::weeks::week_start_for(date, anchor);
+            weeks.entry((week, start.to_string())).or_default().push(session);
+        }
+    }
+    let values = |maxes| {
+        let maxes = rounded_maxes(&maxes);
+        json!({"squat": maxes.squat, "bench": maxes.bench, "deadlift": maxes.deadlift})
+    };
+    let weekly: Vec<Value> = weeks.into_iter().map(|((week, date), sessions)| {
+        let mut row = values(e1rm::window_bests(&sessions));
+        row["week"] = json!(week);
+        row["date"] = json!(date);
+        row
+    }).collect();
+    json!({
+        "rpe_table": context.program.rpe_table(),
+        "best_in_window": values(e1rm::window_bests(&context.completed_in_window)),
+        "baseline_p90": values(e1rm::p90_baseline(&context.full_history, 42, context.end)),
+        "weekly": weekly,
+    })
 }
 
 pub fn projections(context: &Context<'_>) -> Projections {
@@ -222,6 +252,7 @@ pub fn build<'a>(context: &'a Context<'a>) -> Overview<'a> {
         block: &context.phase_name,
         compliance: compliance_of(context),
         current_maxes: current_maxes(context),
+        e1rm: display_e1rm(context),
         estimated_dots: computed.estimated_dots,
         estimated_dots_reason: computed.estimated_dots_reason,
         projections: computed.entries,

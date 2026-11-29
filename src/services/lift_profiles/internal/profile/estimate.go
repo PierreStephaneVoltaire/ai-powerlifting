@@ -19,7 +19,7 @@ var bodyFatLabels = map[string]string{
 }
 
 func Athlete(meta map[string]any) map[string]any {
-	fields := map[string]string{"bodyweight_kg": "current_body_weight_kg", "height_cm": "height_cm", "arm_wingspan_cm": "arm_wingspan_cm", "leg_length_cm": "leg_length_cm", "sex": "sex"}
+	fields := map[string]string{"bodyweight_kg": "current_body_weight_kg", "height_cm": "height_cm", "arm_wingspan_cm": "arm_wingspan_cm", "leg_length_cm": "leg_length_cm"}
 	result := map[string]any{}
 	for output, input := range fields {
 		value := meta[input]
@@ -40,6 +40,14 @@ func Athlete(meta map[string]any) map[string]any {
 			}
 		}
 		result[output] = value
+	}
+	if sex := stringValue(meta["sex"]); sex == "male" || sex == "female" {
+		result["sex"] = sex
+	}
+	if landmark := stringValue(meta["leg_length_landmark"]); landmark == "inseam" || landmark == "trochanterion" {
+		result["leg_length_landmark"] = landmark
+	} else if _, present := result["leg_length_cm"]; present {
+		result["leg_length_landmark"] = "pending_confirmation"
 	}
 	if label := bodyFatLabels[stringValue(meta["body_fat_range"])]; label != "" {
 		result["body_fat_range"] = label
@@ -88,7 +96,7 @@ func MuscleGroups(buckets ...[]string) [][]string {
 
 func Stimulus(value float64) float64 {
 	value = math.RoundToEven(value/0.05) * 0.05
-	return math.Max(1, math.Min(2, math.RoundToEven(value*100)/100))
+	return math.Max(0.8, math.Min(1.3, math.RoundToEven(value*100)/100))
 }
 
 func RelatedLifts(name, category string) []string {

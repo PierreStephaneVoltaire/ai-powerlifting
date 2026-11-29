@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use chrono::{Duration, NaiveDate};
 use serde::Serialize;
 
 use super::weeks::{find_phase, infer_program_start, week_start_for};
@@ -10,8 +10,9 @@ use crate::util::{clamp, median, round};
 
 const EPSILON: f64 = 0.02;
 const INTENSITY_CEILING: f64 = 0.995;
-const COEFFICIENT_MIN: f64 = 0.5;
-const COEFFICIENT_MAX: f64 = 2.0;
+const COEFFICIENT_MIN: f64 = 0.80;
+const COEFFICIENT_MAX: f64 = 1.30;
+const HRISTOV_REFERENCE: Bounds = Bounds { low: 2.0, high: 3.0 };
 
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Bounds {
@@ -19,7 +20,7 @@ pub struct Bounds {
     pub high: f64,
 }
 
-fn default_bounds(lift: Lift) -> Bounds {
+fn reference_bounds(lift: Lift) -> Bounds {
     match lift {
         Lift::Squat => Bounds {
             low: 1.6,
@@ -62,18 +63,22 @@ pub fn stimulus_coefficient(profiles: &[LiftProfile], lift: Lift) -> Coefficient
         )
 }
 
-pub fn thresholds(profiles: &[LiftProfile], lift: Lift) -> Bounds {
-    let mut bounds = default_bounds(lift);
+fn thresholds(profiles: &[LiftProfile], lift: Lift) -> Bounds {
+    let mut bounds = reference_bounds(lift);
     if let Some(profile) = profile_for(profiles, lift) {
-        if let Some(low) = profile.inol_low_threshold {
-            bounds.low = round(low.max(0.0), 2);
-        }
-        if let Some(high) = profile.inol_high_threshold {
-            bounds.high = round(bounds.low.max(high), 2);
-        }
-        if bounds.high < bounds.low {
-            bounds.high = bounds.low;
-        }
+        let tolerance = match profile.volume_tolerance.as_str() {
+            "low" => 0.85,
+            "high" => 1.15,
+            _ => 1.0,
+        };
+        let frequency = match profile.weekly_frequency.as_str() {
+            "1" => 0.90,
+            "3_4" => 1.10,
+            "5_plus" => 1.20,
+            _ => 1.0,
+        };
+        bounds.low = round(profile.inol_low_threshold.unwrap_or(bounds.low).max(0.0) * tolerance * frequency, 2);
+        bounds.high = round(profile.inol_high_threshold.unwrap_or(bounds.high) * tolerance * frequency, 2).max(bounds.low);
     }
     bounds
 }
@@ -111,39 +116,67 @@ fn uncertainty(selected_weeks: i64) -> (f64, f64) {
     }
 }
 
+fn set_inol(kg: f64, max: f64, reps: i64, sets: f64) -> f64 {
+    let intensity = (kg / max).min(INTENSITY_CEILING);
+    let denominator = ((1.0 - intensity).powi(2) + EPSILON.powi(2)).sqrt();
+    reps as f64 * sets / (100.0 * denominator)
+}
+
+struct RpeObservation<'a> {
+    exercise: &'a str,
+    kg: f64,
+    reps: i64,
+    rpe: f64,
+}
+
 #[derive(Default)]
-struct WeekRi {
+struct WeekRi<'a> {
     volume: f64,
     weighted: f64,
     sets: f64,
     average: f64,
+    inol: f64,
+    failed: f64,
+    best: Option<f64>,
+    efforts: Vec<RpeObservation<'a>>,
 }
 
-fn weekly_volume_ri(
-    sessions: Sessions<'_>,
+fn weekly_volume_ri<'a>(
+    sessions: Sessions<'a>,
     glossary: &Glossary,
     anchor: NaiveDate,
     maxes: &Maxes,
-) -> ByLift<BTreeMap<NaiveDate, WeekRi>> {
-    let mut result: ByLift<BTreeMap<NaiveDate, WeekRi>> = ByLift::new();
+) -> ByLift<BTreeMap<NaiveDate, WeekRi<'a>>> {
+    let mut result: ByLift<BTreeMap<NaiveDate, WeekRi<'a>>> = ByLift::new();
     for session in sessions.iter().filter(|session| session.completed) {
         let Some(date) = session.date else {
             continue;
         };
         let week = week_start_for(date, anchor);
-        for exercise in &session.exercises {
+        for (index, exercise) in session.exercises.iter().enumerate() {
             let Some(lift) = glossary.narrow_lift(&exercise.key) else {
                 continue;
             };
             let max = maxes.get(lift).unwrap_or(0.0);
-            let (kg, reps, sets) = (exercise.kg, exercise.reps_int(), exercise.sets_int());
-            if max <= 0.0 || kg <= 0.0 || reps <= 0 || sets <= 0 {
+            let (kg, reps, sets) = (exercise.kg, exercise.reps_int(), exercise.completed_sets());
+            if max <= 0.0 || kg <= 0.0 || reps <= 0 || exercise.executed_sets() <= 0.0 {
                 continue;
             }
             let row = result.entry(lift, BTreeMap::new).entry(week).or_default();
-            row.volume += (sets * reps) as f64 * kg;
-            row.weighted += kg / max * sets as f64;
-            row.sets += sets as f64;
+            row.failed += exercise.failed_sets() as f64;
+            row.volume += sets * reps as f64 * kg;
+            row.weighted += kg / max * sets;
+            row.sets += sets;
+            row.inol += set_inol(kg, max, reps, sets);
+            if sets > 0.0 && let Some(rpe) = session.exercise_rpe(index).filter(|rpe| (1.0..=10.0).contains(rpe)) {
+                row.efforts.push(RpeObservation { exercise: &exercise.key, kg, reps, rpe });
+            }
+            if Lift::from_name(&exercise.key) == Some(lift)
+                && let Some(best) = e1rm::exercise_estimate(session, index)
+                && row.best.is_none_or(|previous| best > previous)
+            {
+                row.best = Some(best);
+            }
         }
     }
     for (_, weeks) in &mut result.0 {
@@ -156,6 +189,67 @@ fn weekly_volume_ri(
         }
     }
     result
+}
+
+fn recovery_strain(previous: Option<&WeekRi<'_>>, current: &WeekRi<'_>) -> Option<bool> {
+    if current.failed > 0.0 && current.failed / (current.sets + current.failed) >= 0.10 {
+        return Some(true);
+    }
+    let previous = previous?;
+    let e1rm_change = previous.best.zip(current.best);
+    if e1rm_change.is_some_and(|(before, after)| after <= before * 0.98) {
+        return Some(true);
+    }
+    let rpe_changes: Vec<f64> = current.efforts.iter().filter_map(|effort| {
+        previous.efforts.iter()
+            .filter(|prior| prior.exercise == effort.exercise && prior.reps == effort.reps
+                && (effort.kg / prior.kg - 1.0).abs() <= 0.025)
+            .min_by(|a, b| (a.kg - effort.kg).abs().total_cmp(&(b.kg - effort.kg).abs()))
+            .map(|prior| effort.rpe - prior.rpe)
+    }).collect();
+    if rpe_changes.is_empty() {
+        e1rm_change.map(|_| false)
+    } else {
+        Some(median(&rpe_changes) >= 0.5)
+    }
+}
+
+fn empirical_ceiling(
+    weeks: &BTreeMap<NaiveDate, WeekRi<'_>>,
+    lower_bound: f64,
+    reference: NaiveDate,
+) -> Option<f64> {
+    let mut bins = BTreeMap::<i64, (usize, usize)>::new();
+    let mut samples = 0;
+    for (week, load) in weeks {
+        let following = *week + Duration::weeks(1);
+        if following + Duration::days(6) > reference || load.inol <= 0.0 {
+            continue;
+        }
+        let Some(outcome) = weeks.get(&following) else {
+            continue;
+        };
+        let Some(strain) = recovery_strain(Some(load), outcome) else {
+            continue;
+        };
+        let bin = (load.inol * 2.0).floor() as i64;
+        let (count, strained) = bins.entry(bin).or_default();
+        *count += 1;
+        *strained += usize::from(strain);
+        samples += 1;
+    }
+    if samples < 12 {
+        return None;
+    }
+    let mut tolerated = 0;
+    for (bin, (count, strained)) in bins {
+        let boundary = bin as f64 / 2.0;
+        if boundary > lower_bound && tolerated >= 3 && count >= 3 && strained * 5 >= count * 3 {
+            return Some(boundary);
+        }
+        tolerated += count - strained;
+    }
+    None
 }
 
 #[derive(Debug, Serialize)]
@@ -191,8 +285,12 @@ pub struct Inol {
     pub raw_avg_inol: ByLift<f64>,
     pub stimulus_coefficients: ByLift<f64>,
     pub coefficient_sources: ByLift<&'static str>,
+    pub hristov_reference_range: Bounds,
+    pub reference_ranges: ByLift<Bounds>,
     pub thresholds: ByLift<Bounds>,
     pub phase_adjusted_thresholds: ByLift<AdjustedBounds>,
+    pub personal_ceiling_status: ByLift<&'static str>,
+    pub recovery_strain: ByLift<bool>,
     pub trend_pressure: ByLift<TrendPressure>,
     pub ramp_up_grace: ByLift<bool>,
     pub flags: Vec<String>,
@@ -251,30 +349,30 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
     } else {
         input.program_start
     };
-    let mut latest_dates: BTreeMap<i64, NaiveDate> = BTreeMap::new();
+    let mut latest_dates: ByLift<NaiveDate> = ByLift::new();
     let mut raw: ByLift<BTreeMap<i64, f64>> = ByLift::new();
     let mut adjusted: ByLift<BTreeMap<i64, f64>> = ByLift::new();
     for session in input.sessions.iter().filter(|session| session.completed) {
         let Some(week) = session.week(program_start) else {
             continue;
         };
-        if let Some(date) = session.date {
-            let slot = latest_dates.entry(week).or_insert(date);
-            *slot = (*slot).max(date);
-        }
         for exercise in &session.exercises {
             let Some(lift) = input.glossary.narrow_lift(&exercise.key) else {
                 continue;
             };
             let max = maxes.get(lift).unwrap_or(0.0);
-            let (kg, reps, sets) = (exercise.kg, exercise.reps_int(), exercise.sets_int());
-            if max <= 0.0 || kg <= 0.0 || reps <= 0 {
+            let (kg, reps, sets) = (exercise.kg, exercise.reps_int(), exercise.completed_sets());
+            if max <= 0.0 || kg <= 0.0 || reps <= 0 || exercise.executed_sets() <= 0.0 {
                 continue;
             }
-            let intensity = kg / max;
-            let denominator =
-                ((1.0 - intensity.min(INTENSITY_CEILING)).powi(2) + EPSILON.powi(2)).sqrt();
-            let contribution = (reps as f64 / (100.0 * denominator)) * sets as f64;
+            if let Some(date) = session.date {
+                let slot = latest_dates.entry(lift, || date);
+                *slot = (*slot).max(date);
+            }
+            if sets <= 0.0 {
+                continue;
+            }
+            let contribution = set_inol(kg, max, reps, sets);
             let coefficient = stimulus_coefficient(input.profiles, lift).value;
             *raw.entry(lift, BTreeMap::new).entry(week).or_insert(0.0) += contribution;
             *adjusted
@@ -326,8 +424,12 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
         raw_avg_inol: raw_avg.clone(),
         stimulus_coefficients: ByLift::new(),
         coefficient_sources: ByLift::new(),
+        hristov_reference_range: HRISTOV_REFERENCE,
+        reference_ranges: ByLift(Lift::ALL.into_iter().map(|lift| (lift, reference_bounds(lift))).collect()),
         thresholds: ByLift::new(),
         phase_adjusted_thresholds: ByLift::new(),
+        personal_ceiling_status: ByLift::new(),
+        recovery_strain: ByLift::new(),
         trend_pressure: ByLift::new(),
         ramp_up_grace: ByLift::new(),
         flags: Vec::new(),
@@ -341,10 +443,16 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
         let phase = find_phase(input.phases, latest.unwrap_or(0));
         let effective_week = latest.and_then(|week| effective.get(&week).copied());
         let multiplier = phase_multiplier(phase, effective_week);
-        let bounds = thresholds(input.profiles, lift);
+        let mut bounds = thresholds(input.profiles, lift);
         let coefficient = stimulus_coefficient(input.profiles, lift);
-        let scale = coefficient.value * multiplier;
-        let (adjusted_low, adjusted_high) = (bounds.low * scale, bounds.high * scale);
+        let history_weeks = volume_ri.as_ref().and_then(|weeks| weeks.get(lift));
+        let empirical = history_weeks.and_then(|weeks| empirical_ceiling(
+            weeks, bounds.low, input.reference.unwrap_or(input.today),
+        ));
+        if let Some(ceiling) = empirical {
+            bounds.high = ceiling;
+        }
+        let (adjusted_low, adjusted_high) = (bounds.low * multiplier, bounds.high * multiplier);
         let (display_low, display_high) = (adjusted_low * low_factor, adjusted_high * high_factor);
         let mut grace = effective_week.is_some_and(|week| week <= 2);
         if grace && let Some(phase) = phase {
@@ -354,23 +462,18 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
                 && phase.target_rpe_max.unwrap_or(0.0) < 9.0;
         }
         let (mut pressure, mut volume_ratio, mut ri_ratio) = (0.0, 1.0, 1.0);
-        let latest_start = latest
-            .and_then(|week| latest_dates.get(&week))
+        let latest_start = latest_dates.get(lift)
             .zip(anchor)
             .map(|(date, anchor)| week_start_for(*date, anchor));
-        if let (Some(latest_start), Some(volume_ri)) = (latest_start, volume_ri.as_ref()) {
-            let history_weeks = volume_ri.get(lift);
-            let current = history_weeks.and_then(|weeks| weeks.get(&latest_start));
-            let previous: Vec<&WeekRi> = history_weeks
-                .map(|weeks| {
-                    weeks
-                        .iter()
-                        .filter(|(week, row)| **week < latest_start && row.volume > 0.0)
-                        .map(|(_, row)| row)
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            let previous = &previous[previous.len().saturating_sub(4)..];
+        let mut strained = false;
+        if let (Some(latest_start), Some(weeks)) = (latest_start, history_weeks) {
+            let current = weeks.get(&latest_start);
+            strained = current.and_then(|week| recovery_strain(weeks.get(&(latest_start - Duration::weeks(1))), week)).unwrap_or(false);
+            let previous: Vec<_> = weeks.range(..latest_start).rev()
+                .map(|(_, row)| row)
+                .filter(|row| row.volume > 0.0)
+                .take(4)
+                .collect();
             let volumes: Vec<f64> = previous
                 .iter()
                 .map(|row| row.volume)
@@ -409,9 +512,11 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
                 .flags
                 .push(format!("high_inol_monitor_{}", lift.key()));
         }
-        if *average_value < display_low && !grace {
+        if *average_value < display_low && !grace && !strained {
             result.flags.push(format!("low_stimulus_{}", lift.key()));
         }
+        result.personal_ceiling_status.0.push((lift, if empirical.is_some() { "empirical" } else { "insufficient_evidence" }));
+        result.recovery_strain.0.push((lift, strained));
         result.phase_adjusted_thresholds.0.push((
             lift,
             AdjustedBounds {

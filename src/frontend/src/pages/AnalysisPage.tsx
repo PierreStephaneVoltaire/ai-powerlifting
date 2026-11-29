@@ -21,13 +21,12 @@ import { useProgramStore } from '@/store/programStore'
 import { useAuth } from '@/auth/AuthProvider'
 import { useCompetitionsStore } from '@/store/competitionsStore'
 import { fetchWeightLog } from '@/api/client'
-import { executedSets } from '@/utils/volume'
 import { useSettingsStore } from '@/store/settingsStore'
-import { calculateDots } from '@/utils/dots'
-import { estimateSetE1rm } from '@/utils/rpe'
-import { calculateIpfGl, getIpfGlModeLabel, type IpfGlMode } from '@/utils/ipfGl'
+import { getIpfGlModeLabel } from '@/utils/ipfGl'
+import { buildStrengthTrend, elapsedWeeks } from '@/utils/analysisStrength'
+import { E1rmSummary } from '@/components/analysis/E1rmSummary'
 import { toDisplayUnit, formatBodyweight, formatDisplayWeight } from '@/utils/units'
-import { buildBodyweightTrend, latestBodyweightOnOrBefore, mergeBodyweightEntries } from '@/utils/bodyweight'
+import { buildBodyweightTrend, mergeBodyweightEntries } from '@/utils/bodyweight'
 import { parseWeekNumber, programWeekEndDate, programWeekStartDate, resolveTrainingWeekForDate, trainingWeekStartForDate, weekStartForBlock } from '@/utils/weekStart'
 import { userCompToCompetition } from '@/utils/competitions'
 import type { WeightEntry, Session, WeekStartDay } from '@powerlifting/types'
@@ -164,17 +163,6 @@ function getAnalysisWindow(
 
 const LIFT_LABELS: Record<string, string> = { squat: 'Squat', bench: 'Bench', deadlift: 'Deadlift' }
 
-type TrendRow = {
-  week: number
-  squat: number | null
-  bench: number | null
-  deadlift: number | null
-  total: number | null
-  dots: number | null
-  ipfGl: number | null
-  ipfGlMode: IpfGlMode | null
-}
-
 function analysisKeyForMode(mode: WeeksMode): AnalysisWindowKey {
   if (mode === 'current') return 'current'
   if (mode === 'block') return 'block'
@@ -256,6 +244,7 @@ export default function AnalysisPage() {
   const [weightLog, setWeightLog] = useState<WeightEntry[]>([])
   const asOfDate = useMemo(() => toDateStr(new Date()), [])
   const currentWeekStartDay = weekStartForBlock(program, 'current')
+  const rpeTable = program?.meta.e1rm_rpe_table ?? 'rts'
 
   const updateAnalysisParams = (updates: { type?: AnalysisSection; weeks?: WeeksMode; view?: AnalysisViewMode }) => {
     setSearchParams((current) => {
@@ -420,7 +409,7 @@ export default function AnalysisPage() {
         if (timer !== undefined) window.clearTimeout(timer)
       }
     }
-  }, [activeSection, analysisKey, analysisRefreshNonce, asOfDate])
+  }, [activeSection, analysisKey, analysisRefreshNonce, asOfDate, rpeTable])
 
   useEffect(() => {
     if (activeSection === 'weekly' && loading && Object.keys(sectionPayloads).length > 0) {
@@ -452,17 +441,6 @@ export default function AnalysisPage() {
       setRegenerating(false)
     }
   }
-
-  const filteredSessions = useMemo(() => {
-    if (!program?.sessions) return []
-    return program.sessions.filter(s =>
-      (s.block ?? 'current') === 'current' &&
-      s.completed &&
-      s.week_number >= analysisWindow.weekStart &&
-      s.week_number <= analysisWindow.weekEnd &&
-      s.date <= analysisWindowEndStr
-    )
-  }, [program?.sessions, analysisWindow.weekEnd, analysisWindow.weekStart, analysisWindowEndStr])
 
   const bodyweightSessions = useMemo(() => {
     if (!program?.sessions) return []
@@ -526,7 +504,8 @@ export default function AnalysisPage() {
       if (pts.length < 2) return null
       const first = pts[0][key] as number
       const last = pts[pts.length - 1][key] as number
-      return Math.round(((last - first) / Math.max(1, pts.length - 1)) * 10) / 10
+      const weeks = elapsedWeeks(pts[0].week, pts[pts.length - 1].week)
+      return weeks > 0 ? Math.round(((last - first) / weeks) * 10) / 10 : null
     }
 
     return {
@@ -558,127 +537,19 @@ export default function AnalysisPage() {
     () => buildBodyweightTrend(bodyweightEntries, analysisWindowStartStr, analysisWindowEndStr),
     [analysisWindowEndStr, analysisWindowStartStr, bodyweightEntries],
   )
+  const bodyweightChangePerWeek = weightTrend && weightTrend.weeks > 0 ? weightTrend.change / weightTrend.weeks : null
 
   const banisterSeries = useMemo(() => {
     if (!banister) return []
     return banister.series.filter(point => point.date >= analysisWindowStartStr && point.date <= analysisWindowEndStr)
   }, [banister, analysisWindowEndStr, analysisWindowStartStr])
 
-  const dotsTrend = useMemo(() => {
-    if (!filteredSessions.length) return null
-    type WeekData = {
-      squat: number
-      bench: number
-      deadlift: number
-      bw: number
-      date: string | null
-      hasSquat: boolean
-      hasBench: boolean
-      hasDeadlift: boolean
-    }
-    const byWeek = new Map<number, WeekData>()
+  const dotsTrend = useMemo(
+    () => buildStrengthTrend(data?.e1rm, bodyweightEntries, sex),
+    [bodyweightEntries, data?.e1rm, sex],
+  )
+  const ipfGlTrend = dotsTrend?.ipfGlTrend
 
-    for (const s of filteredSessions) {
-      const wn = s.week_number
-      if (!wn) continue
-      if (!byWeek.has(wn)) byWeek.set(wn, { squat: 0, bench: 0, deadlift: 0, bw: 0, date: null, hasSquat: false, hasBench: false, hasDeadlift: false })
-      const w = byWeek.get(wn)!
-      if (!w.date || s.date < w.date) w.date = s.date
-
-      if (s.body_weight_kg && s.body_weight_kg > w.bw) w.bw = s.body_weight_kg
-
-      for (const ex of s.exercises || []) {
-        const name = ex.name.toLowerCase()
-        const kg = ex.kg || 0
-        const reps = ex.reps || 0
-        if (executedSets(ex) <= 0) continue
-        const rpe = (ex as { rpe?: number | null }).rpe ?? s.session_rpe
-        const e1rm = estimateSetE1rm(kg, reps, rpe)?.e1rmKg ?? null
-        if (e1rm == null) continue
-        if (name === 'squat' || (name.includes('squat') && !name.includes('hack') && !name.includes('split'))) {
-          w.squat = Math.max(w.squat, e1rm)
-          w.hasSquat = true
-        } else if (name === 'bench press' || name === 'bench') {
-          w.bench = Math.max(w.bench, e1rm)
-          w.hasBench = true
-        } else if (name === 'deadlift' || (name.includes('deadlift') && !name.includes('rdl') && !name.includes('romanian'))) {
-          w.deadlift = Math.max(w.deadlift, e1rm)
-          w.hasDeadlift = true
-        }
-      }
-    }
-
-    const rows: TrendRow[] = Array.from(byWeek.entries())
-      .sort(([a], [b]) => a - b)
-      .map(([wn, d]) => {
-        let bw = d.bw
-        if (!bw) bw = latestBodyweightOnOrBefore(bodyweightEntries, d.date ?? analysisWindowEndStr) ?? 0
-
-        const total = (d.squat > 0 ? d.squat : 0) + (d.bench > 0 ? d.bench : 0) + (d.deadlift > 0 ? d.deadlift : 0)
-        const dots = total > 0 && bw > 0 ? calculateDots(total, bw, sex) : null
-        const hasFullSbd = d.hasSquat && d.hasBench && d.hasDeadlift
-        const hasBenchOnly = d.hasBench && !d.hasSquat && !d.hasDeadlift
-        const ipfGl = bw > 0 && hasFullSbd && total > 0
-          ? calculateIpfGl(total, bw, sex, 'classic_powerlifting')
-          : bw > 0 && hasBenchOnly && d.bench > 0
-            ? calculateIpfGl(d.bench, bw, sex, 'classic_bench')
-            : null
-        const ipfGlMode: IpfGlMode | null = hasFullSbd && total > 0
-          ? 'classic_powerlifting'
-          : hasBenchOnly && d.bench > 0
-            ? 'classic_bench'
-            : null
-        return {
-          week: wn,
-          squat: d.squat > 0 ? Math.round(d.squat * 10) / 10 : null,
-          bench: d.bench > 0 ? Math.round(d.bench * 10) / 10 : null,
-          deadlift: d.deadlift > 0 ? Math.round(d.deadlift * 10) / 10 : null,
-          total: total > 0 ? Math.round(total * 10) / 10 : null,
-          dots,
-          ipfGl,
-          ipfGlMode,
-        }
-      })
-      .filter(r => r.squat || r.bench || r.deadlift)
-
-    if (!rows.length) return null
-
-    const withDots = rows.filter(r => r.dots !== null)
-    let dotsChange: number | null = null
-    if (withDots.length >= 2) {
-      dotsChange = Math.round(((withDots[withDots.length - 1].dots! - withDots[0].dots!) / Math.max(1, withDots.length - 1)) * 100) / 100
-    }
-
-    return { rows, dotsChange }
-  }, [analysisWindowEndStr, bodyweightEntries, filteredSessions, sex])
-
-  const ipfGlTrend = useMemo(() => {
-    if (!dotsTrend?.rows.length) return null
-    const comparable = dotsTrend.rows.filter((r): r is TrendRow & { ipfGl: number; ipfGlMode: IpfGlMode } => r.ipfGl !== null && r.ipfGlMode !== null)
-    if (comparable.length < 2) return null
-    const modes = new Set(comparable.map(r => r.ipfGlMode))
-    if (modes.size !== 1) return null
-    const change = Math.round(((comparable[comparable.length - 1].ipfGl - comparable[0].ipfGl) / Math.max(1, comparable.length - 1)) * 100) / 100
-    return { change, mode: comparable[0].ipfGlMode }
-  }, [dotsTrend])
-
-  const highestMaxes = useMemo(() => {
-    if (!dotsTrend || !dotsTrend.rows.length) return null
-    let squat = 0, bench = 0, deadlift = 0
-    for (const r of dotsTrend.rows) {
-      if (r.squat && r.squat > squat) squat = r.squat
-      if (r.bench && r.bench > bench) bench = r.bench
-      if (r.deadlift && r.deadlift > deadlift) deadlift = r.deadlift
-    }
-    if (!squat && !bench && !deadlift) return null
-    
-    const total = squat + bench + deadlift
-    let bw = weightTrend?.latest || 0
-    if (!bw && bodyweightEntries.length) bw = bodyweightEntries[bodyweightEntries.length - 1].kg
-    const dots = total > 0 && bw > 0 ? calculateDots(total, bw, sex) : null
-
-    return { squat: squat || null, bench: bench || null, deadlift: deadlift || null, total, dots }
-    }, [bodyweightEntries, dotsTrend, weightTrend, sex])
   const sleepTrend = useMemo(() => {
     const weeks = nutritionTrend?.weekly.filter(w => w.sleep != null) || []
     if (!weeks.length) return null
@@ -822,63 +693,7 @@ export default function AnalysisPage() {
 
           {/* Top summary cards */}
           <SimpleGrid cols={{ base: 1, sm: 2, xl: 4 }} spacing="md">
-            <Paper withBorder p="md" className="if-card">
-              <Group gap="xs" mb="xs">
-                <Dumbbell size={18} />
-                <Text fw={500}>Estimated 1 Rep Maxes</Text>
-              </Group>
-              {highestMaxes ? (
-                <Stack gap="xs">
-                  <SimpleGrid cols={3}>
-                    <Stack gap={2} ta="center">
-                      <Text fz="xs" c="dimmed">Squat</Text>
-                      <Text fz="lg" fw={700}>{highestMaxes.squat !== null ? formatDisplayWeight(highestMaxes.squat, unit) : '--'}</Text>
-                    </Stack>
-                    <Stack gap={2} ta="center">
-                      <Text fz="xs" c="dimmed">Bench</Text>
-                      <Text fz="lg" fw={700}>{highestMaxes.bench !== null ? formatDisplayWeight(highestMaxes.bench, unit) : '--'}</Text>
-                    </Stack>
-                    <Stack gap={2} ta="center">
-                      <Text fz="xs" c="dimmed">Deadlift</Text>
-                      <Text fz="lg" fw={700}>{highestMaxes.deadlift !== null ? formatDisplayWeight(highestMaxes.deadlift, unit) : '--'}</Text>
-                    </Stack>
-                  </SimpleGrid>
-                  {highestMaxes.dots !== null && (
-                    <Text fz="sm" c="dimmed">Est. DOTS: <Text span fw={500} c="var(--mantine-color-text)">{highestMaxes.dots.toFixed(2)}</Text></Text>
-                  )}
-                  <Text fz="xs" c="dimmed">
-                    via session e1RM
-                  </Text>
-                </Stack>
-              ) : data.current_maxes ? (
-                <Stack gap="xs">
-                  <SimpleGrid cols={3}>
-                    <Stack gap={2} ta="center">
-                      <Text fz="xs" c="dimmed">Squat</Text>
-                      <Text fz="lg" fw={700}>{data.current_maxes.squat ? formatDisplayWeight(data.current_maxes.squat, unit) : '--'}</Text>
-                    </Stack>
-                    <Stack gap={2} ta="center">
-                      <Text fz="xs" c="dimmed">Bench</Text>
-                      <Text fz="lg" fw={700}>{data.current_maxes.bench ? formatDisplayWeight(data.current_maxes.bench, unit) : '--'}</Text>
-                    </Stack>
-                    <Stack gap={2} ta="center">
-                      <Text fz="xs" c="dimmed">Deadlift</Text>
-                      <Text fz="lg" fw={700}>{data.current_maxes.deadlift ? formatDisplayWeight(data.current_maxes.deadlift, unit) : '--'}</Text>
-                    </Stack>
-                  </SimpleGrid>
-                  {data.estimated_dots !== null && (
-                    <Text fz="sm" c="dimmed">Est. DOTS: <Text span fw={500} c="var(--mantine-color-text)">{data.estimated_dots.toFixed(2)}</Text></Text>
-                  )}
-                  {data.current_maxes.method && (
-                    <Text fz="xs" c="dimmed">
-                      via {data.current_maxes.method === 'comp_results' ? 'competition' : data.current_maxes.method === 'session_estimated' ? 'session data' : data.current_maxes.method}
-                    </Text>
-                  )}
-                </Stack>
-              ) : (
-                <Text fz="sm" c="dimmed">No max data available</Text>
-              )}
-            </Paper>
+            <E1rmSummary e1rm={data.e1rm} unit={unit} />
 
             <Paper withBorder p="md" className="if-card">
               <Group gap="xs" mb="sm">
@@ -1130,7 +945,7 @@ export default function AnalysisPage() {
                   </Table.Thead>
                   <Table.Tbody>
                     {dotsTrend.rows.map(r => (
-                      <Table.Tr key={r.week}>
+                      <Table.Tr key={r.date}>
                         <Table.Td fw={500}>W{r.week}</Table.Td>
                         <Table.Td ta="right">{r.squat !== null ? formatDisplayWeight(r.squat, unit) : '--'}</Table.Td>
                         <Table.Td ta="right">{r.bench !== null ? formatDisplayWeight(r.bench, unit) : '--'}</Table.Td>
@@ -1167,8 +982,8 @@ export default function AnalysisPage() {
               </Group>
               <Group align="baseline" gap="md">
                 <Text fz="2rem" fw={700}>{formatBodyweight(weightTrend.latest, unit)} {unit}</Text>
-                <Text fz="sm" fw={500} c={weightTrend.change >= 0 ? 'yellow' : 'green'}>
-                  {weightTrend.change >= 0 ? '+' : ''}{formatBodyweight(Math.abs(weightTrend.change), unit)} {unit} over {effectiveWeeks} wk{effectiveWeeks !== 1 ? 's' : ''}
+                <Text fz="sm" fw={500} c={(bodyweightChangePerWeek ?? 0) >= 0 ? 'yellow' : 'green'}>
+                  {bodyweightChangePerWeek !== null && bodyweightChangePerWeek >= 0 ? '+' : ''}{bodyweightChangePerWeek === null ? '—' : formatBodyweight(bodyweightChangePerWeek, unit)} {unit}/wk
                 </Text>
               </Group>
               <SimpleGrid cols={{ base: 4, md: 8 }} mt="sm">

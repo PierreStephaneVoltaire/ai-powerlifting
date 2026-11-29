@@ -13,7 +13,7 @@ type progression struct {
 	fitQuality float64
 }
 
-func progressionRate(sessions []Session, lift Lift, glossary Glossary, programStart string, reference Day) (progression, bool) {
+func progressionRate(sessions []Session, lift Lift, glossary Glossary, programStart string, reference Day, tables ...string) (progression, bool) {
 	if programStart == "" {
 		programStart = inferProgramStart(sessions)
 	}
@@ -44,12 +44,37 @@ func progressionRate(sessions []Session, lift Lift, glossary Glossary, programSt
 		if !ok {
 			continue
 		}
+		var heaviest float64
 		for _, item := range session.Exercises {
-			if !matches(item.Key) || item.FailedSets() > 0 || item.ExecutedSets() <= 0 || item.Kg <= 0 || item.RepsInt() <= 0 {
+			if !matches(item.Key) {
 				continue
 			}
-			if value, ok := estimate(item.Kg, item.RepsInt(), session.SessionRPE); ok {
-				byWeek[index] = append(byWeek[index], value)
+			for _, set := range exerciseSets(item) {
+				if set.status == "completed" && set.reps >= 1 && set.reps <= 10 && set.kg > heaviest {
+					heaviest = set.kg
+				}
+			}
+		}
+		usedSessionRPE := false
+		for _, item := range session.Exercises {
+			if !matches(item.Key) {
+				continue
+			}
+			for _, set := range exerciseSets(item) {
+				if set.status != "completed" {
+					continue
+				}
+				rpe := set.rpe
+				if rpe == nil {
+					rpe = item.RPE
+				}
+				if rpe == nil && !usedSessionRPE && set.kg == heaviest {
+					rpe = session.SessionRPE
+					usedSessionRPE = true
+				}
+				if value, ok := estimate(set.kg, int(set.reps), rpe, tables...); ok {
+					byWeek[index] = append(byWeek[index], value)
+				}
 			}
 		}
 	}

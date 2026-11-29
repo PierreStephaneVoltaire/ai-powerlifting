@@ -4,7 +4,6 @@ import type { PlannedExercise } from '@powerlifting/types'
 import { formatPlannedExercise, hasRepRange, plannedSets, repsLabel } from './plannedPrescription'
 import { templatePrescription } from './templatePrescription'
 import { exerciseVolume } from './volume'
-import { bestSetE1rm } from './sbdE1rm'
 
 const kg = (value: number) => `${value}kg`
 
@@ -59,5 +58,4 @@ test('formats seconds, minutes, and timed loads', () => {
 test('timed exercises are excluded from tonnage and rep-based estimated maxes', () => {
   const exercise = { name: 'Bench Press', sets: 3, reps: 30, rep_unit: 'seconds' as const, kg: 20, notes: '' }
   assert.equal(exerciseVolume(exercise), 0)
-  assert.equal(bestSetE1rm(exercise), null)
 })

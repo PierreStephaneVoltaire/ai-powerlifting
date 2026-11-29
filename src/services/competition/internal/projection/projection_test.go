@@ -74,7 +74,7 @@ func TestSessionMaxesNeedTwoLiftsWithThreeEstimatesEach(t *testing.T) {
 	}
 	maxes := maxesFromSessions(build("Squat", "Deadlift"), 42, reference)
 	squat, ok := maxes.Get(Squat)
-	if !ok || squat != 100/0.88 {
+	if !ok || squat != 100/0.863 {
 		t.Errorf("squat %v %v", squat, ok)
 	}
 	if _, ok := maxes.Get(Bench); ok {
@@ -92,11 +92,18 @@ func TestSessionMaxesNeedTwoLiftsWithThreeEstimatesEach(t *testing.T) {
 
 func TestEstimateUsesTheRPETable(t *testing.T) {
 	rpe := 8.0
-	if value, ok := estimate(100, 5, &rpe); !ok || value != 100/0.815 {
+	if value, ok := estimate(100, 5, &rpe, "rts"); !ok || value != 100/0.811 {
 		t.Errorf("%v %v", value, ok)
 	}
-	if value, ok := estimate(100, 5, nil); !ok || value != 100/0.88 {
+	if value, ok := estimate(100, 5, nil, "rts"); !ok || value != 100/0.863 {
 		t.Errorf("%v %v", value, ok)
+	}
+	half := 8.5
+	if value, ok := estimate(100, 1, &half, "rts"); !ok || value != 100/0.939 {
+		t.Errorf("RTS half RPE: %v %v", value, ok)
+	}
+	if value, ok := estimate(100, 1, &half, "helms"); !ok || value != 100/0.93 {
+		t.Errorf("Helms half RPE: %v %v", value, ok)
 	}
 	for name, call := range map[string]func() (float64, bool){
 		"reps over ten": func() (float64, bool) { return estimate(100, 11, nil) },
@@ -105,6 +112,17 @@ func TestEstimateUsesTheRPETable(t *testing.T) {
 	} {
 		if _, ok := call(); ok {
 			t.Errorf("%s must not estimate", name)
+		}
+	}
+}
+
+func TestProjectionFactorsInterpolateAcrossDotsRange(t *testing.T) {
+	for _, test := range []struct {
+		dots, lambda, peak float64
+	}{{250, 0.96, 1.01}, {300, 0.93, 1.02}, {350, 0.90, 1.03}, {400, 0.875, 1.04}, {450, 0.85, 1.05}} {
+		lambda, peak := projectionFactors(test.dots)
+		if lambda != test.lambda || peak != test.peak {
+			t.Errorf("DOTS %.0f factors %.3f %.3f", test.dots, lambda, peak)
 		}
 	}
 }
@@ -212,6 +230,11 @@ func TestCalibration(t *testing.T) {
 	future := build("2027-06-01", 1.0)
 	if calibrate([]Competition{future}, reference).Meets != 0 {
 		t.Fatal("future meets are not history")
+	}
+	excluded := build("2026-12-01", 1.2)
+	excluded.ExcludeFromCalibration = true
+	if calibrate([]Competition{excluded}, reference).Meets != 0 {
+		t.Fatal("excluded meets are not calibration history")
 	}
 }
 

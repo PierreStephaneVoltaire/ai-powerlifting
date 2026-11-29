@@ -14,7 +14,7 @@ import (
 var calculationConstants []byte
 
 var scores struct {
-	RPE  map[string]float64                       `json:"rpe_percent"`
+	RPE  map[string]map[string]float64            `json:"rpe_tables"`
 	DOTS map[string]map[string]float64            `json:"dots_coefficients"`
 	IPF  map[string]map[string]map[string]float64 `json:"ipf_gl_coefficients"`
 }
@@ -49,7 +49,7 @@ func mainLift(name string) string {
 	return ""
 }
 
-func bestE1RM(exercise map[string]any, sessionRPE any) float64 {
+func bestE1RM(exercise map[string]any, sessionRPE any, table string) float64 {
 	rpe := exercise["rpe"]
 	if rpe == nil {
 		rpe = sessionRPE
@@ -61,7 +61,7 @@ func bestE1RM(exercise map[string]any, sessionRPE any) float64 {
 	statuses := list(exercise["set_statuses"])
 	best := 0.0
 	for i, raw := range sets {
-		if i < len(statuses) && (statuses[i] == "pending" || statuses[i] == "skipped") {
+		if i < len(statuses) && (statuses[i] == "pending" || statuses[i] == "skipped" || statuses[i] == "failed") {
 			continue
 		}
 		set := record(raw)
@@ -85,7 +85,7 @@ func bestE1RM(exercise map[string]any, sessionRPE any) float64 {
 				continue
 			}
 		}
-		pct := scores.RPE[fmt.Sprintf("%d-%d", int(reps), int(levelNumber))]
+		pct := scores.RPE[table][fmt.Sprintf("%d-%g", int(reps), levelNumber)]
 		if pct > 0 {
 			best = math.Max(best, math.Round(weight/pct*10)/10)
 		}
@@ -100,6 +100,10 @@ type scoreWeek struct {
 }
 
 func (b block) scoreTrendRows() []Row {
+	table := text(record(record(b.bundle["program"])["meta"])["e1rm_rpe_table"])
+	if table != "helms" {
+		table = "rts"
+	}
 	weeks := map[int]*scoreWeek{}
 	for _, session := range sortedSessions(sessionList(b.bundle["sessions"])) {
 		completed, _ := session["completed"].(bool)
@@ -126,7 +130,7 @@ func (b block) scoreTrendRows() []Row {
 			exercise := record(raw)
 			lift := mainLift(text(exercise["name"]))
 			if lift != "" {
-				item.lifts[lift] = math.Max(item.lifts[lift], bestE1RM(exercise, session["session_rpe"]))
+				item.lifts[lift] = math.Max(item.lifts[lift], bestE1RM(exercise, session["session_rpe"], table))
 			}
 		}
 	}

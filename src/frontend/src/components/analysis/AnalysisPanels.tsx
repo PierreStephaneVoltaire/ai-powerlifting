@@ -37,7 +37,7 @@ const DIMENSION_COLORS: Record<string, string> = {
   systemic: '#f59e0b',
 }
 
-const DEFAULT_INOL_THRESHOLDS: Record<string, { low: number; high: number }> = {
+const INOL_REFERENCE_RANGES: Record<string, { low: number; high: number }> = {
   squat: { low: 1.6, high: 3.5 },
   bench: { low: 2.0, high: 5.0 },
   deadlift: { low: 1.0, high: 2.5 },
@@ -82,12 +82,14 @@ function inolZone(value: number, bounds: { low: number; high: number }) {
 }
 
 export function InolPanel({ inol }: { inol: InolData }) {
+  const hristov = inol.hristov_reference_range ?? { low: 2, high: 3 }
   return (
     <Paper withBorder p="md" className="if-card">
       <Group gap={6} mb="xs" wrap="nowrap">
         <Text fw={500}>Stimulus-Adjusted INOL (Window Average)</Text>
-        <ChartLabel text="Weekly INOL per lift, scaled by your stimulus coefficient." />
+        <ChartLabel text="Weekly INOL per lift, scaled by your mechanical leverage coefficient." />
       </Group>
+      <Text fz="xs" c="dimmed" mb="xs">Hristov’s optimal weekly reference {hristov.low}–{hristov.high}</Text>
       <SimpleGrid cols={{ base: 1, xs: 3 }} mb="sm">
         {Object.entries(inol.avg_inol).map(([lift, fallbackAdjusted]) => {
           const detail = inol.lifts?.[lift]
@@ -95,20 +97,27 @@ export function InolPanel({ inol }: { inol: InolData }) {
           const raw = detail?.raw ?? inol.raw_avg_inol?.[lift]
           const coefficient = detail?.coefficient ?? inol.stimulus_coefficients?.[lift] ?? 1
           const bounds = inol.phase_adjusted_thresholds?.[lift]
-          const base = inol.thresholds?.[lift] ?? DEFAULT_INOL_THRESHOLDS[lift] ?? { low: 2, high: 4 }
-          const display = bounds ? { low: bounds.display_low, high: bounds.display_high } : base
+          const reference = inol.reference_ranges?.[lift] ?? INOL_REFERENCE_RANGES[lift] ?? hristov
+          const target = bounds ?? inol.thresholds?.[lift] ?? reference
+          const display = bounds ? { low: bounds.display_low, high: bounds.display_high } : target
           const zone = inolZone(adjustedValue, display)
           const trend = inol.trend_pressure?.[lift]
+          const ceiling = inol.personal_ceiling_status?.[lift]
           return (
             <Stack key={lift} gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: `var(--mantine-color-${zone.color}-light)` }}>
               <Text fz="xs" c="dimmed" tt="capitalize">{lift}</Text>
               <Text fz="xl" fw={700}>{adjustedValue.toFixed(2)}</Text>
               {typeof raw === 'number' && <Text fz="xs" c="dimmed">raw {raw.toFixed(2)} x {coefficient.toFixed(2)}</Text>}
-              <Text fz="xs" fw={500} c={zone.color}>target {display.low.toFixed(1)}–{display.high.toFixed(1)}</Text>
+              <Text fz="xs" fw={500} c={zone.color}>Personal target {target.low.toFixed(2)}–{target.high.toFixed(2)}</Text>
+              <Text fz="xs" c="dimmed">Lift reference {reference.low.toFixed(1)}–{reference.high.toFixed(1)}</Text>
+              {ceiling && (
+                <Text fz="xs" c="dimmed">{ceiling === 'empirical' ? 'Ceiling based on training outcomes' : 'Provisional ceiling · insufficient evidence'}</Text>
+              )}
               {bounds && bounds.phase_multiplier !== 1 && (
                 <Text fz="xs" c="dimmed">phase multiplier x{bounds.phase_multiplier.toFixed(2)}</Text>
               )}
               {trend && <Text fz="xs" c="dimmed">trend pressure {(trend.value * 100).toFixed(0)}%</Text>}
+              {inol.recovery_strain?.[lift] && <Badge color="orange" variant="light" size="xs">Recovery strain</Badge>}
               {inol.ramp_up_grace?.[lift] && <Badge color="blue" variant="light" size="xs">Ramp-up grace</Badge>}
             </Stack>
           )

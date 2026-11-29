@@ -17,13 +17,13 @@ type coefficients struct {
 }
 
 var dots map[string]coefficients
-var effort map[string]float64
+var effort map[string]map[string]float64
 var ipf map[string]map[string]map[string]float64
 
 func init() {
 	var constants struct {
 		Dots   map[string]map[string]float64            `json:"dots_coefficients"`
-		Effort map[string]float64                       `json:"rpe_percent"`
+		Effort map[string]map[string]float64            `json:"rpe_tables"`
 		IPF    map[string]map[string]map[string]float64 `json:"ipf_gl_coefficients"`
 	}
 	if err := json.Unmarshal(constantsJSON, &constants); err != nil {
@@ -36,18 +36,22 @@ func init() {
 	}
 }
 
-func EstimatedMax(weight, reps float64, rpe *float64) (float64, bool) {
+func EstimatedMax(weight, reps float64, rpe *float64, tables ...string) (float64, bool) {
 	if math.IsNaN(weight) || math.IsInf(weight, 0) || weight <= 0 || reps < 1 || reps > 10 || reps != math.Trunc(reps) {
 		return 0, false
 	}
-	level := 10
+	level := 10.0
 	if rpe != nil {
 		if math.IsNaN(*rpe) || *rpe < 6 || *rpe > 10 {
 			return 0, false
 		}
-		level = int(*rpe)
+		level = *rpe
 	}
-	percent := effort[strconv.Itoa(int(reps))+"-"+strconv.Itoa(level)]
+	table := "rts"
+	if len(tables) > 0 && tables[0] == "helms" {
+		table = "helms"
+	}
+	percent := effort[table][strconv.Itoa(int(reps))+"-"+strconv.FormatFloat(level, 'f', -1, 64)]
 	if percent == 0 {
 		return 0, false
 	}
