@@ -58,10 +58,10 @@ Formulas are stored as structured JSON (`FrameSpec`), never source code:
   3. Rust evaluates the declarative `FrameSpec` natively over the athlete's slice, runs optional ±10% parameter sensitivity sweeps, computes single-athlete next-week correlation against `delta_e1rm%`, enforces the 512 KB response bound, and returns series + summary scalars.
   4. Five built-in starter formulas ship ready to fork and tune visually: **INOL**, **Fatigue Index**, **Readiness**, **Rolling Progression**, and **Recovery Decay**.
 
-### 2.4 Tier 2 — Batch Backtest & Cohort Frames on Apache Spark (`pipeline/custom_frames/`)
+### 2.4 Tier 2 — Batch Backtest & Cohort Frames on Apache Spark (`src/pipeline/custom_frames/`)
 
 - Triggered via `POST /api/custom-frames/:metricId/backtest`, returning a durable `job_id` polled via `GET /api/custom-frames/backtests/:jobId`.
-- Submits a PySpark job to **AWS EMR Serverless Flex** using `pipeline/custom_frames/evaluator.py` (exact parity with the Rust `FrameSpec` evaluator):
+- Submits a PySpark job to **AWS EMR Serverless Flex** using `src/pipeline/custom_frames/evaluator.py` (exact parity with the Rust `FrameSpec` evaluator):
   - Runs **time-blocked rolling-origin backtesting** against unseen next-week outcomes (`delta_e1rm%`, RPE drift, failed-set rate) with a latest ~20-week holdout split.
   - Runs **±0.15 AI glossary prior sensitivity sweeps** to grade metric stability.
   - Joins against the **OpenPowerlifting Gold cohort Parquet** for sex/equipment/weight-class/DOTS-band percentiles.
@@ -91,7 +91,7 @@ Formulas are stored as structured JSON (`FrameSpec`), never source code:
 Owns:
 - `src/lambda/custom-frame-runner/` (Rust Lambda binary, declarative `FrameSpec` engine, unit tests)
 - `docker/powerlifting-custom-frame-runner.pkr.hcl` (Packer image build)
-- `pipeline/custom_frames/` (Spark batch backtest job, declarative `FrameSpec` evaluator, unit tests)
+- `src/pipeline/custom_frames/` (Spark batch backtest job, declarative `FrameSpec` evaluator, unit tests)
 - `terraform/modules/custom_frames/` (Lambda `powerlifting-custom-frames`, IAM role/policy, CloudWatch log group, DynamoDB table `if-powerlifting-custom-frames`)
 - `src/backend/src/routes/customFrames.ts`, `src/backend/src/services/customFrames/*`, `src/backend/src/services/customFramesService.ts` (mounted in `server.ts`, scoped in `auth/scopes.ts`)
 - `src/frontend/src/pages/CustomFramesPage.tsx`, `src/frontend/src/api/customFrames.ts`, `src/frontend/src/components/custom-frames/*` (route in `App.tsx`)

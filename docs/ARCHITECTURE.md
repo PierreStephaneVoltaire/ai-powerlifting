@@ -464,7 +464,7 @@ scripting language is exposed.
   (`powerlifting-custom-frames-role`) grants CloudWatch Logs write access only —
   no cluster mesh, DynamoDB, or S3 access — preserving ADR 0006's boundary.
 - **Tier 2 batch backtests (Apache Spark)**: Saved immutable versions can be
-  backtested asynchronously on EMR Serverless Flex (`pipeline/custom_frames/`),
+  backtested asynchronously on EMR Serverless Flex (`src/pipeline/custom_frames/`),
   evaluating the exact same `FrameSpec` JSON against rolling-origin holdout
   outcomes, ±0.15 AI glossary prior shifts, and OpenPowerlifting cohorts, then
   writing versioned report cards to S3.

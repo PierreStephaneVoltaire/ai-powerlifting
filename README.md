@@ -433,8 +433,8 @@ powerlifting-app/
 │   ├── frontend/             React 19 + Vite PWA
 │   ├── services/             One folder per typed HTTP/MCP domain service, shared `runtime/`, and operation manifests
 │   ├── lambda/               AWS Lambdas: master-sync, video-thumbnail, and Rust custom-frame-runner (Packer)
+│   ├── pipeline/             Apache Spark (EMR Serverless) batch jobs (custom analytics frames backtesting)
 │   └── dependencies/types/   Shared TypeScript types
-├── pipeline/       Apache Spark batch backtest jobs for custom analytics frames
 ├── docker/         Packer image builds (`*.pkr.hcl`)
 ├── deploy/argocd/  Portal, Coach and network Kubernetes manifests
 ├── terraform/      AWS, Cloudflare and Kubernetes platform stacks
