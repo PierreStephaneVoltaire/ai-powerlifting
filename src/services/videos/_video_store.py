@@ -72,7 +72,8 @@ def notify_media_ready(media: dict) -> bool:
 
 
 def video_extension(filename: str) -> str:
-    return re.sub(r"[^A-Za-z0-9]", "", filename.rsplit(".", 1)[-1] if "." in filename else "mp4") or "mp4"
+    extension = re.sub(r"[^A-Za-z0-9]", "", filename.rsplit(".", 1)[-1] if "." in filename else "mp4").lower()
+    return extension if extension in {"mp4", "mov", "webm", "m4v", "mkv"} else "mp4"
 
 
 def resolve_pk(args: dict) -> str:

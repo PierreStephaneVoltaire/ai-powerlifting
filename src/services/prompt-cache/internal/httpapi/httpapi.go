@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"powerlifting/prompt-cache/internal/lookup"
@@ -9,7 +11,12 @@ import (
 
 const maxBodyBytes = 32 << 20
 
-type API struct{ Service lookup.Service }
+type Service interface {
+	Lookup(context.Context, lookup.Query) lookup.Result
+	Store(context.Context, lookup.Save) (string, error)
+}
+
+type API struct{ Service Service }
 
 func (a API) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -36,7 +43,8 @@ func (a API) store(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := a.Service.Store(r.Context(), save)
 	if err != nil {
-		write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		slog.Error("failed to store prompt cache entry", "error", err)
+		write(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
 		return
 	}
 	write(w, http.StatusOK, map[string]string{"entry_id": id})

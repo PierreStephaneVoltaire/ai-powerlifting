@@ -22,6 +22,7 @@ export function identityFromToken(token: string): AuthIdentity {
   const issuer = process.env.AUTHENTIK_ISSUER_URL
   const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
   if (claims.iss !== issuer || !audience.includes(process.env.AUTHENTIK_CLIENT_ID)) throw new AppError('Login token is not for this application', 401, 'AUTH_REQUIRED')
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) throw new AppError('Login token has expired or no valid expiry', 401, 'AUTH_REQUIRED')
   if (typeof claims.sub !== 'string' || !claims.sub) throw new AppError('Invalid identity subject', 401, 'AUTH_REQUIRED')
   const fallback = `authentik_${claims.sub}`
   const username = String(claims.preferred_username || fallback).toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 32) || fallback

@@ -58,7 +58,7 @@ resource "aws_iam_role_policy" "powerlifting_master_sync_lambda" {
           "logs:CreateLogStream",
           "logs:PutLogEvents",
         ]
-        Resource = "arn:aws:logs:*:*:*"
+        Resource = "arn:aws:logs:ca-central-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/powerlifting-master-sync:*"
       },
       {
         Effect = "Allow"
@@ -78,7 +78,7 @@ resource "aws_iam_role_policy" "powerlifting_master_sync_lambda" {
         Action = [
           "dynamodb:Scan",
         ]
-        Resource = "arn:aws:dynamodb:ca-central-1:*:table/if-user"
+        Resource = "arn:aws:dynamodb:ca-central-1:${data.aws_caller_identity.current.account_id}:table/if-user"
       },
       {
         Effect = "Allow"
@@ -91,8 +91,8 @@ resource "aws_iam_role_policy" "powerlifting_master_sync_lambda" {
           "dynamodb:Query",
         ]
         Resource = [
-          "arn:aws:dynamodb:ca-central-1:*:table/if-powerlifting-user-competitions",
-          "arn:aws:dynamodb:ca-central-1:*:table/if-powerlifting-user-federations",
+          "arn:aws:dynamodb:ca-central-1:${data.aws_caller_identity.current.account_id}:table/if-powerlifting-user-competitions",
+          "arn:aws:dynamodb:ca-central-1:${data.aws_caller_identity.current.account_id}:table/if-powerlifting-user-federations",
         ]
       },
       {

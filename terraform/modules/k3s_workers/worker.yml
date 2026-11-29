@@ -3,6 +3,8 @@
   connection: local
   become: true
   gather_facts: false
+  vars:
+    k3s_release_url: 'https://github.com/k3s-io/k3s/releases/download/{{ bootstrap["version"] | urlencode }}'
   tasks:
     - name: Install and join k3s
       block:
@@ -12,8 +14,9 @@
             update_cache: true
         - name: Download AWS CLI
           ansible.builtin.get_url:
-            url: https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+            url: https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.34.53.zip
             dest: /tmp/awscliv2.zip
+            checksum: sha256:b06c9865123cf1bc6f8761a0bf3161630e6f55d84363f9fda89535e2cdbe654b
             mode: '0644'
         - name: Unpack AWS CLI
           ansible.builtin.unarchive:
@@ -121,17 +124,24 @@
               node-taint: [nolift.io/pool=aws-spot:NoSchedule]
               kubelet-arg: [provider-id=aws:///{{ identity.availabilityZone }}/{{ identity.instanceId }}, max-pods=110]
           no_log: true
+        - name: Download k3s release binary
+          ansible.builtin.get_url:
+            url: '{{ k3s_release_url }}/k3s'
+            dest: /usr/local/bin/k3s
+            checksum: 'sha256:{{ k3s_release_url }}/sha256sum-amd64.txt'
+            mode: '0755'
         - name: Download k3s installer
           ansible.builtin.get_url:
-            url: https://get.k3s.io
+            url: https://raw.githubusercontent.com/k3s-io/k3s/c2661bc1e7029f4e68a02f4a9d15c7de3428d0cf/install.sh
             dest: /tmp/install-k3s.sh
+            checksum: sha256:40b487f0d8ef4f5d1bf422e7bb6228cc7789c40ecc66c5ab067d396bbee9816e
             mode: '0755'
         - name: Install k3s agent
           ansible.builtin.command:
             argv: [/tmp/install-k3s.sh]
-            creates: /usr/local/bin/k3s
+            creates: /etc/systemd/system/k3s-agent.service
           environment:
-            INSTALL_K3S_VERSION: '{{ bootstrap["version"] }}'
+            INSTALL_K3S_SKIP_DOWNLOAD: 'true'
             INSTALL_K3S_EXEC: agent
         - name: Wait for node readiness
           ansible.builtin.command:

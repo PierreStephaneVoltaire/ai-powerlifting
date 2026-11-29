@@ -35,10 +35,10 @@ def table_items(table, partition_key: str, value: str):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pk", default="live-acceptance-luna")
+    parser.add_argument("--pk", required=True)
     parser.add_argument("--region", default="ca-central-1")
     parser.add_argument("--tables", nargs="*", default=TABLES)
-    parser.add_argument("--delete", action="store_true")
+    parser.add_argument("--confirm-delete", action="store_true")
     args = parser.parse_args()
 
     dynamodb = boto3.resource("dynamodb", region_name=args.region)
@@ -53,11 +53,11 @@ def main() -> None:
         keys = [item for value in partition_values(args.pk) for item in table_items(table, partition_key, value)]
         total += len(keys)
         print(f"{name}: {len(keys)} items")
-        if args.delete and keys:
+        if args.confirm_delete and keys:
             with table.batch_writer() as batch:
                 for key in keys:
                     batch.delete_item(Key=key)
-    print(f"{'deleted' if args.delete else 'would delete'} {total} items for {args.pk}")
+    print(f"{'deleted' if args.confirm_delete else 'would delete'} {total} items for {args.pk}")
 
 
 if __name__ == "__main__":

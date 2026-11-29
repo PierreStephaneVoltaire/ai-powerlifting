@@ -175,8 +175,9 @@ resource "aws_iam_role" "workload_identity" {
   lifecycle {
     prevent_destroy = true
   }
-  for_each = local.workload_identity_accounts
-  name     = "nolift-${each.key}"
+  for_each             = local.workload_identity_accounts
+  name                 = "nolift-${each.key}"
+  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.workload_identity.account_id}:policy/nolift-workload-boundary"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -230,6 +231,11 @@ resource "aws_iam_role_policy" "workload_identity" {
       }] : [],
       each.key == "powerlifting-app-backend" ? [{
         Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::powerlifting-session-videos/*"
+      }] : [],
+      each.key == "pl-coach-discord" ? [{
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"]
+        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:parameter/nolift/discord/webhooks/*"
       }] : [],
       flatten([for enabled in(each.key == "pl-assistant" ? [true] : []) : [{
         Effect    = "Allow", Action = "s3:ListBucketVersions", Resource = aws_s3_bucket.reference_documents.arn

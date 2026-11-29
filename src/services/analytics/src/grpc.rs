@@ -423,19 +423,24 @@ pub async fn serve_on(
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (reporter, health) = tonic_health::server::health_reporter();
     reporter.set_serving::<AnalyticsDataServer<Service>>().await;
-    let reflection = tonic_reflection::server::Builder::configure()
-        .register_encoded_file_descriptor_set(DESCRIPTOR)
-        .build_v1()?;
     let data = AnalyticsDataServer::new(Service::new(engine, profile_url))
         .max_decoding_message_size(MAX_MESSAGE_BYTES)
         .max_encoding_message_size(MAX_MESSAGE_BYTES);
     let service = InterceptedService::new(data, Guard::new(allowed));
-    Transport::builder()
-        .add_service(health)
-        .add_service(reflection)
-        .add_service(service)
-        .serve_with_incoming_shutdown(incoming, shutdown)
-        .await?;
+    let transport = Transport::builder().add_service(health).add_service(service);
+    if std::env::var("ENABLE_GRPC_REFLECTION").is_ok_and(|value| value == "true") {
+        let reflection = tonic_reflection::server::Builder::configure()
+            .register_encoded_file_descriptor_set(DESCRIPTOR)
+            .build_v1()?;
+        transport
+            .add_service(reflection)
+            .serve_with_incoming_shutdown(incoming, shutdown)
+            .await?;
+    } else {
+        transport
+            .serve_with_incoming_shutdown(incoming, shutdown)
+            .await?;
+    }
     Ok(())
 }
 

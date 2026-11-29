@@ -211,8 +211,13 @@ resource "kubernetes_deployment_v1" "grafana" {
           }
 
           env {
-            name  = "GF_SECURITY_ADMIN_PASSWORD"
-            value = var.grafana_admin_password
+            name = "GF_SECURITY_ADMIN_PASSWORD"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_secret_v1.grafana_admin.metadata[0].name
+                key  = "password"
+              }
+            }
           }
 
           env {
@@ -290,5 +295,20 @@ resource "kubernetes_service_v1" "grafana" {
       target_port = 3000
     }
     type = "ClusterIP"
+  }
+}
+data "aws_ssm_parameter" "grafana_admin_password" {
+  name            = "/nolift/grafana/admin-password"
+  with_decryption = true
+}
+
+resource "kubernetes_secret_v1" "grafana_admin" {
+  metadata {
+    name      = "grafana-admin"
+    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+
+  data = {
+    password = data.aws_ssm_parameter.grafana_admin_password.value
   }
 }

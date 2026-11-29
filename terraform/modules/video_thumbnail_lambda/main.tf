@@ -53,7 +53,7 @@ resource "aws_iam_role_policy" "this" {
           "logs:CreateLogStream",
           "logs:PutLogEvents",
         ]
-        Resource = "arn:aws:logs:*:*:*"
+        Resource = "arn:aws:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/${var.function_name}:*"
       },
       {
         Effect   = "Allow"
@@ -72,9 +72,9 @@ resource "aws_iam_role_policy" "this" {
         Effect = "Allow"
         Action = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query", "dynamodb:GetItem"]
         Resource = [
-          "arn:aws:dynamodb:${var.region}:*:table/${var.health_table_name}",
-          "arn:aws:dynamodb:${var.region}:*:table/${var.sessions_table_name}",
-          "arn:aws:dynamodb:${var.region}:*:table/${var.videos_table_name}",
+          "arn:aws:dynamodb:${var.region}:${data.aws_caller_identity.current.account_id}:table/${var.health_table_name}",
+          "arn:aws:dynamodb:${var.region}:${data.aws_caller_identity.current.account_id}:table/${var.sessions_table_name}",
+          "arn:aws:dynamodb:${var.region}:${data.aws_caller_identity.current.account_id}:table/${var.videos_table_name}",
         ]
       },
       {

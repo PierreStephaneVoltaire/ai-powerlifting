@@ -301,15 +301,35 @@ resource "kubernetes_service_account_v1" "kube_state_metrics" {
   }
 }
 
+locals {
+  kube_state_metrics_resources = {
+    ""                             = ["configmaps", "endpoints", "limitranges", "namespaces", "nodes", "persistentvolumeclaims", "persistentvolumes", "pods", "replicationcontrollers", "resourcequotas", "serviceaccounts", "services"]
+    "admissionregistration.k8s.io" = ["mutatingwebhookconfigurations", "validatingwebhookconfigurations"]
+    "apps"                         = ["daemonsets", "deployments", "replicasets", "statefulsets"]
+    "autoscaling"                  = ["horizontalpodautoscalers"]
+    "batch"                        = ["cronjobs", "jobs"]
+    "certificates.k8s.io"          = ["certificatesigningrequests"]
+    "coordination.k8s.io"          = ["leases"]
+    "discovery.k8s.io"             = ["endpointslices"]
+    "networking.k8s.io"            = ["ingressclasses", "ingresses", "networkpolicies"]
+    "policy"                       = ["poddisruptionbudgets"]
+    "rbac.authorization.k8s.io"    = ["clusterrolebindings", "clusterroles", "rolebindings", "roles"]
+    "storage.k8s.io"               = ["storageclasses", "volumeattachments"]
+  }
+}
+
 resource "kubernetes_cluster_role_v1" "kube_state_metrics" {
   metadata {
     name = "kube-state-metrics"
   }
 
-  rule {
-    api_groups = ["*"]
-    resources  = ["*"]
-    verbs      = ["get", "list", "watch"]
+  dynamic "rule" {
+    for_each = local.kube_state_metrics_resources
+    content {
+      api_groups = [rule.key]
+      resources  = rule.value
+      verbs      = ["list", "watch"]
+    }
   }
 }
 
@@ -353,6 +373,7 @@ resource "kubernetes_deployment_v1" "kube_state_metrics" {
         container {
           name  = "kube-state-metrics"
           image = "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.12.0"
+          args  = ["--resources=${join(",", flatten(values(local.kube_state_metrics_resources)))}"]
 
           port {
             container_port = 8080

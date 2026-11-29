@@ -1,5 +1,5 @@
 resource "aws_s3_bucket" "reference_documents" {
-  bucket = "powerlifting-reference-documents-429310424269-ca-central-1"
+  bucket = "powerlifting-reference-documents-${data.aws_caller_identity.workload_identity.account_id}-${var.region}"
 
   lifecycle {
     prevent_destroy = true
@@ -55,9 +55,4 @@ resource "aws_iam_policy" "reference_read" {
       },
     ]
   })
-}
-
-resource "aws_iam_user_policy_attachment" "reference_read" {
-  user       = aws_iam_user.powerlifting_pods.name
-  policy_arn = aws_iam_policy.reference_read.arn
 }

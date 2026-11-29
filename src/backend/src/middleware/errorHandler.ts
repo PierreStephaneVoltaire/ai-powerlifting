@@ -16,21 +16,22 @@ export class AppError extends Error {
 }
 
 export function errorHandler(
-  err: AppError,
+  err: unknown,
   _req: Request,
   res: Response,
   _next: NextFunction
 ): void {
   if (res.headersSent) { _next(err); return }
-  const statusCode = err.statusCode || 500
-  const message = err.message || 'Internal Server Error'
+  const knownError = err instanceof AppError
+  const statusCode = knownError ? err.statusCode || 500 : 500
+  const message = knownError ? err.message || 'Internal Server Error' : 'Internal Server Error'
 
   logger.error({ err, statusCode }, message)
 
   res.status(statusCode).json({
     data: null,
     error: message,
-    ...(err.current_revision !== undefined ? { current_revision: err.current_revision, current_record: err.current_record } : {}),
-    ...(err.code ? { code: err.code } : {}),
+    ...(knownError && err.current_revision !== undefined ? { current_revision: err.current_revision, current_record: err.current_record } : {}),
+    ...(knownError && err.code ? { code: err.code } : {}),
   })
 }
