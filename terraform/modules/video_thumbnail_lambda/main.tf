@@ -24,7 +24,8 @@ locals {
 }
 
 resource "aws_iam_role" "this" {
-  name = var.lambda_role_name
+  name                 = var.lambda_role_name
+  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.function_name}-boundary"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

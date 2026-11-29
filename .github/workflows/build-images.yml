@@ -496,7 +496,7 @@ jobs:
     runs-on: powerlifting-k8s
     if: >-
       ${{ always() && needs.changes.outputs.live_release == 'true'
-        && (needs.changes.outputs.kubernetes == 'true' || startsWith(github.ref_name, 'feature/'))
+        && (needs.changes.outputs.kubernetes == 'true' || github.ref_name == 'master' || startsWith(github.ref_name, 'feature/'))
         && needs.changes.outputs.deploy == 'true'
         && github.triggering_actor == github.repository_owner && github.actor == github.repository_owner
         && (github.ref_name == 'master'
