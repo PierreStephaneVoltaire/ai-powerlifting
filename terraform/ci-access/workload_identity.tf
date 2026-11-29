@@ -155,11 +155,6 @@ resource "aws_iam_role_policy" "workload_identity" {
         Action   = ["iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:DeletePolicyVersion", "iam:DeletePolicy"]
         Resource = aws_iam_policy.workload_boundary.arn
       },
-      {
-        Effect   = "Allow"
-        Action   = "ssm:GetParameter"
-        Resource = "arn:aws:ssm:${var.region}:${local.account}:parameter/nolift/grafana/admin-password"
-      },
     ]
   })
 }
