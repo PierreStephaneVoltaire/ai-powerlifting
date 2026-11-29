@@ -27,3 +27,14 @@ test('applies a 30 second timeout to operation, job poll, and generation request
     AbortSignal.timeout = originalTimeout
   }
 })
+
+test('caps the last job poll request at the remaining job deadline', async (t) => {
+  const { pollJob } = await import('./operations')
+  const times = [0, 15 * 60_000 - 1_000]
+  t.mock.method(Date, 'now', () => times.shift())
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => new AbortController().signal)
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ result: { content: 'done' } }))
+
+  assert.equal(await pollJob('job', 'operation', 'person', 'athlete', 'http://service'), 'done')
+  assert.deepEqual(timeout.mock.calls.map(call => call.arguments), [[1_000]])
+})

@@ -1,5 +1,9 @@
 data "aws_caller_identity" "current" {}
 
+locals {
+  log_group_arn = "arn:aws:logs:ca-central-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/powerlifting-master-sync"
+}
+
 data "aws_dynamodb_table" "master_competitions" {
   name = "if-powerlifting-master-competitions"
 }
@@ -52,13 +56,14 @@ resource "aws_iam_role_policy" "powerlifting_master_sync_lambda" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Action = [
-          "logs:CreateLogGroup",
-          "logs:CreateLogStream",
-          "logs:PutLogEvents",
-        ]
-        Resource = "arn:aws:logs:ca-central-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/powerlifting-master-sync:*"
+        Effect   = "Allow"
+        Action   = "logs:CreateLogGroup"
+        Resource = local.log_group_arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${local.log_group_arn}:*"
       },
       {
         Effect = "Allow"

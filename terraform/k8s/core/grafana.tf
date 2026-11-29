@@ -300,6 +300,13 @@ resource "kubernetes_service_v1" "grafana" {
 data "aws_ssm_parameter" "grafana_admin_password" {
   name            = "/nolift/grafana/admin-password"
   with_decryption = true
+
+  lifecycle {
+    postcondition {
+      condition     = self.type == "SecureString"
+      error_message = "Grafana's admin password must be an SSM SecureString."
+    }
+  }
 }
 
 resource "kubernetes_secret_v1" "grafana_admin" {

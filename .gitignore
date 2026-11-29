@@ -12,9 +12,9 @@ override.tf.json
 
 # Lambda / Bundles
 *.zip
-!*ffmpeg-layer.zip
 layer/
 layers/**/*.zip
+!*ffmpeg-layer.zip
 layers/**/.stage/
 
 # Docker

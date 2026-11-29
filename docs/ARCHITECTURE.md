@@ -315,6 +315,29 @@ rejects a wrong audience or an unrelated service account. See the
 [shared workload settings](../terraform/k8s/modules/workload-aws/main.tf) and
 [ADR 0010](adr/0010-aws-workload-identity-and-network-hardening.md).
 
+The CI role manages `nolift-*` workload roles under the
+`nolift-workload-boundary` permissions boundary. This caps their AWS access to
+the portal's data stores and approved parameter prefixes. The legacy
+`powerlifting-pods` static IAM identity is retired and no longer managed by
+Terraform.
+
+### Secrets and edge controls
+
+Discord webhook records in DynamoDB contain an SSM parameter pointer for each
+bot token. Tokens use Standard-tier SSM `SecureString` parameters encrypted
+with the AWS-managed `aws/ssm` key. Reads of legacy records migrate the token
+to SSM and conditionally replace the plaintext value with its pointer. The
+Discord workload role can access only its webhook parameter prefix.
+
+Grafana's admin password is read from SSM and copied into a Kubernetes Secret
+for the Grafana pod. Grafana remains available through its internal ClusterIP
+service and operator port-forward.
+
+The NGINX Gateway adds a scoped `Content-Security-Policy-Report-Only` header so
+browser violations can be observed before enforcement. It allows the portal,
+media CDN, Authentik login redirects, and the inline styles used by the UI.
+Cloudflare handles edge rate limiting.
+
 ### Workload delivery
 
 Each Argo Application reads one manifest directory on the release branch.

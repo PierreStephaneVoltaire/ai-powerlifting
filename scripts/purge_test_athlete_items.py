@@ -34,7 +34,7 @@ def table_items(table, partition_key: str, value: str):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--pk", required=True)
     parser.add_argument("--region", default="ca-central-1")
     parser.add_argument("--tables", nargs="*", default=TABLES)
