@@ -37,7 +37,6 @@ import {
   Box
 } from '@mantine/core'
 import { useAuth } from '@/auth/AuthProvider'
-import { useAssistant } from '@/components/assistant/useAssistant'
 import type { Exercise, MuscleGroup, Phase, WeightEntry, LiftProfile, Session, SessionWellness } from '@powerlifting/types'
 
 const LIFT_ORDER = ['squat', 'bench', 'deadlift'] as const
@@ -245,9 +244,8 @@ function phaseState(phase: Phase, currentWeek: number): 'completed' | 'current' 
 }
 
 export default function Dashboard() {
-  const assistant = useAssistant('general', {}, useAuth().readOnly)
   const navigate = useNavigate()
-  const { readOnly } = useAuth()
+  const { user, loading: authLoading, readOnly, ranking_country: authRankingCountry, ranking_region: authRankingRegion } = useAuth()
   const { program, isLoading, needsSetup, updateMaxes, updateBodyWeight, updatePhases } = useProgramStore()
   const { unit } = useSettingsStore()
   const { pushToast } = useUiStore()
@@ -396,6 +394,12 @@ export default function Dashboard() {
       })
     return () => { cancelled = true }
   }, [needsSetup])
+
+  useEffect(() => {
+    if (authLoading || !user) return
+    setRankingCountry(authRankingCountry)
+    setRankingRegion(authRankingRegion)
+  }, [authLoading, user, authRankingCountry, authRankingRegion])
 
   const { competitions: userCompetitions, loadAll: loadUserCompetitions } = useCompetitionsStore()
 
@@ -659,16 +663,17 @@ export default function Dashboard() {
 
   return (
     <Stack gap={0} className="if-mock-page" data-testid="dashboard-page">
-      {assistant.drawer}
       <div className="if-mock-header">
         <h1 className="if-mock-title">Dashboard</h1>
         <div className="if-mock-toolbar">
-          {assistant.button}
           <a className="if-mock-button" href={programExportUrl('xlsx')} download="program_history.xlsx">
             <Download size={12} /> Excel
           </a>
           <a className="if-mock-button" href={programExportUrl('markdown')} download="program_history.md">
             <Download size={12} /> Markdown
+          </a>
+          <a className="if-mock-button" href={programExportUrl('pdf')} download="program_history.pdf">
+            <Download size={12} /> PDF
           </a>
         </div>
       </div>

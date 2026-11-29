@@ -133,7 +133,7 @@ flowchart TB
     direction TB
     Analytics["pl-analytics<br/>deterministic analysis · Rust"]
     AnalyticsAI["pl-analytics-ai<br/>AI report workflows · Go"]
-    AnalyticsExport["pl-analytics-export<br/>block + lifetime exports · Go"]
+    AnalyticsExport["pl-analytics-export<br/>block + lifetime exports (XLSX/MD/PDF) · Go"]
     Performance["pl-performance<br/>current maxes, history, targets"]
     Calculations["pl-calculations<br/>e1RM, DOTS, units, percentages"]
     Rankings["pl-rankings<br/>OpenPowerlifting comparisons · Rust"]
@@ -145,7 +145,7 @@ flowchart TB
     Profile["pl-profile<br/>identity, grants, relationships, notes"]
     Videos["pl-videos<br/>lift library + media metadata"]
     Imports["pl-imports<br/>parse, review, apply spreadsheets"]
-    Export["pl-export<br/>program history + Markdown"]
+    Export["pl-export<br/>program history (XLSX/MD/PDF) · Go"]
     Profile ~~~ Videos ~~~ Imports ~~~ Export
   end
   BE --> Training & MeetPrep & Analysis & Records
@@ -249,15 +249,22 @@ flowchart LR
   subgraph AWS["AWS"]
     DDB[("DynamoDB<br/>profiles, training, grants,<br/>competitions")]
     Master[("DynamoDB<br/>master competitions + federations")]
+    CustomFramesDDB[("DynamoDB<br/>if-powerlifting-custom-frames")]
     S3[("S3<br/>videos, thumbnails, media,<br/>reports + OpenPowerlifting dataset")]
     CDN["CloudFront<br/>private S3 origin"]
     Sync["master-sync Lambda"]
     Thumbs["video-thumbnail Lambda<br/>FFmpeg"]
+    CustomFramesLambda["powerlifting-custom-frames Lambda<br/>Rust · declarative FrameSpec"]
+    EMR["EMR Serverless Flex<br/>Spark backtests (Tier 2)"]
   end
 
   Services -->|"domain records"| DDB
   Services -->|"files and reports"| S3
   Rankings -->|"load dataset"| S3
+  BE -->|"versioned FrameSpec definitions"| CustomFramesDDB
+  BE -->|"authorized semantic slice"| CustomFramesLambda
+  BE -->|"batch backtest job"| EMR
+  EMR -->|"semantic slice + cohort parquet"| S3
   UI -->|"video upload"| BE -->|"bounded multipart upload"| S3
   BE -->|"authorize video, redirect to signed URL"| UI
   S3 -->|"media delivery"| CDN --> UI
@@ -270,8 +277,9 @@ flowchart LR
 Application data stays in DynamoDB and S3; Postgres is for Authentik.
 Thumbnails are served unsigned through CloudFront. Full videos require an
 authorized redirect to a signed CDN URL; avatars retain their authorized
-API endpoints. The two retained AWS Lambdas generate video
-thumbnails and copy master competition/federation updates to athlete directories.
+API endpoints. AWS Lambdas handle video thumbnails (`video-thumbnail`), master
+competition/federation sync (`master-sync`), and Tier 1 custom formula preview
+evaluation (`powerlifting-custom-frames`, Rust container built with Packer).
 
 ### AWS workload identity
 
@@ -436,6 +444,31 @@ Max comparisons must use the same method and date range. Historical window
 maxima and current Estimated 1RMs have different meanings; for an identical
 method and range, the shared lift calculations are authoritative.
 
+### Custom analytics frames (ADR 0017)
+
+`/analysis/custom-frames` adds a visual Formula Builder backed by Express
+`/api/custom-frames` (authorized under the `analytics` scope in
+`src/backend/src/auth/scopes.ts`). Athletes fork built-in starters (INOL,
+Fatigue Index, Readiness, Rolling Progression, Recovery Decay) or configure
+custom weighted metrics using dropdowns, sliders, and zone cutoffs — no
+scripting language is exposed.
+
+- **Declarative `FrameSpec` v1**: Formulas are stored as canonical JSON with
+  bounded parameters and a SHA-256 `definition_hash` as immutable versions in
+  `if-powerlifting-custom-frames` (`terraform/modules/custom_frames/`).
+- **Tier 1 live preview (Rust Lambda)**: The backend assembles the caller's
+  authorized semantic slice (`sets`, `sessions`, `weekly_loads`,
+  `competitions`, `glossary_versions`) and invokes `powerlifting-custom-frames`
+  (`src/lambda/custom-frame-runner/`, compiled with Rust and packaged via Packer
+  in `docker/powerlifting-custom-frame-runner.pkr.hcl`). The Lambda role
+  (`powerlifting-custom-frames-role`) grants CloudWatch Logs write access only —
+  no cluster mesh, DynamoDB, or S3 access — preserving ADR 0006's boundary.
+- **Tier 2 batch backtests (Apache Spark)**: Saved immutable versions can be
+  backtested asynchronously on EMR Serverless Flex (`src/pipeline/custom_frames/`),
+  evaluating the exact same `FrameSpec` JSON against rolling-origin holdout
+  outcomes, ±0.15 AI glossary prior shifts, and OpenPowerlifting cohorts, then
+  writing versioned report cards to S3.
+
 ## Data model
 
 ```mermaid
@@ -483,8 +516,10 @@ erDiagram
 | `if-powerlifting-notifications` | DynamoDB | Durable Person inbox and event deduplication |
 | `if-powerlifting-requests` | DynamoDB | Relationships, role slots, favorites, indexed inbox/roster |
 | `if-powerlifting-goals` | DynamoDB | Athlete goals |
+| `if-powerlifting-custom-frames` | DynamoDB | Immutable versioned declarative `FrameSpec` definitions (ADR 0017) |
 | `powerlifting-session-videos` | S3 | Lift videos (+ thumbnails, + processed) |
 | `video-thumbnail-generator` | Lambda | S3-triggered ffmpeg thumbnail generation |
+| `powerlifting-custom-frames` | Lambda (Rust) | Stateless Tier 1 declarative `FrameSpec` preview & sensitivity runner (Packer image, ADR 0017) |
 
 ### Person and selected Athlete
 
@@ -634,6 +669,15 @@ flowchart TB
 - Historical exports preserve archived Program/Session data and merge independent
   Competition Entries through the same read projection. Exporting does not
   generate a missing AI report.
+- Standard analytics exports (`pl-export` via `GET /api/export/{xlsx,markdown,pdf}`
+  and `pl-analytics-export` via `GET /api/analytics/blocks/:blockKey/export/:format`
+  and `GET /api/analytics/lifetime/export/:format`) emit Excel, Markdown, and PDF
+  from the same permission-filtered projection. Both Go services share the
+  zero-dependency `src/services/pdfdoc` PDF 1.4 layout module
+  ([ADR 0018](adr/0018-analytics-pdf-export.md)); `SaveLifetimeReport` persists
+  `.md`, `.xlsx`, and `.pdf` in S3 and falls back to rendering PDF from `latest.md`
+  for older saved lifetime reports. User-designed template exports remain a
+  separate roadmap track ([ADR 0019](adr/0019-custom-structured-export.md)).
 
 ### Cache design rules
 

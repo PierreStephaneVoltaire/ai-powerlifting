@@ -24,7 +24,10 @@ func TestExportSelectionNaming(t *testing.T) {
 			t.Fatalf("%q: %q %v", input, got, err)
 		}
 	}
-	if _, err := NormalizeFormat("pdf"); err == nil {
+	if got, err := NormalizeFormat("PDF"); err != nil || got != "pdf" {
+		t.Fatalf("PDF: %q %v", got, err)
+	}
+	if _, err := NormalizeFormat("csv"); err == nil {
 		t.Fatal("accepted invalid format")
 	}
 }

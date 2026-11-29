@@ -13,6 +13,7 @@ type AnalyticsOperationName =
   | 'analytics.block_evaluation'
   | 'analytics.correlation'
   | 'analytics.export'
+  | 'analytics.lifetime_export'
   | 'analytics.compare'
   | 'analytics.compare_ai'
   | 'analytics.regenerate'

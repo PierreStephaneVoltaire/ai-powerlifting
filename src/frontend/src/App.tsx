@@ -15,6 +15,7 @@ import DesignerPhases from '@/pages/DesignerPhases'
 import ListPage from '@/pages/ListPage'
 import SessionDetailPage from '@/pages/SessionDetailPage'
 import AnalysisPage from '@/pages/AnalysisPage'
+import CustomFramesPage from '@/pages/CustomFramesPage'
 import GlossaryPage from '@/pages/GlossaryPage'
 import ToolsPage from '@/pages/ToolsPage'
 import SupplementsPage from '@/pages/SupplementsPage'
@@ -96,6 +97,7 @@ function AppContent() {
         <Route path="/session/:date/:index?" element={<SessionDetailPage />} />
         <Route path="/list/:date/:index?" element={<SessionDetailPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
+        <Route path="/analysis/custom-frames" element={<CustomFramesPage />} />
         <Route path="/rankings" element={<RankingsPage />} />
         <Route path="/log" element={<LogPage />} />
         <Route path="/notes" element={<NotesPage />} />

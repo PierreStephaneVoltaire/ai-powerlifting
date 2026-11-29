@@ -22,8 +22,10 @@ func NormalizeFormat(value string) (string, error) {
 		return "markdown", nil
 	case "xlsx":
 		return "xlsx", nil
+	case "pdf":
+		return "pdf", nil
 	default:
-		return "", fmt.Errorf("unsupported export format %q: use xlsx or markdown", value)
+		return "", fmt.Errorf("unsupported export format %q: use xlsx, markdown, or pdf", value)
 	}
 }
 
