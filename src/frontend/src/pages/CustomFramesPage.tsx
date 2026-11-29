@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Badge, Button, Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
+import { Alert, Button, Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { ArrowLeft, Database, Sliders } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
@@ -27,6 +27,7 @@ import { FrameEditorPanel } from '@/components/custom-frames/FrameEditorPanel'
 import { PreviewChartPanel } from '@/components/custom-frames/PreviewChartPanel'
 import { BacktestReportCardPanel } from '@/components/custom-frames/BacktestReportCardPanel'
 import { VersionHistoryPanel } from '@/components/custom-frames/VersionHistoryPanel'
+import { formatTemplateName } from '@/components/custom-frames/labels'
 
 const DEFAULT_SPEC: FrameSpec = {
   schema_version: 'v1',
@@ -55,7 +56,7 @@ function extractApiError(err: unknown): string {
   const payload = axiosErr.response?.data?.error
   if (typeof payload === 'string') return payload
   if (payload && typeof payload === 'object' && typeof payload.message === 'string') return payload.message
-  return axiosErr.message || 'Unexpected error'
+  return axiosErr.message || 'Something went wrong. Please try again.'
 }
 
 export default function CustomFramesPage() {
@@ -91,7 +92,7 @@ export default function CustomFramesPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const applyTemplate = useCallback((tpl: CustomFrameTemplate) => {
-    setMetricId(`custom_${tpl.id}`)
+    setMetricId('')
     setName(`${tpl.name} (Custom)`)
     setDescription(tpl.description)
     setForkedFrom(tpl.id)
@@ -234,8 +235,8 @@ export default function CustomFramesPage() {
       setActiveVersion(created.version)
       setMetricId(created.metric_id)
       notifications.show({
-        title: 'Immutable version saved',
-        message: `${created.name} saved as v${created.version} (${created.definition_hash.slice(0, 10)})`,
+        title: 'Version saved',
+        message: `${created.name} saved as version ${created.version}`,
         color: 'teal',
       })
       const [updatedList, updatedVersions] = await Promise.all([
@@ -264,8 +265,8 @@ export default function CustomFramesPage() {
       })
       setBacktestJob(job)
       notifications.show({
-        title: 'Spark backtest queued',
-        message: `Job ${job.job_id} submitted to EMR Serverless Flex`,
+        title: 'Backtest started',
+        message: 'Testing this metric against your full training history. Results will appear below when ready.',
         color: 'orange',
       })
     } catch (err) {
@@ -278,7 +279,7 @@ export default function CustomFramesPage() {
   if (loading) {
     return (
       <Center mih={320}>
-        <Loader aria-label="Loading custom analytics builder" />
+        <Loader aria-label="Loading custom metrics" />
       </Center>
     )
   }
@@ -289,11 +290,10 @@ export default function CustomFramesPage() {
         <Stack gap={2}>
           <Group gap="xs">
             <Sliders size={20} />
-            <Title order={2}>Custom Analytics Frames</Title>
-            <Badge variant="light" color="blue">Rust Lambda + Spark</Badge>
+            <Title order={2}>Custom Metrics</Title>
           </Group>
           <Text fz="sm" c="dimmed">
-            Customize built-in powerlifting formulas or blend your own metrics with sliders and dropdowns — evaluated in an isolated Rust Lambda and validated with rolling-origin Spark backtests.
+            Customize built-in powerlifting formulas or blend your own metrics with sliders and dropdowns, then test them against your training history.
           </Text>
         </Stack>
         <Group gap="xs">
@@ -320,7 +320,7 @@ export default function CustomFramesPage() {
       {!canWrite && (
         <Alert color="blue" variant="light" title="Read-only view">
           <Text fz="xs">
-            You have read-only analytics access. Saving new metric versions and launching Spark backtests require analytics write permission.
+            You have read-only analytics access. Saving metric versions and running full-history backtests require analytics edit access.
           </Text>
         </Alert>
       )}
@@ -340,10 +340,9 @@ export default function CustomFramesPage() {
       />
 
       <FrameEditorPanel
-        metricId={metricId}
         name={name}
         description={description}
-        forkedFrom={forkedFrom}
+        starterLabel={formatTemplateName(forkedFrom, templates)}
         spec={spec}
         parameters={parameters}
         paramValues={paramValues}
@@ -351,7 +350,6 @@ export default function CustomFramesPage() {
         canWrite={canWrite}
         previewLoading={previewLoading}
         saving={saving}
-        onMetricIdChange={setMetricId}
         onNameChange={setName}
         onDescriptionChange={setDescription}
         onSpecChange={setSpec}
@@ -362,10 +360,11 @@ export default function CustomFramesPage() {
         onSaveVersion={handleSaveVersion}
       />
 
-      <PreviewChartPanel result={previewResult} />
+      <PreviewChartPanel result={previewResult} parameters={parameters} />
 
       <BacktestReportCardPanel
         savedMetricId={activeSavedId}
+        savedMetricName={name}
         savedVersion={activeVersion}
         job={backtestJob}
         canWrite={canWrite}

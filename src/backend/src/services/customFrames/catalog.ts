@@ -177,7 +177,7 @@ export function validateParameterSpecs(raw: unknown): ParameterSpec[] {
 
 export function validateFrameSpec(raw: unknown, parameters: ParameterSpec[]): FrameSpec {
   if (!raw || typeof raw !== 'object') {
-    throw new AppError('spec must be a valid declarative formula object', 400, 'INVALID_SPEC')
+    throw new AppError('Formula settings are required.', 400, 'INVALID_SPEC')
   }
   const obj = raw as Record<string, unknown>
   const source = String(obj.source || '') as FrameDataSource
@@ -198,7 +198,7 @@ export function validateFrameSpec(raw: unknown, parameters: ParameterSpec[]): Fr
   }
   const base_offset = obj.base_offset === undefined ? 0 : Number(obj.base_offset)
   if (!Number.isFinite(base_offset)) {
-    throw new AppError('base_offset must be a finite number', 400, 'INVALID_SPEC')
+    throw new AppError('Baseline offset must be a valid number.', 400, 'INVALID_SPEC')
   }
 
   const paramNames = new Set(parameters.map(p => p.name))
@@ -275,7 +275,7 @@ export function validateFrameSpec(raw: unknown, parameters: ParameterSpec[]): Fr
     }
   }
   if (transform.clamp_min != null && transform.clamp_max != null && transform.clamp_min > transform.clamp_max) {
-    throw new AppError('clamp_min cannot exceed clamp_max', 400, 'INVALID_SPEC')
+    throw new AppError('Floor cannot exceed Cap.', 400, 'INVALID_SPEC')
   }
 
   const rawZones = Array.isArray(obj.zones) ? obj.zones : []

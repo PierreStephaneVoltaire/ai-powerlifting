@@ -14,7 +14,7 @@ func TestMuscleGroupsDeduplicateAcrossBuckets(t *testing.T) {
 }
 
 func TestStimulus(t *testing.T) {
-	for input, want := range map[float64]float64{1.23: 1.25, 0.4: 0.8, 3: 1.3} {
+	for input, want := range map[float64]float64{1.23: 1.25, 0.4: 0.8, 1.85: 1.85, 3: 2} {
 		if got := Stimulus(input); got != want {
 			t.Fatalf("Stimulus(%v) = %v, want %v", input, got, want)
 		}

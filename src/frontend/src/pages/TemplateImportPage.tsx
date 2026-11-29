@@ -130,7 +130,7 @@ export default function TemplateImportPage() {
             {job.filename && <Text size="sm" c="dimmed">{job.filename}</Text>}
             {job.error && <Alert color="red">{job.error}</Alert>}
             {job.parse_notes && <Text size="sm">{job.parse_notes}</Text>}
-            {job.warnings?.map((warning, index) => <Alert key={`${warning.type}-${index}`} color="yellow" title={warning.type}>{warning.message}</Alert>)}
+            {job.warnings?.map((warning, index) => <Alert key={`${warning.type}-${index}`} color="yellow" title={warning.type.replace(/_/g, ' ').replace(/^\w/, ch => ch.toUpperCase())}>{warning.message}</Alert>)}
             {job && !['succeeded', 'failed', 'cancelled', 'uncertain'].includes(job.status) && <Button variant="default" onClick={cancel}>Cancel</Button>}
             {job.status === 'succeeded' && job.template_sk && (
               <Group>

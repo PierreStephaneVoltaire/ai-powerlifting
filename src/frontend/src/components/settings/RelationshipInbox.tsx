@@ -13,7 +13,41 @@ import {
 } from '@/api/relationships'
 import { fetchUserCompetitions } from '@/api/client'
 
-const PERMISSION_OPTIONS = ['profile', 'program', 'sessions', 'competition', 'federation', 'glossary', 'goals', 'calculations', 'performance', 'weight-log', 'templates', 'imports', 'lift-profiles', 'analytics', 'videos'].flatMap(domain => [`${domain}:read`, `${domain}:write`])
+const DOMAIN_LABELS: Record<string, string> = {
+  profile: 'Profile',
+  program: 'Program',
+  sessions: 'Sessions',
+  competition: 'Competitions',
+  federation: 'Federations',
+  glossary: 'Exercise Library',
+  goals: 'Goals',
+  calculations: 'Calculators',
+  performance: 'Maxes',
+  'weight-log': 'Bodyweight Log',
+  templates: 'Templates',
+  imports: 'Imports',
+  'lift-profiles': 'Lift Profiles',
+  analytics: 'Analysis',
+  videos: 'Videos',
+}
+
+const PERMISSION_OPTIONS = Object.entries(DOMAIN_LABELS).flatMap(([domain, label]) => [
+  { value: `${domain}:read`, label: `${label} (view)` },
+  { value: `${domain}:write`, label: `${label} (edit)` },
+])
+
+function formatPermission(permission: string): string {
+  const [domain, action] = permission.split(':')
+  const label = DOMAIN_LABELS[domain] ?? domain.replace(/[-_]/g, ' ')
+  if (action === 'read') return `${label} (view)`
+  if (action === 'write') return `${label} (edit)`
+  return label
+}
+
+function formatRole(role: string): string {
+  if (role === 'peer') return 'Teammate'
+  return role.charAt(0).toUpperCase() + role.slice(1)
+}
 
 type View = 'received' | 'sent' | 'history'
 
@@ -34,28 +68,37 @@ function RequestCard({ item, view, competitions, currentRelationships, onChanged
       else await revokeRelationshipApi(item.relationship_id)
       onChanged()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Relationship update failed')
+      setError(cause instanceof Error ? cause.message : 'Could not update invite')
     } finally {
       setWorking(false)
     }
   }
   const pending = item.state === 'pending'
+  const directionLabel = item.request_direction === 'coach_to_athlete'
+    ? `${formatRole(item.relationship_type)} requested access`
+    : `Athlete invited ${formatRole(item.relationship_type).toLowerCase()}`
+  const linkedMeetNames = item.tied_competition_ids
+    .map(id => competitions.find(c => c.master_id === id)?.name || id)
+
   return (
     <Card withBorder padding="sm">
       <Stack gap="xs">
         <Group justify="space-between">
           <Group gap="xs">
-            <Badge>{item.relationship_type}</Badge>
+            <Badge>{formatRole(item.relationship_type)}</Badge>
             <Badge color={item.state === 'approved' ? 'green' : item.state === 'pending' ? 'yellow' : 'gray'}>{item.state}</Badge>
           </Group>
           <Text size="xs" c="dimmed">{new Date(item.created_at).toLocaleDateString()}</Text>
         </Group>
-        <Text size="sm">Athlete: <code>{item.athlete_mapped_pk}</code></Text>
-        <Text size="xs" c="dimmed">Requester: <code>{item.requester_person_pk || item.athlete_person_pk}</code> · Recipient: <code>{item.recipient_person_pk}</code></Text>
-        <Text size="xs" c="dimmed">Permissions: {item.permissions.join(', ') || 'none'}</Text>
-        {item.tied_competition_ids.length > 0 && <Text size="xs" c="dimmed">Competitions: {item.tied_competition_ids.join(', ')}</Text>}
+        <Text size="sm" fw={500}>{item.athlete_display_name || 'Athlete'}</Text>
+        <Text size="xs" c="dimmed">{directionLabel}</Text>
+        {item.permissions.length > 0 && (
+          <Text size="xs" c="dimmed">Allowed sections: {item.permissions.map(formatPermission).join(', ')}</Text>
+        )}
+        {linkedMeetNames.length > 0 && <Text size="xs" c="dimmed">Linked meets: {linkedMeetNames.join(', ')}</Text>}
+        {item.note && <Text size="xs">“{item.note}”</Text>}
         {error && <Alert color="red">{error}</Alert>}
-        {pending && view === 'received' && item.request_direction === 'coach_to_athlete' && <><Select label={t('sharing.authorizedScope')} data={[{ value: 'read', label: t('sharing.readOnly') }, { value: 'write', label: t('sharing.readAndWrite') }]} value={scope} onChange={value => setScope((value as 'read' | 'write') || 'write')} /><MultiSelect label={t('sharing.authorizedPermissions')} data={PERMISSION_OPTIONS} value={permissions} onChange={setPermissions} searchable /><MultiSelect label={t('sharing.linkedMeets')} data={competitions.map(competition => ({ value: competition.master_id, label: `${competition.name} (${competition.start_date})` }))} value={tied} onChange={setTied} searchable />{currentRelationships.length > 0 && <Select label={t('sharing.replaceLabel')} placeholder={t('sharing.replacePlaceholder')} data={currentRelationships.map(current => ({ value: current.relationship_id, label: `${current.relationship_type} · ${current.recipient_person_pk} · ${current.expires_at ? new Date(current.expires_at).toLocaleDateString() : 'no expiry'}` }))} value={replacementId} onChange={setReplacementId} clearable />}</>}
+        {pending && view === 'received' && item.request_direction === 'coach_to_athlete' && <><Select label={t('sharing.authorizedScope')} data={[{ value: 'read', label: t('sharing.readOnly') }, { value: 'write', label: t('sharing.readAndWrite') }]} value={scope} onChange={value => setScope((value as 'read' | 'write') || 'write')} /><MultiSelect label={t('sharing.authorizedPermissions')} data={PERMISSION_OPTIONS} value={permissions} onChange={setPermissions} searchable /><MultiSelect label={t('sharing.linkedMeets')} data={competitions.map(competition => ({ value: competition.master_id, label: `${competition.name} (${competition.start_date})` }))} value={tied} onChange={setTied} searchable />{currentRelationships.length > 0 && <Select label={t('sharing.replaceLabel')} placeholder={t('sharing.replacePlaceholder')} data={currentRelationships.map(current => ({ value: current.relationship_id, label: `${formatRole(current.relationship_type)} · ${current.expires_at ? `expires ${new Date(current.expires_at).toLocaleDateString()}` : 'no expiry'}` }))} value={replacementId} onChange={setReplacementId} clearable />}</>}
         {pending && view === 'received' && <Group><Button size="xs" loading={working} onClick={() => act('approve')}>{t('sharing.approve')}</Button><Button size="xs" color="red" variant="light" loading={working} onClick={() => act('reject')}>{t('sharing.reject')}</Button></Group>}
         {pending && view === 'sent' && <Button size="xs" variant="light" loading={working} onClick={() => act('cancel')}>{t('sharing.cancelRequest')}</Button>}
         {item.state === 'approved' && view === 'received' && <Button size="xs" color="red" variant="light" loading={working} onClick={() => act('revoke')}>{t('sharing.revoke')}</Button>}
@@ -82,7 +125,7 @@ export function RelationshipInbox() {
       setData(relationships)
       setNotifications(inbox.notifications)
       if (relationships.received.some(item => item.state === 'pending' && item.request_direction === 'coach_to_athlete')) setCompetitions(await fetchUserCompetitions())
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Failed to load relationships') } finally { setLoading(false) }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load invites') } finally { setLoading(false) }
   }, [user])
   useEffect(() => { void load() }, [load])
   if (!user) return null
@@ -92,7 +135,7 @@ export function RelationshipInbox() {
     <Stack gap="sm">
       <SegmentedControl value={view} onChange={(value) => setView(value as View)} data={[{ value: 'received', label: t('sharing.received') }, { value: 'sent', label: t('sharing.sent') }, { value: 'history', label: t('sharing.history') }]} fullWidth />
       {error && <Alert color="red" withCloseButton onClose={() => setError(null)}>{error}</Alert>}
-      {notifications.some(notification => !notification.read_at) && <Card withBorder padding="sm"><Group justify="space-between"><Text size="sm" fw={600}>{t('sharing.notifications')}</Text><Button size="xs" variant="light" onClick={() => markNotificationsReadApi(notifications.filter(notification => !notification.read_at).map(notification => notification.notification_id)).then(() => void load())}>{t('sharing.markAllRead')}</Button></Group><Stack gap={2}>{notifications.filter(notification => !notification.read_at).slice(0, 5).map(notification => <Text size="xs" key={notification.notification_id}>{typeof notification.payload?.message === 'string' ? notification.payload.message : notification.kind} · {new Date(notification.created_at).toLocaleString()}</Text>)}</Stack></Card>}
+      {notifications.some(notification => !notification.read_at) && <Card withBorder padding="sm"><Group justify="space-between"><Text size="sm" fw={600}>{t('sharing.notifications')}</Text><Button size="xs" variant="light" onClick={() => markNotificationsReadApi(notifications.filter(notification => !notification.read_at).map(notification => notification.notification_id)).then(() => void load())}>{t('sharing.markAllRead')}</Button></Group><Stack gap={2}>{notifications.filter(notification => !notification.read_at).slice(0, 5).map(notification => <Text size="xs" key={notification.notification_id}>{typeof notification.payload?.message === 'string' ? notification.payload.message : notification.kind.replace(/_/g, ' ')} · {new Date(notification.created_at).toLocaleString()}</Text>)}</Stack></Card>}
       {loading ? <Loader size="sm" /> : items.length === 0 ? <Text size="sm" c="dimmed">{t('sharing.noRequests')}</Text> : items.map((item) => <RequestCard key={item.relationship_id} item={item} competitions={competitions} currentRelationships={currentRelationships.filter(current => current.athlete_mapped_pk === item.athlete_mapped_pk && current.relationship_type === item.relationship_type && current.relationship_id !== item.relationship_id)} view={view === 'history' ? (item.recipient_person_pk === person_pk ? 'received' : 'sent') : view} onChanged={() => void load()} />)}
     </Stack>
   )

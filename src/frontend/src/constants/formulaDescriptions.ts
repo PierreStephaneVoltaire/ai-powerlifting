@@ -11,11 +11,11 @@ export const FORMULA_DESCRIPTIONS: FormulaDescription[] = [
   {
     id: 'estimated_1rm',
     title: 'Estimated 1RM',
-    summary: 'One shared estimate powers backend and frontend. The selected rts or helms table includes half-RPE steps. Session RPE applies only to the heaviest completed working set per lift. The display shows the best set in the selected window and the 42-day session-best P90 baseline.',
+    summary: 'One consistent estimate is used across your training log and analytics. Your chosen RTS or Helms RPE table includes half-RPE steps. Session RPE applies only to the heaviest completed working set per lift. The display shows the best set in the selected window and the 42-day session-best P90 baseline.',
     formula: `E1RM = weight / pct(reps, resolved_RPE)
-resolved_RPE = set.rpe ?? exercise.rpe ?? session.session_rpe for the heaviest completed working set per lift
+resolved RPE = set RPE, else exercise RPE, else session RPE (for the heaviest completed working set per lift)
 No RPE = RPE 10
-Tables: rts or helms, reps 1-10, RPE 6.0-10.0 in 0.5 increments
+Tables: RTS or Helms, reps 1-10, RPE 6.0-10.0 in 0.5 increments
 Best set in selected window = max qualifying session-best estimate
 42-day baseline = P90(session-best estimates per lift, last 42 days)`,
     variables: [
@@ -69,12 +69,12 @@ n = weeks_remaining - taper_weeks - planned_deloads`,
     summary: 'Post-meet decay calibration uses global total PRR from eligible meets. Meets can be excluded when results should not tune the projection.',
     formula: `PRR_total = actual_total / projected_total (only when all 3 lifts are valid)
 lambda_multiplier = clamp(median(PRR_total over last 3 completed meets), 0.92, 1.05)
-Ignore entries with exclude_from_calibration = true
+Meets marked "Exclude from projections" are skipped
 Calibrated if at least 2 completed meets have valid total PRR
-projected_at_t_minus_1w.rpe_table records the selected table`,
+Each 1-week pre-meet snapshot records which RPE table was active`,
     variables: [
       { name: 'actual_lift', description: 'Completed meet result for one lift' },
-      { name: 'projected_at_t_minus_1w_lift', description: 'Snapshot projection taken 1 week before the meet' },
+      { name: 'pre_meet_snapshot', description: 'Snapshot projection taken 1 week before the meet' },
       { name: 'PRR_total', description: 'Global total PRR from the completed meet' },
       { name: 'lambda_multiplier', description: 'Per-athlete projection multiplier derived from recent PRR' },
     ],
@@ -128,14 +128,14 @@ round_to_2.5(v) = round(v / 2.5) * 2.5`,
     id: 'fatigue_model',
     title: 'Fatigue Model',
     summary: '4 dimensions (axial, neural, peripheral, systemic) per exercise. Nonlinear load scaling with an intensity-gated neural term. Each weekly total is also reported normalized: the ratio to the athlete\'s chronic weekly baseline per dimension (median of the last 12 complete weeks of full history), so 1.0 is a typical week. Non-SBD intensity uses the glossary e1RM when present.',
-    formula: `F_axial = profile.axial * weight^1.30 * reps
-F_peripheral = profile.peripheral * weight^1.15 * reps
-F_systemic = profile.systemic * weight * reps * (1 + 0.30 * I)
-F_neural = profile.neural * reps * phi(I) * sqrt(weight / 100)
+    formula: `F_axial = c_axial * weight^1.30 * reps
+F_peripheral = c_peripheral * weight^1.15 * reps
+F_systemic = c_systemic * weight * reps * (1 + 0.30 * I)
+F_neural = c_neural * reps * phi(I) * sqrt(weight / 100)
 phi(I) = ((max(0, I - 0.60) / 0.40)^3)
 I = weight / E_now (intensity ratio)`,
     variables: [
-      { name: 'profile.d', description: 'Exercise fatigue coefficient per dimension (0-1)' },
+      { name: 'c_d', description: 'Exercise fatigue coefficient per dimension (0-1)' },
       { name: 'weight', description: 'Load in kg' },
       { name: 'reps', description: 'Repetitions in the set' },
       { name: 'I', description: 'Intensity ratio (weight / estimated max)' },
@@ -182,7 +182,7 @@ personal_bounds_l,w = generic_lift_bounds * tolerance_factor * frequency_factor 
 tolerance_factor = low 0.85, moderate 1.00, high 1.15
 frequency_factor = 1 day 0.90, 2 days 1.00, 3-4 days 1.10, 5+ days 1.20
 mechanical_coefficient = clamp(profile_coefficient, 0.80, 1.30), default 1.00
-personal_ceiling_status = insufficient_evidence until lift-specific outcome support
+Personal ceiling stays hidden until enough lift-specific outcome history exists
 DisplayRange = TargetRange widened for small selected windows
 TrendPressure = 0.60*volume_spike + 0.40*RI_spike
 I = weight / E_now (per set)`,
@@ -274,7 +274,7 @@ Decoupling = z(e1RM_pct_slope) - z(FI_slope)`,
     ],
     thresholds: [
       { label: 'Fatigue dominant', value: '< 0', flag: 'Strength is not outpacing fatigue' },
-      { label: 'Sustained negative', value: '< 0 for 3 consecutive windows', flag: 'decoupling_fatigue_dominant' },
+      { label: 'Sustained negative', value: '< 0 for 3 consecutive windows', flag: 'Fatigue outpacing strength gains' },
     ],
   },
   {

@@ -96,7 +96,7 @@ func MuscleGroups(buckets ...[]string) [][]string {
 
 func Stimulus(value float64) float64 {
 	value = math.RoundToEven(value/0.05) * 0.05
-	return math.Max(0.8, math.Min(1.3, math.RoundToEven(value*100)/100))
+	return math.Max(0.8, math.Min(2, math.RoundToEven(value*100)/100))
 }
 
 func RelatedLifts(name, category string) []string {

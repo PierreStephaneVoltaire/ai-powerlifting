@@ -27,6 +27,7 @@
     "sessions": "Sessions",
     "designer": "Designer",
     "analysis": "Analysis",
+    "customFrames": "Custom Metrics",
     "log": "Log",
     "tools": "Tools",
     "profile": "Profile",
@@ -108,7 +109,7 @@
     "bulkEstimate_other": "Estimate missing {{label}} for {{count}} exercises? This will run {{calls}} AI batches.",
     "bulkReestimate_one": "Re-estimate {{label}} for {{count}} exercise? This will run {{calls}} AI batch and replace {{overwrites}}.",
     "bulkReestimate_other": "Re-estimate {{label}} for {{count}} exercises? This will run {{calls}} AI batches and replace {{overwrites}}.",
-    "regenerateAnalysis": "Recalculate weekly analysis from scratch? This clears the cached numbers for this window.",
+    "regenerateAnalysis": "Recalculate weekly analysis from scratch? This refreshes the saved calculations for this window.",
     "revokeAccess": "Remove {{role}} access for {{name}}?"
   },
   "session": {

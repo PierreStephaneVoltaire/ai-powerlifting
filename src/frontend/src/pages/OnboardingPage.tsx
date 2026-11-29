@@ -47,7 +47,7 @@ const ROLE_OPTIONS: { value: AppRole; label: string; description: string }[] = [
   {
     value: 'coach',
     label: 'Coach',
-    description: 'Support Athletes who grant you training access.',
+    description: 'Support Athletes who share training access with you.',
   },
   {
     value: 'handler',
@@ -62,7 +62,7 @@ const SEX_OPTIONS = [
 ]
 
 const VISIBILITY_OPTIONS = [
-  { value: 'private', label: 'Private (you and people you grant access)' },
+  { value: 'private', label: 'Private (you and people you share access with)' },
   { value: 'public', label: 'Public (visible to everyone)' },
 ]
 

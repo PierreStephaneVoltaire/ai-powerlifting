@@ -47,7 +47,7 @@ func BlockPDF(bundle map[string]any, now time.Time) ([]byte, error) {
 		"Generated: " + now.UTC().Format(timestampLayout),
 	}
 	if generatedAt := text(bundle["generatedAt"]); generatedAt != "" {
-		metaLines = append(metaLines, "Cached analysis generated: "+generatedAt)
+		metaLines = append(metaLines, "Analysis generated: "+generatedAt)
 	}
 	if start, end := compact(b.meta["startDate"]), compact(b.meta["endDate"]); start != "" || end != "" {
 		metaLines = append(metaLines, fmt.Sprintf("Block window: %s to %s", start, end))

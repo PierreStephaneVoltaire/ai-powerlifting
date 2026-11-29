@@ -100,7 +100,7 @@ func BlockMarkdown(bundle map[string]any, now time.Time) string {
 		"# " + text(b.meta["label"]) + " Block Analysis",
 		"",
 		"Generated: " + now.UTC().Format(timestampLayout),
-		"Cached analysis generated: " + text(bundle["generatedAt"]),
+		"Analysis generated: " + text(bundle["generatedAt"]),
 	}
 	for _, table := range b.tables() {
 		lines = append(lines, "", "## "+table.Title)
@@ -547,7 +547,7 @@ func (b block) exerciseStatsRows() []Row {
 
 func evaluationRows(evaluation map[string]any) []Row {
 	if evaluation == nil {
-		return []Row{{"Section", "Text"}, {"Program Analysis", "No cached program analysis for this block."}}
+		return []Row{{"Section", "Text"}, {"Program Analysis", "No saved program analysis for this block."}}
 	}
 	summary := text(evaluation["summary"])
 	if summary == "" {
@@ -591,7 +591,7 @@ func joinText(values ...any) string {
 func correlationRows(correlation map[string]any) []Row {
 	headers := Row{"Exercise", "Lift", "Direction", "Strength", "Reasoning", "Caveat"}
 	if correlation == nil {
-		return []Row{headers, {"No cached ROI correlation report for this block.", "", "", "", "", ""}}
+		return []Row{headers, {"No saved ROI correlation report for this block.", "", "", "", "", ""}}
 	}
 	rows := []Row{headers}
 	if summary := text(correlation["summary"]); summary != "" {

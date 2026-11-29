@@ -13,7 +13,6 @@ import {
   Center,
   SimpleGrid,
   Container,
-  Anchor,
 } from '@mantine/core'
 import {
   Activity,
@@ -120,7 +119,7 @@ export default function AboutPage() {
               }
             >
               <List.Item>
-                <b>Statistical engine.</b> Deterministic math: e1RM, DOTS, INOL, EWMA ACWR,
+                <b>Statistical engine.</b> Performance math: e1RM, DOTS, INOL, EWMA ACWR,
                 current fatigue state, Theil-Sen progression with fit quality, diminishing-returns
                 projection, PRR calibration, volume landmarks, specificity bands, attempt
                 selection, and split readiness.
@@ -129,7 +128,7 @@ export default function AboutPage() {
                 <b>AI reasoning layer.</b> Seven focused entry points: fatigue-profile
                 estimation; lift-profile review, rewrite, and stimulus estimation;
                 accessory-to-lift correlation analysis; block-level program evaluation;
-                accessory e1RM backfill; template evaluation; and spreadsheet import.
+                accessory e1RM estimates; template evaluation; and spreadsheet import.
                 Each is fed the relevant subset of the program and athlete data — nothing
                 else.
               </List.Item>
@@ -155,7 +154,7 @@ export default function AboutPage() {
             taper quality, attempt selection, readiness score). Each card lists the
             exact formula, its variables, and the thresholds used to interpret output.
           </Text>
-          <Alert icon={<Info size={16} />} color="blue" title="Window filters and stateful metrics">
+          <Alert icon={<Info size={16} />} color="blue" title="How date windows affect metrics">
             The selected week filter narrows window summaries such as exercise stats, INOL,
             RI distribution, and specificity. Current fatigue state, ACWR, Banister, readiness,
             and alerts use full history up to the selected end date. Monotony uses a denominator
@@ -167,13 +166,10 @@ export default function AboutPage() {
           {FORMULA_DESCRIPTIONS.map((f) => (
             <Paper key={f.id} withBorder p="xl" radius="md">
               <Stack gap="md">
-                <Group justify="space-between" align="flex-start">
-                  <div>
-                    <Title order={3} size="h4">{f.title}</Title>
-                    <Text size="sm" c="dimmed" mt={4}>{f.summary}</Text>
-                  </div>
-                  <Badge variant="light">Formula ID: {f.id}</Badge>
-                </Group>
+                <div>
+                  <Title order={3} size="h4">{f.title}</Title>
+                  <Text size="sm" c="dimmed" mt={4}>{f.summary}</Text>
+                </div>
 
                 <Paper withBorder p="md" bg="var(--mantine-color-gray-0)" style={{ borderLeft: '4px solid var(--mantine-color-blue-filled)', overflowX: 'auto' }}>
                   <Text ff="monospace" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.9rem' }}>
@@ -239,7 +235,7 @@ export default function AboutPage() {
               <Text fw={600} size="sm" mb={4}>Supplementation</Text>
               <Text size="sm" c="dimmed">
                 Supplement stacks and doses are stored and summarized for program evaluation,
-                but they are still too coarse to drive deterministic formulas. The planned
+                but they are still too coarse to drive mathematical formulas. The planned
                 Examine.com integration will map each item to its evidence base before
                 exposing it to the models.
               </Text>
@@ -311,9 +307,9 @@ export default function AboutPage() {
                   <Text size="xs" fw={700} ta="center">Excel program import</Text>
                 </Stack>
                 <Text size="sm">
-                  <b>Upload a program spec</b> (phases, session templates, per-day exercises)
-                  to seed a new block without hand-entry. Pairs with the workout import so a
-                  full block can be set up and back-filled in one pass.
+                  <b>Upload a program spreadsheet</b> (phases, session templates, per-day exercises)
+                  to set up a new block without manual entry. Pairs with the workout import so a
+                  full block can be set up and filled in one pass.
                 </Text>
               </Group>
 
@@ -339,7 +335,7 @@ export default function AboutPage() {
                   <b>Evidence-backed macro / sleep / water reasoning.</b> Same approach as
                   supplements — use published research to translate average calorie, macro,
                   sleep, and water trends into concrete effects on progress and fatigue,
-                  rather than hand-wave them in the prompt.
+                  rather than leaving them to guesswork.
                 </Text>
               </Group>
 
@@ -407,17 +403,10 @@ export default function AboutPage() {
         <Divider />
 
         <Center pb="xl">
-          <Stack gap={4} align="center">
-            <Text size="xs" c="dimmed" ta="center">
-              Developed for statistical analysis of peaking programs. <br />
-              Data is strictly used for performance modeling and visualization.
-            </Text>
-            <Group gap="xs">
-              <Anchor href="/llms.txt" size="xs" c="dimmed">llms.txt</Anchor>
-              <Text size="xs" c="dimmed">·</Text>
-              <Anchor href="/openapi.json" size="xs" c="dimmed">Public Read-Only OpenAPI</Anchor>
-            </Group>
-          </Stack>
+          <Text size="xs" c="dimmed" ta="center">
+            Developed for statistical analysis of peaking programs. <br />
+            Data is strictly used for performance modeling and visualization.
+          </Text>
         </Center>
       </Stack>
     </Container>

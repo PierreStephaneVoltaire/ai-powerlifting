@@ -28,56 +28,65 @@ import type {
   ParameterSpec,
   ZoneRule,
 } from '@/api/customFrames'
+import {
+  AGG_LABELS,
+  FORMULA_KIND_LABELS,
+  GROUP_LABELS,
+  LIFT_LABELS,
+  NORM_LABELS,
+  SOURCE_LABELS,
+  TRANSFORM_LABELS,
+} from './labels'
 
 const SOURCE_OPTIONS: Array<{ value: FrameDataSource; label: string }> = [
-  { value: 'weekly_loads', label: 'Weekly Loads & Fatigue' },
-  { value: 'sets', label: 'Working Sets' },
-  { value: 'sessions', label: 'Training Sessions' },
-  { value: 'competitions', label: 'Competitions' },
+  { value: 'weekly_loads', label: SOURCE_LABELS.weekly_loads },
+  { value: 'sets', label: SOURCE_LABELS.sets },
+  { value: 'sessions', label: SOURCE_LABELS.sessions },
+  { value: 'competitions', label: SOURCE_LABELS.competitions },
 ]
 
 const KIND_OPTIONS: Array<{ value: FrameFormulaKind; label: string }> = [
-  { value: 'weighted_sum', label: 'Weighted Blend' },
-  { value: 'inol', label: 'Weekly INOL Variant' },
-  { value: 'rolling_regression', label: 'Rolling Progression Slope' },
-  { value: 'recovery_decay', label: 'Recovery Half-Life Decay' },
-  { value: 'ratio', label: 'Two-Metric Ratio' },
+  { value: 'weighted_sum', label: FORMULA_KIND_LABELS.weighted_sum },
+  { value: 'inol', label: FORMULA_KIND_LABELS.inol },
+  { value: 'rolling_regression', label: FORMULA_KIND_LABELS.rolling_regression },
+  { value: 'recovery_decay', label: FORMULA_KIND_LABELS.recovery_decay },
+  { value: 'ratio', label: FORMULA_KIND_LABELS.ratio },
 ]
 
 const GROUP_OPTIONS: Array<{ value: FrameGroupBy; label: string }> = [
-  { value: 'week', label: 'By Training Week' },
-  { value: 'session', label: 'By Session' },
-  { value: 'date', label: 'By Calendar Date' },
+  { value: 'week', label: GROUP_LABELS.week },
+  { value: 'session', label: GROUP_LABELS.session },
+  { value: 'date', label: GROUP_LABELS.date },
 ]
 
 const LIFT_OPTIONS: Array<{ value: FrameLiftFilter; label: string }> = [
-  { value: 'all', label: 'All Lifts' },
-  { value: 'squat', label: 'Squat' },
-  { value: 'bench', label: 'Bench Press' },
-  { value: 'deadlift', label: 'Deadlift' },
+  { value: 'all', label: LIFT_LABELS.all },
+  { value: 'squat', label: LIFT_LABELS.squat },
+  { value: 'bench', label: LIFT_LABELS.bench },
+  { value: 'deadlift', label: LIFT_LABELS.deadlift },
 ]
 
 const AGG_OPTIONS: Array<{ value: FrameAggregationKind; label: string }> = [
-  { value: 'mean', label: 'Average' },
-  { value: 'sum', label: 'Sum' },
-  { value: 'max', label: 'Max' },
-  { value: 'min', label: 'Min' },
-  { value: 'last', label: 'Latest' },
-  { value: 'count', label: 'Count' },
+  { value: 'mean', label: AGG_LABELS.mean },
+  { value: 'sum', label: AGG_LABELS.sum },
+  { value: 'max', label: AGG_LABELS.max },
+  { value: 'min', label: AGG_LABELS.min },
+  { value: 'last', label: AGG_LABELS.last },
+  { value: 'count', label: AGG_LABELS.count },
 ]
 
 const NORM_OPTIONS: Array<{ value: FrameNormalizeKind; label: string }> = [
-  { value: 'none', label: 'Raw value' },
-  { value: 'zscore', label: 'Z-Score' },
-  { value: 'pct_max', label: '% of Peak' },
+  { value: 'none', label: NORM_LABELS.none },
+  { value: 'zscore', label: NORM_LABELS.zscore },
+  { value: 'pct_max', label: NORM_LABELS.pct_max },
 ]
 
 const TRANSFORM_OPTIONS: Array<{ value: FrameTransformKind; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'rolling_mean', label: 'Rolling Average' },
-  { value: 'ewma', label: 'EWMA Smoothing' },
-  { value: 'rolling_slope', label: 'Rolling Slope (per week)' },
-  { value: 'exponential_decay', label: 'Exponential Recovery Decay' },
+  { value: 'none', label: TRANSFORM_LABELS.none },
+  { value: 'rolling_mean', label: TRANSFORM_LABELS.rolling_mean },
+  { value: 'ewma', label: TRANSFORM_LABELS.ewma },
+  { value: 'rolling_slope', label: TRANSFORM_LABELS.rolling_slope },
+  { value: 'exponential_decay', label: TRANSFORM_LABELS.exponential_decay },
 ]
 
 const FIELDS_BY_SOURCE: Record<FrameDataSource, Array<{ value: string; label: string }>> = {
@@ -103,7 +112,7 @@ const FIELDS_BY_SOURCE: Record<FrameDataSource, Array<{ value: string; label: st
     { value: 'systemic', label: 'Systemic Fatigue' },
     { value: 'fi_score', label: 'Fatigue Index' },
     { value: 'tsb', label: 'Training Stress Balance (TSB)' },
-    { value: 'acwr', label: 'ACWR' },
+    { value: 'acwr', label: 'Workload Ratio (ACWR)' },
     { value: 'raw_inol_squat', label: 'Raw Squat INOL' },
     { value: 'raw_inol_bench', label: 'Raw Bench INOL' },
     { value: 'raw_inol_deadlift', label: 'Raw Deadlift INOL' },
@@ -121,10 +130,9 @@ const FIELDS_BY_SOURCE: Record<FrameDataSource, Array<{ value: string; label: st
 }
 
 interface FrameEditorPanelProps {
-  metricId: string
   name: string
   description: string
-  forkedFrom: string | null
+  starterLabel: string | null
   spec: FrameSpec
   parameters: ParameterSpec[]
   paramValues: Record<string, number>
@@ -132,7 +140,6 @@ interface FrameEditorPanelProps {
   canWrite: boolean
   previewLoading: boolean
   saving: boolean
-  onMetricIdChange: (value: string) => void
   onNameChange: (value: string) => void
   onDescriptionChange: (value: string) => void
   onSpecChange: (spec: FrameSpec) => void
@@ -144,10 +151,9 @@ interface FrameEditorPanelProps {
 }
 
 export function FrameEditorPanel({
-  metricId,
   name,
   description,
-  forkedFrom,
+  starterLabel,
   spec,
   parameters,
   paramValues,
@@ -155,7 +161,6 @@ export function FrameEditorPanel({
   canWrite,
   previewLoading,
   saving,
-  onMetricIdChange,
   onNameChange,
   onDescriptionChange,
   onSpecChange,
@@ -173,8 +178,10 @@ export function FrameEditorPanel({
 
   function handleSourceChange(nextSource: FrameDataSource) {
     const allowed = new Set(FIELDS_BY_SOURCE[nextSource].map(f => f.value))
-    const fallbackField = FIELDS_BY_SOURCE[nextSource][0].value
-    const nextTerms = spec.terms.map(t => (allowed.has(t.field) ? t : { ...t, field: fallbackField, label: fallbackField }))
+    const fallback = FIELDS_BY_SOURCE[nextSource][0]
+    const nextTerms = spec.terms.map(t => (
+      allowed.has(t.field) ? t : { ...t, field: fallback.value, label: fallback.label }
+    ))
     onSpecChange({ ...spec, source: nextSource, terms: nextTerms })
   }
 
@@ -203,7 +210,7 @@ export function FrameEditorPanel({
   }
 
   function handleAddZone() {
-    const nextZone: ZoneRule = { label: `zone_${spec.zones.length + 1}`, max: null, max_param: null }
+    const nextZone: ZoneRule = { label: `Zone ${spec.zones.length + 1}`, max: null, max_param: null }
     onSpecChange({ ...spec, zones: [...spec.zones, nextZone] })
   }
 
@@ -255,7 +262,7 @@ export function FrameEditorPanel({
         <Group justify="space-between" wrap="wrap">
           <Group gap="xs">
             <Text fw={600}>Formula Builder</Text>
-            {forkedFrom && <Badge size="xs" variant="light" color="violet">based on {forkedFrom}</Badge>}
+            {starterLabel && <Badge size="xs" variant="light" color="violet">Based on {starterLabel}</Badge>}
           </Group>
           <Group gap="xs">
             <Switch
@@ -287,19 +294,12 @@ export function FrameEditorPanel({
           </Group>
         </Group>
 
-        <SimpleGrid cols={{ base: 1, md: 3 }} spacing="sm">
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
           <TextInput
             label="Metric Name"
             value={name}
             onChange={(e) => onNameChange(e.currentTarget.value)}
             placeholder="Custom Meet Readiness"
-            size="xs"
-          />
-          <TextInput
-            label="Metric ID"
-            value={metricId}
-            onChange={(e) => onMetricIdChange(e.currentTarget.value)}
-            placeholder="custom_readiness"
             size="xs"
           />
           <TextInput
@@ -321,7 +321,7 @@ export function FrameEditorPanel({
           />
           <Select
             size="xs"
-            label="Training Dataset"
+            label="Training Data"
             data={SOURCE_OPTIONS}
             value={spec.source}
             onChange={(val) => val && handleSourceChange(val as FrameDataSource)}
@@ -347,7 +347,7 @@ export function FrameEditorPanel({
           <Stack gap="xs">
             <Group justify="space-between">
               <Text fw={500} fz="sm">
-                {spec.kind === 'ratio' ? 'Ratio Inputs (Numerator / Denominator)' : 'Formula Inputs & Weights'}
+                {spec.kind === 'ratio' ? 'Ratio Inputs (Top / Bottom)' : 'Formula Inputs & Weights'}
               </Text>
               <Button size="compact-xs" variant="subtle" leftSection={<Plus size={12} />} onClick={handleAddTerm}>
                 Add input
@@ -369,7 +369,7 @@ export function FrameEditorPanel({
                   />
                   <Select
                     size="xs"
-                    label="Aggregation"
+                    label="Summary"
                     data={AGG_OPTIONS}
                     value={term.agg}
                     onChange={(val) => val && handleUpdateTerm(idx, { agg: val as FrameAggregationKind })}
@@ -402,7 +402,7 @@ export function FrameEditorPanel({
                       size="sm"
                       variant="subtle"
                       color="red"
-                      aria-label={`Remove term ${term.label}`}
+                      aria-label={`Remove input ${term.label}`}
                       onClick={() => handleRemoveTerm(idx)}
                     >
                       <Trash2 size={14} />
@@ -453,7 +453,7 @@ export function FrameEditorPanel({
             </Button>
           </Group>
           {parameters.length === 0 ? (
-            <Text fz="xs" c="dimmed">No adjustable sliders declared.</Text>
+            <Text fz="xs" c="dimmed">No tuning sliders yet.</Text>
           ) : (
             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
               {parameters.map((param, idx) => {
@@ -469,12 +469,12 @@ export function FrameEditorPanel({
                           </Badge>
                         </Group>
                         <Group gap={4} wrap="nowrap">
-                          <Text fz={11} c="dimmed">[{param.min}, {param.max}]</Text>
+                          <Text fz={11} c="dimmed">{param.min} – {param.max}</Text>
                           <ActionIcon
                             size="xs"
                             variant="subtle"
                             color="red"
-                            aria-label={`Remove ${param.name}`}
+                            aria-label={`Remove ${param.label}`}
                             onClick={() => handleRemoveParameter(idx)}
                           >
                             <Trash2 size={12} />

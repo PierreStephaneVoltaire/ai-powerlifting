@@ -246,3 +246,108 @@ fn projection_short_horizon_and_calibration_exclusion() {
     assert!(near.uncertainty_low < near.total && near.total < near.uncertainty_high);
     assert!(far.total > near.total);
 }
+
+#[test]
+fn inol_honors_high_profile_coefficients_and_strength_phase_multiplier() {
+    use pl_analytics::model::Phase;
+
+    let glossary = Glossary::default();
+    let today = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+    let mut maxes = Maxes::default();
+    maxes.set(Lift::Squat, 184.0);
+    maxes.set(Lift::Deadlift, 222.5);
+    let profiles = vec![
+        LiftProfile::from_value(&json!({"lift": "squat", "stimulus_coefficient": 1.75})).unwrap(),
+        LiftProfile::from_value(&json!({"lift": "deadlift", "stimulus_coefficient": 1.85}))
+            .unwrap(),
+    ];
+    let phases = vec![
+        Phase::from_value(&json!({
+            "name": "Strength",
+            "start_week": 1,
+            "end_week": 12,
+            "target_rpe_min": 7.0,
+            "target_rpe_max": 9.5
+        }))
+        .unwrap(),
+    ];
+    let session = Session::from_value(json!({
+        "date": "2026-11-27",
+        "week_number": 7,
+        "completed": true,
+        "exercises": [
+            {"name": "Squat", "sets": 3, "reps": 5, "kg": 147.4, "rpe": 8.0},
+            {"name": "Deadlift", "sets": 3, "reps": 5, "kg": 156.5, "rpe": 7.5}
+        ]
+    }));
+    let refs = vec![&session];
+    let result = inol::compute(InolInput {
+        glossary: &glossary,
+        sessions: &refs,
+        history: &refs,
+        seed: &refs,
+        program_start: "2026-10-06",
+        maxes: &maxes,
+        profiles: &profiles,
+        phases: &phases,
+        selected_weeks: 7,
+        reference: Some(today),
+        today,
+    })
+    .into_ready()
+    .unwrap();
+    let squat = result.lifts.get(Lift::Squat).unwrap();
+    let deadlift = result.lifts.get(Lift::Deadlift).unwrap();
+    assert_eq!(squat.coefficient, 1.75);
+    assert_eq!(squat.coefficient_source, "profile");
+    assert_eq!(deadlift.coefficient, 1.85);
+    assert_eq!(deadlift.coefficient_source, "profile");
+    assert!(squat.adjusted > 1.0);
+    assert_eq!(
+        result
+            .phase_adjusted_thresholds
+            .get(Lift::Squat)
+            .unwrap()
+            .phase_multiplier,
+        1.0
+    );
+}
+
+#[test]
+fn windows_clamp_end_to_as_of_and_keep_latest_logged_week() {
+    use pl_analytics::windows::{self, WindowKey};
+
+    let sessions = vec![
+        Session::from_value(json!({
+            "date": "2026-11-27",
+            "week_number": 7,
+            "completed": true,
+            "block": "current",
+            "exercises": [{"name": "Squat", "sets": 3, "reps": 5, "kg": 147.4, "rpe": 8.0}]
+        })),
+    ];
+    let program = ProgramData::from_value(
+        &json!({
+            "meta": {
+                "program_start": "2026-10-06",
+                "current_block_id": "block-active",
+                "blocks": [{
+                    "id": "block-active",
+                    "status": "active",
+                    "start_date": "2026-10-06",
+                    "week_start_day": "Sunday"
+                }]
+            }
+        }),
+        sessions,
+    );
+    let as_of = NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+    let built = windows::build(&program, as_of).unwrap();
+    let block = &built[&WindowKey::Block];
+    assert_eq!(block.current_week, 7);
+    assert!(block.end.as_str() <= "2026-11-29");
+    let current = &built[&WindowKey::Current];
+    assert_eq!(current.week_start, 7);
+    assert_eq!(current.week_end, 7);
+    assert!(current.end.as_str() <= "2026-11-29");
+}

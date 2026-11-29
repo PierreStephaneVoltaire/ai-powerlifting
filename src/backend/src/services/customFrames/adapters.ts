@@ -170,7 +170,7 @@ export class InMemoryCustomFramesStore implements CustomFramesStore {
   async putMetricVersion(record: MetricDefinitionRecord): Promise<void> {
     const k = this.key(record.pk, record.sk)
     if (this.items.has(k)) {
-      throw new AppError('Metric version already exists and is immutable', 409, 'VERSION_CONFLICT')
+      throw new AppError('This metric version already exists.', 409, 'VERSION_CONFLICT')
     }
     this.items.set(k, structuredClone(record))
   }
@@ -232,11 +232,11 @@ export class AwsLambdaFrameExecutor implements LambdaFrameExecutor {
     const parsed = JSON.parse(rawText) as RawLambdaResult
     if (response.FunctionError || (parsed.statusCode && parsed.statusCode >= 400)) {
       const code = parsed.error?.code || 'LAMBDA_EXECUTION_ERROR'
-      const msg = parsed.error?.message || parsed.errorMessage || 'Custom frame execution failed'
+      const msg = parsed.error?.message || parsed.errorMessage || 'Could not calculate this custom metric.'
       throw new AppError(msg, parsed.statusCode || 422, code)
     }
     if (!parsed.data) {
-      throw new AppError('Custom frame runner returned empty result', 502, 'EMPTY_LAMBDA_RESULT')
+      throw new AppError('No result was returned for this custom metric.', 502, 'EMPTY_LAMBDA_RESULT')
     }
     const raw = parsed.data
     return {
@@ -333,7 +333,7 @@ export class EmrServerlessBacktestExecutor implements SparkBacktestExecutor {
   }> {
     if (!this.applicationId || !this.executionRoleArn || !this.dataBucket || !this.jobEntrypointUri) {
       throw new AppError(
-        'EMR Serverless backtest runner is not configured in this environment',
+        'Full-history backtesting is not available right now.',
         503,
         'EMR_NOT_CONFIGURED',
       )
@@ -390,7 +390,7 @@ export class EmrServerlessBacktestExecutor implements SparkBacktestExecutor {
       },
     }))
     if (!started.jobRunId) {
-      throw new AppError('EMR Serverless did not return a jobRunId', 502, 'EMR_START_FAILED')
+      throw new AppError('Could not start the backtest. Please try again.', 502, 'EMR_START_FAILED')
     }
     return {
       emr_job_run_id: started.jobRunId,
@@ -422,7 +422,7 @@ export class EmrServerlessBacktestExecutor implements SparkBacktestExecutor {
       }
     }
     if (!job.output_s3_uri) {
-      return { status: 'failed', error: 'Missing report card S3 URI', report_card: null }
+      return { status: 'failed', error: 'Backtest report is not available.', report_card: null }
     }
     const withoutScheme = job.output_s3_uri.replace(/^s3:\/\//, '')
     const slashIdx = withoutScheme.indexOf('/')

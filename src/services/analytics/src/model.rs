@@ -54,7 +54,9 @@ impl Exercise {
             kg: num_of(value.get("kg")),
             reps: num_of(value.get("reps")),
             declared_sets: num_of(value.get("sets")),
-            rpe: present(value.get("rpe")).map(num),
+            rpe: present(value.get("rpe"))
+                .map(num)
+                .filter(|value| value.is_finite() && *value > 0.0),
             statuses,
         }
     }
@@ -69,12 +71,20 @@ impl Exercise {
             if let Some(set) = details.map(|sets| &sets[index]) {
                 row.kg = present(set.get("kg")).map_or(self.kg, num);
                 row.reps = present(set.get("reps")).map_or(self.reps, num);
-                row.rpe = present(set.get("rpe")).map(num).or(self.rpe);
+                row.rpe = present(set.get("rpe"))
+                    .map(num)
+                    .filter(|value| value.is_finite() && *value > 0.0)
+                    .or(self.rpe);
                 row.declared_sets = 1.0;
                 row.statuses = if self.statuses.is_empty() {
                     Vec::new()
                 } else {
-                    vec![self.statuses.get(index).cloned().unwrap_or_default()]
+                    vec![
+                        self.statuses
+                            .get(index)
+                            .cloned()
+                            .unwrap_or_else(|| "completed".to_owned()),
+                    ]
                 };
             }
             row
@@ -217,7 +227,9 @@ impl Session {
             week_number: week_of(raw.get("week_number")),
             completed,
             status,
-            session_rpe: present(raw.get("session_rpe")).map(num),
+            session_rpe: present(raw.get("session_rpe"))
+                .map(num)
+                .filter(|value| value.is_finite() && *value > 0.0),
             rpe_table: RpeTable::default(),
             heaviest,
             body_weight_kg: present(raw.get("body_weight_kg")).map(num),

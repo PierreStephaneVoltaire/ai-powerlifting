@@ -78,7 +78,7 @@ export function GrantsPanel() {
       setGrants(result.active.concat(result.inactive))
       setCurrentRelationships(relationships.history.filter(item => item.active && item.state === 'approved' && item.relationship_type !== 'peer'))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load grants')
+      setError(err instanceof Error ? err.message : 'Could not load shared access')
     } finally {
       setLoading(false)
     }
@@ -132,7 +132,7 @@ export function GrantsPanel() {
       setNote('')
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create grant')
+      setError(err instanceof Error ? err.message : 'Could not share access')
     } finally {
       setSubmitting(false)
     }
@@ -144,11 +144,11 @@ export function GrantsPanel() {
     setError(null)
     try {
       const relationshipId = (g as Grant & { relationship_id?: string }).relationship_id
-      if (!relationshipId) throw new Error('This grant has no relationship to revoke')
+      if (!relationshipId) throw new Error('This access entry cannot be removed')
       await revokeRelationshipApi(relationshipId)
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to revoke grant')
+      setError(err instanceof Error ? err.message : 'Could not remove access')
     }
   }
 
@@ -157,8 +157,8 @@ export function GrantsPanel() {
     [grants],
   )
   const activeReplacement = [
-    ...sorted.filter(grant => isActiveGrant(grant) && grant.grant_type === grantType && (grant as Grant & { relationship_id?: string }).relationship_id).map(grant => ({ id: String((grant as Grant & { relationship_id?: string }).relationship_id), label: `${grant.grantee_nickname || grant.grantee_mapped_pk} (${formatDate(grant.expires_at)})` })),
-    ...currentRelationships.filter(item => item.relationship_type === grantType).map(item => ({ id: item.relationship_id, label: `${item.recipient_person_pk} (${formatDate(item.expires_at)})` })),
+    ...sorted.filter(grant => isActiveGrant(grant) && grant.grant_type === grantType && (grant as Grant & { relationship_id?: string }).relationship_id).map(grant => ({ id: String((grant as Grant & { relationship_id?: string }).relationship_id), label: `${grant.grantee_nickname || 'Current ' + grant.grant_type} (${formatDate(grant.expires_at)})` })),
+    ...currentRelationships.filter(item => item.relationship_type === grantType).map(item => ({ id: item.relationship_id, label: `Current ${item.relationship_type} (${formatDate(item.expires_at)})` })),
   ]
 
   if (!user) {
@@ -216,17 +216,14 @@ export function GrantsPanel() {
                       </Badge>
                     </Group>
                     <Text fw={500} size="sm">
-                      {g.grantee_nickname || g.grantee_mapped_pk}
+                      {g.grantee_nickname || 'Shared user'}
                     </Text>
                     <Text size="xs" c="dimmed">
-                      pk: <code>{g.grantee_mapped_pk}</code>
-                    </Text>
-                    <Text size="xs" c="dimmed">
-                      expires: {formatDate(g.expires_at)} {g.revoked_at ? `(revoked ${formatDate(g.revoked_at)})` : ''}
+                      Expires: {formatDate(g.expires_at)} {g.revoked_at ? `(removed ${formatDate(g.revoked_at)})` : ''}
                     </Text>
                     {g.tied_competition_ids.length > 0 && (
                       <Text size="xs" c="dimmed">
-                        tied competitions: {g.tied_competition_ids.join(', ')}
+                        Linked meets: {g.tied_competition_ids.map(id => competitions.find(c => c.master_id === id)?.name || id).join(', ')}
                       </Text>
                     )}
                     {g.note && <Text size="xs">\u201c{g.note}\u201d</Text>}

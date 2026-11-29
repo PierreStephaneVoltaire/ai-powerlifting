@@ -87,7 +87,20 @@ pub fn historical(workspace: &Workspace<'_>, entry: &BlockEntry, weekly: &Value)
 pub fn compute(workspace: &Workspace<'_>, env: Env<'_>, raw: &BlockEntry) -> Result<Bundle, Error> {
     let entry = scoped_entry(workspace, raw);
     let (program, _) = program_for_block(workspace, &entry);
-    let reference = projection_reference(&entry);
+    let mut reference = projection_reference(&entry);
+    if !entry.is_current && entry.linked_competition.is_none() {
+        let latest_completed = program
+            .sessions
+            .iter()
+            .filter(|session| session.completed && !session.date_text.is_empty())
+            .map(|session| session.date_text.as_str())
+            .max();
+        if let Some(latest) = latest_completed
+            && (reference.is_empty() || latest < reference.as_str())
+        {
+            reference = latest.to_owned();
+        }
+    }
     let params = Params {
         weeks: entry.week_count,
         block: Some(entry.block.clone()),

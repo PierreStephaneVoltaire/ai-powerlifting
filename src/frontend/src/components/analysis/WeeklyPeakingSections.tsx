@@ -73,7 +73,7 @@ export function AnalysisFlags({ flags }: { flags: string[] }) {
           </Group>
           <Group gap="xs" wrap="wrap">
             {flags.map(flag => (
-              <Badge key={flag} color="yellow" variant="light">{flag}</Badge>
+              <Badge key={flag} color="yellow" variant="light">{flag.replace(/_/g, ' ').replace(/^\w/, ch => ch.toUpperCase())}</Badge>
             ))}
           </Group>
         </Paper>
@@ -104,8 +104,8 @@ export function PeakingSection({
             <Group gap="xs" mb="sm" justify="space-between" align="flex-start">
               <Group gap="xs">
                 <TrendingUp size={18} />
-                <Text fw={500}>Form / Peaking Readiness</Text>
-                <ChartLabel text="TSB is CTL minus ATL. Peak form is +5 to +15." />
+                <Text fw={500}>Form &amp; Peaking</Text>
+                <ChartLabel text="Form (TSB) = Fitness minus Fatigue. Peak window is +5 to +15." />
               </Group>
               {banister && (
                 <Badge variant="light" color={banisterBadgeColor(banister.tsb_today)} size="sm">
@@ -118,15 +118,15 @@ export function PeakingSection({
               <Stack gap="md">
                 <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
                   <Stack gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: 'var(--mantine-color-orange-light)' }}>
-                    <InfoLabel label="CTL / Fitness" help="Chronic training load. A longer-horizon fitness signal built from your recent workload history." />
+                    <InfoLabel label="Fitness (CTL)" help="Longer-term fitness built from recent training." />
                     <Text fz="xl" fw={700} c="var(--mantine-color-text)">{banister.ctl_today.toFixed(1)}</Text>
                   </Stack>
                   <Stack gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: 'var(--mantine-color-red-light)' }}>
-                    <InfoLabel label="ATL / Fatigue" help="Acute training load. A shorter-horizon fatigue signal that reacts faster to recent hard training." />
+                    <InfoLabel label="Fatigue (ATL)" help="Short-term fatigue from recent hard training." />
                     <Text fz="xl" fw={700} c="var(--mantine-color-text)">{banister.atl_today.toFixed(1)}</Text>
                   </Stack>
                   <Stack gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: 'var(--mantine-color-blue-light)' }}>
-                    <InfoLabel label="TSB / Form" help="Training stress balance. CTL minus ATL. Higher values usually mean fresher; very negative values usually mean accumulated fatigue." />
+                    <InfoLabel label="Form (TSB)" help="Fitness minus Fatigue. Positive is fresher; negative is more fatigued." />
                     <Text fz="xl" fw={700} c={banisterBadgeColor(banister.tsb_today)}>{banister.tsb_today.toFixed(1)}</Text>
                   </Stack>
                 </SimpleGrid>
@@ -186,12 +186,12 @@ export function PeakingSection({
                     )}
                   </>
                 ) : (
-                  <Text fz="sm" c="dimmed">No Banister datapoints fall inside the selected window.</Text>
+                  <Text fz="sm" c="dimmed">No data in this window.</Text>
                 )}
               </Stack>
             ) : (
               <Text fz="sm" c="dimmed">
-                {isInsufficientData(data.banister) ? data.banister.reason : 'No Banister data available.'}
+                {isInsufficientData(data.banister) ? data.banister.reason : 'Not enough training history yet.'}
               </Text>
           )}
         </Paper>
@@ -205,7 +205,7 @@ export function PeakingSection({
               <Group gap="xs" mb="sm" justify="space-between" align="flex-start">
                 <Group gap="xs">
                   <Dumbbell size={18} />
-                  <Text fw={500}>Strength-Fatigue Decoupling</Text>
+                  <Text fw={500}>Strength vs. Fatigue</Text>
                 </Group>
                 {decoupling && decoupling.current && (
                   <Badge variant="light" color={decouplingBadgeColor(decoupling.current.decoupling)} size="sm">
@@ -220,19 +220,19 @@ export function PeakingSection({
                     <>
                       <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
                         <Stack gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: 'var(--mantine-color-default-hover)' }}>
-                          <Text fz="xs" c="dimmed">Decoupling</Text>
+                          <Text fz="xs" c="dimmed">Score</Text>
                           <Text fz="xl" fw={700} c={decouplingBadgeColor(decoupling.current.decoupling)}>
                             {decoupling.current.decoupling.toFixed(2)}
                           </Text>
                         </Stack>
                         <Stack gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: 'var(--mantine-color-default-hover)' }}>
-                          <Text fz="xs" c="dimmed">e1RM slope</Text>
+                          <Text fz="xs" c="dimmed">Strength Trend</Text>
                           <Text fz="xl" fw={700} c={decoupling.current.e1rm_slope_pct_per_week >= 0 ? 'green' : 'red'}>
                             {decoupling.current.e1rm_slope_pct_per_week >= 0 ? '+' : ''}{decoupling.current.e1rm_slope_pct_per_week.toFixed(2)}%/wk
                           </Text>
                         </Stack>
                         <Stack gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: 'var(--mantine-color-default-hover)' }}>
-                          <Text fz="xs" c="dimmed">Fatigue slope</Text>
+                          <Text fz="xs" c="dimmed">Fatigue Trend</Text>
                           <Text fz="xl" fw={700} c={decoupling.current.fi_slope_pct_points_per_week <= 0 ? 'green' : 'red'}>
                             {decoupling.current.fi_slope_pct_points_per_week >= 0 ? '+' : ''}{decoupling.current.fi_slope_pct_points_per_week.toFixed(2)} pp/wk
                           </Text>
@@ -241,7 +241,7 @@ export function PeakingSection({
                       {decoupling.flags.length > 0 && (
                         <Group gap="xs" wrap="wrap">
                           {decoupling.flags.map(flag => (
-                            <Badge key={flag} color="yellow" variant="light">{flag}</Badge>
+                            <Badge key={flag} color="yellow" variant="light">{flag.replace(/_/g, ' ').replace(/^\w/, ch => ch.toUpperCase())}</Badge>
                           ))}
                         </Group>
                       )}
@@ -251,7 +251,7 @@ export function PeakingSection({
                             <Table.Thead>
                               <Table.Tr>
                                 <Table.Th>Week Start</Table.Th>
-                                <Table.Th ta="right">Decoupling</Table.Th>
+                                <Table.Th ta="right">Score</Table.Th>
                               </Table.Tr>
                             </Table.Thead>
                             <Table.Tbody>
@@ -269,12 +269,12 @@ export function PeakingSection({
                       )}
                     </>
                   ) : (
-                    <Text fz="sm" c="dimmed">No decoupling window available yet.</Text>
+                    <Text fz="sm" c="dimmed">Not enough training history yet.</Text>
                   )}
                 </Stack>
               ) : (
                 <Text fz="sm" c="dimmed">
-                  {isInsufficientData(data.decoupling) ? data.decoupling.reason : 'No decoupling data available.'}
+                  {isInsufficientData(data.decoupling) ? data.decoupling.reason : 'Not enough training history yet.'}
                 </Text>
               )}
             </Paper>
@@ -284,7 +284,7 @@ export function PeakingSection({
                 <Group gap="xs" mb="sm" justify="space-between" align="flex-start">
                   <Group gap="xs">
                     <Trophy size={18} />
-                    <Text fw={500}>Taper Quality Score</Text>
+                    <Text fw={500}>Taper Quality</Text>
                   </Group>
                   <Badge variant="light" color={taperQualityBadgeColor(taperQuality.label)} size="sm">
                     {taperQuality.label}
@@ -296,7 +296,7 @@ export function PeakingSection({
                     <Text fz="2rem" fw={700}>{taperQuality.score.toFixed(0)}</Text>
                     <Text fz="sm" c="dimmed">/ 100</Text>
                   </Group>
-                  <Text fz="xs" c="dimmed">Weeks to comp: {taperQuality.weeks_to_comp.toFixed(1)}</Text>
+                  <Text fz="xs" c="dimmed">{taperQuality.weeks_to_comp.toFixed(1)} weeks out</Text>
                   <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
                     <Stack gap={2} ta="center" p="xs" style={{ borderRadius: 'var(--mantine-radius-sm)', background: 'var(--mantine-color-default-hover)' }}>
                       <Text fz="xs" c="dimmed">Volume</Text>
@@ -339,7 +339,7 @@ export function VolumeLandmarksSection({ data }: { data: WeeklyAnalysis }) {
               <Dumbbell size={18} />
               <Text fw={500}>Volume Landmarks</Text>
             </Group>
-            <Text fz="xs" c="dimmed">MEV / MAV / MRV from whole-program history</Text>
+            <Text fz="xs" c="dimmed">Weekly set landmarks</Text>
           </Group>
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             {volumeLandmarkEntries.map(([lift, landmark]) => (

@@ -28,7 +28,6 @@ import {
   Table,
   Text,
   Title,
-  Tooltip,
 } from '@mantine/core'
 import { useProgramStore } from '@/store/programStore'
 import { useSettingsStore } from '@/store/settingsStore'
@@ -72,9 +71,9 @@ function flagColor(flag: DataQualityFlag): string {
 
 function cacheBadge(block: ProgramBlockIndexEntry) {
   if (block.stored) {
-    return <Badge color="green" variant="light" size="sm">Stored</Badge>
+    return <Badge color="green" variant="light" size="sm">Saved</Badge>
   }
-  return <Badge color="gray" variant="light" size="sm">Not stored</Badge>
+  return <Badge color="gray" variant="light" size="sm">Not run</Badge>
 }
 
 function kg(value: number | null | undefined, unit: WeightUnit): string {
@@ -102,9 +101,7 @@ function QualityBadges({ flags }: { flags: DataQualityFlag[] }) {
   return (
     <Group gap={6} wrap="wrap">
       {flags.map((flag) => (
-        <Tooltip key={flag.code} label={flag.code} withArrow>
-          <Badge color={flagColor(flag)} variant="light" size="sm">{flag.label}</Badge>
-        </Tooltip>
+        <Badge key={flag.code} color={flagColor(flag)} variant="light" size="sm">{flag.label}</Badge>
       ))}
     </Group>
   )
@@ -166,7 +163,7 @@ function ProgramEvaluationSection({
         <Group gap="xs">
           <Brain size={18} />
           <Text fw={500}>Program Analysis</Text>
-          {report?.cached && <Badge color="green" variant="light" size="sm">Cached</Badge>}
+          {report?.cached && <Badge color="green" variant="light" size="sm">Saved</Badge>}
           {report?.cache_miss && <Badge color="gray" variant="light" size="sm">Not generated</Badge>}
           {report?.insufficient_data && <Badge color="yellow" variant="light" size="sm">Limited data</Badge>}
         </Group>
@@ -623,7 +620,7 @@ export function PastBlocksPanel({ unit, readOnly = false, viewAthlete, viewProgr
                 <Table.Th visibleFrom="sm">Sessions</Table.Th>
                 <Table.Th visibleFrom="sm">Competition</Table.Th>
                 <Table.Th visibleFrom="sm">Quality</Table.Th>
-                <Table.Th visibleFrom="sm">Cache</Table.Th>
+                <Table.Th visibleFrom="sm">Report</Table.Th>
                 <Table.Th ta="right">Actions</Table.Th>
               </Table.Tr>
             </Table.Thead>

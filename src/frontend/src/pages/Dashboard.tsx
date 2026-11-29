@@ -579,9 +579,9 @@ export default function Dashboard() {
     try {
       await updateMetaField('e1rm_rpe_table', value)
       await useProgramStore.getState().loadProgram()
-      pushToast({ message: 'e1RM RPE table updated', type: 'success' })
+      pushToast({ message: 'RPE chart updated', type: 'success' })
     } catch {
-      pushToast({ message: 'Failed to update e1RM RPE table', type: 'error' })
+      pushToast({ message: 'Failed to update RPE chart', type: 'error' })
     }
   }
 
@@ -877,11 +877,11 @@ export default function Dashboard() {
               ))}
               <Select
                 label="Leg length measurement"
-                description="Inseam runs from crotch to floor. Hip-to-floor runs from the greater trochanter to floor."
-                data={[{ value: 'inseam', label: 'Inseam (crotch to floor)' }, { value: 'trochanterion', label: 'Hip-to-floor (greater trochanter to floor)' }]}
+                description="Choose whether you measured from crotch to floor or hip to floor."
+                data={[{ value: 'inseam', label: 'Inseam (crotch to floor)' }, { value: 'trochanterion', label: 'Hip to floor' }]}
                 value={localLegLengthLandmark}
                 onChange={(value) => setLocalLegLengthLandmark(value as 'inseam' | 'trochanterion' | null)}
-                placeholder="Confirm measurement landmark"
+                placeholder="Select method"
                 clearable
                 size="xs"
               />
@@ -900,13 +900,13 @@ export default function Dashboard() {
                   </div>
                 </div>
               ))}
-              {meta.leg_length_cm && !meta.leg_length_landmark && <Text size="xs" c="yellow">Leg length landmark pending confirmation</Text>}
+              {meta.leg_length_cm && !meta.leg_length_landmark && <Text size="xs" c="yellow">Select how you measured leg length</Text>}
             </div>
           )}
           <Select
-            label="e1RM RPE table"
-            description="Used for RPE-based estimated max calculations."
-            data={[{ value: 'rts', label: 'RTS' }, { value: 'helms', label: 'Helms et al.' }]}
+            label="RPE chart"
+            description="Used to estimate 1RM from RPE sets."
+            data={[{ value: 'rts', label: 'RTS' }, { value: 'helms', label: 'Helms' }]}
             value={meta.e1rm_rpe_table ?? 'rts'}
             onChange={saveRpeTable}
             disabled={readOnly}
