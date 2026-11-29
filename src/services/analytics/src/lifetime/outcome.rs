@@ -6,7 +6,7 @@ use super::types::{
 };
 use crate::blocks::outcome::{dots, ipf_gl};
 use crate::blocks::scope::latest_bodyweight;
-use crate::blocks::strength::{LIFTS, canonical_lift, set_e1rm};
+use crate::blocks::strength::LIFTS;
 use crate::blocks::types::Bundle;
 use crate::calc::progression::rpe_drift;
 use crate::compare::Context;
@@ -41,13 +41,10 @@ pub fn weekly_best(sessions: &[Session]) -> BTreeMap<&'static str, Vec<f64>> {
         let Some(week) = session.week_number.filter(|week| *week > 0) else {
             continue;
         };
-        for exercise in &session.exercises {
-            let Some(lift) = canonical_lift(&exercise.name) else {
-                continue;
-            };
-            let rpe = exercise.rpe.or(session.session_rpe);
-            if let Some(value) = set_e1rm(exercise.kg, exercise.reps, rpe) {
-                let slot = by_week.entry((lift, week)).or_insert(value);
+        let estimates = crate::calc::e1rm::session_bests(session);
+        for lift in crate::model::Lift::ALL {
+            if let Some(value) = estimates.get(lift) {
+                let slot = by_week.entry((lift.key(), week)).or_insert(value);
                 *slot = slot.max(value);
             }
         }

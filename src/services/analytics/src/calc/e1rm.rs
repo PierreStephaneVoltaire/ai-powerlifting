@@ -12,15 +12,22 @@ pub fn estimate_with(table: RpeTable, weight: f64, reps: i64, rpe: Option<f64>) 
     if !weight.is_finite() || weight <= 0.0 {
         return None;
     }
-    table.percent(reps, rpe.unwrap_or(10.0)).map(|pct| weight / pct)
+    table
+        .percent(reps, rpe.unwrap_or(10.0))
+        .map(|pct| weight / pct)
 }
 
 pub fn exercise_estimate(session: &Session, index: usize) -> Option<f64> {
     let exercise = &session.exercises[index];
-    if exercise.completed_sets() <= 0.0 {
+    if exercise.completed_sets() <= 0.0 || exercise.reps.fract() != 0.0 {
         return None;
     }
-    estimate_with(session.rpe_table, exercise.kg, exercise.reps_int(), session.exercise_rpe(index))
+    estimate_with(
+        session.rpe_table,
+        exercise.kg,
+        exercise.reps_int(),
+        session.exercise_rpe(index),
+    )
 }
 
 pub fn session_bests(session: &Session) -> Maxes {
@@ -89,7 +96,9 @@ pub fn p90_baseline(sessions: Sessions<'_>, lookback_days: i64, reference: Naive
     let cutoff = reference - Duration::days(lookback_days);
     let mut estimates: [Vec<f64>; 3] = Default::default();
     for session in sessions {
-        if session.date.is_none_or(|date| date < cutoff || date > reference)
+        if session
+            .date
+            .is_none_or(|date| date < cutoff || date > reference)
             || matches!(session.status.as_deref(), Some("planned" | "skipped"))
         {
             continue;
@@ -115,7 +124,12 @@ pub fn p90_baseline(sessions: Sessions<'_>, lookback_days: i64, reference: Naive
 
 pub fn from_sessions(sessions: Sessions<'_>, lookback_days: i64, reference: NaiveDate) -> Maxes {
     let maxes = p90_baseline(sessions, lookback_days, reference);
-    if Lift::ALL.into_iter().filter(|lift| maxes.get(*lift).is_some()).count() >= 2 {
+    if Lift::ALL
+        .into_iter()
+        .filter(|lift| maxes.get(*lift).is_some())
+        .count()
+        >= 2
+    {
         maxes
     } else {
         Maxes::default()

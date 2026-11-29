@@ -38,7 +38,7 @@ func TestOperations(t *testing.T) {
 		{"pct_of_max", `{"max_kg":100,"pct":50}`, "lb", 110.231},
 		{"pct_of_max", `{"max_kg":185,"pct":85}`, "rounded_2_5_kg", 157.5},
 		{"ipf_weight_classes", `{"sex":"F"}`, "sex", "F"},
-		{"estimate_1rm", `{"weight_kg":100,"reps":5,"rpe":8}`, "e1rm", 122.7},
+		{"estimate_1rm", `{"weight_kg":100,"reps":5,"rpe":8}`, "e1rm", 123.3},
 		{"calculate_dots", `{"total_kg":0,"bodyweight_kg":80,"sex":"male"}`, "dots", float64(0)},
 		{"days_until", `{"target_date":"2026-11-10"}`, "days_elapsed_since", float64(7)},
 	}

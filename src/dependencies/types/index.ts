@@ -489,6 +489,12 @@ export interface LiftProfile {
   notes?: string
   e1rm_multiplier?: number    // manual correction for raw estimates (0.85-1.10)
   recovery_half_life_days?: number | null
+  recovery_half_life_source?: 'manual_override'
+  recovery_half_life_estimate?: {
+    days: number
+    lower_days: number
+    upper_days: number
+  }
   stimulus_coefficient?: number
   stimulus_coefficient_reasoning?: string
   stimulus_coefficient_confidence?: 'low' | 'medium' | 'high'

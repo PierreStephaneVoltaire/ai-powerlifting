@@ -102,57 +102,10 @@ func trendWeeks(sessions []map[string]any, weights []weightPoint, sex string, ta
 		if weight, ok := number(session["body_weight_kg"]); ok && weight > bucket.weight && !math.IsInf(weight, 0) {
 			bucket.weight = weight
 		}
-		for _, exercise := range records(session["exercises"]) {
-			if exercise["rep_unit"] == "minutes" || exercise["rep_unit"] == "seconds" || exercise["duration_minutes"] != nil {
-				continue
-			}
-			statuses, _ := exercise["set_statuses"].([]any)
-			if len(statuses) > 0 {
-				done := false
-				for _, status := range statuses {
-					if status == "completed" || status == "failed" {
-						done = true
-						break
-					}
-				}
-				if !done {
-					continue
-				}
-			} else if count, ok := number(exercise["sets"]); !ok || count == 0 {
-				continue
-			}
-			weight, weightOK := number(exercise["kg"])
-			reps, repsOK := number(exercise["reps"])
-			if !weightOK || !repsOK {
-				continue
-			}
-			var rpe *float64
-			value := exercise["rpe"]
-			if value == nil {
-				value = session["session_rpe"]
-			}
-			if value != nil {
-				parsed, ok := number(value)
-				if !ok {
-					continue
-				}
-				rpe = &parsed
-			}
-			estimate, ok := calc.EstimatedMax(weight, reps, rpe, tables...)
-			if !ok {
-				continue
-			}
-			name, _ := exercise["name"].(string)
-			name = strings.ToLower(name)
-			switch {
-			case strings.Contains(name, "squat") && !strings.Contains(name, "hack") && !strings.Contains(name, "split"):
-				bucket.squat = math.Max(bucket.squat, estimate)
-			case name == "bench" || name == "bench press":
-				bucket.bench = math.Max(bucket.bench, estimate)
-			case strings.Contains(name, "deadlift") && !strings.Contains(name, "romanian") && !strings.Contains(name, "rdl"):
-				bucket.deadlift = math.Max(bucket.deadlift, estimate)
-			}
-		}
+		best := sessionLiftEstimates(session, tables...)
+		bucket.squat = math.Max(bucket.squat, best["squat"])
+		bucket.bench = math.Max(bucket.bench, best["bench"])
+		bucket.deadlift = math.Max(bucket.deadlift, best["deadlift"])
 	}
 	order := make([]int, 0, len(weeks))
 	for week := range weeks {
@@ -214,7 +167,7 @@ func trendWeeks(sessions []map[string]any, weights []weightPoint, sex string, ta
 	return rows
 }
 
-func Trends(sessions, weights, notes []map[string]any, sex string) [][]any {
+func Trends(sessions, weights, notes []map[string]any, sex string, tables ...string) [][]any {
 	points := weightPoints(sessions, weights)
 	rows := [][]any{{"Bodyweight Trend"}}
 	if len(points) == 0 {
@@ -259,7 +212,7 @@ func Trends(sessions, weights, notes []map[string]any, sex string) [][]any {
 		}
 	}
 	rows = append(rows, nil, []any{"DOTS Trend"}, []any{"Week", "Squat (kg)", "Bench (kg)", "Deadlift (kg)", "Total (kg)", "Bodyweight (kg)", "DOTS", "IPF GL", "IPF GL mode", "Squat change (kg)", "Bench change (kg)", "Deadlift change (kg)"})
-	trends := trendWeeks(sessions, points, sex)
+	trends := trendWeeks(sessions, points, sex, tables...)
 	if len(trends) == 0 {
 		rows = append(rows, []any{"No DOTS trend data available"})
 	} else {

@@ -3,11 +3,8 @@ package render
 import (
 	_ "embed"
 	"encoding/json"
-	"fmt"
 	"math"
-	"regexp"
 	"sort"
-	"strings"
 )
 
 //go:embed calculation_constants.json
@@ -25,74 +22,6 @@ func init() {
 	}
 }
 
-var parentheses = regexp.MustCompile(`\s*\(.*?\)\s*`)
-
-func mainLift(name string) string {
-	words := strings.Fields(strings.ToLower(parentheses.ReplaceAllString(name, " ")))
-	for i, word := range words {
-		if strings.HasSuffix(word, "sses") || strings.HasSuffix(word, "ches") || strings.HasSuffix(word, "shes") || strings.HasSuffix(word, "xes") {
-			words[i] = word[:len(word)-2]
-		} else if strings.HasSuffix(word, "s") && !strings.HasSuffix(word, "ss") {
-			words[i] = word[:len(word)-1]
-		}
-	}
-	name = strings.Join(words, " ")
-	if strings.Contains(name, "squat") && !strings.Contains(name, "hack") && !strings.Contains(name, "split") {
-		return "squat"
-	}
-	if name == "bench press" || name == "bench" || name == "pause bench press" || name == "paused bench press" || name == "competition bench press" {
-		return "bench"
-	}
-	if strings.Contains(name, "deadlift") && !strings.Contains(name, "rdl") && !strings.Contains(name, "romanian") {
-		return "deadlift"
-	}
-	return ""
-}
-
-func bestE1RM(exercise map[string]any, sessionRPE any, table string) float64 {
-	rpe := exercise["rpe"]
-	if rpe == nil {
-		rpe = sessionRPE
-	}
-	sets := list(exercise["sets_data"])
-	if len(sets) == 0 {
-		sets = []any{exercise}
-	}
-	statuses := list(exercise["set_statuses"])
-	best := 0.0
-	for i, raw := range sets {
-		if i < len(statuses) && (statuses[i] == "pending" || statuses[i] == "skipped" || statuses[i] == "failed") {
-			continue
-		}
-		set := record(raw)
-		weight, ok := number(set["kg"])
-		if !ok || weight <= 0 {
-			continue
-		}
-		reps, ok := number(set["reps"])
-		if !ok || reps != math.Trunc(reps) || reps < 1 || reps > 10 {
-			continue
-		}
-		level := rpe
-		if set["rpe"] != nil {
-			level = set["rpe"]
-		}
-		levelNumber := 10.0
-		if level != nil {
-			var valid bool
-			levelNumber, valid = number(level)
-			if !valid || levelNumber < 6 || levelNumber > 10 {
-				continue
-			}
-		}
-		pct := scores.RPE[table][fmt.Sprintf("%d-%g", int(reps), levelNumber)]
-		if pct > 0 {
-			best = math.Max(best, math.Round(weight/pct*10)/10)
-		}
-	}
-	return best
-}
-
 type scoreWeek struct {
 	lifts  map[string]float64
 	weight float64
@@ -100,10 +29,8 @@ type scoreWeek struct {
 }
 
 func (b block) scoreTrendRows() []Row {
-	table := text(record(record(b.bundle["program"])["meta"])["e1rm_rpe_table"])
-	if table != "helms" {
-		table = "rts"
-	}
+	e1rm := record(b.weekly["e1rm"])
+	canonical, hasCanonical := e1rm["weekly"].([]any)
 	weeks := map[int]*scoreWeek{}
 	for _, session := range sortedSessions(sessionList(b.bundle["sessions"])) {
 		completed, _ := session["completed"].(bool)
@@ -126,11 +53,31 @@ func (b block) scoreTrendRows() []Row {
 		if weight, ok := number(session["body_weight_kg"]); ok && weight > item.weight {
 			item.weight = weight
 		}
-		for _, raw := range list(session["exercises"]) {
-			exercise := record(raw)
-			lift := mainLift(text(exercise["name"]))
-			if lift != "" {
-				item.lifts[lift] = math.Max(item.lifts[lift], bestE1RM(exercise, session["session_rpe"], table))
+		if !hasCanonical {
+			table := text(e1rm["rpe_table"])
+			if table == "" {
+				table = "rts"
+			}
+			for lift, value := range sessionLiftEstimates(session, table) {
+				item.lifts[lift] = math.Max(item.lifts[lift], value)
+			}
+		}
+	}
+	for _, raw := range canonical {
+		row := record(raw)
+		week, ok := number(row["week"])
+		if !ok || week < 1 || week != math.Trunc(week) {
+			continue
+		}
+		item := weeks[int(week)]
+		if item == nil {
+			item = &scoreWeek{lifts: map[string]float64{}}
+			weeks[int(week)] = item
+		}
+		item.date = text(row["date"])
+		for _, lift := range []string{"squat", "bench", "deadlift"} {
+			if value, ok := number(row[lift]); ok {
+				item.lifts[lift] = math.Max(item.lifts[lift], value)
 			}
 		}
 	}
@@ -156,13 +103,13 @@ func (b block) scoreTrendRows() []Row {
 		mode := ""
 		if c, ok := scores.DOTS[sex]; ok && weight > 0 {
 			denominator := c["a"] + c["b"]*weight + c["c"]*math.Pow(weight, 2) + c["d"]*math.Pow(weight, 3) + c["e"]*math.Pow(weight, 4)
-			if math.Abs(denominator) < 1e-12 {
-				dots = 0
-			} else {
-				dots = math.Round(500*total/denominator*100) / 100
-			}
 			result := 0.0
 			if squat > 0 && bench > 0 && deadlift > 0 {
+				if math.Abs(denominator) < 1e-12 {
+					dots = 0
+				} else {
+					dots = math.Round(500*total/denominator*100) / 100
+				}
 				mode = "classic_powerlifting"
 				result = total
 			} else if squat == 0 && bench > 0 && deadlift == 0 {

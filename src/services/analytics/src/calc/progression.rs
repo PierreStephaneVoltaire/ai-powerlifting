@@ -258,7 +258,10 @@ pub fn rpe_drift(
         let Some(week) = session.week(program_start) else {
             continue;
         };
-        let rpe = session.exercises.iter().enumerate()
+        let rpe = session
+            .exercises
+            .iter()
+            .enumerate()
             .filter(|(_, item)| item.key == name_lower && item.completed_sets() > 0.0)
             .filter_map(|(index, item)| Some((item.kg, session.exercise_rpe(index)?)))
             .max_by(|a, b| a.0.total_cmp(&b.0))

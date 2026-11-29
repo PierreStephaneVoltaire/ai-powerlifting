@@ -42,6 +42,7 @@ pub fn fatigue_of(context: &Context<'_>) -> Computed<fatigue::FatigueIndex> {
         context.env,
         &context.full_history,
         FatigueWindow {
+            profiles: &context.program.lift_profiles,
             days: context.selected_week_count * 7,
             reference: Some(context.end),
             start: context.window_start.as_deref(),

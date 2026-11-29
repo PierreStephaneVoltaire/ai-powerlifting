@@ -50,7 +50,7 @@ func progressionRate(sessions []Session, lift Lift, glossary Glossary, programSt
 				continue
 			}
 			for _, set := range exerciseSets(item) {
-				if set.status == "completed" && set.reps >= 1 && set.reps <= 10 && set.kg > heaviest {
+				if set.status == "completed" && set.reps > 0 && set.kg > heaviest {
 					heaviest = set.kg
 				}
 			}
@@ -68,8 +68,10 @@ func progressionRate(sessions []Session, lift Lift, glossary Glossary, programSt
 				if rpe == nil {
 					rpe = item.RPE
 				}
-				if rpe == nil && !usedSessionRPE && set.kg == heaviest {
-					rpe = session.SessionRPE
+				if !usedSessionRPE && set.kg == heaviest {
+					if rpe == nil {
+						rpe = session.SessionRPE
+					}
 					usedSessionRPE = true
 				}
 				if value, ok := estimate(set.kg, int(set.reps), rpe, tables...); ok {

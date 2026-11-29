@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use serde_json::{Map, Value, json};
 
 use crate::error::Error;
-use crate::model::{DEFAULT_BLOCK, Glossary, Meta, ProgramData, Session};
+use crate::model::{Competition, DEFAULT_BLOCK, Glossary, Meta, ProgramData, Session};
 use crate::scope::{ALL_BLOCKS, BlockScope, block_key, record_day};
 use crate::source::RawData;
 use crate::util::{present, text, truthy_of};
@@ -254,7 +254,13 @@ pub fn build(raw: RawData, mode: Scope<'_>) -> Result<Loaded, Error> {
         Scope::Block(block) if block != ALL_BLOCKS => Some((block, scope.resolve(block))),
         _ => None,
     };
+    let mut competition_history = Vec::new();
     if let Some((_, target)) = &target {
+        competition_history = competitions
+            .iter()
+            .cloned()
+            .map(Competition::from_value)
+            .collect();
         phases = scope_records(phases, &scope, target);
         competitions = scope_records(competitions, &scope, target);
     }
@@ -280,8 +286,10 @@ pub fn build(raw: RawData, mode: Scope<'_>) -> Result<Loaded, Error> {
     root.insert("phases".to_owned(), Value::Array(phases));
     root.insert("competitions".to_owned(), Value::Array(competitions));
     let sessions = public.into_iter().map(Session::from_value).collect();
+    let mut program = ProgramData::from_value(&program, sessions).with_history(history);
+    program.competition_history = competition_history;
     Ok(Loaded {
-        program: ProgramData::from_value(&program, sessions).with_history(history),
+        program,
         glossary: Glossary::from_values(&take_list(glossary, "exercises")),
         weight_log: scoped_weight_log(
             take_list(weight_log, "entries"),

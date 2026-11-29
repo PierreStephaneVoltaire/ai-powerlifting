@@ -69,7 +69,7 @@ func maxesFromSessions(sessions []Session, lookbackDays int, reference Day, tabl
 				continue
 			}
 			for _, set := range exerciseSets(exercise) {
-				if set.status != "completed" || set.kg <= 0 || set.reps < 1 || set.reps > 10 {
+				if set.status != "completed" || set.kg <= 0 || set.reps <= 0 {
 					continue
 				}
 				if set.kg > heaviest[lift] {
@@ -90,8 +90,10 @@ func maxesFromSessions(sessions []Session, lookbackDays int, reference Day, tabl
 				if rpe == nil {
 					rpe = exercise.RPE
 				}
-				if rpe == nil && !sessionRPEUsed[lift] && set.kg == heaviest[lift] {
-					rpe = session.SessionRPE
+				if !sessionRPEUsed[lift] && set.kg == heaviest[lift] {
+					if rpe == nil {
+						rpe = session.SessionRPE
+					}
 					sessionRPEUsed[lift] = true
 				}
 				if value, ok := estimate(set.kg, int(set.reps), rpe, tables...); ok && (!found[lift] || value > best[lift]) {
@@ -106,20 +108,15 @@ func maxesFromSessions(sessions []Session, lookbackDays int, reference Day, tabl
 		}
 	}
 	var maxes Maxes
-	found := 0
 	for _, lift := range lifts {
 		values := estimates[lift]
 		if len(values) >= 3 {
 			sort.Float64s(values)
 			index := min(int(float64(len(values))*0.9), len(values)-1)
 			maxes.Set(lift, values[index])
-			found++
 		}
 	}
-	if found >= 2 {
-		return maxes
-	}
-	return Maxes{}
+	return maxes
 }
 
 type qualifyingSet struct {
@@ -133,6 +130,9 @@ func exerciseSets(exercise Exercise) []qualifyingSet {
 		sets := make([]qualifyingSet, len(exercise.SetData))
 		for index, set := range exercise.SetData {
 			status := "completed"
+			if len(exercise.Statuses) > 0 {
+				status = ""
+			}
 			if index < len(exercise.Statuses) {
 				status = exercise.Statuses[index]
 			}

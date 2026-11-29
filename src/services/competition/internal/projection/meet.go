@@ -140,13 +140,19 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 		return nil, "Competition date is in the past"
 	}
 	weeksToComp := float64(daysBetween(comp, reference)) / 7.0
-	sessions := append([]Session(nil), program.Sessions...)
-	start := inferProgramStart(sessions)
+	sessions := program.Sessions
+	calendarSessions := make([]Session, 0, len(sessions))
+	for _, session := range sessions {
+		if session.Completed && session.Date != nil && !session.Date.After(reference) {
+			calendarSessions = append(calendarSessions, session)
+		}
+	}
+	start := inferProgramStart(calendarSessions)
 	if first, ok := ParseDay(start); ok {
-		for index := range sessions {
-			if sessions[index].Date != nil {
-				week := floorDiv(daysBetween(*sessions[index].Date, first), 7) + 1
-				sessions[index].WeekNumber = &week
+		for index := range calendarSessions {
+			if calendarSessions[index].Date != nil {
+				week := floorDiv(daysBetween(*calendarSessions[index].Date, first), 7) + 1
+				calendarSessions[index].WeekNumber = &week
 			}
 		}
 	}
@@ -154,9 +160,14 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 	if programStart == "" {
 		programStart = inferProgramStart(sessions)
 	}
-	maxes := maxesFromCompetitions(program.Competitions, reference)
-	if maxes.Empty() {
-		maxes = maxesFromSessions(sessions, 42, reference, program.RpeTable)
+	maxes := maxesFromSessions(calendarSessions, 42, reference, program.RpeTable)
+	competitionMaxes := maxesFromCompetitions(program.Competitions, reference)
+	for _, lift := range lifts {
+		if _, ok := maxes.Get(lift); !ok {
+			if value, found := competitionMaxes.Get(lift); found {
+				maxes.Set(lift, value)
+			}
+		}
 	}
 	if maxes.Empty() {
 		return nil, "No session data to estimate maxes from"
@@ -189,10 +200,14 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 	case weeksToComp >= 8:
 		taper = 2
 	}
-	weekNow := currentWeek(programStart, sessions, today)
+	planSessions := program.PlanSessions
+	if planSessions == nil {
+		planSessions = sessions
+	}
+	weekNow := currentWeek(programStart, planSessions, reference)
 	compWeek := float64(weekNow) + weeksToComp
 	remaining := 0.0
-	for _, load := range detectWeekLoads(sessions, programStart) {
+	for _, load := range detectWeekLoads(planSessions, programStart) {
 		if load.isDeload && weekNow <= load.week && float64(load.week) <= compWeek {
 			remaining++
 		}
@@ -212,7 +227,7 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 			continue
 		}
 		slope, fitValue := 0.0, 0.0
-		if result, ok := progressionRate(sessions, lift, program.Glossary, programStart, reference, program.RpeTable); ok {
+		if result, ok := progressionRate(calendarSessions, lift, program.Glossary, programStart, reference, program.RpeTable); ok {
 			hasProgression = true
 			slope, fitValue = result.slope, result.fitQuality
 		}

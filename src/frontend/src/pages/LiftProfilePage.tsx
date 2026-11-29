@@ -62,7 +62,7 @@ function multiplierValue(value: string | number): number {
 
 function coefficientValue(value: string | number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 1
-  return Math.max(1, Math.min(2, value))
+  return Math.max(0.8, Math.min(1.3, value))
 }
 
 export default function LiftProfilePage() {
@@ -84,6 +84,8 @@ export default function LiftProfilePage() {
   
   // Current max preview data
   const rawMax = lift ? program?.current_maxes?.[lift] ?? program?.meta.manual_maxes?.[lift] ?? 0 : 0
+  const learnedRecovery = draft?.recovery_half_life_estimate
+  const manualRecovery = draft?.recovery_half_life_days
   const adjustedMax = rawMax * (draft?.e1rm_multiplier ?? 1.00)
 
   const [estimating, setEstimating] = useState(false)
@@ -330,14 +332,20 @@ export default function LiftProfilePage() {
 
           <Paper withBorder p="md">
             <Stack gap="xs">
-              <Text fw={600}>Recovery half-life</Text>
-              <Text size="xs" c="dimmed">Optional manual override in days. Leave blank to use the learned estimate.</Text>
+              <Group gap="xs">
+                <Text fw={600}>Recovery half-life</Text>
+                {manualRecovery != null && <Badge variant="light">Manual override</Badge>}
+              </Group>
+              {manualRecovery == null && (learnedRecovery
+                ? <Text size="sm">{learnedRecovery.days} days (uncertainty interval {learnedRecovery.lower_days}–{learnedRecovery.upper_days} days)</Text>
+                : <Text size="xs" c="dimmed">A learned estimate will appear when available.</Text>)}
               <NumberInput
                 label="Manual override (days)"
                 value={draft.recovery_half_life_days ?? ''}
-                min={0.5}
+                min={1}
+                max={42}
                 decimalScale={1}
-                onChange={(value) => updateDraft({ recovery_half_life_days: typeof value === 'number' && value > 0 ? value : undefined })}
+                onChange={(value) => updateDraft({ recovery_half_life_days: typeof value === 'number' && value > 0 ? value : null })}
                 disabled={readOnly}
               />
             </Stack>
@@ -468,12 +476,12 @@ export default function LiftProfilePage() {
                 <Text size="sm" fw={500}>Stimulus Coefficient</Text>
                 <DraftNumberInput
                   value={draft.stimulus_coefficient ?? 1}
-                  isValid={(value) => value >= 1 && value <= 2}
+                  isValid={(value) => value >= 0.8 && value <= 1.3}
                   commitOnlyValid
                   onValueChange={(next) => updateDraft({ stimulus_coefficient: coefficientValue(next ?? 1) })}
                   disabled={readOnly}
                 />
-                <Text size="xs" c="dimmed">Range is 1.00 to 2.00. Baseline competition-standard stimulus is 1.00.</Text>
+                <Text size="xs" c="dimmed">Mechanical leverage ranges from 0.80 to 1.30, with average leverage at 1.00.</Text>
               </Stack>
             </Paper>
           </SimpleGrid>

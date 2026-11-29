@@ -301,6 +301,8 @@ export interface WeeklyAnalysis {
   estimated_dots_reason?: string | null
   projections: Array<{
     total: number
+    uncertainty_low?: number
+    uncertainty_high?: number
     confidence: number
     weeks_to_comp?: number
     method?: string

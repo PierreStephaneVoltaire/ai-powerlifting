@@ -4,6 +4,7 @@ import {
   Beef,
   Brain,
   CheckCircle,
+  Dumbbell,
   Moon,
   RefreshCw,
   Ruler,
@@ -28,7 +29,7 @@ import type { Program, Session, WeightEntry } from '@powerlifting/types'
 import type { Sex } from '@powerlifting/types'
 import type { Unit } from '@/store/settingsStore'
 import { getIpfGlModeLabel } from '@/utils/ipfGl'
-import { buildStrengthTrend } from '@/utils/analysisStrength'
+import { buildStrengthTrend, elapsedWeeks } from '@/utils/analysisStrength'
 import { E1rmSummary } from '@/components/analysis/E1rmSummary'
 import { toDisplayUnit, formatBodyweight, formatDisplayWeight } from '@/utils/units'
 import { buildBodyweightTrend, mergeBodyweightEntries } from '@/utils/bodyweight'
@@ -226,7 +227,8 @@ export function BlockWeeklySurface({
       if (pts.length < 2) return null
       const first = pts[0][key] as number
       const last = pts[pts.length - 1][key] as number
-      return Math.round(((last - first) / Math.max(1, pts.length - 1)) * 10) / 10
+      const weeks = elapsedWeeks(pts[0].week, pts[pts.length - 1].week)
+      return weeks > 0 ? Math.round(((last - first) / weeks) * 10) / 10 : null
     }
     return {
       avgCalories: withCalories.length ? Math.round(withCalories.reduce((s, n) => s + (n.avg_daily_calories || 0), 0) / withCalories.length) : null,
@@ -264,6 +266,7 @@ export function BlockWeeklySurface({
     () => buildBodyweightTrend(bodyweightEntries, analysisWindow.start, analysisWindow.end),
     [analysisWindow.end, analysisWindow.start, bodyweightEntries],
   )
+  const bodyweightChangePerWeek = weightTrend && weightTrend.weeks > 0 ? weightTrend.change / weightTrend.weeks : null
 
   const dotsTrend = useMemo(
     () => buildStrengthTrend(bundle.weekly.e1rm, bodyweightEntries, sex, fallbackBodyweight),
@@ -398,6 +401,9 @@ export function BlockWeeklySurface({
                 <Paper key={i} withBorder p="md">
                   <Group gap="xs" mb="xs"><TrendingUp size={18} /><Text fw={500}>{proj.comp_name || 'Projected Total'}</Text></Group>
                   <Text fz="2rem" fw={700}>{formatDisplayWeight(proj.total || 0, unit)} {unit}</Text>
+                  {proj.uncertainty_low != null && proj.uncertainty_high != null && (
+                    <Text fz="sm" c="dimmed">Uncertainty band {formatDisplayWeight(proj.uncertainty_low, unit)}–{formatDisplayWeight(proj.uncertainty_high, unit)} {unit}</Text>
+                  )}
                   <Text fz="sm" c="dimmed" mt="xs">Confidence: {((proj.confidence || 0) * 100).toFixed(0)}%{typeof proj.weeks_to_comp === 'number' && ` (${proj.weeks_to_comp.toFixed(1)} wks out)`}</Text>
                   {proj.method && <Text fz="xs" c="dimmed">via {proj.method === 'session_estimated' ? 'session e1RM' : proj.method}</Text>}
                   {actualProjectedTotalKg !== null && proj.total !== null && (
@@ -435,7 +441,9 @@ export function BlockWeeklySurface({
           <Group gap="xs" mb="sm"><Scale size={18} /><Text fw={500}>Body Weight Trend</Text></Group>
           <Group align="baseline" gap="md">
             <Text fz="2rem" fw={700}>{formatBodyweight(weightTrend.latest, unit)} {unit}</Text>
-            <Text fz="sm" fw={500} c={weightTrend.change >= 0 ? 'yellow' : 'green'}>{weightTrend.change >= 0 ? '+' : ''}{formatBodyweight(Math.abs(weightTrend.change), unit)} {unit} over {analysisWindow.weeks} wk{analysisWindow.weeks !== 1 ? 's' : ''}</Text>
+            <Text fz="sm" fw={500} c={(bodyweightChangePerWeek ?? 0) >= 0 ? 'yellow' : 'green'}>
+              {bodyweightChangePerWeek !== null && bodyweightChangePerWeek >= 0 ? '+' : ''}{bodyweightChangePerWeek === null ? '—' : formatBodyweight(bodyweightChangePerWeek, unit)} {unit}/wk
+            </Text>
           </Group>
         </Paper>
       )}

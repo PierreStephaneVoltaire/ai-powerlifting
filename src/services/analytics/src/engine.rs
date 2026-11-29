@@ -8,8 +8,8 @@ use crate::ai::Ai;
 use crate::assemble::{self, Loaded, Scope};
 use crate::cache::Cache;
 use crate::calc::Env;
-use crate::error::Error;
 use crate::constants::RpeTable;
+use crate::error::Error;
 use crate::snapshots::Snapshots;
 use crate::source::{Source, Window};
 

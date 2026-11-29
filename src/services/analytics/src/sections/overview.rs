@@ -74,24 +74,29 @@ pub fn current_maxes(context: &Context<'_>) -> CurrentMaxes {
 
 fn display_e1rm(context: &Context<'_>) -> Value {
     let mut weeks: BTreeMap<(i64, String), Vec<&Session>> = BTreeMap::new();
+    let anchor = crate::calc::fatigue::week_anchor(&context.program_start, &context.sessions);
     for session in &context.completed_in_window {
         if let (Some(week), Some(date)) = (session.week(&context.program_start), session.date) {
-            let anchor = crate::calc::fatigue::week_anchor(&context.program_start, &context.sessions)
-                .unwrap_or(date);
-            let start = crate::calc::weeks::week_start_for(date, anchor);
-            weeks.entry((week, start.to_string())).or_default().push(session);
+            let start = crate::calc::weeks::week_start_for(date, anchor.unwrap_or(date));
+            weeks
+                .entry((week, start.to_string()))
+                .or_default()
+                .push(session);
         }
     }
     let values = |maxes| {
         let maxes = rounded_maxes(&maxes);
         json!({"squat": maxes.squat, "bench": maxes.bench, "deadlift": maxes.deadlift})
     };
-    let weekly: Vec<Value> = weeks.into_iter().map(|((week, date), sessions)| {
-        let mut row = values(e1rm::window_bests(&sessions));
-        row["week"] = json!(week);
-        row["date"] = json!(date);
-        row
-    }).collect();
+    let weekly: Vec<Value> = weeks
+        .into_iter()
+        .map(|((week, date), sessions)| {
+            let mut row = values(e1rm::window_bests(&sessions));
+            row["week"] = json!(week);
+            row["date"] = json!(date);
+            row
+        })
+        .collect();
     json!({
         "rpe_table": context.program.rpe_table(),
         "best_in_window": values(e1rm::window_bests(&context.completed_in_window)),
@@ -185,7 +190,7 @@ pub fn projections(context: &Context<'_>) -> Projections {
         estimated_dots_reason,
         entries,
         reason,
-        calibration: projection::calibration(&program.competitions, context.end),
+        calibration: projection::calibration(program.all_competitions(), context.end),
         attempt_selection,
     }
 }

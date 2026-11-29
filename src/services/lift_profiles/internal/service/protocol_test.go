@@ -67,3 +67,28 @@ func TestAIExecutionIsBoundToPersonAndAthlete(t *testing.T) {
 		t.Fatalf("got %#v", completed)
 	}
 }
+
+func TestStimulusContractAllowsSubUnitCoefficient(t *testing.T) {
+	registry, err := contract.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, found := registry.Get("lift_profile_estimate_stimulus")
+	if !found {
+		t.Fatal("operation missing")
+	}
+	result := map[string]any{
+		"lift":                            "bench",
+		"stimulus_coefficient":            0.85,
+		"stimulus_coefficient_confidence": "high",
+		"stimulus_coefficient_reasoning":  "advantaged leverage",
+		"stimulus_coefficient_updated_at": "2026-11-28T00:00:00Z",
+	}
+	if err := op.ValidateResult(result); err != nil {
+		t.Fatalf("expected 0.85 to pass contract validation: %v", err)
+	}
+	result["stimulus_coefficient"] = 1.4
+	if err := op.ValidateResult(result); err == nil {
+		t.Fatal("expected 1.4 to fail result contract validation")
+	}
+}

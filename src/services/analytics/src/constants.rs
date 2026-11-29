@@ -41,7 +41,8 @@ impl RpeTable {
 
     pub fn for_program(program: &serde_json::Value) -> Self {
         Self::from_value(
-            program.pointer("/meta/e1rm_rpe_table")
+            program
+                .pointer("/meta/e1rm_rpe_table")
                 .filter(|value| value.is_string())
                 .or_else(|| program.pointer("/settings/e1rm_rpe_table")),
         )
@@ -55,7 +56,9 @@ impl RpeTable {
     }
 
     pub fn percent(self, reps: i64, rpe: f64) -> Option<f64> {
-        LOADED.rpe_tables[self.key()].get(&format!("{reps}-{rpe}")).copied()
+        LOADED.rpe_tables[self.key()]
+            .get(&format!("{reps}-{rpe}"))
+            .copied()
     }
 }
 

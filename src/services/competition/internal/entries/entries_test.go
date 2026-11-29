@@ -132,6 +132,7 @@ func TestUpdateValidation(t *testing.T) {
 		{"missing id", map[string]any{"patch": map[string]any{}}, "master_id is required"},
 		{"patch not an object", map[string]any{"master_id": "m", "patch": "x"}, "patch must be an object"},
 		{"unknown fields are sorted", map[string]any{"master_id": "m", "patch": map[string]any{"z": 1, "a": 2}}, "competition fields are not editable: a, z"},
+		{"bad calibration flag", map[string]any{"master_id": "m", "patch": map[string]any{"exclude_from_calibration": "false"}}, "competition.exclude_from_calibration must be a boolean"},
 		{"bad units", map[string]any{"master_id": "m", "patch": map[string]any{"units": "st"}}, "competition.units must be kg or lb"},
 		{"not found", map[string]any{"master_id": "nope", "patch": map[string]any{}}, "Competition not found: nope"},
 	}

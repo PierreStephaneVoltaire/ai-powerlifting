@@ -69,7 +69,7 @@ export function normalizeLiftProfile(profile: Partial<LiftProfile> & { lift: Lif
     options: cleanOptions(profile.lift, profile.options),
     volume_tolerance: profile.volume_tolerance ?? 'moderate',
     notes: profile.notes ?? '',
-    stimulus_coefficient: Math.max(1, Math.min(2, profile.stimulus_coefficient ?? 1)),
+    stimulus_coefficient: Math.max(0.8, Math.min(1.3, profile.stimulus_coefficient ?? 1)),
     e1rm_multiplier: Number(multiplier.toFixed(2)),
   }
 }

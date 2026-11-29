@@ -66,6 +66,7 @@ pub fn fingerprint(
         "block_start_maxes": manual_start_maxes(workspace, &block_key_for(block)),
         "meta": {
             "sex": meta.get("sex"),
+            "e1rm_rpe_table": workspace.program.rpe_table(),
             "manual_maxes": meta.get("manual_maxes"),
             "current_body_weight_kg": meta.get("current_body_weight_kg"),
             "target_squat_kg": meta.get("target_squat_kg"),

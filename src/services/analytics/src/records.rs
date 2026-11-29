@@ -135,7 +135,11 @@ impl AnalysisKey {
         rpe_table: RpeTable,
     ) -> Self {
         let version = cache.version(athlete).await;
-        let fingerprint = windows::source_key(&format!("{version}-{}", rpe_table.key()), start.as_deref(), end.as_deref());
+        let fingerprint = windows::source_key(
+            &format!("{version}-{}", rpe_table.key()),
+            start.as_deref(),
+            end.as_deref(),
+        );
         Self {
             athlete: athlete.to_owned(),
             as_of,

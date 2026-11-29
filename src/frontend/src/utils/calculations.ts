@@ -9,7 +9,7 @@ export function setPercentage(reps: number, rpe?: number | null, table: RpeTable
   if (!Number.isInteger(reps)) return null
   if (reps < 1 || reps > 10) return null
   if (rpe != null) return rpe >= 6 && rpe <= 10 && Number.isInteger(rpe * 2) ? rpeTables[table][`${reps}-${rpe}` as keyof typeof rpeTables.rts] ?? null : null
-  return rpeTables[table][`${reps}-10`] ?? null
+  return rpeTables[table][`${reps}-10` as keyof typeof rpeTables.rts] ?? null
 }
 
 export function estimateSetE1rm(weightKg: number, reps: number, rpe?: number | null, table: RpeTable = 'rts'): { e1rmKg: number; pct: number; method: 'rpe_table' | 'assumed_rpe_10' } | null {

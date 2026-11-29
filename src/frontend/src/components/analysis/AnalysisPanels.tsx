@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
-import { Badge, Box, Group, Paper, Progress, SimpleGrid, Stack, Table, Text } from '@mantine/core'
+import { useMemo, useState } from 'react'
+import { Badge, Box, Button, Collapse, Group, Paper, Progress, SimpleGrid, Stack, Table, Text } from '@mantine/core'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import {
   Bar,
   BarChart,
@@ -135,6 +136,7 @@ export function InolPanel({ inol }: { inol: InolData }) {
 }
 
 export function AcwrPanel({ acwr }: { acwr: NonNullable<WeeklyAnalysis['acwr']> }) {
+  const [expanded, setExpanded] = useState(false)
   const ready = !('status' in acwr) ? (acwr as AcwrResult) : null
   const rows = useMemo(
     () =>
@@ -152,11 +154,30 @@ export function AcwrPanel({ acwr }: { acwr: NonNullable<WeeklyAnalysis['acwr']> 
     [ready],
   )
 
+  const couplingNote = 'Secondary workload ratio. Acute load is mathematically coupled to chronic load (Impellizzeri et al., 2020) and tracks Banister TSB closely; treat as descriptive workload context rather than an injury prediction.'
+
   if (!ready) {
     return (
       <Paper withBorder p="md" className="if-card">
-        <Text fw={500} mb={4}>EWMA ACWR (daily workload ratio)</Text>
-        <Text fz="sm" c="dimmed">{'reason' in acwr ? acwr.reason : 'Not enough data yet. Keep logging sessions.'}</Text>
+        <Group justify="space-between" align="center" gap="xs">
+          <Group gap={6} wrap="nowrap">
+            <Text fw={500} size="sm" c="dimmed">EWMA ACWR (secondary workload ratio)</Text>
+            <Badge color="gray" variant="light" size="xs">Secondary detail</Badge>
+          </Group>
+          <Button
+            variant="subtle"
+            color="gray"
+            size="compact-xs"
+            rightSection={expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded ? 'Hide detail' : 'Show detail'}
+          </Button>
+        </Group>
+        <Text fz="xs" c="dimmed" mt={4}>{couplingNote}</Text>
+        <Collapse expanded={expanded}>
+          <Text fz="sm" c="dimmed" mt="sm">{'reason' in acwr ? acwr.reason : 'Not enough data yet. Keep logging sessions.'}</Text>
+        </Collapse>
       </Paper>
     )
   }
@@ -167,60 +188,76 @@ export function AcwrPanel({ acwr }: { acwr: NonNullable<WeeklyAnalysis['acwr']> 
 
   return (
     <Paper withBorder p="md" className="if-card">
-      <Group justify="space-between" mb={4} align="flex-start">
+      <Group justify="space-between" align="center" gap="xs" wrap="wrap">
         <Group gap={6} wrap="nowrap">
-          <Text fw={500}>EWMA ACWR (daily workload ratio)</Text>
-          <ChartLabel text="Acute load divided by chronic load, per dimension." />
+          <Text fw={500} size="sm" c="dimmed">EWMA ACWR (secondary workload ratio)</Text>
+          <ChartLabel text="Acute load divided by chronic load, per dimension. Shown as secondary detail alongside Banister TSB." />
         </Group>
-        <Badge color={composite.color} variant="light">
-          Composite {ready.composite?.toFixed(2) ?? 'N/A'}
-          <Text span visibleFrom="sm"> ({ready.composite_label ?? composite.label})</Text>
-        </Badge>
+        <Group gap="xs" wrap="nowrap">
+          <Badge color={composite.color} variant="light" size="sm">
+            Composite {ready.composite?.toFixed(2) ?? 'N/A'}
+            <Text span visibleFrom="sm"> ({ready.composite_label ?? composite.label})</Text>
+          </Badge>
+          <Button
+            variant="subtle"
+            color="gray"
+            size="compact-xs"
+            rightSection={expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded ? 'Hide detail' : 'Show detail'}
+          </Button>
+        </Group>
       </Group>
-      {chartRows.length > 0 && (
-        <Box style={{ width: '100%', height: 200 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartRows}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--mantine-color-default-border)" />
-              <XAxis dataKey="dimension" {...AXIS_PROPS} />
-              <YAxis domain={[0, (max: number) => Math.max(2, Math.ceil(max * 10) / 10)]} {...AXIS_PROPS} />
-              <ReferenceArea y1={0.8} y2={1.3} fill="var(--mantine-color-green-5)" fillOpacity={0.12} strokeOpacity={0} label={{ value: '0.8–1.3 normal', position: 'insideTopRight', fill: 'var(--mantine-color-dimmed)', fontSize: 11 }} />
-              <ReferenceLine y={1} stroke="var(--mantine-color-dimmed)" strokeDasharray="4 4" />
-              <RechartsTooltip
-                contentStyle={TOOLTIP_STYLE}
-                formatter={(value: unknown, _name: string, item: { payload?: { acute: number | null; chronic: number | null; label: string } }) => [
-                  `${typeof value === 'number' ? value.toFixed(2) : '--'} (acute ${item.payload?.acute?.toFixed(1) ?? '--'} / chronic ${item.payload?.chronic?.toFixed(1) ?? '--'}) ${item.payload?.label ?? ''}`,
-                  'ACWR',
-                ]}
-              />
-              <Bar dataKey="ratio" name="ACWR" radius={[4, 4, 0, 0]}>
-                {chartRows.map((row) => (
-                  <Cell key={row.dimension} fill={getAcwrZoneMeta(row.zone).hex} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+      <Text fz="xs" c="dimmed" mt={4}>{couplingNote}</Text>
+      <Collapse expanded={expanded}>
+        <Box mt="sm">
+          {chartRows.length > 0 && (
+            <Box style={{ width: '100%', height: 200 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartRows}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--mantine-color-default-border)" />
+                  <XAxis dataKey="dimension" {...AXIS_PROPS} />
+                  <YAxis domain={[0, (max: number) => Math.max(2, Math.ceil(max * 10) / 10)]} {...AXIS_PROPS} />
+                  <ReferenceArea y1={0.8} y2={1.3} fill="var(--mantine-color-green-5)" fillOpacity={0.12} strokeOpacity={0} label={{ value: '0.8–1.3 normal', position: 'insideTopRight', fill: 'var(--mantine-color-dimmed)', fontSize: 11 }} />
+                  <ReferenceLine y={1} stroke="var(--mantine-color-dimmed)" strokeDasharray="4 4" />
+                  <RechartsTooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    formatter={(value: unknown, _name: string, item: { payload?: { acute: number | null; chronic: number | null; label: string } }) => [
+                      `${typeof value === 'number' ? value.toFixed(2) : '--'} (acute ${item.payload?.acute?.toFixed(1) ?? '--'} / chronic ${item.payload?.chronic?.toFixed(1) ?? '--'}) ${item.payload?.label ?? ''}`,
+                      'ACWR',
+                    ]}
+                  />
+                  <Bar dataKey="ratio" name="ACWR" radius={[4, 4, 0, 0]}>
+                    {chartRows.map((row) => (
+                      <Cell key={row.dimension} fill={getAcwrZoneMeta(row.zone).hex} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </Box>
+          )}
+          <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md" mt="sm">
+            {rows.map((row) => {
+              const zone = getAcwrZoneMeta(row.zone)
+              return (
+                <Stack key={row.dimension} gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: `var(--mantine-color-${zone.color}-light)` }}>
+                  <Text fz="xs" tt="capitalize">{row.dimension}</Text>
+                  <Text fz="xl" fw={700}>{row.ratio?.toFixed(2) ?? '--'}</Text>
+                  <Text fz="xs">{row.label}</Text>
+                  <Text fz="xs" c="dimmed">acute {row.acute?.toFixed(1) ?? '--'} / chronic {row.chronic?.toFixed(1) ?? '--'}</Text>
+                  {row.weight !== null && <Text fz="xs" c="dimmed">weight {(row.weight * 100).toFixed(0)}%</Text>}
+                </Stack>
+              )
+            })}
+          </SimpleGrid>
+          {missing.length > 0 && (
+            <Text fz="xs" c="dimmed" mt="xs">
+              No ratio yet for {missing.join(', ')}; excluded from the composite.
+            </Text>
+          )}
         </Box>
-      )}
-      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md" mt="sm">
-        {rows.map((row) => {
-          const zone = getAcwrZoneMeta(row.zone)
-          return (
-            <Stack key={row.dimension} gap={2} ta="center" p="sm" style={{ borderRadius: 'var(--mantine-radius-sm)', background: `var(--mantine-color-${zone.color}-light)` }}>
-              <Text fz="xs" tt="capitalize">{row.dimension}</Text>
-              <Text fz="xl" fw={700}>{row.ratio?.toFixed(2) ?? '--'}</Text>
-              <Text fz="xs">{row.label}</Text>
-              <Text fz="xs" c="dimmed">acute {row.acute?.toFixed(1) ?? '--'} / chronic {row.chronic?.toFixed(1) ?? '--'}</Text>
-              {row.weight !== null && <Text fz="xs" c="dimmed">weight {(row.weight * 100).toFixed(0)}%</Text>}
-            </Stack>
-          )
-        })}
-      </SimpleGrid>
-      {missing.length > 0 && (
-        <Text fz="xs" c="dimmed" mt="xs">
-          No ratio yet for {missing.join(', ')}; excluded from the composite.
-        </Text>
-      )}
+      </Collapse>
     </Paper>
   )
 }

@@ -165,6 +165,7 @@ type Program struct {
 	Meta         map[string]any
 	RpeTable     string
 	Sessions     []Session
+	PlanSessions []Session
 	Competitions []Competition
 	Glossary     Glossary
 }

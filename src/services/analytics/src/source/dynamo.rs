@@ -277,7 +277,11 @@ impl Source for DynamoSource {
     }
 
     fn program<'a>(&'a self, athlete: &'a str) -> Fetching<'a> {
-        Box::pin(async move { self.current_program(athlete).await.map(|(_, _, program)| program) })
+        Box::pin(async move {
+            self.current_program(athlete)
+                .await
+                .map(|(_, _, program)| program)
+        })
     }
 
     fn glossary<'a>(&'a self, athlete: &'a str) -> Fetching<'a> {

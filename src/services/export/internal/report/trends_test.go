@@ -20,7 +20,7 @@ func TestTrendsUseRecordedBodyweightAndCompletedSets(t *testing.T) {
 			}
 		}
 	}
-	if len(scores) != 2 || scores[0][2] != 98.2 || scores[1][2] != 104.3 || scores[1][5] != 80.0 || scores[1][10] != 6.1 || scores[0][7] == nil {
+	if len(scores) != 2 || scores[0][2] != 98.6 || scores[1][2] != 104.8 || scores[1][5] != 80.0 || scores[1][10] != 6.2 || scores[0][7] == nil {
 		t.Fatalf("scores %#v", scores)
 	}
 }

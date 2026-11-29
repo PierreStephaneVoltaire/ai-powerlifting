@@ -12,7 +12,9 @@ use crate::js::{coerce_number, iso_date, number};
 use crate::model::{ProgramData, Session, timed_exercise};
 
 pub fn copy_session(session: &Session) -> Session {
-    Session::from_value(session.raw.clone())
+    let mut copy = Session::from_value(session.raw.clone());
+    copy.rpe_table = session.rpe_table;
+    copy
 }
 
 pub fn analysis_end(entry: &BlockEntry) -> &str {
@@ -357,10 +359,9 @@ pub fn program_for_block(
         .iter()
         .map(|session| Session::from_value(session.raw.clone()))
         .collect();
-    (
-        ProgramData::from_value(&Value::Object(root), sessions).with_history(history),
-        scoped_goals,
-    )
+    let mut program = ProgramData::from_value(&Value::Object(root), sessions).with_history(history);
+    program.competition_history = workspace.program.all_competitions().to_vec();
+    (program, scoped_goals)
 }
 
 pub fn latest_bodyweight(

@@ -72,7 +72,7 @@ No RPE = RPE 10
 | `weight` | Load lifted in kg |
 | `reps` | Repetitions performed |
 | `rpe` | Rate of Perceived Exertion (6-10) |
-| `pct` | RPE-based or conservative % of 1RM |
+| `pct` | RPE-table % of 1RM (RPE 10 column when RPE is omitted) |
 
 ### What's different
 
@@ -340,11 +340,14 @@ S_d,t = clamp((R_d,t / baseline_d - 1.0) / 0.75, 0, 1)
 ReservoirStress = 0.60 * max(S_d) + 0.40 * weighted_mean(S_d)
 
 FI = 0.10*fail + 0.12*spike + 0.15*rpe + 0.34*reservoir
-   + 0.10*overload_streak + 0.09*intensity_density + 0.10*monotony
+   + 0.10*overload_streak + 0.10*intensity_density + 0.09*monotony
 ```
 
-Per-lift `recovery_half_life_days` can override learned decay and is labeled as
-a manual override. Empirical estimates include uncertainty intervals.
+Each lift uses its manual `recovery_half_life_days` when set and its learned
+half-life when available. The lift's load decays at that rate in each dimension.
+Other load uses the dimension defaults. The lift profile labels manual overrides
+and renders the uncertainty interval for learned estimates. ADR 0016 owns the
+empirical estimation job that supplies those estimates.
 
 ### Thresholds
 
@@ -744,8 +747,9 @@ For horizon > 4 weeks:
 | DOTS | lambda (decay) | P (peak) |
 |------|----------------|----------|
 | DOTS 250 or lower | 0.96 | 1.01 |
+| DOTS 350 | 0.90 | 1.03 |
 | DOTS 450 or higher | 0.85 | 1.05 |
-| Between 250 and 450 | Smooth linear interpolation | Smooth linear interpolation |
+| Between breakpoints | Continuous piecewise-linear interpolation | Continuous piecewise-linear interpolation |
 
 ### What's different
 

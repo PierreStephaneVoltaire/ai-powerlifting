@@ -8,7 +8,7 @@ use super::banister::{self, Banister, BanisterPoint};
 use super::fatigue::{self, FatigueWindow};
 use super::weeks::{infer_program_start, week_start_for};
 use super::{Computed, Dims, Env, Sessions, e1rm};
-use crate::constants;
+use crate::constants::RpeTable;
 use crate::model::{
     Competition, Lift, Maxes, NARROW_TRANSFER, ProgramData, Session, timed_exercise,
 };
@@ -414,6 +414,7 @@ pub fn taper_quality(
                     env,
                     sessions,
                     FatigueWindow {
+                        profiles: &program.lift_profiles,
                         days: 14,
                         reference: Some(*end),
                         ..Default::default()
@@ -491,7 +492,7 @@ fn chain<'a>(map: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a Value> {
     last
 }
 
-fn planned_weight(exercise: &Map<String, Value>, maxes: &Maxes) -> Option<f64> {
+fn planned_weight(exercise: &Map<String, Value>, maxes: &Maxes, table: RpeTable) -> Option<f64> {
     let load_type = chain(exercise, &["load_type", "loadSource", "load_source"])
         .filter(|value| truthy_of(Some(*value)))
         .map(|value| {
@@ -537,7 +538,7 @@ fn planned_weight(exercise: &Map<String, Value>, maxes: &Maxes) -> Option<f64> {
     }
     let rpe = rpe?;
     let reps = int_of(num_of(exercise.get("reps")));
-    constants::rpe_percent(reps, num(rpe)).map(|pct| round(max * pct, 3))
+    table.percent(reps, num(rpe)).map(|pct| round(max * pct, 3))
 }
 
 fn future_planned(
@@ -575,7 +576,9 @@ fn future_planned(
             if sets <= 0 || reps <= 0 {
                 continue;
             }
-            let Some(weight) = planned_weight(item, maxes).filter(|weight| *weight > 0.0) else {
+            let Some(weight) =
+                planned_weight(item, maxes, session.rpe_table).filter(|weight| *weight > 0.0)
+            else {
                 unresolved += sets;
                 continue;
             };

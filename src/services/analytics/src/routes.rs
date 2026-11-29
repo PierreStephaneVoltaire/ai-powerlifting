@@ -56,9 +56,13 @@ impl Engine {
             start: key.start.clone(),
             end: key.end.clone(),
         };
-        let loaded = self.load(&key.athlete, &window, Scope::Block("current")).await?;
+        let loaded = self
+            .load(&key.athlete, &window, Scope::Block("current"))
+            .await?;
         if loaded.program.rpe_table() != key.rpe_table {
-            return Err(Error::Internal("RPE table changed while loading analysis. Retry the request.".into()));
+            return Err(Error::Internal(
+                "RPE table changed while loading analysis. Retry the request.".into(),
+            ));
         }
         Ok(loaded)
     }

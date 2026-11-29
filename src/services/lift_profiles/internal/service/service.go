@@ -52,9 +52,6 @@ func (s *Service) Call(ctx context.Context, name string, args map[string]any, ca
 	if err = op.ValidateInput(scoped); err != nil {
 		return Response{}, apperr.Validation(err.Error())
 	}
-	if name == "lift_profile_estimate_stimulus" {
-		scoped["_athlete_sex"] = access["athlete_sex"]
-	}
 	job := caller.ActiveJob()
 	if caller.Nested && job == "" {
 		return Response{}, apperr.NestedWithoutExecution()
@@ -92,6 +89,9 @@ func (s *Service) Call(ctx context.Context, name string, args map[string]any, ca
 			return Response{}, err
 		}
 		return Response{Status: http.StatusAccepted, Body: map[string]any{"job_id": queued.ID, "status": queued.Status}}, nil
+	}
+	if name == "lift_profile_estimate_stimulus" {
+		scoped["_athlete_sex"] = access["athlete_sex"]
 	}
 	meta := execution.Meta{JobID: job, Athlete: caller.Athlete, Person: caller.Person, Operation: name}
 	outcome, err := s.Executions.Start(ctx, meta, func(ctx context.Context, infer execution.Inferer) (any, error) {

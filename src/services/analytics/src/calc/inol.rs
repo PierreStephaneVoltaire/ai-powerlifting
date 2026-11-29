@@ -12,7 +12,10 @@ const EPSILON: f64 = 0.02;
 const INTENSITY_CEILING: f64 = 0.995;
 const COEFFICIENT_MIN: f64 = 0.80;
 const COEFFICIENT_MAX: f64 = 1.30;
-const HRISTOV_REFERENCE: Bounds = Bounds { low: 2.0, high: 3.0 };
+const HRISTOV_REFERENCE: Bounds = Bounds {
+    low: 2.0,
+    high: 3.0,
+};
 
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Bounds {
@@ -77,8 +80,15 @@ fn thresholds(profiles: &[LiftProfile], lift: Lift) -> Bounds {
             "5_plus" => 1.20,
             _ => 1.0,
         };
-        bounds.low = round(profile.inol_low_threshold.unwrap_or(bounds.low).max(0.0) * tolerance * frequency, 2);
-        bounds.high = round(profile.inol_high_threshold.unwrap_or(bounds.high) * tolerance * frequency, 2).max(bounds.low);
+        bounds.low = round(
+            profile.inol_low_threshold.unwrap_or(bounds.low).max(0.0) * tolerance * frequency,
+            2,
+        );
+        bounds.high = round(
+            profile.inol_high_threshold.unwrap_or(bounds.high) * tolerance * frequency,
+            2,
+        )
+        .max(bounds.low);
     }
     bounds
 }
@@ -168,8 +178,17 @@ fn weekly_volume_ri<'a>(
             row.weighted += kg / max * sets;
             row.sets += sets;
             row.inol += set_inol(kg, max, reps, sets);
-            if sets > 0.0 && let Some(rpe) = session.exercise_rpe(index).filter(|rpe| (1.0..=10.0).contains(rpe)) {
-                row.efforts.push(RpeObservation { exercise: &exercise.key, kg, reps, rpe });
+            if sets > 0.0
+                && let Some(rpe) = session
+                    .exercise_rpe(index)
+                    .filter(|rpe| (1.0..=10.0).contains(rpe))
+            {
+                row.efforts.push(RpeObservation {
+                    exercise: &exercise.key,
+                    kg,
+                    reps,
+                    rpe,
+                });
             }
             if Lift::from_name(&exercise.key) == Some(lift)
                 && let Some(best) = e1rm::exercise_estimate(session, index)
@@ -200,13 +219,26 @@ fn recovery_strain(previous: Option<&WeekRi<'_>>, current: &WeekRi<'_>) -> Optio
     if e1rm_change.is_some_and(|(before, after)| after <= before * 0.98) {
         return Some(true);
     }
-    let rpe_changes: Vec<f64> = current.efforts.iter().filter_map(|effort| {
-        previous.efforts.iter()
-            .filter(|prior| prior.exercise == effort.exercise && prior.reps == effort.reps
-                && (effort.kg / prior.kg - 1.0).abs() <= 0.025)
-            .min_by(|a, b| (a.kg - effort.kg).abs().total_cmp(&(b.kg - effort.kg).abs()))
-            .map(|prior| effort.rpe - prior.rpe)
-    }).collect();
+    let rpe_changes: Vec<f64> = current
+        .efforts
+        .iter()
+        .filter_map(|effort| {
+            previous
+                .efforts
+                .iter()
+                .filter(|prior| {
+                    prior.exercise == effort.exercise
+                        && prior.reps == effort.reps
+                        && (effort.kg / prior.kg - 1.0).abs() <= 0.025
+                })
+                .min_by(|a, b| {
+                    (a.kg - effort.kg)
+                        .abs()
+                        .total_cmp(&(b.kg - effort.kg).abs())
+                })
+                .map(|prior| effort.rpe - prior.rpe)
+        })
+        .collect();
     if rpe_changes.is_empty() {
         e1rm_change.map(|_| false)
     } else {
@@ -216,6 +248,7 @@ fn recovery_strain(previous: Option<&WeekRi<'_>>, current: &WeekRi<'_>) -> Optio
 
 fn empirical_ceiling(
     weeks: &BTreeMap<NaiveDate, WeekRi<'_>>,
+    coefficient: f64,
     lower_bound: f64,
     reference: NaiveDate,
 ) -> Option<f64> {
@@ -232,7 +265,7 @@ fn empirical_ceiling(
         let Some(strain) = recovery_strain(Some(load), outcome) else {
             continue;
         };
-        let bin = (load.inol * 2.0).floor() as i64;
+        let bin = (load.inol * coefficient * 2.0).floor() as i64;
         let (count, strained) = bins.entry(bin).or_default();
         *count += 1;
         *strained += usize::from(strain);
@@ -425,7 +458,12 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
         stimulus_coefficients: ByLift::new(),
         coefficient_sources: ByLift::new(),
         hristov_reference_range: HRISTOV_REFERENCE,
-        reference_ranges: ByLift(Lift::ALL.into_iter().map(|lift| (lift, reference_bounds(lift))).collect()),
+        reference_ranges: ByLift(
+            Lift::ALL
+                .into_iter()
+                .map(|lift| (lift, reference_bounds(lift)))
+                .collect(),
+        ),
         thresholds: ByLift::new(),
         phase_adjusted_thresholds: ByLift::new(),
         personal_ceiling_status: ByLift::new(),
@@ -446,9 +484,14 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
         let mut bounds = thresholds(input.profiles, lift);
         let coefficient = stimulus_coefficient(input.profiles, lift);
         let history_weeks = volume_ri.as_ref().and_then(|weeks| weeks.get(lift));
-        let empirical = history_weeks.and_then(|weeks| empirical_ceiling(
-            weeks, bounds.low, input.reference.unwrap_or(input.today),
-        ));
+        let empirical = history_weeks.and_then(|weeks| {
+            empirical_ceiling(
+                weeks,
+                coefficient.value,
+                bounds.low,
+                input.reference.unwrap_or(input.today),
+            )
+        });
         if let Some(ceiling) = empirical {
             bounds.high = ceiling;
         }
@@ -462,14 +505,21 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
                 && phase.target_rpe_max.unwrap_or(0.0) < 9.0;
         }
         let (mut pressure, mut volume_ratio, mut ri_ratio) = (0.0, 1.0, 1.0);
-        let latest_start = latest_dates.get(lift)
+        let latest_start = latest_dates
+            .get(lift)
             .zip(anchor)
             .map(|(date, anchor)| week_start_for(*date, anchor));
         let mut strained = false;
         if let (Some(latest_start), Some(weeks)) = (latest_start, history_weeks) {
             let current = weeks.get(&latest_start);
-            strained = current.and_then(|week| recovery_strain(weeks.get(&(latest_start - Duration::weeks(1))), week)).unwrap_or(false);
-            let previous: Vec<_> = weeks.range(..latest_start).rev()
+            strained = current
+                .and_then(|week| {
+                    recovery_strain(weeks.get(&(latest_start - Duration::weeks(1))), week)
+                })
+                .unwrap_or(false);
+            let previous: Vec<_> = weeks
+                .range(..latest_start)
+                .rev()
                 .map(|(_, row)| row)
                 .filter(|row| row.volume > 0.0)
                 .take(4)
@@ -515,7 +565,14 @@ pub fn compute(input: InolInput<'_>) -> Computed<Inol> {
         if *average_value < display_low && !grace && !strained {
             result.flags.push(format!("low_stimulus_{}", lift.key()));
         }
-        result.personal_ceiling_status.0.push((lift, if empirical.is_some() { "empirical" } else { "insufficient_evidence" }));
+        result.personal_ceiling_status.0.push((
+            lift,
+            if empirical.is_some() {
+                "empirical"
+            } else {
+                "insufficient_evidence"
+            },
+        ));
         result.recovery_strain.0.push((lift, strained));
         result.phase_adjusted_thresholds.0.push((
             lift,

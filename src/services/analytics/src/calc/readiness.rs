@@ -49,7 +49,10 @@ fn performance_penalty(
     let cutoff = reference - Duration::days(days);
     let mut by_lift: [std::collections::BTreeMap<NaiveDate, f64>; 3] = Default::default();
     for session in sessions.iter().filter(|session| session.completed) {
-        let Some(date) = session.date.filter(|date| cutoff <= *date && *date <= reference) else {
+        let Some(date) = session
+            .date
+            .filter(|date| cutoff <= *date && *date <= reference)
+        else {
             continue;
         };
         let bests = e1rm::session_bests(session);
@@ -60,17 +63,26 @@ fn performance_penalty(
             }
         }
     }
-    let slopes: Vec<f64> = Lift::ALL.into_iter().filter_map(|lift| {
-        let points = &by_lift[lift as usize];
-        if points.len() < 2 {
-            return None;
-        }
-        let start = *points.first_key_value()?.0;
-        let xs: Vec<f64> = points.keys().map(|date| (*date - start).num_days() as f64 / 7.0).collect();
-        let ys: Vec<f64> = points.values().copied().collect();
-        let baseline = maxes.get(lift).filter(|max| *max > 0.0).unwrap_or_else(|| mean(&ys));
-        Some(theil_sen(&ys, &xs).slope / baseline)
-    }).collect();
+    let slopes: Vec<f64> = Lift::ALL
+        .into_iter()
+        .filter_map(|lift| {
+            let points = &by_lift[lift as usize];
+            if points.len() < 2 {
+                return None;
+            }
+            let start = *points.first_key_value()?.0;
+            let xs: Vec<f64> = points
+                .keys()
+                .map(|date| (*date - start).num_days() as f64 / 7.0)
+                .collect();
+            let ys: Vec<f64> = points.values().copied().collect();
+            let baseline = maxes
+                .get(lift)
+                .filter(|max| *max > 0.0)
+                .unwrap_or_else(|| mean(&ys));
+            Some(theil_sen(&ys, &xs).slope / baseline)
+        })
+        .collect();
     (!slopes.is_empty()).then(|| round(clamp(-mean(&slopes) / 0.01, 0.0, 1.0), 3))
 }
 
@@ -178,6 +190,7 @@ pub fn compute(
         env,
         &eligible,
         fatigue::FatigueWindow {
+            profiles: &program.lift_profiles,
             days: 14,
             reference: Some(reference),
             ..Default::default()
@@ -217,7 +230,9 @@ pub fn compute(
         training.push((0.25, penalty));
     }
     let external: Vec<_> = [(0.60, wellness), (0.40, bodyweight)]
-        .into_iter().filter_map(|(weight, value)| Some((weight, value?))).collect();
+        .into_iter()
+        .filter_map(|(weight, value)| Some((weight, value?)))
+        .collect();
     let (training_score, training_confidence) = score_from(&training);
     let (external_score, external_confidence) = score_from(&external);
     let score = match (training_confidence > 0.0, external_confidence > 0.0) {

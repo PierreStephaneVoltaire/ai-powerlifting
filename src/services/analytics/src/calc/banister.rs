@@ -326,6 +326,7 @@ pub struct Decoupling {
 
 pub fn decoupling(
     env: Env<'_>,
+    profiles: &[crate::model::LiftProfile],
     sessions: Sessions<'_>,
     program_start: &str,
     maxes: &Maxes,
@@ -380,6 +381,7 @@ pub fn decoupling(
                     env,
                     sessions,
                     fatigue::FatigueWindow {
+                        profiles,
                         days: 14,
                         reference: Some(week_end),
                         ..Default::default()

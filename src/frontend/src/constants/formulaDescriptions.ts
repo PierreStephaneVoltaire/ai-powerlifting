@@ -52,8 +52,8 @@ lambda_multiplier = clamp(median(PRR_total over last 3 completed meets), 0.92, 1
 ceiling_pct = min(20%, 10% + 0.5% * max(0, weeks_to_comp - 8))
 clamped to [E_now, E_now * (1 + ceiling_pct)]
 
-lambda: DOTS 250 -> 0.96, DOTS 450 -> 0.85, linear interpolation between
-P (peak): DOTS 250 -> 1.01, DOTS 450 -> 1.05, linear interpolation between
+lambda: DOTS 250 -> 0.96, DOTS 350 -> 0.90, DOTS 450 -> 0.85, piecewise-linear interpolation between
+P (peak): DOTS 250 -> 1.01, DOTS 350 -> 1.03, DOTS 450 -> 1.05, piecewise-linear interpolation between
 n = weeks_remaining - taper_weeks - planned_deloads`,
     variables: [
       { name: 'E_now', description: 'Current estimated 1RM' },
@@ -154,7 +154,7 @@ FI = 0.10*fail + 0.12*spike + 0.15*rpe + 0.34*reservoir
    + 0.10*streak + 0.10*density + 0.09*monotony`,
     variables: [
       { name: 'R_d,t', description: 'Decaying fatigue reservoir for each fatigue dimension' },
-      { name: 'half_life_d', description: 'Dimension-specific fatigue half-life in days' },
+      { name: 'half_life_d', description: 'Dimension-specific fatigue half-life in days, or the configured per-lift half-life for that lift’s load' },
       { name: 'ReservoirStress', description: 'Max-sensitive chronic fatigue pressure' },
       { name: 'failure_stress', description: 'Failed compound ratio clamped to 15%' },
       { name: 'acute_spike_stress', description: 'Normalized recent volume spike' },
@@ -263,14 +263,14 @@ StrainIndex = Strain / rolling_4wk_median(Strain)`,
   {
     id: 'decoupling',
     title: 'Strength-Fatigue Decoupling',
-    summary: 'Trailing 3-week divergence between SBD e1RM trend and fatigue-index trend.',
-    formula: `Decoupling = slope(e1RM_total, 3wk) - slope(FI, 3wk)
-e1RM slope is normalized to %/wk
-FI slope is normalized to percentage points / wk`,
+    summary: 'Trailing 6-week z-standardized divergence between mean per-lift Theil-Sen e1RM %/wk slope and fatigue-index slope.',
+    formula: `e1RM_pct_slope = mean_over_lifts(Theil-Sen(e1RM_lift, 6wk) / median(e1RM_lift) * 100)
+FI_slope = Theil-Sen(FI, 6wk) * 100
+Decoupling = z(e1RM_pct_slope) - z(FI_slope)`,
     variables: [
-      { name: 'e1RM_total', description: 'Weekly sum of best squat, bench, and deadlift e1RM estimates' },
-      { name: 'FI', description: 'Fatigue index score for the week-end window' },
-      { name: 'slope', description: 'Three-point linear slope over trailing weeks' },
+      { name: 'e1RM_lift', description: 'Weekly best completed e1RM per lift (squat, bench, deadlift evaluated separately)' },
+      { name: 'FI', description: 'Fatigue index score for each week-end window' },
+      { name: 'z(...)', description: 'Population z-score across qualifying 6-week windows' },
     ],
     thresholds: [
       { label: 'Fatigue dominant', value: '< 0', flag: 'Strength is not outpacing fatigue' },

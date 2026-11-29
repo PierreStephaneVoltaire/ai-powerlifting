@@ -182,8 +182,16 @@
             },
             "stimulus_coefficient": {
               "type": "number",
-              "minimum": 1,
+              "minimum": 0.8,
               "maximum": 2
+            },
+            "recovery_half_life_days": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 42
             }
           },
           "required": [
@@ -201,8 +209,8 @@
         },
         "stimulus_coefficient": {
           "type": "number",
-          "minimum": 1,
-          "maximum": 2
+          "minimum": 0.8,
+          "maximum": 1.3
         },
         "stimulus_coefficient_confidence": {
           "type": "string",
@@ -284,8 +292,16 @@
             },
             "stimulus_coefficient": {
               "type": "number",
-              "minimum": 1,
+              "minimum": 0.8,
               "maximum": 2
+            },
+            "recovery_half_life_days": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 42
             }
           },
           "required": [
@@ -430,8 +446,16 @@
             },
             "stimulus_coefficient": {
               "type": "number",
-              "minimum": 1,
+              "minimum": 0.8,
               "maximum": 2
+            },
+            "recovery_half_life_days": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 42
             }
           },
           "required": [

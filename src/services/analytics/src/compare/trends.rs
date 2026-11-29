@@ -7,7 +7,6 @@ use super::context::Context;
 use super::types::{CompetitionSummary, GoalSummary, Point, Row, TrainingDays, TrendPoint, Trends};
 use crate::blocks::outcome::dots;
 use crate::blocks::scope::{exercise_volume, latest_bodyweight};
-use crate::blocks::strength::{canonical_lift, set_e1rm};
 use crate::blocks::types::Bundle;
 use crate::js::{iso_date, number, round_digits, round_or_null};
 
@@ -154,23 +153,17 @@ pub fn series_for_block(bundle: &Bundle, context: Option<&Context>) -> Vec<Trend
             .collect();
         let mut best: [Option<f64>; 3] = [None; 3];
         for session in &in_week {
-            for exercise in &session.exercises {
-                let Some(lift) = canonical_lift(&exercise.name) else {
-                    continue;
-                };
-                let slot = match lift {
-                    "squat" => 0,
-                    "bench" => 1,
-                    _ => 2,
-                };
-                let rpe = exercise.rpe.or(session.session_rpe);
-                if let Some(value) = set_e1rm(exercise.kg, exercise.reps, rpe)
+            let estimates = crate::calc::e1rm::session_bests(session);
+            for lift in crate::model::Lift::ALL {
+                let slot = lift as usize;
+                if let Some(value) = estimates.get(lift)
                     && best[slot].is_none_or(|current| value > current)
                 {
-                    best[slot] = round_or_null(Some(value), 1);
+                    best[slot] = Some(value);
                 }
             }
         }
+        let best = best.map(|value| round_or_null(value, 1));
         for slot in 0..3 {
             if best[slot].is_some() {
                 carried[slot] = best[slot];

@@ -404,7 +404,8 @@ func Render(program, weekly map[string]any, options ...Context) ([]byte, error) 
 	if sex == "" {
 		sex = "male"
 	}
-	if err := add("Trends", nil, report.Trends(maps(rawSessions), export.WeightLog, maps(program["diet_notes"]), sex)); err != nil {
+	table, _ := meta["e1rm_rpe_table"].(string)
+	if err := add("Trends", nil, report.Trends(maps(rawSessions), export.WeightLog, maps(program["diet_notes"]), sex, table)); err != nil {
 		return nil, err
 	}
 	raw := [][]any{}

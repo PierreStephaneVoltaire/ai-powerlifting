@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"powerlifting/competition/internal/apperr"
@@ -168,7 +169,7 @@ func (s *Service) snapshot(ctx context.Context, arguments map[string]any) (any, 
 }
 
 func (s *Service) snapshotProgram(ctx context.Context, athlete string, rows []store.Item) (projection.Program, error) {
-	_, item, err := s.locateProgram(ctx, athlete)
+	programSK, item, err := s.locateProgram(ctx, athlete)
 	if err != nil {
 		return projection.Program{}, err
 	}
@@ -177,8 +178,12 @@ func (s *Service) snapshotProgram(ctx context.Context, athlete string, rows []st
 		return projection.Program{}, err
 	}
 	sessionItems := make([]map[string]any, len(items))
+	planItems := []map[string]any{}
 	for index, row := range items {
 		sessionItems[index] = row
+		if sk, _ := row["sk"].(string); strings.HasPrefix(sk, store.SessionSKPrefix+programSK+"#") {
+			planItems = append(planItems, row)
+		}
 	}
 	entryItems := make([]map[string]any, len(rows))
 	for index, row := range rows {
@@ -202,6 +207,7 @@ func (s *Service) snapshotProgram(ctx context.Context, athlete string, rows []st
 		Meta:         meta,
 		RpeTable:     rpeTable,
 		Sessions:     projection.SessionsFromItems(sessionItems),
+		PlanSessions: projection.SessionsFromItems(planItems),
 		Competitions: projection.CompetitionsFromEntries(entryItems),
 	}, nil
 }

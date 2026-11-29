@@ -154,6 +154,12 @@ func (s Service) Update(ctx context.Context, pk string, args map[string]any) (ma
 		return nil, validation("competition.units must be kg or lb")
 	}
 
+	if value, present := patch["exclude_from_calibration"]; present {
+		if _, ok := value.(bool); !ok {
+			return nil, validation("competition.exclude_from_calibration must be a boolean")
+		}
+	}
+
 	sk := store.EntrySKPrefix + masterID
 	current, err := s.Entries.Get(ctx, pk, sk)
 	if err != nil {

@@ -25,16 +25,26 @@ const ROLLING_WINDOW: usize = 4;
 
 pub fn best_primary_e1rm(sessions: Sessions<'_>) -> Option<f64> {
     let best = e1rm::window_bests(sessions);
-    Lift::ALL.into_iter().filter_map(|lift| best.get(lift)).max_by(f64::total_cmp)
+    Lift::ALL
+        .into_iter()
+        .filter_map(|lift| best.get(lift))
+        .max_by(f64::total_cmp)
 }
 
 fn primary_rpes(week: Sessions<'_>) -> Vec<f64> {
-    week.iter().flat_map(|session| {
-        session.exercises.iter().enumerate().filter_map(|(index, exercise)| {
-            (is_primary(&exercise.key) && exercise.completed_sets() > 0.0)
-                .then(|| session.exercise_rpe(index)).flatten()
+    week.iter()
+        .flat_map(|session| {
+            session
+                .exercises
+                .iter()
+                .enumerate()
+                .filter_map(|(index, exercise)| {
+                    (is_primary(&exercise.key) && exercise.completed_sets() > 0.0)
+                        .then(|| session.exercise_rpe(index))
+                        .flatten()
+                })
         })
-    }).collect()
+        .collect()
 }
 
 pub fn detect(sessions: Sessions<'_>, program_start: &str) -> Vec<WeekLoad> {
@@ -45,10 +55,17 @@ pub fn detect(sessions: Sessions<'_>, program_start: &str) -> Vec<WeekLoad> {
     } else {
         program_start
     };
+    detect_by(sessions, |session| session.week(program_start))
+}
+
+pub fn detect_by(
+    sessions: Sessions<'_>,
+    week_of: impl Fn(&crate::model::Session) -> Option<i64>,
+) -> Vec<WeekLoad> {
     let mut by_week: BTreeMap<i64, Vec<&crate::model::Session>> = BTreeMap::new();
     let mut last_week = 1;
     for session in sessions {
-        let Some(week) = session.week(program_start) else {
+        let Some(week) = week_of(session) else {
             continue;
         };
         last_week = last_week.max(week);

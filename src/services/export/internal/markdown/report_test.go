@@ -31,7 +31,7 @@ func TestReportIncludesPlanAndMeasuredTrendsWithinAnalysis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"**Actual exercises**", "**Planned exercises**", "| Squat | 3 x 5 | 100 | 8 |", "| W1 | 112.4 |", "IPF GL", "### Body Weight Trend"} {
+	for _, want := range []string{"**Actual exercises**", "**Planned exercises**", "| Squat | 3 x 5 | 100 | 8 |", "| W1 | 113.5 |", "IPF GL", "### Body Weight Trend"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in %s", want, text)
 		}

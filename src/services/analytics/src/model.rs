@@ -60,7 +60,9 @@ impl Exercise {
     }
 
     fn execution_rows(self, raw: &Value) -> impl Iterator<Item = Self> {
-        let details = raw.get("sets_data").and_then(Value::as_array)
+        let details = raw
+            .get("sets_data")
+            .and_then(Value::as_array)
             .filter(|sets| !sets.is_empty());
         (0..details.map_or(1, Vec::len)).map(move |index| {
             let mut row = self.clone();
@@ -187,7 +189,9 @@ impl Session {
             .unwrap_or_default();
         let mut heaviest: [Option<usize>; 3] = [None; 3];
         for (index, exercise) in exercises.iter().enumerate() {
-            let Some(lift) = Lift::from_name(&exercise.key) else { continue };
+            let Some(lift) = Lift::from_name(&exercise.key) else {
+                continue;
+            };
             if exercise.completed_sets() > 0.0 && exercise.kg > 0.0 && exercise.reps > 0.0 {
                 let slot = &mut heaviest[lift as usize];
                 if slot.is_none_or(|previous| exercises[previous].kg < exercise.kg) {
@@ -228,7 +232,10 @@ impl Session {
 
     pub fn exercise_rpe(&self, index: usize) -> Option<f64> {
         self.exercises[index].rpe.or_else(|| {
-            self.heaviest.contains(&Some(index)).then_some(self.session_rpe).flatten()
+            self.heaviest
+                .contains(&Some(index))
+                .then_some(self.session_rpe)
+                .flatten()
         })
     }
 
@@ -290,7 +297,7 @@ impl Phase {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Competition {
     pub raw: Value,
     pub date_text: String,
@@ -343,6 +350,7 @@ pub struct LiftProfile {
     pub lift: String,
     pub stimulus_coefficient: Option<f64>,
     pub e1rm_multiplier: Option<f64>,
+    pub recovery_half_life_days: Option<f64>,
     pub volume_tolerance: String,
     pub weekly_frequency: String,
     pub inol_low_threshold: Option<f64>,
@@ -356,6 +364,16 @@ impl LiftProfile {
             lift: text(map, "lift").to_lowercase().trim().to_owned(),
             stimulus_coefficient: present(map.get("stimulus_coefficient")).map(num),
             e1rm_multiplier: map.get("e1rm_multiplier").map(num),
+            recovery_half_life_days: value
+                .get("recovery_half_life_days")
+                .and_then(Value::as_f64)
+                .filter(|days| (1.0..=42.0).contains(days))
+                .or_else(|| {
+                    value
+                        .pointer("/recovery_half_life_estimate/days")
+                        .and_then(Value::as_f64)
+                        .filter(|days| *days > 0.0)
+                }),
             volume_tolerance: text(map, "volume_tolerance").to_owned(),
             weekly_frequency: value
                 .pointer("/options/weekly_frequency")
@@ -688,6 +706,8 @@ pub struct ProgramData {
     pub meta: Meta,
     pub phases: Vec<Phase>,
     pub competitions: Vec<Competition>,
+    pub competition_history: Vec<Competition>,
+    rpe_table: RpeTable,
     pub lift_profiles: Vec<LiftProfile>,
     pub sessions: Vec<Session>,
     pub history: Vec<Session>,
@@ -719,8 +739,16 @@ impl ProgramData {
         }
     }
 
+    pub fn all_competitions(&self) -> &[Competition] {
+        if self.competition_history.is_empty() {
+            &self.competitions
+        } else {
+            &self.competition_history
+        }
+    }
+
     pub fn rpe_table(&self) -> RpeTable {
-        RpeTable::for_program(&self.root)
+        self.rpe_table
     }
 
     pub fn from_value(program: &Value, mut sessions: Vec<Session>) -> Self {
@@ -745,6 +773,8 @@ impl ProgramData {
                 .iter()
                 .filter_map(Phase::from_value)
                 .collect(),
+            competition_history: Vec::new(),
+            rpe_table: table,
             competitions: list("competitions")
                 .iter()
                 .cloned()

@@ -904,6 +904,9 @@ export default function AnalysisPage() {
                       <Text fw={500}>{proj.comp_name || 'Projected Total'}</Text>
                     </Group>
                     <Text fz="2rem" fw={700}>{formatDisplayWeight(proj.total || 0, unit)} {unit}</Text>
+                    {proj.uncertainty_low != null && proj.uncertainty_high != null && (
+                      <Text fz="sm" c="dimmed">Uncertainty band {formatDisplayWeight(proj.uncertainty_low, unit)}–{formatDisplayWeight(proj.uncertainty_high, unit)} {unit}</Text>
+                    )}
                     <Text fz="sm" c="dimmed" mt="xs">
                       Confidence: {((proj.confidence || 0) * 100).toFixed(0)}%
                       {typeof proj.weeks_to_comp === 'number' && ` (${proj.weeks_to_comp.toFixed(1)} wks out)`}
