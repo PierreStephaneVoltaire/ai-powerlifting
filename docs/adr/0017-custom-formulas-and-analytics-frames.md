@@ -1,31 +1,31 @@
-# ADR 0017 — Hybrid custom formulas and analytics frames (Lambda + Spark)
+# ADR 0017 — Hybrid custom formulas and analytics frames (Rust Lambda + Spark)
 
-**Status** Accepted (Pass 2 — Finalized for implementation) · **Date** 2026-11-28
+**Status** Accepted (Implemented) · **Date** 2026-11-28
 
 **Target feature branch:** `feature/adr-0017-custom-analytics-frames`
 
 ## Context
 
-Athletes and coaches want to test custom training metrics, fork built-in formulas (INOL, Fatigue Index, Readiness, custom rolling regressions, recovery curves), and score those custom definitions against real historical outcomes rather than blindly toggling opaque weights.
+Athletes and coaches want to customize training metrics, fork built-in formulas (INOL, Fatigue Index, Readiness, rolling progression, recovery decay), and test those definitions against real historical outcomes rather than guessing weights.
 
-In Pass 1, we evaluated four execution architectures (`P1` restricted DSL, `P2` AWS Lambda Python frames, `P3` Spark batch frames, and `P4` Hybrid Lambda + Spark) against ADR 0006's mesh security boundary, interactive latency expectations, MLOps/Data-Engineering portfolio value, and the `<$20/month` total cost ceiling.
+Athletes are lifters, not programmers — forcing them to learn a scripting language or write Python code is unacceptable. At the same time, user-defined metric evaluations must stay isolated from the Kubernetes mesh (ADR 0006) while delivering interactive previews and heavier cohort/backtest analytics within the `<$20/month` cost ceiling.
 
-This ADR splits the **Custom Formulas & Analytics Frames** subsystem into its own independent feature branch (per `Q13: W3`) implementing **Hybrid Path `P4`**:
-- **Tier 1 (Interactive / Single-Athlete Frames)**: Hardware-isolated **AWS Lambda** Python frames (`$0/mo` free tier, Firecracker microVM sandboxing, 0.5–3s async preview over 10k–20k set rows).
-- **Tier 2 (Heavy Batch Backtest & Cohort Frames)**: **Apache Spark** on AWS EMR Serverless Flex (shared with ADR 0016, `~$1–$5/mo` scale-to-zero) for multi-year rolling-origin backtests, ±0.15 AI prior sensitivity sweeps, and 3M-row OpenPowerlifting cohort joins.
+This ADR implements **Hybrid Path `P4`** on top of a **declarative `FrameSpec` v1 configuration** edited through a visual Formula Builder:
+- **Tier 1 (Interactive / Single-Athlete Preview)**: Native **Rust AWS Lambda** container (`pl-custom-frame-runner`, built via **Packer** `docker/powerlifting-custom-frame-runner.pkr.hcl`) for sub-second interactive previews, ±10% parameter sensitivity sweeps, and quick next-week correlation checks (`$0/mo` within AWS Lambda Free Tier).
+- **Tier 2 (Heavy Batch Backtest & Cohort Frames)**: **Apache Spark** on AWS EMR Serverless Flex (shared with ADR 0016, `~$0.50–$2/mo` scale-to-zero) evaluating the exact same declarative `FrameSpec` JSON for rolling-origin holdout backtests, ±0.15 AI prior sensitivity sweeps, and 3M-row OpenPowerlifting cohort comparisons.
 
 ---
 
-## 1. Security-first boundary (preserving ADR 0006)
+## 1. Execution boundary (preserving ADR 0006)
 
-Per ADR 0006, any workload running inside namespace `powerlifting` that is allowed to call domain services can assert an acting `Person`. Therefore:
+Per ADR 0006, workloads inside namespace `powerlifting` with mesh caller grants can assert an acting `Person`. Therefore:
 
-- **Custom user-authored or AI-drafted formula/frame code MUST NEVER execute inside any Kubernetes pod in `powerlifting`.**
-- **Tier 1 (`pl-custom-frame-runner` AWS Lambda)** runs with:
-  - A **zero-privilege IAM execution role** (CloudWatch Logs write only — zero DynamoDB, zero S3, zero SSM, zero VPC/mesh connectivity).
-  - Pre-authorized input data passed strictly in the invocation payload (fetched beforehand by `pl-analytics` / backend under normal PyCasbin + `access_context` authorization for the acting Person and selected Athlete).
-  - AWS Firecracker microVM hardware isolation, hard 15-second timeout, 512 MB memory cap, read-only `/var/task`, and a static Python AST allowlist rejecting `os`, `subprocess`, `socket`, `urllib`, `eval`, `exec`, and `__import__` outside approved data libraries (`polars`, `numpy`, `scipy.stats`, `math`, `statistics`).
-- **Tier 2 (Spark Batch Frame Job on EMR Serverless)** runs with a scoped per-job S3 input prefix containing only the authorized athlete's exported semantic slice + public OpenPowerlifting Gold Parquet, writing results exclusively to `s3://<data-bucket>/custom-frames-output/<athlete_pk>/<job_id>/`.
+- **Custom metric evaluations never execute inside Kubernetes pods in `powerlifting`, and athletes never submit arbitrary code.**
+- **Tier 1 (`powerlifting-custom-frames` Rust Lambda)** runs outside the cluster with:
+  - A scoped IAM execution role (`${function_name}-role`, inline policy `${function_name}-policy`) granting CloudWatch Logs write access only — no DynamoDB, S3, SSM, or VPC/mesh access.
+  - Pre-authorized input data passed strictly in the invocation payload, fetched beforehand by the Express backend under standard `access_context` + scope authorization (`analytics` scope in `src/backend/src/auth/scopes.ts`).
+  - Hardware-isolated AWS Lambda execution with a 15-second timeout, 512 MB memory limit, 25,000 rows/table input cap, and 512 KB output cap.
+- **Tier 2 (Spark Batch Backtest on EMR Serverless)** evaluates the identical declarative `FrameSpec` JSON (zero dynamic code execution) over a scoped per-job S3 input prefix containing only the authorized athlete's semantic slice + public OpenPowerlifting Gold Parquet, writing report cards exclusively to `s3://<data-bucket>/custom-frames-output/<athlete_pk>/<job_id>/`.
 
 ---
 
@@ -33,69 +33,71 @@ Per ADR 0006, any workload running inside namespace `powerlifting` that is allow
 
 ### 2.1 Versioned Semantic Layer Contract
 
-Both Tier 1 (Lambda) and Tier 2 (Spark) expose the exact same documented DataFrame/table contract (`schema_version: "v1"`), matching ADR 0016's Silver/Gold schemas:
+Both Tier 1 (Rust Lambda) and Tier 2 (Spark) consume the same versioned semantic schema (`schema_version: "v1"`), matching ADR 0016's Silver/Gold tables:
 - `sets`: `(session_date, week_index, block_id, lift, exercise_name, kg, reps, rpe, status, e1rm_kg, rpe_table)`
 - `sessions`: `(session_id, session_date, week_index, block_id, phase_name, session_rpe, body_weight_kg, wellness_mean, completed)`
 - `weekly_loads`: `(week_start, axial, neural, peripheral, systemic, raw_inol_squat, raw_inol_bench, raw_inol_deadlift, fi_score, tsb, acwr)`
 - `competitions`: `(comp_date, squat_kg, bench_kg, deadlift_kg, total_kg, bw_kg, dots, exclude_from_calibration)`
 - `glossary_versions`: `(exercise_name, effective_from, effective_to, axial, neural, peripheral, systemic, lift_transfer)`
 
-### 2.2 Immutable Metric Definition Store
+### 2.2 Declarative Formula Spec (`FrameSpec` v1) & Immutable Definition Store
 
-Add a dedicated DynamoDB store (or `CUSTOM_METRIC#<metric_id>#v<version>` partition items in a scoped table managed by `terraform/modules/custom_frames/`):
-- Fields: `metric_id`, `version` (monotonic int), `athlete_pk`, `name`, `description`, `forked_from` (optional built-in formula ID), `engine` (`"lambda_frame"` | `"spark_batch"`), `parameters` (typed bounded parameter schema: `name`, `default`, `min`, `max`, `unit`), `source_code`, `definition_hash` (SHA-256), `schema_version`, `created_at`.
-- Editing a formula creates a new immutable `version`; historical runs always record `(metric_id, version, definition_hash, rpe_table)` so any displayed chart or report card is reproducible.
+Formulas are stored as structured JSON (`FrameSpec`), never source code:
+- **Formula kinds**: `inol`, `weighted_sum`, `rolling_regression`, `recovery_decay`, `ratio`.
+- **Configurable fields**: `dataset`, `group_by` (`week` | `date`), `lift_filter` (`all` | `squat` | `bench` | `deadlift`), `value_field`, weighted `terms[]` (field, weight/parameter binding, transform, scale/baseline), `rolling_window`, `decay_param`, `clamps`, `status_zones`, and bounded numeric `parameters[]` (`name`, `label`, `default`, `min`, `max`, `unit`).
+- Stored in DynamoDB table `if-powerlifting-custom-frames` (`terraform/modules/custom_frames/`):
+  - Fields: `metric_id`, `version` (monotonic int), `athlete_pk`, `name`, `description`, `forked_from`, `engine` (`"lambda_frame"` | `"spark_batch"`), `parameters`, `spec`, `definition_hash` (canonical SHA-256 of `spec` + `parameters` + `schema_version`), `schema_version`, `created_at`.
+  - Saving changes creates a new immutable `version`; runs record `(metric_id, version, definition_hash, rpe_table)` for full reproducibility.
 
-### 2.3 Tier 1 — Interactive / Single-Athlete Lambda Frame Runner (`src/lambda/custom-frame-runner/`)
+### 2.3 Tier 1 — Rust Lambda Frame Runner (`src/lambda/custom-frame-runner/`)
 
-- **Runtime**: Containerized Python 3.12 Lambda (`polars`, `numpy`, `scipy`) built via Packer/Docker and deployed to ECR + Lambda via Terraform.
-- **Entrypoint contract**: User/forked frame defines `def compute(frames: dict, params: dict) -> dict` returning a bounded time series (`date`/`week`, `value`, optional `label`/`zone`) and summary scalars.
+- **Runtime & Build**: Rust 1.94 (`edition = "2024"`, `lambda_runtime`) compiled statically into `cgr.dev/chainguard/wolfi-base:latest` via **Packer** (`docker/powerlifting-custom-frame-runner.pkr.hcl`) with non-root user `65532:65532`. Zero Dockerfiles.
 - **Execution flow**:
-  1. Authenticated caller invokes `POST /api/custom-frames/preview` (or `POST /api/custom-frames/:id/run`) via Express → backend fetches the authorized athlete's semantic slice (reusing existing `pl-analytics` read operations) and invokes `pl-custom-frame-runner` asynchronously (or sync with 15s timeout).
-  2. Lambda validates AST allowlist, runs `compute(frames, params)` on the athlete's ~10k–20k rows (typical warm latency **0.5–2 seconds**), enforces output size caps (`<= 512 KB`), and returns series + optional parameter sensitivity sweep (`±10%` parameter perturbation) + lightweight single-athlete next-week correlation check.
-  3. Built-in starter templates ship pre-forked for **INOL**, **Fatigue Index**, **Readiness**, **Rolling Progression**, and **Custom Recovery Decay** so users start from real documented formulas and bounded parameters.
+  1. Authenticated caller invokes `POST /api/custom-frames/preview` or `POST /api/custom-frames/:metricId/run` via Express.
+  2. Backend validates `FrameSpec` and bounded `parameters`, builds the authorized semantic slice from existing analytics/program/session/glossary reads, and invokes AWS Lambda `powerlifting-custom-frames` (`ca-central-1`).
+  3. Rust evaluates the declarative `FrameSpec` natively over the athlete's slice, runs optional ±10% parameter sensitivity sweeps, computes single-athlete next-week correlation against `delta_e1rm%`, enforces the 512 KB response bound, and returns series + summary scalars.
+  4. Five built-in starter formulas ship ready to fork and tune visually: **INOL**, **Fatigue Index**, **Readiness**, **Rolling Progression**, and **Recovery Decay**.
 
-### 2.4 Tier 2 — Batch Backtest & Cohort Frames on Apache Spark (`pipeline/custom_frames/`)
+### 2.4 Tier 2 — Batch Backtest & Cohort Frames on Apache Spark (`src/pipeline/custom_frames/`)
 
-- Triggered via `POST /api/custom-frames/:id/backtest`, returning a durable `job_id` polled through the existing Express/frontend job-polling pattern (`pollJob`).
-- Submits a portable PySpark job to **AWS EMR Serverless Flex** (reusing the application provisioned by ADR 0016, or standalone if deployed independently):
-  - Runs **time-blocked rolling-origin backtesting** of the custom metric against unseen next-week outcomes (`delta_e1rm%`, RPE drift, failed-set rate), respecting ADR 0015/0016's latest ~20-week holdout split.
-  - Runs **±0.15 AI glossary prior sensitivity sweeps** to measure metric stability.
-  - Optionally joins the athlete's custom metric output against the **OpenPowerlifting 3M-row Gold cohort Parquet** (e.g., percentile comparison by sex, equipment, weight class, and DOTS band).
-  - Writes a versioned **Backtest Report Card** JSON to S3 for the Workbook UI to display alongside the metric definition.
+- Triggered via `POST /api/custom-frames/:metricId/backtest`, returning a durable `job_id` polled via `GET /api/custom-frames/backtests/:jobId`.
+- Submits a PySpark job to **AWS EMR Serverless Flex** using `src/pipeline/custom_frames/evaluator.py` (exact parity with the Rust `FrameSpec` evaluator):
+  - Runs **time-blocked rolling-origin backtesting** against unseen next-week outcomes (`delta_e1rm%`, RPE drift, failed-set rate) with a latest ~20-week holdout split.
+  - Runs **±0.15 AI glossary prior sensitivity sweeps** to grade metric stability.
+  - Joins against the **OpenPowerlifting Gold cohort Parquet** for sex/equipment/weight-class/DOTS-band percentiles.
+  - Writes a versioned **Backtest Report Card** JSON to S3 for the UI.
 
-### 2.5 Workbook UI (`src/frontend/src/pages/CustomFramesPage.tsx` + `src/frontend/src/api/customFrames.ts`)
+### 2.5 Visual Formula Builder UI (`src/frontend/src/pages/CustomFramesPage.tsx`)
 
-- Additive route (`/analysis/custom-frames`, linked from the Analysis header without modifying `AnalysisPage.tsx` internals to keep zero conflict with ADR 0015).
-- Features:
-  - Fork a built-in metric or create a new frame over the documented semantic layer schema.
-  - Parameter sliders/inputs bound to declared `[min, max]` ranges with live Tier-1 Lambda preview chart (0.5–3s).
-  - **"Run Full Backtest (Spark)"** async button displaying job status and the resulting Backtest Report Card (next-week hit rate, Spearman `rho`, sensitivity band, and holdout warning).
-  - Version history selector showing immutable `v1`, `v2`, ... definitions and diffs.
+- Additive route (`/analysis/custom-frames`, linked from the Analysis header).
+- Built for lifters — zero code editor or scripting syntax:
+  - Fork any of the 5 starter templates or compose a custom formula using dropdowns (formula type, dataset, grouping, lift filter), visual weighted-term rows, smoothing/clamp controls, and status zone cutoffs.
+  - Interactive parameter sliders bound to `[min, max]` ranges with live Tier-1 Rust Lambda preview chart and ±10% sensitivity band.
+  - **"Run Full Backtest (Spark)"** async workflow showing job status and the full Backtest Report Card.
+  - Immutable version history selector with structured parameter/config diffs.
 
 ---
 
 ## 3. Cost summary (1-user scale)
 
-- **Tier 1 (`pl-custom-frame-runner` Lambda)**: **$0/month** (fits well inside permanent AWS Lambda Free Tier).
+- **Tier 1 (`powerlifting-custom-frames` Rust Lambda)**: **$0/month** (well within permanent AWS Lambda Free Tier).
 - **Tier 2 (Spark Batch Backtests on EMR Serverless Flex)**: **~$0.50–$2/month** incremental (shared EMR Serverless application with ADR 0016; scale-to-zero when idle).
-- **DynamoDB definition store**: **$0/month** (`PAY_PER_REQUEST`, negligible writes/reads).
+- **DynamoDB definition store (`if-powerlifting-custom-frames`)**: **$0/month** (`PAY_PER_REQUEST`).
 
 ---
 
-## 4. File-ownership boundary (parallel branch isolation)
+## 4. File-ownership boundary
 
-Owns exclusively:
-- `src/lambda/custom-frame-runner/` (new Lambda + Dockerfile + AST sandbox + unit tests)
-- `pipeline/custom_frames/` (new Spark batch backtest entrypoint for custom frames)
-- `terraform/modules/custom_frames/` (new Lambda, zero-priv IAM role, DynamoDB definitions table)
-- `src/backend/src/routes/customFrames.ts` and `src/backend/src/controllers/customFramesController.ts` (additive route mounted cleanly in `server.ts`)
-- `src/frontend/src/pages/CustomFramesPage.tsx`, `src/frontend/src/api/customFrames.ts`, and `src/frontend/src/components/custom-frames/*` (additive route in `App.tsx`)
-
-**Minimal coordination note**: Only adding one route line in `src/backend/src/server.ts` and `src/frontend/src/App.tsx` (strictly additive, zero overlap with ADR 0013, 0014, 0015, or 0016!).
+Owns:
+- `src/lambda/custom-frame-runner/` (Rust Lambda binary, declarative `FrameSpec` engine, unit tests)
+- `docker/powerlifting-custom-frame-runner.pkr.hcl` (Packer image build)
+- `src/pipeline/custom_frames/` (Spark batch backtest job, declarative `FrameSpec` evaluator, unit tests)
+- `terraform/modules/custom_frames/` (Lambda `powerlifting-custom-frames`, IAM role/policy, CloudWatch log group, DynamoDB table `if-powerlifting-custom-frames`)
+- `src/backend/src/routes/customFrames.ts`, `src/backend/src/services/customFrames/*`, `src/backend/src/services/customFramesService.ts` (mounted in `server.ts`, scoped in `auth/scopes.ts`)
+- `src/frontend/src/pages/CustomFramesPage.tsx`, `src/frontend/src/api/customFrames.ts`, `src/frontend/src/components/custom-frames/*` (route in `App.tsx`)
 
 ## Consequences
 
-- Delivers genuine product utility (interactive custom metrics + quantitative backtesting replacing blind constant toggling) **and** a standout MLOps/Serverless+Spark architecture (Firecracker-isolated Python Lambda frames + EMR Serverless Spark batch backtesting) for **~$0–$2/month** incremental cost.
-- Completely protects ADR 0006's Istio Ambient mesh boundary by keeping all user-defined code execution outside Kubernetes in zero-privilege AWS Firecracker microVMs and isolated Spark batch containers.
-- Cleanly decoupled from ADR 0016 so both can be built in parallel on separate feature branches and merged independently.
+- Athletes tune and validate custom training formulas visually without learning any programming language.
+- Keeps ADR 0006's Istio Ambient mesh boundary intact by evaluating all custom formulas in a CloudWatch-Logs-only Rust AWS Lambda and scoped EMR Serverless batch jobs.
+- Uses Packer (`docker/powerlifting-custom-frame-runner.pkr.hcl`) and Rust consistently with the rest of the repository.

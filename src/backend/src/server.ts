@@ -28,6 +28,7 @@ import { grantsRouter } from './routes/grants'
 import { jobsRouter } from './routes/jobs'
 import { assistantRouter } from './routes/assistant'
 import { onboardingRouter } from './routes/onboarding'
+import { customFramesRouter } from './routes/customFrames'
 import { errorHandler } from './middleware/errorHandler'
 import { configureAuthentication, requireUserOptional, requireWriteAuth, resolvePk } from './middleware/auth'
 
@@ -56,6 +57,7 @@ app.use('/api/auth', authRouter)
 
 app.use(requireUserOptional, resolvePk)
 app.use(requireWriteAuth)
+app.use('/api/custom-frames', customFramesRouter)
 app.use(autoScopeForRoute())
 
 app.use('/api/settings', settingsRouter)
