@@ -1,13 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use super::{Computed, Env, Sessions, e1rm};
+use super::{Computed, Env, Sessions, deload, e1rm};
 use crate::model::{Lift, Maxes, Session};
 use crate::util::round;
 
 const MIN_WEEKS: usize = 12;
+const MAX_SINGLE_WEEK_SWING: f64 = 0.25;
 
 #[derive(Debug, Serialize)]
 pub struct Landmark {
@@ -35,7 +36,7 @@ struct Delta {
 
 struct Summary {
     avg_sets: f64,
-    avg_delta: f64,
+    median_delta: f64,
     prob_negative: f64,
     median_rpe_drift: Option<f64>,
     median_failure_rate: Option<f64>,
@@ -63,6 +64,23 @@ fn synonyms(lift: Lift) -> &'static [&'static str] {
         Lift::Bench => &["bench press", "bench"],
         Lift::Deadlift => &["deadlift"],
     }
+}
+
+fn is_deload_phase(session: &Session) -> bool {
+    let phase_name = session
+        .raw
+        .get("phase")
+        .and_then(|phase| phase.get("name"))
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            session
+                .raw
+                .get("phase_name")
+                .and_then(serde_json::Value::as_str)
+        })
+        .unwrap_or_default()
+        .to_lowercase();
+    phase_name.contains("deload") || phase_name.contains("taper")
 }
 
 pub fn compute(
@@ -93,19 +111,33 @@ pub fn compute(
 
 fn lift_landmark(eligible: &[&Session], lift: Lift) -> Computed<Landmark> {
     let names = synonyms(lift);
-    let mut by_week: BTreeMap<i64, Vec<&Session>> = BTreeMap::new();
     let Some(start) = eligible.iter().filter_map(|session| session.date).min() else {
         return lacking(lift);
     };
+    let week_of = |session: &Session| {
+        session
+            .date
+            .map(|date| (date - start).num_days().div_euclid(7) + 1)
+    };
+    let mut excluded: BTreeSet<i64> = deload::detect_by(eligible, week_of)
+        .into_iter()
+        .filter(|load| load.excluded())
+        .map(|load| load.week)
+        .collect();
+    let mut by_week: BTreeMap<i64, Vec<&Session>> = BTreeMap::new();
     for session in eligible.iter().copied().filter(|session| {
         session
             .exercises
             .iter()
             .any(|exercise| names.contains(&exercise.key.as_str()))
     }) {
-        if let Some(date) = session.date {
-            let week = (date - start).num_days().div_euclid(7);
+        if let Some(week) = week_of(session) {
             by_week.entry(week).or_default().push(session);
+        }
+    }
+    for (week, members) in &by_week {
+        if members.iter().all(|session| is_deload_phase(session)) {
+            excluded.insert(*week);
         }
     }
     if by_week.is_empty() {
@@ -113,6 +145,9 @@ fn lift_landmark(eligible: &[&Session], lift: Lift) -> Computed<Landmark> {
     }
     let mut weeks: BTreeMap<i64, (f64, Option<f64>)> = BTreeMap::new();
     for (week, members) in &by_week {
+        if excluded.contains(week) {
+            continue;
+        }
         let sets: f64 = members
             .iter()
             .flat_map(|session| &session.exercises)
@@ -137,6 +172,9 @@ fn lift_landmark(eligible: &[&Session], lift: Lift) -> Computed<Landmark> {
         ) else {
             continue;
         };
+        if *best <= 0.0 || (next_best - best).abs() / best > MAX_SINGLE_WEEK_SWING {
+            continue;
+        }
         let mut drifts = Vec::new();
         let mut failed = 0.0;
         let mut executed = 0.0;
@@ -189,12 +227,13 @@ fn lift_landmark(eligible: &[&Session], lift: Lift) -> Computed<Landmark> {
         .map(|(_, rows)| {
             let count = rows.len();
             let deltas: Vec<f64> = rows.iter().map(|row| row.delta).collect();
+            let median_delta = upper_median(deltas.clone()).unwrap_or(0.0);
             Summary {
                 avg_sets: round(
                     rows.iter().map(|row| row.sets).sum::<f64>() / count as f64,
                     1,
                 ),
-                avg_delta: round(deltas.iter().sum::<f64>() / deltas.len() as f64, 3),
+                median_delta: round(median_delta, 3),
                 prob_negative: deltas.iter().filter(|delta| **delta < 0.0).count() as f64
                     / deltas.len() as f64,
                 median_rpe_drift: upper_median(
@@ -208,18 +247,33 @@ fn lift_landmark(eligible: &[&Session], lift: Lift) -> Computed<Landmark> {
         })
         .collect();
     summaries.sort_by(|a, b| a.avg_sets.total_cmp(&b.avg_sets));
-    let mv = summaries
+    let reliable: Vec<&Summary> = summaries.iter().filter(|row| row.count >= 3).collect();
+    let pool: Vec<&Summary> = if reliable.len() >= 2 {
+        reliable
+    } else {
+        let fallback: Vec<&Summary> = summaries.iter().filter(|row| row.count >= 2).collect();
+        if fallback.is_empty() {
+            summaries.iter().collect()
+        } else {
+            fallback
+        }
+    };
+    let mv = pool
         .iter()
-        .find(|row| row.avg_delta >= 0.0)
+        .copied()
+        .find(|row| row.median_delta >= 0.0)
         .map(|row| row.avg_sets);
-    let mev = summaries
+    let mev = pool
         .iter()
-        .find(|row| row.avg_delta > 0.0)
+        .copied()
+        .find(|row| row.median_delta > 0.0)
         .map(|row| row.avg_sets);
-    let mav = summaries
+    let mav = pool
         .iter()
+        .copied()
+        .filter(|row| row.median_delta > 0.0)
         .fold(None::<&Summary>, |best, row| match best {
-            Some(best) if best.avg_delta >= row.avg_delta => Some(best),
+            Some(best) if best.median_delta >= row.median_delta => Some(best),
             _ => Some(row),
         })
         .map(|row| row.avg_sets);
@@ -230,8 +284,9 @@ fn lift_landmark(eligible: &[&Session], lift: Lift) -> Computed<Landmark> {
                 row.avg_sets > productive
                     && row.count >= 3
                     && (row.prob_negative >= 0.60
-                        || row.median_rpe_drift.is_some_and(|drift| drift >= 0.5)
-                        || row.median_failure_rate.is_some_and(|rate| rate >= 0.1))
+                        || row.median_failure_rate.is_some_and(|rate| rate >= 0.10)
+                        || (row.median_delta < 0.0
+                            && row.median_rpe_drift.is_some_and(|drift| drift >= 0.5)))
             })
             .map(|row| row.avg_sets)
     });

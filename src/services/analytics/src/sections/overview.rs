@@ -73,15 +73,12 @@ pub fn current_maxes(context: &Context<'_>) -> CurrentMaxes {
 }
 
 fn display_e1rm(context: &Context<'_>) -> Value {
-    let mut weeks: BTreeMap<(i64, String), Vec<&Session>> = BTreeMap::new();
-    let anchor = crate::calc::fatigue::week_anchor(&context.program_start, &context.sessions);
+    let mut weeks: BTreeMap<i64, Vec<&Session>> = BTreeMap::new();
     for session in &context.completed_in_window {
-        if let (Some(week), Some(date)) = (session.week(&context.program_start), session.date) {
-            let start = crate::calc::weeks::week_start_for(date, anchor.unwrap_or(date));
-            weeks
-                .entry((week, start.to_string()))
-                .or_default()
-                .push(session);
+        if let Some(week) = session.week(&context.program_start)
+            && session.date.is_some()
+        {
+            weeks.entry(week).or_default().push(session);
         }
     }
     let values = |maxes| {
@@ -90,11 +87,12 @@ fn display_e1rm(context: &Context<'_>) -> Value {
     };
     let weekly: Vec<Value> = weeks
         .into_iter()
-        .map(|((week, date), sessions)| {
+        .filter_map(|(week, sessions)| {
+            let date = sessions.iter().filter_map(|session| session.date).max()?;
             let mut row = values(e1rm::window_bests(&sessions));
             row["week"] = json!(week);
-            row["date"] = json!(date);
-            row
+            row["date"] = json!(date.to_string());
+            Some(row)
         })
         .collect();
     json!({

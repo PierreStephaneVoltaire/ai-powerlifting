@@ -26,7 +26,7 @@ import {
   Trophy,
   Settings,
   Bot,
-  Code2,
+  Sliders,
 } from 'lucide-react'
 
 interface SidebarProps {
@@ -47,7 +47,7 @@ const DESKTOP_NAV_ITEMS: NavItem[] = [
   { to: '/sessions', icon: Calendar, labelKey: 'nav.sessions', testId: 'sessions' },
   { to: '/designer', icon: ClipboardList, labelKey: 'nav.designer', testId: 'designer' },
   { to: '/analysis', icon: Activity, labelKey: 'nav.analysis', testId: 'analysis' },
-  { to: '/analysis/custom-frames', icon: Code2, labelKey: 'nav.customFrames', defaultLabel: 'Custom Frames', testId: 'custom-frames' },
+  { to: '/analysis/custom-frames', icon: Sliders, labelKey: 'nav.customFrames', defaultLabel: 'Custom Metrics', testId: 'custom-frames' },
   { to: '/log', icon: BookOpen, labelKey: 'nav.log', testId: 'log', activePaths: ['/log', '/notes', '/supplements', '/biometrics', '/diet'] },
   { to: '/tools', icon: Wrench, labelKey: 'nav.tools', testId: 'tools', activePaths: ['/tools', '/rankings'] },
   { to: '/profile', icon: User, labelKey: 'nav.profile', testId: 'profile' },
@@ -67,7 +67,7 @@ const MOBILE_MAIN_ITEMS: NavItem[] = [
 
 const MOBILE_MORE_ITEMS: NavItem[] = [
   { to: '/designer', icon: ClipboardList, labelKey: 'nav.designer', testId: 'designer' },
-  { to: '/analysis/custom-frames', icon: Code2, labelKey: 'nav.customFrames', defaultLabel: 'Custom Frames', testId: 'custom-frames' },
+  { to: '/analysis/custom-frames', icon: Sliders, labelKey: 'nav.customFrames', defaultLabel: 'Custom Metrics', testId: 'custom-frames' },
   { to: '/tools', icon: Wrench, labelKey: 'nav.tools', testId: 'tools', activePaths: ['/tools', '/rankings'] },
   { to: '/profile', icon: User, labelKey: 'nav.profile', testId: 'profile' },
   { to: '/assistant', icon: Bot, labelKey: 'nav.assistant', testId: 'assistant' },

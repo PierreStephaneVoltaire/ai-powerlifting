@@ -333,14 +333,14 @@ export default function LiftProfilePage() {
           <Paper withBorder p="md">
             <Stack gap="xs">
               <Group gap="xs">
-                <Text fw={600}>Recovery half-life</Text>
-                {manualRecovery != null && <Badge variant="light">Manual override</Badge>}
+                <Text fw={600}>Recovery Time</Text>
+                {manualRecovery != null && <Badge variant="light">Custom</Badge>}
               </Group>
               {manualRecovery == null && (learnedRecovery
-                ? <Text size="sm">{learnedRecovery.days} days (uncertainty interval {learnedRecovery.lower_days}–{learnedRecovery.upper_days} days)</Text>
-                : <Text size="xs" c="dimmed">A learned estimate will appear when available.</Text>)}
+                ? <Text size="sm">{learnedRecovery.days} days (typical range {learnedRecovery.lower_days}–{learnedRecovery.upper_days} days)</Text>
+                : <Text size="xs" c="dimmed">Estimated automatically once enough sessions are logged.</Text>)}
               <NumberInput
-                label="Manual override (days)"
+                label="Custom recovery (days)"
                 value={draft.recovery_half_life_days ?? ''}
                 min={1}
                 max={42}

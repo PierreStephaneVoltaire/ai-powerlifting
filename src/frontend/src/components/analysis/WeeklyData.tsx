@@ -54,7 +54,7 @@ export function WeeklyData({ data, viewMode, analysisWeeks, unit }: WeeklyDataPr
                   <Table.Th ta="right">Main sets</Table.Th>
                   <Table.Th ta="right" visibleFrom="sm">Weighted sets</Table.Th>
                   <Table.Th ta="right">Progression</Table.Th>
-                  <Table.Th ta="right" visibleFrom="sm">Fit Quality</Table.Th>
+                  <Table.Th ta="right" visibleFrom="sm">Trend Fit</Table.Th>
                   <Table.Th ta="right" visibleFrom="sm">Volume %</Table.Th>
                   <Table.Th ta="right" visibleFrom="sm">Intensity %</Table.Th>
                   <Table.Th ta="right" visibleFrom="sm">Failed</Table.Th>
@@ -104,8 +104,8 @@ export function WeeklyData({ data, viewMode, analysisWeeks, unit }: WeeklyDataPr
                               return <Text span fz="sm" c="dimmed">--</Text>
                             }
                             const label = kendallTau !== undefined && kendallTau !== null
-                              ? `Kendall tau: ${kendallTau.toFixed(2)}`
-                              : 'Kendall tau unavailable'
+                              ? `Rank correlation: ${kendallTau.toFixed(2)}`
+                              : 'Rank correlation unavailable'
                             return (
                               <MantineTooltip label={label} withArrow>
                                 <Text span fz="sm" c="dimmed">{(fitQuality * 100).toFixed(0)}%</Text>
@@ -243,8 +243,8 @@ export function WeeklyData({ data, viewMode, analysisWeeks, unit }: WeeklyDataPr
       {data.monotony_strain && data.monotony_strain.weekly.length > 0 && (
         <Paper withBorder p="md">
           <Group gap={6} mb="xs" wrap="nowrap">
-            <Text fw={500}>Foster Monotony &amp; Strain</Text>
-            <ChartLabel text="Monotony is how uniform daily load is. Above 2.0 is flagged." />
+            <Text fw={500}>Monotony &amp; Strain</Text>
+            <ChartLabel text="How uniform daily load is across the week. Above 2.0 is flagged." />
           </Group>
           {viewMode === 'raw' ? (
             <Box style={{ overflowX: 'auto' }}>
@@ -253,7 +253,6 @@ export function WeeklyData({ data, viewMode, analysisWeeks, unit }: WeeklyDataPr
                   <Table.Tr>
                     <Table.Th>Week Start</Table.Th>
                     <Table.Th ta="right">Monotony</Table.Th>
-                    <Table.Th ta="right">Raw</Table.Th>
                     <Table.Th ta="right">Strain</Table.Th>
                     <Table.Th ta="right" visibleFrom="sm">Strain Index</Table.Th>
                     <Table.Th ta="right" visibleFrom="sm">Days</Table.Th>
@@ -271,14 +270,13 @@ export function WeeklyData({ data, viewMode, analysisWeeks, unit }: WeeklyDataPr
                           {row.partial && <Badge ml="xs" color="gray" variant="light" size="xs">partial {row.days_observed ?? '?'}/7 days</Badge>}
                         </Table.Td>
                         <Table.Td ta="right" c={monotonyColor(row)}>{row.monotony.toFixed(2)}</Table.Td>
-                        <Table.Td ta="right">{typeof row.monotony_raw === 'number' ? row.monotony_raw.toFixed(2) : '--'}</Table.Td>
                         <Table.Td ta="right">{row.strain.toFixed(1)}</Table.Td>
                         <Table.Td ta="right" visibleFrom="sm">{typeof row.strain_index === 'number' ? row.strain_index.toFixed(2) : '--'}</Table.Td>
                         <Table.Td ta="right" visibleFrom="sm">{row.nonzero_training_days ?? '--'}</Table.Td>
                         <Table.Td ta="right" visibleFrom="sm">
                           <Group gap="xs" wrap="wrap" justify="flex-end">
                             {row.flags.length > 0 ? row.flags.map(flag => (
-                              <Badge key={flag} color="yellow" variant="light" size="sm">{flag}</Badge>
+                              <Badge key={flag} color="yellow" variant="light" size="sm">{flag.replace(/_/g, ' ').replace(/^\w/, ch => ch.toUpperCase())}</Badge>
                             )) : <Text span fz="sm" c="dimmed">--</Text>}
                           </Group>
                         </Table.Td>
@@ -301,18 +299,14 @@ export function WeeklyData({ data, viewMode, analysisWeeks, unit }: WeeklyDataPr
                       </Group>
                       <Group gap="xs" wrap="wrap">
                         {row.flags.length > 0 ? row.flags.map(flag => (
-                          <Badge key={flag} color="yellow" variant="light" size="sm">{flag}</Badge>
+                          <Badge key={flag} color="yellow" variant="light" size="sm">{flag.replace(/_/g, ' ').replace(/^\w/, ch => ch.toUpperCase())}</Badge>
                         )) : <Text span fz="xs" c="dimmed">No flags</Text>}
                       </Group>
                     </Group>
-                    <SimpleGrid cols={4} spacing="xs">
+                    <SimpleGrid cols={3} spacing="xs">
                       <Stack gap={0} ta="center">
                         <Text fz="xs" c="dimmed">Monotony</Text>
                         <Text fz="sm" fw={500} c={monotonyColor(row)}>{row.monotony.toFixed(2)}</Text>
-                      </Stack>
-                      <Stack gap={0} ta="center">
-                        <Text fz="xs" c="dimmed">Raw</Text>
-                        <Text fz="sm" fw={500}>{typeof row.monotony_raw === 'number' ? row.monotony_raw.toFixed(2) : '--'}</Text>
                       </Stack>
                       <Stack gap={0} ta="center">
                         <Text fz="xs" c="dimmed">Strain</Text>

@@ -7,12 +7,12 @@ import { formatDisplayWeight } from '@/utils/units'
 export function E1rmSummary({ e1rm, unit }: { e1rm: WeeklyAnalysis['e1rm']; unit: Unit }) {
   const lifts = [['squat', 'Squat'], ['bench', 'Bench'], ['deadlift', 'Deadlift']] as const
   const metrics = [
-    ['best_in_window', 'Best set in selected window'],
-    ['baseline_p90', '42-day baseline (P90)'],
+    ['best_in_window', 'Best'],
+    ['baseline_p90', 'Baseline'],
   ] as const
   return (
     <Paper withBorder p="md" className="if-card">
-      <Group gap="xs" mb="xs"><Dumbbell size={18} /><Text fw={500}>Estimated 1 Rep Maxes</Text></Group>
+      <Group gap="xs" mb="xs"><Dumbbell size={18} /><Text fw={500}>Estimated 1RM</Text></Group>
       <Stack gap="sm">
         {metrics.map(([key, label]) => (
           <Stack key={key} gap={4}>

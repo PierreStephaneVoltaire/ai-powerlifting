@@ -129,7 +129,7 @@ export function AiAnalysis({ effectiveWeeks, weeksMode, readOnly = false, viewAt
               <Text fw={500}>Exercise ROI Correlation</Text>
               {corrReport && (
                 <Badge color={corrReport.cached ? 'blue' : 'green'} variant="light" size="sm">
-                  {corrReport.cached ? `Cached ${corrReport.generated_at ? new Date(corrReport.generated_at).toLocaleDateString() : ''}` : corrReport.cache_miss ? 'Not generated' : 'Just generated'}
+                  {corrReport.cached ? `Saved ${corrReport.generated_at ? new Date(corrReport.generated_at).toLocaleDateString() : ''}` : corrReport.cache_miss ? 'Not generated' : 'Just generated'}
                 </Badge>
               )}
             </Group>
@@ -217,7 +217,7 @@ export function AiAnalysis({ effectiveWeeks, weeksMode, readOnly = false, viewAt
               <Text fw={500}>Program Evaluation</Text>
               {evalReport && (
                 <Badge color={evalReport.cached ? 'blue' : 'green'} variant="light" size="sm">
-                  {evalReport.cached ? `Cached ${evalReport.generated_at ? new Date(evalReport.generated_at).toLocaleDateString() : ''}` : evalReport.cache_miss ? 'Not generated' : 'Just generated'}
+                  {evalReport.cached ? `Saved ${evalReport.generated_at ? new Date(evalReport.generated_at).toLocaleDateString() : ''}` : evalReport.cache_miss ? 'Not generated' : 'Just generated'}
                 </Badge>
               )}
               {evalReport?.stance && !evalReport.cache_miss && (

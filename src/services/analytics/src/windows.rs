@@ -189,7 +189,18 @@ pub fn build(program: &ProgramData, as_of: NaiveDate) -> Result<Windows, Error> 
         })
         .filter_map(|session| session.week_number)
         .collect();
-    let current_week = due.into_iter().max().unwrap_or(calculated);
+    let latest_logged = program
+        .sessions
+        .iter()
+        .filter(in_current)
+        .filter(|session| session.date.is_some_and(|date| date <= as_of))
+        .filter_map(|session| session.week_number)
+        .max();
+    let current_week = due
+        .into_iter()
+        .max()
+        .or(latest_logged)
+        .unwrap_or(calculated);
 
     let mut windows = Windows::new();
     for key in ALL_WINDOWS {
@@ -219,13 +230,15 @@ pub fn build(program: &ProgramData, as_of: NaiveDate) -> Result<Windows, Error> 
         if let Some(latest) = labelled.last().filter(|latest| **latest > end) {
             end = *latest;
         }
+        let bounded_end = end.min(as_of);
+        let bounded_start = start.max(start_date).min(bounded_end);
         windows.insert(
             key,
             Window {
                 key,
                 label: key.label().to_owned(),
-                start: start.max(start_date).to_string(),
-                end: end.to_string(),
+                start: bounded_start.to_string(),
+                end: bounded_end.to_string(),
                 week_start: first,
                 week_end: last,
                 weeks: (last - first + 1).max(1),

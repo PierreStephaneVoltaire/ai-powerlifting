@@ -60,3 +60,66 @@ fn baseline_uses_one_best_per_lift_per_session() {
     let baseline = p90_baseline(&references, 42, reference);
     assert_eq!(baseline.get(Lift::Bench), Some(100.0));
 }
+
+#[test]
+fn rpe_table_handles_deload_rpe_five_and_weekly_grouping_keeps_full_week_together() {
+    use pl_analytics::calc::Env;
+    use pl_analytics::model::{Glossary, ProgramData};
+    use pl_analytics::sections::{self, Params};
+
+    let at_6 = RpeTable::Rts.percent(5, 6.0).unwrap();
+    let at_55 = RpeTable::Rts.percent(5, 5.5).unwrap();
+    let at_5 = RpeTable::Rts.percent(5, 5.0).unwrap();
+    assert!(at_5 < at_55 && at_55 < at_6);
+
+    let sessions = vec![
+        Session::from_value(json!({
+            "date": "2026-11-23",
+            "week_number": 7,
+            "block": "current",
+            "completed": true,
+            "exercises": [{"name": "Deadlift", "sets": 1, "reps": 5, "kg": 156.5, "rpe": 7.5}]
+        })),
+        Session::from_value(json!({
+            "date": "2026-11-26",
+            "week_number": 7,
+            "block": "current",
+            "completed": true,
+            "exercises": [{"name": "Bench Press", "sets": 1, "reps": 5, "kg": 93.0, "rpe": 8.5}]
+        })),
+        Session::from_value(json!({
+            "date": "2026-11-27",
+            "week_number": 7,
+            "block": "current",
+            "completed": true,
+            "exercises": [{"name": "Squat", "sets": 1, "reps": 5, "kg": 147.4, "rpe": 8.0}]
+        })),
+    ];
+    let program = ProgramData::from_value(
+        &json!({"meta": {"program_start": "2026-10-06", "current_body_weight_kg": 78.0, "sex": "male"}}),
+        sessions,
+    );
+    let glossary = Glossary::default();
+    let env = Env {
+        today: NaiveDate::from_ymd_opt(2026, 11, 29).unwrap(),
+        glossary: &glossary,
+    };
+    let params = Params {
+        weeks: 7,
+        block: Some("current".to_owned()),
+        window_start: Some("2026-10-06".to_owned()),
+        window_end: Some("2026-11-29".to_owned()),
+        ref_date: Some("2026-11-29".to_owned()),
+        week_start: Some(1),
+        week_end: Some(7),
+        ..Params::default()
+    };
+    let overview = sections::compute(env, &program, "overview", &params).unwrap();
+    let weekly = overview["e1rm"]["weekly"].as_array().unwrap();
+    assert_eq!(weekly.len(), 1);
+    assert_eq!(weekly[0]["week"], 7);
+    assert_eq!(weekly[0]["date"], "2026-11-27");
+    assert!(weekly[0]["squat"].is_number());
+    assert!(weekly[0]["bench"].is_number());
+    assert!(weekly[0]["deadlift"].is_number());
+}

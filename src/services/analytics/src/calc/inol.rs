@@ -10,8 +10,8 @@ use crate::util::{clamp, median, round};
 
 const EPSILON: f64 = 0.02;
 const INTENSITY_CEILING: f64 = 0.995;
-const COEFFICIENT_MIN: f64 = 0.80;
-const COEFFICIENT_MAX: f64 = 1.30;
+const COEFFICIENT_MIN: f64 = 0.50;
+const COEFFICIENT_MAX: f64 = 2.00;
 const HRISTOV_REFERENCE: Bounds = Bounds {
     low: 2.0,
     high: 3.0,
@@ -53,14 +53,14 @@ pub struct Coefficient {
 pub fn stimulus_coefficient(profiles: &[LiftProfile], lift: Lift) -> Coefficient {
     profile_for(profiles, lift)
         .and_then(|profile| profile.stimulus_coefficient)
-        .filter(|value| (COEFFICIENT_MIN..=COEFFICIENT_MAX).contains(value))
+        .filter(|value| value.is_finite() && *value > 0.0)
         .map_or(
             Coefficient {
                 value: 1.0,
                 source: "default",
             },
             |value| Coefficient {
-                value: round(value, 2),
+                value: round(value.clamp(COEFFICIENT_MIN, COEFFICIENT_MAX), 2),
                 source: "profile",
             },
         )
@@ -102,14 +102,17 @@ fn phase_multiplier(phase: Option<&Phase>, effective_week: Option<usize>) -> f64
         0.45
     } else if text.contains("taper") || text.contains("peak") {
         0.65
-    } else if text.contains("overreach") || phase.target_rpe_max.unwrap_or(0.0) >= 9.0 {
+    } else if text.contains("overreach")
+        || (phase.target_rpe_min.unwrap_or(0.0) >= 8.5
+            && phase.target_rpe_max.unwrap_or(0.0) >= 9.5)
+    {
         1.25
     } else if text.contains("hypertrophy")
         || text.contains("volume")
         || text.contains("accumulation")
     {
         1.10
-    } else if text.contains("strength") {
+    } else if text.contains("strength") || text.contains("strenght") {
         1.00
     } else if effective_week.is_some_and(|week| week <= 2) {
         0.70

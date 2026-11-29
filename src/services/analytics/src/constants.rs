@@ -56,9 +56,30 @@ impl RpeTable {
     }
 
     pub fn percent(self, reps: i64, rpe: f64) -> Option<f64> {
-        LOADED.rpe_tables[self.key()]
-            .get(&format!("{reps}-{rpe}"))
-            .copied()
+        if !rpe.is_finite() || rpe <= 0.0 {
+            return None;
+        }
+        let snapped = (rpe * 2.0).round() / 2.0;
+        let table = &LOADED.rpe_tables[self.key()];
+        let lookup = |value: f64| {
+            let key = if value.fract() == 0.0 {
+                format!("{reps}-{}", value as i64)
+            } else {
+                format!("{reps}-{value}")
+            };
+            table.get(&key).copied()
+        };
+        if let Some(pct) = lookup(snapped) {
+            return Some(pct);
+        }
+        if (5.0..6.0).contains(&snapped) {
+            let at_6 = lookup(6.0)?;
+            let at_65 = lookup(6.5)?;
+            let step = (at_65 - at_6).max(0.0);
+            let pct = at_6 - step * ((6.0 - snapped) / 0.5);
+            return (pct > 0.0).then_some(pct);
+        }
+        None
     }
 }
 

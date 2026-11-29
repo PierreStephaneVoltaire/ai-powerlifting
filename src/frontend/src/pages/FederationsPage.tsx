@@ -712,7 +712,7 @@ function YearEditor(props: YearEditorProps) {
             size="xs"
             variant="light"
             onClick={onAddIpfWeightClassSet}
-            title="Seed one row per default IPF weight class for both male and female"
+            title="Add default IPF weight classes for both male and female"
           >
             Add IPF weight class set
           </Button>
@@ -746,7 +746,7 @@ function EntriesEditor(props: EntriesEditorProps) {
   if (entries.length === 0) {
     return (
       <Text size="sm" c="dimmed" mt="sm">
-        No standards yet. Use the buttons above to add a single standard or seed the IPF weight class set.
+        No standards yet. Use the buttons above to add a single standard or populate the default IPF weight classes.
       </Text>
     )
   }

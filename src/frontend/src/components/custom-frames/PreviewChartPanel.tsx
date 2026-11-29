@@ -11,10 +11,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { FrameExecutionResult } from '@/api/customFrames'
+import type { FrameExecutionResult, ParameterSpec } from '@/api/customFrames'
+import { formatRpeTable, formatSummaryKey } from './labels'
 
 interface PreviewChartPanelProps {
   result: FrameExecutionResult | null
+  parameters: ParameterSpec[]
 }
 
 const TOOLTIP_STYLE = {
@@ -34,7 +36,15 @@ function formatMetric(value: number | null | undefined, suffix = ''): string {
   return `${value.toFixed(3)}${suffix}`
 }
 
-export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
+export function PreviewChartPanel({ result, parameters }: PreviewChartPanelProps) {
+  const paramLabelMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const param of parameters) {
+      map.set(param.name, param.label)
+    }
+    return map
+  }, [parameters])
+
   const chartData = useMemo(() => {
     if (!result) return []
     const band = result.sensitivity?.band ?? []
@@ -55,10 +65,10 @@ export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
     return (
       <Paper withBorder p="lg" className="if-card">
         <Stack align="center" gap="xs" py="md">
-          <Text fw={500}>No Tier-1 preview yet</Text>
+          <Text fw={500}>No preview yet</Text>
           <Text fz="xs" c="dimmed" ta="center" maw={460}>
-            Fork a built-in starter formula or adjust the formula settings above, then click Run Preview
-            to evaluate it in the Rust Lambda runner over your training data.
+            Pick a built-in starter or adjust the formula settings above, then click Preview Metric
+            to calculate it from your training history.
           </Text>
         </Stack>
       </Paper>
@@ -72,13 +82,9 @@ export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
     <Paper withBorder p="md" className="if-card">
       <Stack gap="md">
         <Group justify="space-between" wrap="wrap">
+          <Text fw={600}>Live Preview</Text>
           <Group gap="xs">
-            <Text fw={600}>Tier-1 Live Preview</Text>
-            <Badge size="xs" variant="light" color="blue">{result.execution_ms.toFixed(0)} ms</Badge>
-            <Badge size="xs" variant="outline" color="gray">hash {result.definition_hash.slice(0, 10)}</Badge>
-          </Group>
-          <Group gap="xs">
-            <Badge size="xs" variant="light" color="teal">RPE table: {result.rpe_table}</Badge>
+            <Badge size="xs" variant="light" color="teal">RPE table: {formatRpeTable(result.rpe_table)}</Badge>
             <Badge size="xs" variant="light" color="gray">
               {result.row_counts?.sets ?? 0} sets · {result.row_counts?.weekly_loads ?? 0} weeks
             </Badge>
@@ -89,7 +95,7 @@ export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
           <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
             {summaryEntries.map(([key, value]) => (
               <Paper key={key} withBorder p="xs" radius="sm">
-                <Text fz={11} c="dimmed" tt="uppercase">{key.replace(/_/g, ' ')}</Text>
+                <Text fz={11} c="dimmed" tt="uppercase">{formatSummaryKey(key)}</Text>
                 <Text fw={700} fz="lg">
                   {typeof value === 'number' ? value.toFixed(2) : String(value ?? '—')}
                 </Text>
@@ -101,7 +107,7 @@ export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
         <Box h={300}>
           {chartData.length === 0 ? (
             <Stack align="center" justify="center" h="100%">
-              <Text fz="sm" c="dimmed">Frame returned zero series points for current training records.</Text>
+              <Text fz="sm" c="dimmed">Not enough logged training data yet to chart this metric.</Text>
             </Stack>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -138,24 +144,24 @@ export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
           <Paper withBorder p="sm" radius="sm">
             <Text fw={600} fz="xs" tt="uppercase" c="dimmed" mb="xs">
-              Quick Single-Athlete Next-Week Check (delta e1RM%)
+              Next-Week Strength Check
             </Text>
             {corr.status !== 'ok' ? (
               <Text fz="xs" c="dimmed">
-                Need at least 4 aligned weeks with completed sets ({corr.sample_size} found).
+                Need at least 4 weeks with completed working sets ({corr.sample_size} found).
               </Text>
             ) : (
               <SimpleGrid cols={3} spacing="xs">
                 <Stack gap={0}>
-                  <Text fz={11} c="dimmed">Spearman rho</Text>
+                  <Text fz={11} c="dimmed">Rank correlation</Text>
                   <Text fw={700} fz="md">{formatMetric(corr.spearman_rho)}</Text>
                 </Stack>
                 <Stack gap={0}>
-                  <Text fz={11} c="dimmed">Pearson r</Text>
+                  <Text fz={11} c="dimmed">Linear correlation</Text>
                   <Text fw={700} fz="md">{formatMetric(corr.pearson_r)}</Text>
                 </Stack>
                 <Stack gap={0}>
-                  <Text fz={11} c="dimmed">Hit Rate</Text>
+                  <Text fz={11} c="dimmed">Direction accuracy</Text>
                   <Text fw={700} fz="md">
                     {corr.next_week_hit_rate !== null ? `${(corr.next_week_hit_rate * 100).toFixed(1)}%` : 'N/A'}
                   </Text>
@@ -166,23 +172,23 @@ export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
 
           <Paper withBorder p="sm" radius="sm">
             <Text fw={600} fz="xs" tt="uppercase" c="dimmed" mb="xs">
-              Parameter Sensitivity Impacts (±{Math.round((result.sensitivity?.delta ?? 0.1) * 100)}%)
+              Slider Sensitivity (±{Math.round((result.sensitivity?.delta ?? 0.1) * 100)}%)
             </Text>
             {!result.sensitivity || result.sensitivity.parameter_impacts.length === 0 ? (
-              <Text fz="xs" c="dimmed">Enable sensitivity sweep to measure parameter perturbation.</Text>
+              <Text fz="xs" c="dimmed">Turn on the sensitivity band to see how sensitive this metric is to small slider changes.</Text>
             ) : (
               <Table fz="xs" horizontalSpacing="xs" verticalSpacing={4}>
                 <Table.Thead>
                   <Table.Tr>
-                    <Table.Th>Parameter</Table.Th>
-                    <Table.Th>Perturbed Range</Table.Th>
-                    <Table.Th>Max Shift</Table.Th>
+                    <Table.Th>Slider</Table.Th>
+                    <Table.Th>Tested Range</Table.Th>
+                    <Table.Th>Max Change</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
                   {result.sensitivity.parameter_impacts.map((imp) => (
                     <Table.Tr key={imp.parameter}>
-                      <Table.Td>{imp.parameter}</Table.Td>
+                      <Table.Td>{paramLabelMap.get(imp.parameter) ?? imp.parameter.replace(/_/g, ' ')}</Table.Td>
                       <Table.Td>{imp.low_value.toFixed(2)} – {imp.high_value.toFixed(2)}</Table.Td>
                       <Table.Td>{imp.max_abs_shift.toFixed(3)}</Table.Td>
                     </Table.Tr>

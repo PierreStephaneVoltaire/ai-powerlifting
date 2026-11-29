@@ -272,12 +272,12 @@ export function PeakingTimeline({ data }: PeakingTimelineProps) {
 
           {!data.peak_date && data.closest_peak_date && (
             <Text fz="xs" c="dimmed">
-              Closest projected peak, not true peaking-window entry.
+              Closest projected peak (outside target peak window).
             </Text>
           )}
           {typeof data.future_unresolved_sets === 'number' && data.future_unresolved_sets > 0 && (
             <Text fz="xs" c="dimmed">
-              {data.future_unresolved_sets} future planned sets could not be resolved into load.
+              {data.future_unresolved_sets} upcoming sets are missing target weights.
             </Text>
           )}
           <Text fz="xs" c="dimmed">

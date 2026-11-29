@@ -86,10 +86,12 @@ impl<'a> Context<'a> {
                 None => program.sessions.iter().collect(),
             };
         let window_end = params.window_end.clone().filter(|text| !text.is_empty());
-        let end = match (&window_end, &params.ref_date) {
-            (Some(text), _) => date_of(text)?,
-            (None, Some(text)) if !text.is_empty() => date_of(text)?,
-            _ => env.today,
+        let ref_date = params.ref_date.as_deref().filter(|text| !text.is_empty());
+        let end = match (&window_end, ref_date) {
+            (Some(win), Some(reference)) => date_of(win)?.min(date_of(reference)?),
+            (Some(text), None) => date_of(text)?,
+            (None, Some(text)) => date_of(text)?,
+            (None, None) => env.today,
         };
         let week = current_week(&program_start, &sessions, end);
         let resolved_block = scope.resolve(params.block.as_deref().unwrap_or_default());
@@ -207,7 +209,15 @@ impl<'a> Context<'a> {
         }
         let competitions: Vec<&crate::model::Competition> = program.competitions.iter().collect();
         let from_competitions = e1rm::from_competitions(&competitions, end);
-        let from_sessions = e1rm::from_sessions(&full_history, 42, end);
+        let mut from_sessions = e1rm::from_sessions(&full_history, 42, end);
+        if from_sessions.is_empty()
+            && let Some(latest_completed) = completed.iter().filter_map(|session| session.date).max()
+        {
+            from_sessions = e1rm::from_sessions(&full_history, 42, latest_completed);
+        }
+        if from_sessions.is_empty() {
+            from_sessions = e1rm::window_bests(&completed);
+        }
         let (maxes, method) = if !params.provided_maxes.is_empty() {
             (params.provided_maxes, "provided")
         } else if !from_competitions.is_empty() {

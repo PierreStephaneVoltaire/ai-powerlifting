@@ -27,6 +27,7 @@
     "sessions": "Séances",
     "designer": "Concepteur",
     "analysis": "Analyse",
+    "customFrames": "Métriques personnalisées",
     "log": "Journal",
     "tools": "Outils",
     "profile": "Profil",
@@ -108,7 +109,7 @@
     "bulkEstimate_other": "Estimer {{label}} pour {{count}} exercices manquants ? Cela lancera {{calls}} lots IA.",
     "bulkReestimate_one": "Réestimer {{label}} pour {{count}} exercice ? Cela lancera {{calls}} lot IA et remplacera {{overwrites}}.",
     "bulkReestimate_other": "Réestimer {{label}} pour {{count}} exercices ? Cela lancera {{calls}} lots IA et remplacera {{overwrites}}.",
-    "regenerateAnalysis": "Recalculer l'analyse hebdomadaire depuis zéro ? Les valeurs en cache seront effacées.",
+    "regenerateAnalysis": "Recalculer l'analyse hebdomadaire depuis zéro ? Les calculs enregistrés pour cette période seront actualisés.",
     "revokeAccess": "Retirer l'accès {{role}} de {{name}} ?"
   },
   "session": {

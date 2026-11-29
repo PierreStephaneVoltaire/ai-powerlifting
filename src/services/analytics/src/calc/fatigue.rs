@@ -565,7 +565,7 @@ pub fn fatigue_index(
 ) -> Computed<FatigueIndex> {
     let reference = window.reference.unwrap_or(env.today);
     let end = match window.end {
-        Some(text) => parse_date(text).unwrap_or(reference),
+        Some(text) => parse_date(text).unwrap_or(reference).min(reference),
         None => reference,
     };
     let start = match window.start {
@@ -798,7 +798,13 @@ pub fn fatigue_index(
     let window_rows: Vec<(i64, &WeekFi)> = (start_week..=end_week)
         .filter_map(|week| weekly.get(&week).map(|row| (week, row)))
         .collect();
-    let Some((_, latest)) = window_rows.last().copied() else {
+    let Some((latest_week, latest)) = window_rows
+        .iter()
+        .rev()
+        .copied()
+        .find(|(week, _)| by_week.get(week).is_some_and(|members| !members.is_empty()))
+        .or_else(|| window_rows.last().copied())
+    else {
         return Computed::insufficient("No data in selected window");
     };
     let half_life = clamp(window_week_count as f64 / 2.0, 1.0, 4.0);
@@ -819,8 +825,31 @@ pub fn fatigue_index(
         .iter()
         .map(|(_, row)| row.score)
         .fold(f64::MIN, f64::max);
-    let latest_fi = latest.score;
     let mut components = latest.components.clone();
+    let mut latest_fi = latest.score;
+    let mut latest_confidence = latest.confidence;
+    if latest_week < end_week {
+        let live_reservoir = reservoir_stress(&series, end);
+        let chronic = live_reservoir.composite;
+        components.chronic_load_stress = round(chronic, 3);
+        components.reservoir_stress = round(chronic, 3);
+        components.reservoir_dimension_stress = live_reservoir.dimensions;
+        components.reservoir_max_dimension_stress = live_reservoir.max_dimension;
+        components.reservoir_weighted_stress = live_reservoir.weighted;
+        components.fatigue_context_days_used = live_reservoir.context_days_used;
+        latest_confidence = live_reservoir.confidence;
+        latest_fi = clamp(
+            0.10 * components.failure_stress
+                + 0.12 * components.acute_spike_stress
+                + 0.15 * components.rpe_stress
+                + 0.34 * chronic
+                + 0.10 * components.overload_streak
+                + 0.10 * components.intensity_density_stress
+                + 0.09 * components.monotony_stress,
+            0.0,
+            1.0,
+        );
+    }
     components.latest_week_fi = round(latest_fi, 3);
     components.window_mean_fi = round(window_mean, 3);
     components.window_peak_fi = round(window_peak, 3);
@@ -829,7 +858,7 @@ pub fn fatigue_index(
         .keys()
         .filter(|week| **week < start_week)
         .count();
-    components.fatigue_context_confidence = latest.confidence;
+    components.fatigue_context_confidence = latest_confidence;
     components.current_state_fi = round(latest_fi, 3);
     components.window_weighted_fi = round(final_fi, 3);
     let score = round(latest_fi, 3);

@@ -1,4 +1,4 @@
-import { Accordion, Anchor, Badge, Box, Group, Paper, Stack, Text } from '@mantine/core'
+import { Accordion, Anchor, Badge, Group, Paper, Stack, Text } from '@mantine/core'
 import { AlertTriangle } from 'lucide-react'
 import type { AnalyticsAlert } from '@/api/analytics'
 
@@ -9,13 +9,13 @@ const SEVERITY_META: Record<AnalyticsAlert['severity'], { color: string; label: 
 }
 
 const SOURCE_LABELS: Record<AnalyticsAlert['source'], string> = {
-  acwr: 'ACWR',
+  acwr: 'Workload Ratio',
   fatigue: 'Fatigue',
   readiness: 'Readiness',
   projection: 'Projection',
   specificity: 'Specificity',
-  banister: 'Banister',
-  decoupling: 'Decoupling',
+  banister: 'Fitness & Form',
+  decoupling: 'Strength vs Fatigue',
   monotony: 'Monotony',
 }
 
@@ -28,6 +28,39 @@ const SOURCE_FORMULAS: Partial<Record<AnalyticsAlert['source'], string>> = {
   banister: 'banister_ffm',
   decoupling: 'decoupling',
   monotony: 'monotony_strain',
+}
+
+const DETAIL_KEY_LABELS: Record<string, string> = {
+  fatigue_index: 'Fatigue index',
+  previous_window: 'Previous window',
+  delta: 'Change',
+  acwr_composite: 'Composite ratio',
+  phase_intent: 'Phase intent',
+  readiness_score: 'Readiness score',
+  tsb: 'Form (TSB)',
+  ctl: 'Fitness (CTL)',
+  atl: 'Fatigue (ATL)',
+  monotony: 'Monotony',
+  strain_index: 'Strain index',
+  narrow: 'Narrow specificity',
+  broad: 'Broad specificity',
+  expected_narrow: 'Expected narrow',
+  expected_broad: 'Expected broad',
+  weeks_to_comp: 'Weeks to meet',
+}
+
+function formatAlertDetail(raw: string): string {
+  const parts = raw.split(',').map(part => part.trim()).filter(Boolean)
+  if (parts.length === 0) return raw
+  const formatted = parts.map((part) => {
+    const eqIndex = part.indexOf('=')
+    if (eqIndex <= 0) return part
+    const key = part.slice(0, eqIndex).trim()
+    const value = part.slice(eqIndex + 1).trim()
+    const label = DETAIL_KEY_LABELS[key] ?? key.replace(/_/g, ' ').replace(/^\w/, ch => ch.toUpperCase())
+    return `${label}: ${value}`
+  })
+  return formatted.join(' · ')
 }
 
 interface AlertsStripProps {
@@ -50,7 +83,7 @@ export function AlertsStrip({ alerts }: AlertsStripProps) {
         <span className="if-pill if-pill-info">{alerts.length}</span>
       </Group>
       <Text fz="sm" c="dimmed" mb="md">
-        Deterministic coaching-language summaries derived from the analysis response.
+        Key signals and coaching notes from your recent training.
       </Text>
 
       <Accordion multiple variant="separated">
@@ -74,21 +107,18 @@ export function AlertsStrip({ alerts }: AlertsStripProps) {
               </Accordion.Control>
               <Accordion.Panel>
                 <Stack gap="xs">
-                  <Box
-                    component="pre"
+                  <Text
                     fz="xs"
+                    c="dimmed"
                     p="sm"
                     style={{
-                      margin: 0,
                       borderRadius: 'var(--mantine-radius-sm)',
                       background: 'var(--mantine-color-default-hover)',
-                      fontFamily: 'monospace',
-                      whiteSpace: 'pre-wrap',
                       wordBreak: 'break-word',
                     }}
                   >
-                    {alert.raw_detail}
-                  </Box>
+                    {formatAlertDetail(alert.raw_detail)}
+                  </Text>
                   {formulaId && (
                     <Anchor href={`#formula-${formulaId}`} fz="sm" fw={600}>
                       Open formula reference

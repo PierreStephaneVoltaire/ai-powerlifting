@@ -180,16 +180,16 @@ export default function RankingsPage() {
       </div>
 
       {datasetLoading && (
-        <Alert variant="light" color="blue" title="Dataset Loading" icon={<Clock size={16} />}>
+        <Alert variant="light" color="blue" title="Loading Rankings" icon={<Clock size={16} />}>
           <Group gap="sm">
             <Loader size="xs" />
-            <Text size="sm">The rankings dataset is loading in the background. This usually takes 1–2 minutes after a server restart. Retrying automatically...</Text>
+            <Text size="sm">Rankings data is loading in the background. This usually takes a minute or two — checking again automatically...</Text>
           </Group>
         </Alert>
       )}
 
       {datasetError && (
-        <Alert variant="light" color="red" title="Dataset Not Found" icon={<AlertCircle size={16} />}>
+        <Alert variant="light" color="red" title="Rankings Unavailable" icon={<AlertCircle size={16} />}>
           {datasetError}
         </Alert>
       )}

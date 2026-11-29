@@ -56,16 +56,16 @@ def _derive_verdict(
 
     if e1rm.get("status") != "ok":
         grade = "insufficient_data"
-        summary = "Insufficient weekly history to validate predictive signal on holdout weeks."
+        summary = "Not enough weekly history yet to measure how well this metric tracks next-week strength changes."
     elif (holdout_rho is not None and abs(holdout_rho) >= 0.25) and stability != "sensitive":
         grade = "promising"
-        summary = "Metric demonstrates measurable holdout rank association with next-week e1RM changes and stable prior sensitivity."
+        summary = "Tracks next-week e1RM changes consistently across recent training weeks and stays stable under exercise-estimate shifts."
     elif overall_rho is not None and abs(overall_rho) >= 0.15:
         grade = "weak_signal"
-        summary = "Metric shows modest historical association; monitor holdout drift before adopting for training adjustments."
+        summary = "Shows a modest link to past strength changes; keep monitoring recent weeks before basing training changes on it."
     else:
         grade = "noisy"
-        summary = "No consistent next-week predictive association detected on holdout split."
+        summary = "No consistent link to next-week strength changes found across recent training weeks."
 
     return {
         "grade": grade,

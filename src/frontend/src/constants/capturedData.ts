@@ -42,7 +42,7 @@ export const CAPTURED_DATA_ITEMS: CapturedDataItem[] = [
   {
     title: 'Body metrics, weight log & max history',
     description:
-      'Height, arm wingspan, leg length, body-fat range, sex, IPF age class, country/region, a dated bodyweight log, manual/session/competition maxes, and dated max history entries. Limb lengths and proportions give AI evaluations leverage context without forcing rigid assumptions into deterministic formulas.',
+      'Height, arm wingspan, leg length, body-fat range, sex, IPF age class, country/region, a dated bodyweight log, manual/session/competition maxes, and dated max history entries. Limb lengths and proportions give AI evaluations leverage context without forcing rigid assumptions into the math formulas.',
   },
   {
     title: 'Diet notes (averages only)',
@@ -60,13 +60,13 @@ export const CAPTURED_DATA_ITEMS: CapturedDataItem[] = [
       'Reusable program templates (phases, sessions, required maxes, lineage back to source blocks or spreadsheets, and AI evaluations), staged Excel workout/program import jobs with glossary resolution and conflict choices, and OpenPowerlifting comparative rankings.',
   },
   {
-    title: 'Profiles, roles & sharing (grants)',
+    title: 'Profiles, roles & sharing',
     description:
-      'Person roles (Athlete, Coach, Handler), public profile fields (handle, display name, avatar, bio, federations, approved profile tags), per-domain publication settings controlling what is publicly readable, competition-tied Coach and Handler grants, peer read grants, and private favorites.',
+      'Person roles (Athlete, Coach, Handler), public profile fields (handle, display name, avatar, bio, federations, approved profile tags), per-section publication settings controlling what is publicly readable, competition-tied Coach and Handler access, teammate view access, and private favorites.',
   },
   {
-    title: 'AI assistant & audit history',
+    title: 'AI assistant & change history',
     description:
-      'In-app and Discord assistant conversation history, approval-gated change proposals with structured diffs, and an append-only commit audit trail. The assistant never mutates training records without explicit user approval.',
+      'In-app and Discord assistant conversation history, reviewable change previews, and a saved history of applied edits. The assistant never changes training records without explicit user approval.',
   },
 ]

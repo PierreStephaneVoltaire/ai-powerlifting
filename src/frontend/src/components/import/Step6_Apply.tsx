@@ -80,7 +80,9 @@ export const Step6_Apply: React.FC<Props> = ({ pendingImport, overrides, onPrev,
         <Alert color="blue" title="Overrides applied">
           <List size="sm">
             {overrides.classificationOverride && (
-              <List.Item>Classification: {overrides.classificationOverride}</List.Item>
+              <List.Item>
+                Import type: {overrides.classificationOverride === 'template' ? 'Reusable template' : 'Dated workout log'}
+              </List.Item>
             )}
             {Object.keys(overrides.glossaryOverrides).length > 0 && (
               <List.Item>

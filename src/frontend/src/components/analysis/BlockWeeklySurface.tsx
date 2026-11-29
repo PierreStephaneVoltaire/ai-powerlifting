@@ -268,9 +268,11 @@ export function BlockWeeklySurface({
   )
   const bodyweightChangePerWeek = weightTrend && weightTrend.weeks > 0 ? weightTrend.change / weightTrend.weeks : null
 
+  const effectiveSex = sex ?? program?.meta?.sex ?? null
+
   const dotsTrend = useMemo(
-    () => buildStrengthTrend(bundle.weekly.e1rm, bodyweightEntries, sex, fallbackBodyweight),
-    [bodyweightEntries, bundle.weekly.e1rm, fallbackBodyweight, sex],
+    () => buildStrengthTrend(bundle.weekly.e1rm, bodyweightEntries, effectiveSex, fallbackBodyweight),
+    [bodyweightEntries, bundle.weekly.e1rm, effectiveSex, fallbackBodyweight],
   )
   const ipfGlTrend = dotsTrend?.ipfGlTrend
 
@@ -285,7 +287,7 @@ export function BlockWeeklySurface({
   return (
     <Stack gap="lg">
       <Group justify="space-between" wrap="wrap">
-        <Text fw={500}>Block Analysis Surface</Text>
+        <Text fw={500}>Block Analysis</Text>
         <SegmentedControl
           size="xs"
           value={viewMode}
@@ -317,19 +319,19 @@ export function BlockWeeklySurface({
         </Paper>
 
         <Paper withBorder p="md">
-          <Group gap="xs" mb="xs"><Activity size={18} /><Text fw={500}>{publicView && !bundle.block.isCurrent ? 'End Fatigue State' : 'Current Fatigue State'}</Text></Group>
+          <Group gap="xs" mb="xs"><Activity size={18} /><Text fw={500}>{publicView && !bundle.block.isCurrent ? 'End Fatigue' : 'Fatigue'}</Text></Group>
           <Stack gap={2}>
             <Text fz="2rem" fw={700} c={fatigueBadgeColor(bundle.weekly.fatigue_index)}>{bundle.weekly.fatigue_index !== null ? (bundle.weekly.fatigue_index * 100).toFixed(0) + '%' : 'N/A'}</Text>
-            <Text fz="sm" c="dimmed">{fatigueLabel(bundle.weekly.fatigue_index)} {publicView && !bundle.block.isCurrent ? 'end state' : 'current state'}</Text>
+            <Text fz="sm" c="dimmed">{fatigueLabel(bundle.weekly.fatigue_index)}</Text>
             <Group gap="xs" wrap="wrap">
-              {typeof bundle.weekly.fatigue_components?.window_mean_fi === 'number' && <Badge variant="light" color="blue">Window mean {(bundle.weekly.fatigue_components.window_mean_fi * 100).toFixed(0)}%</Badge>}
-              {typeof bundle.weekly.fatigue_components?.window_peak_fi === 'number' && <Badge variant="light" color="orange">Window peak {(bundle.weekly.fatigue_components.window_peak_fi * 100).toFixed(0)}%</Badge>}
+              {typeof bundle.weekly.fatigue_components?.window_mean_fi === 'number' && <Badge variant="light" color="blue">Avg {(bundle.weekly.fatigue_components.window_mean_fi * 100).toFixed(0)}%</Badge>}
+              {typeof bundle.weekly.fatigue_components?.window_peak_fi === 'number' && <Badge variant="light" color="orange">Peak {(bundle.weekly.fatigue_components.window_peak_fi * 100).toFixed(0)}%</Badge>}
             </Group>
             <Text fz="xs" c="dimmed" lh="lg">
               Failures: {((bundle.weekly.fatigue_components?.failure_stress ?? 0) * 100).toFixed(0)}%
               &middot; Spike: {((bundle.weekly.fatigue_components?.acute_spike_stress ?? 0) * 100).toFixed(0)}%
               &middot; RPE: {((bundle.weekly.fatigue_components?.rpe_stress ?? 0) * 100).toFixed(0)}%
-              &middot; Reservoir: {((bundle.weekly.fatigue_components?.chronic_load_stress ?? 0) * 100).toFixed(0)}%
+              &middot; Chronic: {((bundle.weekly.fatigue_components?.chronic_load_stress ?? 0) * 100).toFixed(0)}%
               &middot; Streak: {((bundle.weekly.fatigue_components?.overload_streak ?? 0) * 100).toFixed(0)}%
               &middot; Intensity: {((bundle.weekly.fatigue_components?.intensity_density_stress ?? 0) * 100).toFixed(0)}%
               &middot; Strain: {((bundle.weekly.fatigue_components?.monotony_stress ?? 0) * 100).toFixed(0)}%
@@ -342,13 +344,6 @@ export function BlockWeeklySurface({
                   </Badge>
                 ))}
               </Group>
-            )}
-            {bundle.weekly.fatigue_components?.fatigue_context_confidence && (
-              <Text fz="xs" c="dimmed" mt="xs">
-                Context: {typeof bundle.weekly.fatigue_components.fatigue_context_days_used === 'number'
-                  ? `${bundle.weekly.fatigue_components.fatigue_context_days_used}d`
-                  : `${bundle.weekly.fatigue_components.fatigue_context_weeks_used ?? 0}w`} ({bundle.weekly.fatigue_components.fatigue_context_confidence} confidence)
-              </Text>
             )}
           </Stack>
         </Paper>
@@ -364,7 +359,7 @@ export function BlockWeeklySurface({
 
       {bundle.weekly.ri_distribution && (
         <Paper withBorder p="md">
-          <Text fw={500} mb="sm">Relative Intensity Distribution</Text>
+          <Text fw={500} mb="sm">Intensity Distribution</Text>
           <SimpleGrid cols={3} mb="md">
             {(['heavy', 'moderate', 'light'] as const).map((bucket) => {
               const info = bundle.weekly.ri_distribution!.overall[bucket]
@@ -402,10 +397,9 @@ export function BlockWeeklySurface({
                   <Group gap="xs" mb="xs"><TrendingUp size={18} /><Text fw={500}>{proj.comp_name || 'Projected Total'}</Text></Group>
                   <Text fz="2rem" fw={700}>{formatDisplayWeight(proj.total || 0, unit)} {unit}</Text>
                   {proj.uncertainty_low != null && proj.uncertainty_high != null && (
-                    <Text fz="sm" c="dimmed">Uncertainty band {formatDisplayWeight(proj.uncertainty_low, unit)}–{formatDisplayWeight(proj.uncertainty_high, unit)} {unit}</Text>
+                    <Text fz="sm" c="dimmed">Range {formatDisplayWeight(proj.uncertainty_low, unit)}–{formatDisplayWeight(proj.uncertainty_high, unit)} {unit}</Text>
                   )}
                   <Text fz="sm" c="dimmed" mt="xs">Confidence: {((proj.confidence || 0) * 100).toFixed(0)}%{typeof proj.weeks_to_comp === 'number' && ` (${proj.weeks_to_comp.toFixed(1)} wks out)`}</Text>
-                  {proj.method && <Text fz="xs" c="dimmed">via {proj.method === 'session_estimated' ? 'session e1RM' : proj.method}</Text>}
                   {actualProjectedTotalKg !== null && proj.total !== null && (
                     <Text fz="xs" c={actualProjectedTotalKg - proj.total >= 0 ? 'green' : 'red'} mt={4}>
                       Actual: {formatDisplayWeight(actualProjectedTotalKg, unit)} {unit}
@@ -425,13 +419,13 @@ export function BlockWeeklySurface({
         <Paper withBorder p="md">
           <Group gap="xs" mb="sm">
             <TrendingUp size={18} />
-            <Text fw={500}>e1RM Progression &amp; DOTS Trend</Text>
+            <Text fw={500}>Strength &amp; DOTS Trend</Text>
             {dotsTrend.dotsChange !== null && <Badge color={dotsTrend.dotsChange >= 0 ? 'green' : 'red'} variant="light" ml="auto">{dotsTrend.dotsChange >= 0 ? '+' : ''}{dotsTrend.dotsChange} DOTS/wk</Badge>}
             {ipfGlTrend && <Badge color={ipfGlTrend.change >= 0 ? 'green' : 'red'} variant="light" ml="xs">{ipfGlTrend.change >= 0 ? '+' : ''}{ipfGlTrend.change} {getIpfGlModeLabel(ipfGlTrend.mode)} GL/wk</Badge>}
           </Group>
           <Table fz="sm">
             <Table.Thead><Table.Tr><Table.Th>W</Table.Th><Table.Th ta="right">Squat</Table.Th><Table.Th ta="right">Bench</Table.Th><Table.Th ta="right">Deadlift</Table.Th><Table.Th ta="right" visibleFrom="sm">Total</Table.Th><Table.Th ta="right">DOTS</Table.Th><Table.Th ta="right">IPF GL</Table.Th></Table.Tr></Table.Thead>
-            <Table.Tbody>{dotsTrend.rows.map((r) => <Table.Tr key={r.date}><Table.Td fw={500}>W{r.week}</Table.Td><Table.Td ta="right">{r.squat !== null ? formatDisplayWeight(r.squat, unit) : '--'}</Table.Td><Table.Td ta="right">{r.bench !== null ? formatDisplayWeight(r.bench, unit) : '--'}</Table.Td><Table.Td ta="right">{r.deadlift !== null ? formatDisplayWeight(r.deadlift, unit) : '--'}</Table.Td><Table.Td ta="right" fw={500} visibleFrom="sm">{r.total !== null ? formatDisplayWeight(r.total, unit) : '--'}</Table.Td><Table.Td ta="right" fw={700} c="blue">{r.dots?.toFixed(2) ?? '--'}</Table.Td><Table.Td ta="right">{r.ipfGl !== null && r.ipfGlMode !== null ? <Stack gap={0} align="flex-end"><Text span fw={700} fz="sm">{r.ipfGl.toFixed(2)}</Text><Text span fz="xs" c="dimmed">{getIpfGlModeLabel(r.ipfGlMode)}</Text></Stack> : <Text span fz="sm" c="dimmed">--</Text>}</Table.Td></Table.Tr>)}</Table.Tbody>
+            <Table.Tbody>{dotsTrend.rows.map((r) => <Table.Tr key={`${r.week}-${r.date}`}><Table.Td fw={500}>W{r.week}</Table.Td><Table.Td ta="right">{r.squat !== null ? formatDisplayWeight(r.squat, unit) : '--'}</Table.Td><Table.Td ta="right">{r.bench !== null ? formatDisplayWeight(r.bench, unit) : '--'}</Table.Td><Table.Td ta="right">{r.deadlift !== null ? formatDisplayWeight(r.deadlift, unit) : '--'}</Table.Td><Table.Td ta="right" fw={500} visibleFrom="sm">{r.total !== null ? formatDisplayWeight(r.total, unit) : '--'}</Table.Td><Table.Td ta="right" fw={700} c="blue">{r.dots?.toFixed(2) ?? '--'}</Table.Td><Table.Td ta="right">{r.ipfGl !== null && r.ipfGlMode !== null ? <Stack gap={0} align="flex-end"><Text span fw={700} fz="sm">{r.ipfGl.toFixed(2)}</Text><Text span fz="xs" c="dimmed">{getIpfGlModeLabel(r.ipfGlMode)}</Text></Stack> : <Text span fz="sm" c="dimmed">--</Text>}</Table.Td></Table.Tr>)}</Table.Tbody>
           </Table>
         </Paper>
       )}
@@ -479,7 +473,7 @@ export function BlockWeeklySurface({
             <Text fw={500}>Exercise ROI Correlation</Text>
             {correlationReport && (
               <Badge color={correlationReport.cached ? 'blue' : 'green'} variant="light" size="sm">
-                {correlationReport.cached ? `Cached ${correlationReport.generated_at ? new Date(correlationReport.generated_at).toLocaleDateString() : ''}` : correlationReport.cache_miss ? 'Not generated' : 'Just generated'}
+                {correlationReport.cached ? `Saved ${correlationReport.generated_at ? new Date(correlationReport.generated_at).toLocaleDateString() : ''}` : correlationReport.cache_miss ? 'Not generated' : 'Just generated'}
               </Badge>
             )}
           </Group>

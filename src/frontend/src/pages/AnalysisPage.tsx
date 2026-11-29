@@ -149,10 +149,12 @@ function getAnalysisWindow(
     .map((session) => session.date)
     .sort()
   const start = labelledDates.length && labelledDates[0] < calendarStart ? labelledDates[0] : calendarStart
-  const end = labelledDates.length && labelledDates[labelledDates.length - 1] > calendarEnd ? labelledDates[labelledDates.length - 1] : calendarEnd
+  const rawEnd = labelledDates.length && labelledDates[labelledDates.length - 1] > calendarEnd ? labelledDates[labelledDates.length - 1] : calendarEnd
+  const end = rawEnd > asOfDate ? asOfDate : rawEnd
+  const boundedStart = programStart && start < programStart ? programStart : start
 
   return {
-    start: programStart && start < programStart ? programStart : start,
+    start: boundedStart > end ? end : boundedStart,
     end,
     weekStart,
     weekEnd,
@@ -544,9 +546,17 @@ export default function AnalysisPage() {
     return banister.series.filter(point => point.date >= analysisWindowStartStr && point.date <= analysisWindowEndStr)
   }, [banister, analysisWindowEndStr, analysisWindowStartStr])
 
+  const fallbackBodyweight = useMemo(() => {
+    const latestSessionWeight = [...bodyweightSessions].reverse().find((session) => typeof session.body_weight_kg === 'number')?.body_weight_kg ?? null
+    const latestLogWeight = weightLog.length > 0 ? weightLog[weightLog.length - 1].kg : null
+    return latestSessionWeight ?? latestLogWeight ?? program?.meta?.current_body_weight_kg ?? null
+  }, [bodyweightSessions, program?.meta?.current_body_weight_kg, weightLog])
+
+  const effectiveSex = sex ?? program?.meta?.sex ?? null
+
   const dotsTrend = useMemo(
-    () => buildStrengthTrend(data?.e1rm, bodyweightEntries, sex),
-    [bodyweightEntries, data?.e1rm, sex],
+    () => buildStrengthTrend(data?.e1rm, bodyweightEntries, effectiveSex, fallbackBodyweight),
+    [bodyweightEntries, data?.e1rm, effectiveSex, fallbackBodyweight],
   )
   const ipfGlTrend = dotsTrend?.ipfGlTrend
 
@@ -681,15 +691,14 @@ export default function AnalysisPage() {
               </Button>
             </Group>
             <Text size="sm" c="red">{error}</Text>
-            {Object.keys(sectionStatuses).length > 0 && (
-              <Stack gap={2} mt="xs">
-                <Text size="xs" c="dimmed">Section statuses:</Text>
-                {Object.entries(sectionStatuses).map(([key, status]) => (
-                  <Text key={key} size="xs" ff="monospace">
-                    {key}: {status}
-                  </Text>
-                ))}
-              </Stack>
+            {Object.entries(sectionStatuses).some(([, status]) => status === 'error') && (
+              <Text size="xs" c="dimmed">
+                Sections affected:{' '}
+                {Object.entries(sectionStatuses)
+                  .filter(([, status]) => status === 'error')
+                  .map(([key]) => key.replace(/_/g, ' '))
+                  .join(', ')}
+              </Text>
             )}
           </Stack>
         </Paper>
@@ -740,22 +749,22 @@ export default function AnalysisPage() {
             <Paper withBorder p="md" className="if-card">
               <Group gap="xs" mb="xs">
                 <Activity size={18} />
-                <Text fw={500}>Current Fatigue State</Text>
+                <Text fw={500}>Fatigue</Text>
               </Group>
               <Stack gap={2}>
                 <Text fz="2rem" fw={700} c={fatigueBadgeColor(data.fatigue_index)}>
                   {data.fatigue_index !== null ? (data.fatigue_index * 100).toFixed(0) + '%' : 'N/A'}
                 </Text>
-                <Text fz="sm" c="dimmed">{fatigueLabel(data.fatigue_index)} current state</Text>
+                <Text fz="sm" c="dimmed">{fatigueLabel(data.fatigue_index)}</Text>
                 <Group gap="xs" wrap="wrap">
                   {typeof data.fatigue_components?.window_mean_fi === 'number' && (
                     <Badge variant="light" color="blue">
-                      Window mean {(data.fatigue_components.window_mean_fi * 100).toFixed(0)}%
+                      Avg {(data.fatigue_components.window_mean_fi * 100).toFixed(0)}%
                     </Badge>
                   )}
                   {typeof data.fatigue_components?.window_peak_fi === 'number' && (
                     <Badge variant="light" color="orange">
-                      Window peak {(data.fatigue_components.window_peak_fi * 100).toFixed(0)}%
+                      Peak {(data.fatigue_components.window_peak_fi * 100).toFixed(0)}%
                     </Badge>
                   )}
                 </Group>
@@ -763,7 +772,7 @@ export default function AnalysisPage() {
                   Failures: {((data.fatigue_components?.failure_stress ?? 0) * 100).toFixed(0)}%
                   &middot; Spike: {((data.fatigue_components?.acute_spike_stress ?? 0) * 100).toFixed(0)}%
                   &middot; RPE: {((data.fatigue_components?.rpe_stress ?? 0) * 100).toFixed(0)}%
-                  &middot; Reservoir: {((data.fatigue_components?.chronic_load_stress ?? 0) * 100).toFixed(0)}%
+                  &middot; Chronic: {((data.fatigue_components?.chronic_load_stress ?? 0) * 100).toFixed(0)}%
                   &middot; Streak: {((data.fatigue_components?.overload_streak ?? 0) * 100).toFixed(0)}%
                   &middot; Intensity: {((data.fatigue_components?.intensity_density_stress ?? 0) * 100).toFixed(0)}%
                   &middot; Strain: {((data.fatigue_components?.monotony_stress ?? 0) * 100).toFixed(0)}%
@@ -776,13 +785,6 @@ export default function AnalysisPage() {
                       </Badge>
                     ))}
                   </Group>
-                )}
-                {data.fatigue_components?.fatigue_context_confidence && (
-                  <Text fz="xs" c="dimmed" mt="xs">
-                    Context: {typeof data.fatigue_components.fatigue_context_days_used === 'number'
-                      ? `${data.fatigue_components.fatigue_context_days_used}d`
-                      : `${data.fatigue_components.fatigue_context_weeks_used ?? 0}w`} ({data.fatigue_components.fatigue_context_confidence} confidence)
-                  </Text>
                 )}
               </Stack>
             </Paper>
@@ -817,12 +819,10 @@ export default function AnalysisPage() {
                     &middot; RPE drift: {((data.readiness_score.components.rpe_drift ?? 0) * 100).toFixed(0)}%
                     &middot; Wellness: {((data.readiness_score.components.wellness ?? 0) * 100).toFixed(0)}%
                     &middot; Trend: {((data.readiness_score.components.performance_trend ?? 0) * 100).toFixed(0)}%
-                    &middot; BW deviation: {((data.readiness_score.components.bw_deviation ?? 0) * 100).toFixed(0)}%
+                    &middot; Bodyweight: {((data.readiness_score.components.bw_deviation ?? 0) * 100).toFixed(0)}%
                   </Text>
                   <Text fz="xs" c="dimmed">
-                    Confidence: overall {((data.readiness_score.readiness_confidence ?? 0) * 100).toFixed(0)}%
-                    {' '}| training {((data.readiness_score.training_readiness_confidence ?? 0) * 100).toFixed(0)}%
-                    {' '}| external {((data.readiness_score.external_readiness_confidence ?? 0) * 100).toFixed(0)}%
+                    Confidence: {((data.readiness_score.readiness_confidence ?? 0) * 100).toFixed(0)}%
                   </Text>
                 </Stack>
               ) : <Text fz="sm" c="dimmed">N/A</Text>}
@@ -840,7 +840,7 @@ export default function AnalysisPage() {
           {/* RI Distribution */}
           {data.ri_distribution && (
             <Paper withBorder p="md" className="if-card">
-              <Text fw={500} mb="sm">Relative Intensity Distribution</Text>
+              <Text fw={500} mb="sm">Intensity Distribution</Text>
               <SimpleGrid cols={3} mb="md">
                 {(['heavy', 'moderate', 'light'] as const).map(bucket => {
                   const info = data.ri_distribution!.overall[bucket]
@@ -905,13 +905,12 @@ export default function AnalysisPage() {
                     </Group>
                     <Text fz="2rem" fw={700}>{formatDisplayWeight(proj.total || 0, unit)} {unit}</Text>
                     {proj.uncertainty_low != null && proj.uncertainty_high != null && (
-                      <Text fz="sm" c="dimmed">Uncertainty band {formatDisplayWeight(proj.uncertainty_low, unit)}–{formatDisplayWeight(proj.uncertainty_high, unit)} {unit}</Text>
+                      <Text fz="sm" c="dimmed">Range {formatDisplayWeight(proj.uncertainty_low, unit)}–{formatDisplayWeight(proj.uncertainty_high, unit)} {unit}</Text>
                     )}
                     <Text fz="sm" c="dimmed" mt="xs">
                       Confidence: {((proj.confidence || 0) * 100).toFixed(0)}%
                       {typeof proj.weeks_to_comp === 'number' && ` (${proj.weeks_to_comp.toFixed(1)} wks out)`}
                     </Text>
-                    {proj.method && <Text fz="xs" c="dimmed">via {proj.method === 'session_estimated' ? 'session e1RM' : proj.method}</Text>}
                   </Paper>
                 ))}
               </SimpleGrid>
@@ -931,7 +930,7 @@ export default function AnalysisPage() {
             <Paper withBorder p="md" className="if-card">
               <Group gap="xs" mb="sm">
                 <TrendingUp size={18} />
-                <Text fw={500}>e1RM Progression &amp; DOTS Trend</Text>
+                <Text fw={500}>Strength &amp; DOTS Trend</Text>
                 {dotsTrend.dotsChange !== null && (
                   <Badge color={dotsTrend.dotsChange >= 0 ? 'green' : 'red'} variant="light" ml="auto">
                     {dotsTrend.dotsChange >= 0 ? '+' : ''}{dotsTrend.dotsChange} DOTS/wk
@@ -958,7 +957,7 @@ export default function AnalysisPage() {
                   </Table.Thead>
                   <Table.Tbody>
                     {dotsTrend.rows.map(r => (
-                      <Table.Tr key={r.date}>
+                      <Table.Tr key={`${r.week}-${r.date}`}>
                         <Table.Td fw={500}>W{r.week}</Table.Td>
                         <Table.Td ta="right">{r.squat !== null ? formatDisplayWeight(r.squat, unit) : '--'}</Table.Td>
                         <Table.Td ta="right">{r.bench !== null ? formatDisplayWeight(r.bench, unit) : '--'}</Table.Td>
@@ -980,9 +979,6 @@ export default function AnalysisPage() {
                   </Table.Tbody>
                 </Table>
               </Box>
-              <Text fz="xs" c="dimmed" mt="xs">
-                DOTS uses table-based session e1RM and nearest bodyweight. IPF GL uses Classic Powerlifting for full SBD weeks and Classic Bench for bench-only weeks.
-              </Text>
             </Paper>
           )}
 
