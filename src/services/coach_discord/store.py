@@ -101,7 +101,14 @@ class RegistrationStore:
     def create(self, registration: Registration) -> Registration:
         parameter_name = self._parameter_name(registration.webhook_id)
         self._store_token(parameter_name, registration.bot_token)
-        self.table.put_item(Item=self._item(registration, parameter_name), ConditionExpression=Attr("pk").not_exists())
+        try:
+            self.table.put_item(Item=self._item(registration, parameter_name), ConditionExpression=Attr("pk").not_exists())
+        except Exception:
+            try:
+                self.ssm.delete_parameter(Name=parameter_name)
+            except (BotoCoreError, ClientError) as err:
+                logger.warning("Discord token rollback failed for %s (%s)", registration.webhook_id, type(err).__name__)
+            raise
         return registration
 
     def get(self, webhook_id: str) -> Registration | None:

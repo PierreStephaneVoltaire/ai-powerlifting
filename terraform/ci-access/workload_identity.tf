@@ -1,8 +1,9 @@
 locals {
-  workload_identity_bucket = "powerlifting-workload-identity-${local.account}-ca-central-1"
-  workload_identity_issuer = "${local.workload_identity_bucket}.s3.ca-central-1.amazonaws.com"
-  workload_role_arn        = "arn:aws:iam::${local.account}:role/nolift-*"
-  worker_role_arn          = "arn:aws:iam::${local.account}:role/nolift-k3s-workers"
+  workload_identity_bucket          = "powerlifting-workload-identity-${local.account}-ca-central-1"
+  workload_identity_issuer          = "${local.workload_identity_bucket}.s3.ca-central-1.amazonaws.com"
+  workload_role_arn                 = "arn:aws:iam::${local.account}:role/nolift-*"
+  worker_role_arn                   = "arn:aws:iam::${local.account}:role/nolift-k3s-workers"
+  node_termination_handler_role_arn = "arn:aws:iam::${local.account}:role/nolift-aws-node-termination-handler"
   workload_buckets = [
     "powerlifting-session-videos",
     "powerlifting-data-2b0f699b",
@@ -57,6 +58,12 @@ resource "aws_iam_policy" "workload_boundary" {
         Condition = { ArnEquals = { "aws:PrincipalArn" = local.worker_role_arn } }
       },
       {
+        Effect    = "Allow"
+        Action    = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey*", "kms:DescribeKey"]
+        Resource  = "arn:aws:kms:${var.region}:${local.account}:key/*"
+        Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } }
+      },
+      {
         Effect = "Allow"
         Action = [
           "ssm:DescribeAssociation", "ssm:GetDeployablePatchSnapshotForInstance", "ssm:GetDocument", "ssm:DescribeDocument",
@@ -68,6 +75,18 @@ resource "aws_iam_policy" "workload_boundary" {
         ]
         Resource  = "*"
         Condition = { ArnEquals = { "aws:PrincipalArn" = local.worker_role_arn } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+        Resource  = "arn:aws:sqs:${var.region}:${local.account}:nolift-k3s-*"
+        Condition = { ArnEquals = { "aws:PrincipalArn" = local.node_termination_handler_role_arn } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["autoscaling:CompleteLifecycleAction", "autoscaling:DescribeAutoScalingInstances", "autoscaling:DescribeTags", "ec2:DescribeInstances"]
+        Resource  = "*"
+        Condition = { ArnEquals = { "aws:PrincipalArn" = local.node_termination_handler_role_arn } }
       },
       {
         Effect   = "Allow"

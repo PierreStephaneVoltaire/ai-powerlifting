@@ -297,6 +297,7 @@ resource "kubernetes_service_v1" "grafana" {
     type = "ClusterIP"
   }
 }
+
 data "aws_ssm_parameter" "grafana_admin_password" {
   name            = "/nolift/grafana/admin-password"
   with_decryption = true

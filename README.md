@@ -363,15 +363,6 @@ Logins go through Authentik with Discord as the identity source, backed by a
 CNPG Postgres cluster in the same k3s node. Prometheus, Loki and Grafana watch
 the cluster; Grafana is reached by port-forward on `localhost:3000`.
 
-The NGINX Gateway adds a Content Security Policy in report-only mode while
-browser behavior is observed. Cloudflare handles edge rate limiting. Discord
-bot tokens are stored as SSM Standard SecureString parameters encrypted with
-the AWS-managed `aws/ssm` key. The Discord service replaces legacy tokens in
-DynamoDB with parameter pointers on read. Grafana's admin password comes from
-SSM into a Kubernetes Secret. Workloads use scoped IAM roles protected by a CI-managed
-permissions boundary. The retired `powerlifting-pods` static IAM identity has
-been removed from Terraform.
-
 AWS-using workloads receive a projected Kubernetes service-account token and
 exchange it with AWS STS for a dedicated IAM role session. IAM trusts the
 service account's namespace, name and STS audience. AWS reads the k3s issuer's

@@ -81,8 +81,23 @@ resource "aws_iam_role_policy_attachment" "ssm" {
 }
 resource "aws_iam_role_policy" "parameters" {
   lifecycle { prevent_destroy = true }
-  role   = aws_iam_role.workers.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = ["ssm:GetParameter", "ssm:GetParameters"], Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/nolift/k3s/*" }] })
+  role = aws_iam_role.workers.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters"]
+        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/nolift/k3s/*"
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["kms:Decrypt", "kms:DescribeKey"]
+        Resource  = "arn:aws:kms:${var.region}:${data.aws_caller_identity.current.account_id}:key/*"
+        Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } }
+      },
+    ]
+  })
 }
 resource "aws_iam_instance_profile" "workers" {
   lifecycle { prevent_destroy = true }

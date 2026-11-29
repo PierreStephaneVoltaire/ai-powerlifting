@@ -78,6 +78,9 @@ class FakeSSM:
         assert WithDecryption is True
         return {"Parameter": {"Value": self.parameters[Name]}}
 
+    def delete_parameter(self, *, Name):
+        self.parameters.pop(Name, None)
+
 
 class FakeGateway:
     def __init__(self):
@@ -199,6 +202,19 @@ def test_legacy_token_remains_available_until_migration_can_complete(monkeypatch
         "channel_id": "42",
         "extra": "kept",
     }
+
+
+def test_create_cleans_up_ssm_parameter_when_table_write_fails():
+    existing = {"pk": "powerlifting", "sk": "wh_dup", "webhook_id": "wh_dup", "platform": "discord", "label": "dup",
+                "status": "active", "conversation_id": "c", "created_at": "t",
+                "config_json": json.dumps({"bot_token_ssm_param": "/nolift/discord/webhooks/wh_dup", "channel_id": "42"})}
+    store = store_with([existing])
+    try:
+        store.create(Registration(label="dup", bot_token="secret", channel_id="42", webhook_id="wh_dup"))
+        assert False
+    except FakeTable.ConditionalCheckFailedException:
+        pass
+    assert "/nolift/discord/webhooks/wh_dup" not in store.ssm.parameters
 
 
 def client_with(store, gateway):

@@ -345,8 +345,7 @@ resources that excludes Kubernetes Secrets.
 The NGINX Gateway adds a scoped `Content-Security-Policy-Report-Only` header so
 violations can be observed in the browser console before enforcement. It
 allows the portal, media CDN, Authentik login redirects, and the inline styles
-used by the UI.
-Cloudflare handles edge rate limiting.
+used by the UI. Cloudflare handles edge rate limiting.
 
 ### Workload delivery
 
