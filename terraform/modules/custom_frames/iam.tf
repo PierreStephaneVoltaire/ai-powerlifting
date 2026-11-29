@@ -1,4 +1,4 @@
-data "aws_iam_policy_document" "runner_assume_role" {
+data "aws_iam_policy_document" "lambda_assume_role" {
   statement {
     effect  = "Allow"
     actions = ["sts:AssumeRole"]
@@ -10,42 +10,42 @@ data "aws_iam_policy_document" "runner_assume_role" {
   }
 }
 
-resource "aws_iam_role" "runner_zero_priv" {
-  name               = "${var.function_name}-zero-priv-role"
-  assume_role_policy = data.aws_iam_policy_document.runner_assume_role.json
+resource "aws_iam_role" "this" {
+  name               = "${var.function_name}-role"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
   tags               = var.tags
 }
 
-data "aws_iam_policy_document" "runner_logs_only" {
+data "aws_iam_policy_document" "lambda_logging" {
   statement {
-    sid    = "CloudWatchLogsOnly"
+    sid    = "CloudWatchLogs"
     effect = "Allow"
     actions = [
       "logs:CreateLogStream",
       "logs:PutLogEvents",
     ]
     resources = [
-      "${aws_cloudwatch_log_group.runner.arn}:*",
+      "${aws_cloudwatch_log_group.this.arn}:*",
     ]
   }
 }
 
-resource "aws_iam_role_policy" "runner_logs_only" {
-  name   = "${var.function_name}-logs-only"
-  role   = aws_iam_role.runner_zero_priv.id
-  policy = data.aws_iam_policy_document.runner_logs_only.json
+resource "aws_iam_role_policy" "this" {
+  name   = "${var.function_name}-policy"
+  role   = aws_iam_role.this.id
+  policy = data.aws_iam_policy_document.lambda_logging.json
 }
 
 data "aws_iam_policy_document" "backend_access" {
   statement {
-    sid       = "InvokeCustomFrameRunner"
+    sid       = "InvokeCustomFrames"
     effect    = "Allow"
     actions   = ["lambda:InvokeFunction"]
-    resources = [aws_lambda_function.runner.arn]
+    resources = [aws_lambda_function.this.arn]
   }
 
   statement {
-    sid    = "CustomFramesDefinitionStore"
+    sid    = "CustomFramesTable"
     effect = "Allow"
     actions = [
       "dynamodb:GetItem",
@@ -53,13 +53,13 @@ data "aws_iam_policy_document" "backend_access" {
       "dynamodb:UpdateItem",
       "dynamodb:Query",
     ]
-    resources = [aws_dynamodb_table.custom_frames.arn]
+    resources = [aws_dynamodb_table.this.arn]
   }
 
   dynamic "statement" {
     for_each = var.data_bucket_arn != "" ? [1] : []
     content {
-      sid    = "CustomFramesS3ScopedIO"
+      sid    = "CustomFramesBucket"
       effect = "Allow"
       actions = [
         "s3:GetObject",
@@ -75,7 +75,7 @@ data "aws_iam_policy_document" "backend_access" {
   dynamic "statement" {
     for_each = var.emr_serverless_application_arn != "" ? [1] : []
     content {
-      sid    = "CustomFramesEmrServerlessBatch"
+      sid    = "CustomFramesEmrServerless"
       effect = "Allow"
       actions = [
         "emr-serverless:StartJobRun",

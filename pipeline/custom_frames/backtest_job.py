@@ -13,6 +13,7 @@ REPORT_SCHEMA_VERSION = "v1"
 
 if __package__:
     from .cohort import compute_cohort_percentiles, compute_spark_cohort_percentiles
+    from .evaluator import evaluate_frame_spec
     from .validation import (
         HOLDOUT_WEEKS_DEFAULT,
         PRIOR_PERTURBATION_DELTA,
@@ -22,6 +23,7 @@ if __package__:
     )
 else:
     from cohort import compute_cohort_percentiles, compute_spark_cohort_percentiles
+    from evaluator import evaluate_frame_spec
     from validation import (
         HOLDOUT_WEEKS_DEFAULT,
         PRIOR_PERTURBATION_DELTA,
@@ -29,15 +31,6 @@ else:
         evaluate_rolling_origin,
         run_prior_sensitivity_sweep,
     )
-
-
-def _import_lambda_runner():
-    repo_root = Path(__file__).resolve().parents[2]
-    lambda_dir = repo_root / "src" / "lambda" / "custom-frame-runner"
-    if str(lambda_dir) not in sys.path:
-        sys.path.insert(0, str(lambda_dir))
-    import runner as lambda_runner
-    return lambda_runner
 
 
 def build_report_card_s3_uri(data_bucket: str, athlete_pk: str, job_id: str) -> str:
@@ -105,36 +98,16 @@ def build_report_card(
     holdout_weeks: int = HOLDOUT_WEEKS_DEFAULT,
     prior_delta: float = PRIOR_PERTURBATION_DELTA,
     cohort_comparison: dict[str, Any] | None = None,
-    rpe_table: str = "tuscherer",
+    rpe_table: str = "rts",
 ) -> dict[str, Any]:
-    lambda_runner = _import_lambda_runner()
-    source_code = definition["source_code"]
+    spec = definition["spec"]
     parameter_specs = definition.get("parameters") or definition.get("parameter_specs") or []
     schema_version = str(definition.get("schema_version") or "v1")
 
     def execute_series(target_frames: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
-        result = lambda_runner.execute_frame(
-            {
-                "source_code": source_code,
-                "parameter_specs": parameter_specs,
-                "params": params or {},
-                "frames": target_frames,
-                "schema_version": schema_version,
-                "include_sensitivity": False,
-            }
-        )
-        return result["series"]
+        return evaluate_frame_spec(spec, parameter_specs, params or {}, target_frames)["series"]
 
-    base_execution = lambda_runner.execute_frame(
-        {
-            "source_code": source_code,
-            "parameter_specs": parameter_specs,
-            "params": params or {},
-            "frames": frames,
-            "schema_version": schema_version,
-            "include_sensitivity": True,
-        }
-    )
+    base_execution = evaluate_frame_spec(spec, parameter_specs, params or {}, frames)
     weekly_outcomes = build_weekly_outcomes(frames)
     rolling = evaluate_rolling_origin(
         base_execution["series"],

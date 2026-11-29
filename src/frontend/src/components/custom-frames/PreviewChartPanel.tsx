@@ -57,8 +57,8 @@ export function PreviewChartPanel({ result }: PreviewChartPanelProps) {
         <Stack align="center" gap="xs" py="md">
           <Text fw={500}>No Tier-1 preview yet</Text>
           <Text fz="xs" c="dimmed" ta="center" maw={460}>
-            Fork a built-in starter formula or edit the frame code above, then click Run Tier-1 Preview
-            to execute inside the isolated Lambda microVM over your authorized semantic slice.
+            Fork a built-in starter formula or adjust the formula settings above, then click Run Preview
+            to evaluate it in the Rust Lambda runner over your training data.
           </Text>
         </Stack>
       </Paper>

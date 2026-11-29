@@ -7,18 +7,20 @@ import {
   GetJobRunCommand,
   StartJobRunCommand,
 } from '@aws-sdk/client-emr-serverless'
-import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
 import { AppError } from '../../middleware/errorHandler'
+import { computeDefinitionHash } from './catalog'
 import type {
   BacktestJobRecord,
   BacktestJobStatus,
   BacktestReportCard,
   FrameExecutionResult,
+  FrameSpec,
   MetricDefinitionRecord,
   ParameterSpec,
   SemanticSliceV1,
 } from './types'
+
+const DEFAULT_AWS_REGION = 'ca-central-1'
 
 export interface CustomFramesStore {
   listMetricRecords(athletePk: string): Promise<MetricDefinitionRecord[]>
@@ -30,7 +32,7 @@ export interface CustomFramesStore {
 }
 
 export interface LambdaInvocationInput {
-  source_code: string
+  spec: FrameSpec
   parameter_specs: ParameterSpec[]
   params: Record<string, number>
   frames: SemanticSliceV1
@@ -82,7 +84,7 @@ export class DynamoCustomFramesStore implements CustomFramesStore {
 
   constructor(tableName = process.env.CUSTOM_FRAMES_TABLE_NAME || 'if-powerlifting-custom-frames') {
     this.tableName = tableName
-    this.doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.env.AWS_REGION || 'us-east-1' }))
+    this.doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.env.AWS_REGION || DEFAULT_AWS_REGION }))
   }
 
   async listMetricRecords(athletePk: string): Promise<MetricDefinitionRecord[]> {
@@ -183,28 +185,51 @@ export class InMemoryCustomFramesStore implements CustomFramesStore {
   }
 }
 
+interface RawLambdaResult {
+  statusCode?: number
+  data?: {
+    schema_version: 'v1'
+    rpe_table: string
+    params_used: Record<string, number>
+    series: Array<{ x?: string; date?: string; week_index?: number | null; value: number; label?: string; zone?: string }>
+    summary: Record<string, number>
+    sensitivity?: {
+      perturbation_pct: number
+      max_delta: number
+      mean_spread: number
+      band: Array<{ x: string; baseline: number; min: number; max: number; spread: number }>
+      parameter_impacts?: Array<{ parameter: string; low_value: number; high_value: number; max_abs_shift: number }>
+    } | null
+    quick_correlation: {
+      status: string
+      sample_size: number
+      spearman_rho: number | null
+      pearson_r: number | null
+      hit_rate: number | null
+    }
+  } | null
+  error?: { code?: string; message?: string } | null
+  errorMessage?: string
+}
+
 export class AwsLambdaFrameExecutor implements LambdaFrameExecutor {
   private readonly client: LambdaClient
   private readonly functionName: string
 
-  constructor(functionName = process.env.CUSTOM_FRAME_RUNNER_FUNCTION || 'pl-custom-frame-runner') {
+  constructor(functionName = process.env.CUSTOM_FRAME_RUNNER_FUNCTION || 'powerlifting-custom-frames') {
     this.functionName = functionName
-    this.client = new LambdaClient({ region: process.env.AWS_REGION || 'us-east-1' })
+    this.client = new LambdaClient({ region: process.env.AWS_REGION || DEFAULT_AWS_REGION })
   }
 
   async execute(input: LambdaInvocationInput): Promise<FrameExecutionResult> {
+    const startedAt = Date.now()
     const response = await this.client.send(new InvokeCommand({
       FunctionName: this.functionName,
       InvocationType: 'RequestResponse',
       Payload: Buffer.from(JSON.stringify(input), 'utf8'),
     }))
     const rawText = response.Payload ? Buffer.from(response.Payload).toString('utf8') : '{}'
-    const parsed = JSON.parse(rawText) as {
-      statusCode?: number
-      data?: FrameExecutionResult | null
-      error?: { code?: string; message?: string } | null
-      errorMessage?: string
-    }
+    const parsed = JSON.parse(rawText) as RawLambdaResult
     if (response.FunctionError || (parsed.statusCode && parsed.statusCode >= 400)) {
       const code = parsed.error?.code || 'LAMBDA_EXECUTION_ERROR'
       const msg = parsed.error?.message || parsed.errorMessage || 'Custom frame execution failed'
@@ -213,46 +238,52 @@ export class AwsLambdaFrameExecutor implements LambdaFrameExecutor {
     if (!parsed.data) {
       throw new AppError('Custom frame runner returned empty result', 502, 'EMPTY_LAMBDA_RESULT')
     }
-    return { ...parsed.data, rpe_table: input.rpe_table }
-  }
-}
-
-export class LocalPythonTestFrameExecutor implements LambdaFrameExecutor {
-  private readonly runnerDir: string
-
-  constructor(runnerDir = resolve(__dirname, '../../../../lambda/custom-frame-runner')) {
-    this.runnerDir = runnerDir
-  }
-
-  async execute(input: LambdaInvocationInput): Promise<FrameExecutionResult> {
-    const script = [
-      'import json, sys',
-      `sys.path.insert(0, ${JSON.stringify(this.runnerDir)})`,
-      'import handler',
-      'event = json.loads(sys.stdin.read())',
-      'print(json.dumps(handler.lambda_handler(event)))',
-    ].join('\n')
-    const proc = spawnSync('python3', ['-c', script], {
-      input: JSON.stringify(input),
-      encoding: 'utf8',
-      timeout: 15000,
-    })
-    if (proc.status !== 0) {
-      throw new AppError(`Local frame runner failed: ${proc.stderr || proc.stdout}`, 422, 'LOCAL_RUNNER_FAILED')
+    const raw = parsed.data
+    return {
+      schema_version: raw.schema_version,
+      rpe_table: input.rpe_table,
+      definition_hash: computeDefinitionHash(input.spec, input.parameter_specs, input.schema_version),
+      params_used: raw.params_used,
+      series: raw.series.map(pt => ({
+        x: pt.x,
+        date: pt.date || pt.x,
+        week: pt.x,
+        week_index: pt.week_index ?? null,
+        value: pt.value,
+        label: pt.label,
+        zone: pt.zone,
+      })),
+      summary: raw.summary,
+      sensitivity: raw.sensitivity
+        ? {
+            delta: raw.sensitivity.perturbation_pct / 100,
+            band: raw.sensitivity.band.map(b => ({
+              x: b.x,
+              date: b.x,
+              baseline: b.baseline,
+              lower: b.min,
+              upper: b.max,
+            })),
+            parameter_impacts: raw.sensitivity.parameter_impacts || [],
+          }
+        : null,
+      quick_correlation: {
+        status: raw.quick_correlation.status,
+        sample_size: raw.quick_correlation.sample_size,
+        spearman_rho: raw.quick_correlation.spearman_rho,
+        pearson_r: raw.quick_correlation.pearson_r,
+        next_week_hit_rate: raw.quick_correlation.hit_rate,
+        target: 'delta_e1rm_pct',
+      },
+      row_counts: {
+        sets: input.frames.sets.length,
+        sessions: input.frames.sessions.length,
+        weekly_loads: input.frames.weekly_loads.length,
+        competitions: input.frames.competitions.length,
+        glossary_versions: input.frames.glossary_versions.length,
+      },
+      execution_ms: Date.now() - startedAt,
     }
-    const parsed = JSON.parse(proc.stdout) as {
-      statusCode: number
-      data: FrameExecutionResult | null
-      error: { code: string; message: string } | null
-    }
-    if (parsed.statusCode >= 400 || !parsed.data) {
-      throw new AppError(
-        parsed.error?.message || 'Frame execution failed',
-        parsed.statusCode || 422,
-        parsed.error?.code || 'EXECUTION_ERROR',
-      )
-    }
-    return { ...parsed.data, rpe_table: input.rpe_table }
   }
 }
 
@@ -284,7 +315,7 @@ export class EmrServerlessBacktestExecutor implements SparkBacktestExecutor {
   private readonly cohortParquetUri: string
 
   constructor() {
-    const region = process.env.AWS_REGION || 'us-east-1'
+    const region = process.env.AWS_REGION || DEFAULT_AWS_REGION
     this.emr = new EMRServerlessClient({ region })
     this.s3 = new S3Client({ region })
     this.applicationId = process.env.CUSTOM_FRAMES_EMR_APPLICATION_ID || ''

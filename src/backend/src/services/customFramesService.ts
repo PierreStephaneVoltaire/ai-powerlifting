@@ -4,7 +4,6 @@ import {
   AwsLambdaFrameExecutor,
   DynamoCustomFramesStore,
   EmrServerlessBacktestExecutor,
-  LocalPythonTestFrameExecutor,
   formatJobSortKey,
   formatMetricSortKey,
   type CustomFramesStore,
@@ -16,8 +15,8 @@ import {
   SCHEMA_VERSION,
   SEMANTIC_SCHEMA_V1,
   computeDefinitionHash,
-  precheckFrameSource,
   resolveParamValues,
+  validateFrameSpec,
   validateParameterSpecs,
 } from './customFrames/catalog'
 import { fetchAuthorizedSemanticSlice, type OperationInvoker } from './customFrames/semanticSlice'
@@ -48,11 +47,11 @@ export interface CreateMetricInput {
   forked_from?: string | null
   engine?: CustomFrameEngine
   parameters?: unknown
-  source_code: string
+  spec: unknown
 }
 
 export interface PreviewFrameInput {
-  source_code: string
+  spec: unknown
   parameters?: unknown
   params?: unknown
   include_sensitivity?: boolean
@@ -95,13 +94,6 @@ function validateMetricId(metricId: string): string {
   return cleaned
 }
 
-function defaultLambdaExecutor(): LambdaFrameExecutor {
-  if (process.env.CUSTOM_FRAMES_LOCAL_RUNNER === 'true') {
-    return new LocalPythonTestFrameExecutor()
-  }
-  return new AwsLambdaFrameExecutor()
-}
-
 export class CustomFramesService {
   private readonly store: CustomFramesStore
   private readonly lambdaExecutor: LambdaFrameExecutor
@@ -110,7 +102,7 @@ export class CustomFramesService {
 
   constructor(deps: CustomFramesServiceDeps = {}) {
     this.store = deps.store ?? new DynamoCustomFramesStore()
-    this.lambdaExecutor = deps.lambdaExecutor ?? defaultLambdaExecutor()
+    this.lambdaExecutor = deps.lambdaExecutor ?? new AwsLambdaFrameExecutor()
     this.sparkExecutor = deps.sparkExecutor ?? new EmrServerlessBacktestExecutor()
     this.invokeOperation = deps.invokeOperation
   }
@@ -145,7 +137,7 @@ export class CustomFramesService {
         engine: latest.engine,
         definition_hash: latest.definition_hash,
         parameters: latest.parameters,
-        source_code: latest.source_code,
+        spec: latest.spec,
         schema_version: latest.schema_version,
         created_at: latest.created_at,
       })
@@ -171,11 +163,11 @@ export class CustomFramesService {
       : null
 
     const parameters = validateParameterSpecs(input.parameters)
-    precheckFrameSource(input.source_code)
+    const spec = validateFrameSpec(input.spec, parameters)
 
     const existing = await this.store.listMetricVersions(pk, metricId)
     const nextVersion = existing.length ? Math.max(...existing.map(v => v.version)) + 1 : 1
-    const definitionHash = computeDefinitionHash(input.source_code, parameters, SCHEMA_VERSION)
+    const definitionHash = computeDefinitionHash(spec, parameters, SCHEMA_VERSION)
     const now = new Date().toISOString()
 
     const record: MetricDefinitionRecord = {
@@ -189,7 +181,7 @@ export class CustomFramesService {
       forked_from: forkedFrom,
       engine,
       parameters,
-      source_code: input.source_code,
+      spec,
       definition_hash: definitionHash,
       schema_version: SCHEMA_VERSION,
       created_at: now,
@@ -200,12 +192,12 @@ export class CustomFramesService {
 
   async previewFrame(athletePk: string, input: PreviewFrameInput): Promise<FrameExecutionResult> {
     const pk = validateAthletePk(athletePk)
-    precheckFrameSource(input.source_code)
     const parameters = validateParameterSpecs(input.parameters)
+    const spec = validateFrameSpec(input.spec, parameters)
     const resolvedParams = resolveParamValues(parameters, input.params)
     const { slice, rpe_table } = await fetchAuthorizedSemanticSlice(pk, this.invokeOperation)
     return this.lambdaExecutor.execute({
-      source_code: input.source_code,
+      spec,
       parameter_specs: parameters,
       params: resolvedParams,
       frames: slice,
@@ -241,7 +233,7 @@ export class CustomFramesService {
     const resolvedParams = resolveParamValues(definition.parameters, input.params)
     const { slice, rpe_table } = await fetchAuthorizedSemanticSlice(pk, this.invokeOperation)
     const result = await this.lambdaExecutor.execute({
-      source_code: definition.source_code,
+      spec: definition.spec,
       parameter_specs: definition.parameters,
       params: resolvedParams,
       frames: slice,

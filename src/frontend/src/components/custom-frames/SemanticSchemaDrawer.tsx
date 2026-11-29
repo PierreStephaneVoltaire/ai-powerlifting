@@ -25,11 +25,11 @@ export function SemanticSchemaDrawer({ opened, onClose, schema }: SemanticSchema
       }
     >
       <Stack gap="md">
-        <Alert color="blue" variant="light" icon={<ShieldCheck size={16} />} title="Sandbox & Execution Boundary">
+        <Alert color="blue" variant="light" icon={<ShieldCheck size={16} />} title="Data & Execution Boundary">
           <Text fz="xs">
-            Custom frames run outside Kubernetes in a zero-privilege AWS Lambda microVM (15s timeout, 512 MB cap, 512 KB output cap)
-            with only approved data libraries (<Code>polars</Code>, <Code>numpy</Code>, <Code>scipy.stats</Code>, <Code>math</Code>, <Code>statistics</Code>).
-            Access your authorized slice via <Code>frames["sets"].to_dicts()</Code> inside <Code>def compute(frames, params):</Code>.
+            Custom formulas are structured configurations evaluated natively in the Rust AWS Lambda runner
+            (15s timeout, 512 MB memory, 512 KB output cap) over your authorized training datasets.
+            No scripting language or code is needed—pick any field below in the Formula Builder.
           </Text>
         </Alert>
 

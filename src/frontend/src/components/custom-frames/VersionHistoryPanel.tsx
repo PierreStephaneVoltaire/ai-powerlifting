@@ -57,7 +57,9 @@ export function VersionHistoryPanel({ versions, activeVersion, onLoadVersion }: 
 
   const diffLines = useMemo(() => {
     if (!leftVer || !rightVer) return []
-    return buildLineDiff(leftVer.source_code, rightVer.source_code)
+    const leftText = JSON.stringify({ spec: leftVer.spec, parameters: leftVer.parameters }, null, 2)
+    const rightText = JSON.stringify({ spec: rightVer.spec, parameters: rightVer.parameters }, null, 2)
+    return buildLineDiff(leftText, rightText)
   }, [leftVer, rightVer])
 
   if (versions.length === 0) return null

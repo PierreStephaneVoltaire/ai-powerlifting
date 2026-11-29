@@ -1,21 +1,54 @@
 import { createHash } from 'node:crypto'
 import { AppError } from '../../middleware/errorHandler'
-import type { CustomFrameTemplate, ParameterSpec, SemanticSchemaDoc } from './types'
+import type {
+  CustomFrameTemplate,
+  FormulaTerm,
+  FrameAggregationKind,
+  FrameDataSource,
+  FrameFormulaKind,
+  FrameGroupBy,
+  FrameLiftFilter,
+  FrameNormalizeKind,
+  FrameSpec,
+  FrameTransformKind,
+  ParameterSpec,
+  SemanticSchemaDoc,
+  TransformSpec,
+  ZoneRule,
+} from './types'
 
 export const SCHEMA_VERSION = 'v1' as const
-export const MAX_SOURCE_BYTES = 32768
 export const MAX_PARAMETERS = 20
+export const MAX_TERMS = 12
+export const MAX_ZONES = 8
 
-const APPROVED_IMPORTS = new Set(['polars', 'numpy', 'scipy', 'scipy.stats', 'math', 'statistics'])
-const FORBIDDEN_TOKENS = [
-  /\b(?:eval|exec|compile|open|__import__|input|breakpoint|globals|locals|vars|getattr|setattr|delattr|hasattr)[ \t]*\(/,
-  /\b(?:os|sys|subprocess|socket|urllib|http|pathlib|shutil|ctypes|importlib|builtins|pickle|boto3|botocore|requests)\b/,
-  /\.[ \t]*__[a-zA-Z0-9_]+__/,
-  /\b__[a-zA-Z0-9_]+__\b/,
-  /\.[ \t]*format(?:_map)?[ \t]*\(/,
-]
+const VALID_SOURCES = new Set<FrameDataSource>(['sets', 'sessions', 'weekly_loads', 'competitions'])
+const VALID_GROUPS = new Set<FrameGroupBy>(['week', 'session', 'date'])
+const VALID_LIFTS = new Set<FrameLiftFilter>(['all', 'squat', 'bench', 'deadlift'])
+const VALID_KINDS = new Set<FrameFormulaKind>(['inol', 'weighted_sum', 'rolling_regression', 'recovery_decay', 'ratio'])
+const VALID_AGGS = new Set<FrameAggregationKind>(['mean', 'sum', 'max', 'min', 'last', 'count'])
+const VALID_NORMS = new Set<FrameNormalizeKind>(['none', 'zscore', 'pct_max'])
+const VALID_TRANSFORMS = new Set<FrameTransformKind>(['none', 'rolling_mean', 'ewma', 'rolling_slope', 'exponential_decay'])
 
-const COMPUTE_DEF_LINE_RE = /^def[ \t]+compute[ \t]*\([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*\)[ \t]*(?:->[^:\r\n]{1,64})?:/
+export const ALLOWED_FIELDS_BY_SOURCE: Record<FrameDataSource, Set<string>> = {
+  sets: new Set(['kg', 'reps', 'rpe', 'e1rm_kg', 'volume_kg', 'intensity_pct', 'set_count']),
+  sessions: new Set(['session_rpe', 'body_weight_kg', 'wellness_mean', 'completed_flag']),
+  weekly_loads: new Set([
+    'axial',
+    'neural',
+    'peripheral',
+    'systemic',
+    'raw_inol_squat',
+    'raw_inol_bench',
+    'raw_inol_deadlift',
+    'fi_score',
+    'tsb',
+    'acwr',
+    'wellness_mean',
+    'e1rm_total_kg',
+  ]),
+  competitions: new Set(['squat_kg', 'bench_kg', 'deadlift_kg', 'total_kg', 'bw_kg', 'dots']),
+}
 
 export const SEMANTIC_SCHEMA_V1: SemanticSchemaDoc = {
   schema_version: SCHEMA_VERSION,
@@ -89,112 +122,16 @@ function stableStringify(value: unknown): string {
 }
 
 export function computeDefinitionHash(
-  sourceCode: string,
+  spec: FrameSpec,
   parameters: ParameterSpec[],
   schemaVersion: string = SCHEMA_VERSION,
 ): string {
   const canonical = stableStringify({
     parameters,
     schema_version: schemaVersion,
-    source_code: sourceCode.trim(),
+    spec,
   })
   return createHash('sha256').update(canonical, 'utf8').digest('hex')
-}
-
-function splitSpaceTokens(line: string): string[] {
-  const tokens: string[] = []
-  let start = -1
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]
-    const isSpace = ch === ' ' || ch === '\t'
-    if (isSpace) {
-      if (start !== -1) {
-        tokens.push(line.slice(start, i))
-        start = -1
-      }
-    } else if (start === -1) {
-      start = i
-    }
-  }
-  if (start !== -1) {
-    tokens.push(line.slice(start))
-  }
-  return tokens
-}
-
-function firstToken(clause: string): string {
-  const trimmed = clause.trim()
-  if (!trimmed) return ''
-  let end = 0
-  while (end < trimmed.length && trimmed[end] !== ' ' && trimmed[end] !== '\t') {
-    end += 1
-  }
-  return trimmed.slice(0, end)
-}
-
-export function precheckFrameSource(sourceCode: string): void {
-  if (typeof sourceCode !== 'string' || !sourceCode.trim()) {
-    throw new AppError('source_code must be a non-empty Python frame definition', 400, 'SANDBOX_VIOLATION')
-  }
-  if (Buffer.byteLength(sourceCode, 'utf8') > MAX_SOURCE_BYTES) {
-    throw new AppError(`source_code exceeds ${MAX_SOURCE_BYTES} byte limit`, 400, 'SANDBOX_VIOLATION')
-  }
-  const lines = sourceCode.split(/\r?\n/)
-  let hasComputeDef = false
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim()
-    if (!trimmed) continue
-    if (COMPUTE_DEF_LINE_RE.test(trimmed)) {
-      hasComputeDef = true
-    }
-    const tokens = splitSpaceTokens(trimmed)
-    if (tokens[0] === 'class' || tokens[0] === 'global' || tokens[0] === 'nonlocal') {
-      throw new AppError('Frame source contains a disallowed Python construct or module', 400, 'SANDBOX_VIOLATION')
-    }
-  }
-  if (!hasComputeDef) {
-    throw new AppError('Frame must define top-level def compute(frames, params):', 400, 'SANDBOX_VIOLATION')
-  }
-  for (const pattern of FORBIDDEN_TOKENS) {
-    if (pattern.test(sourceCode)) {
-      throw new AppError('Frame source contains a disallowed Python construct or module', 400, 'SANDBOX_VIOLATION')
-    }
-  }
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim()
-    if (!trimmed) continue
-    const tokens = splitSpaceTokens(trimmed)
-    if (tokens.length >= 2 && tokens[0] === 'import') {
-      const rest = trimmed.slice('import'.length).trim()
-      const names = rest.split(',').map(firstToken).filter(Boolean)
-      for (const mod of names) {
-        if (!APPROVED_IMPORTS.has(mod)) {
-          throw new AppError(`Import '${mod}' is not allowed in custom frames`, 400, 'SANDBOX_VIOLATION')
-        }
-      }
-      continue
-    }
-    if (tokens.length >= 4 && tokens[0] === 'from') {
-      const importIdx = tokens.indexOf('import', 2)
-      if (importIdx === -1 || importIdx + 1 >= tokens.length) continue
-      const mod = tokens[1]
-      const rest = tokens.slice(importIdx + 1).join(' ')
-      const imported = rest.split(',').map(firstToken).filter(Boolean)
-      if (mod.startsWith('.')) {
-        throw new AppError('Relative imports are not allowed', 400, 'SANDBOX_VIOLATION')
-      }
-      if (imported.includes('*')) {
-        throw new AppError('Wildcard imports are not allowed', 400, 'SANDBOX_VIOLATION')
-      }
-      if (mod === 'scipy') {
-        if (imported.some(name => name !== 'stats')) {
-          throw new AppError('Only scipy.stats may be imported from scipy', 400, 'SANDBOX_VIOLATION')
-        }
-      } else if (!APPROVED_IMPORTS.has(mod)) {
-        throw new AppError(`Import from '${mod}' is not allowed in custom frames`, 400, 'SANDBOX_VIOLATION')
-      }
-    }
-  }
 }
 
 export function validateParameterSpecs(raw: unknown): ParameterSpec[] {
@@ -218,18 +155,13 @@ export function validateParameterSpecs(raw: unknown): ParameterSpec[] {
     const min = Number(obj.min)
     const max = Number(obj.max)
     const def = Number(obj.default)
-    const step = obj.step === undefined ? Number(((max - min) / 20 || 0.1).toFixed(4)) : Number(obj.step)
-    if (![min, max, def, step].every(Number.isFinite)) {
+    const step = obj.step === undefined ? 0.1 : Number(obj.step)
+    if (!Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(def) || !Number.isFinite(step)) {
       throw new AppError(`Parameter '${name}' bounds must be finite numbers`, 400, 'INVALID_PARAMETERS')
     }
-    if (min > max) {
-      throw new AppError(`Parameter '${name}' min must be <= max`, 400, 'INVALID_PARAMETERS')
-    }
+    if (min > max) throw new AppError(`Parameter '${name}' min cannot exceed max`, 400, 'INVALID_PARAMETERS')
     if (def < min || def > max) {
       throw new AppError(`Parameter '${name}' default must be within [${min}, ${max}]`, 400, 'INVALID_PARAMETERS')
-    }
-    if (step <= 0) {
-      throw new AppError(`Parameter '${name}' step must be > 0`, 400, 'INVALID_PARAMETERS')
     }
     return {
       name,
@@ -237,353 +169,200 @@ export function validateParameterSpecs(raw: unknown): ParameterSpec[] {
       default: def,
       min,
       max,
-      step,
+      step: step > 0 ? step : 0.1,
       unit: typeof obj.unit === 'string' ? obj.unit.trim().slice(0, 24) : '',
     }
   })
 }
 
-export function resolveParamValues(
-  specs: ParameterSpec[],
-  rawValues: unknown,
-): Record<string, number> {
-  const input = rawValues && typeof rawValues === 'object' ? (rawValues as Record<string, unknown>) : {}
-  const resolved: Record<string, number> = {}
-  for (const spec of specs) {
-    const raw = input[spec.name] === undefined ? spec.default : input[spec.name]
-    if (typeof raw === 'boolean') {
-      throw new AppError(`Parameter '${spec.name}' must be numeric`, 400, 'INVALID_PARAMETERS')
+export function validateFrameSpec(raw: unknown, parameters: ParameterSpec[]): FrameSpec {
+  if (!raw || typeof raw !== 'object') {
+    throw new AppError('spec must be a valid declarative formula object', 400, 'INVALID_SPEC')
+  }
+  const obj = raw as Record<string, unknown>
+  const source = String(obj.source || '') as FrameDataSource
+  if (!VALID_SOURCES.has(source)) {
+    throw new AppError(`Invalid data source '${source}'`, 400, 'INVALID_SPEC')
+  }
+  const group_by = (obj.group_by ? String(obj.group_by) : 'week') as FrameGroupBy
+  if (!VALID_GROUPS.has(group_by)) {
+    throw new AppError(`Invalid group_by '${group_by}'`, 400, 'INVALID_SPEC')
+  }
+  const lift_filter = (obj.lift_filter ? String(obj.lift_filter) : 'all') as FrameLiftFilter
+  if (!VALID_LIFTS.has(lift_filter)) {
+    throw new AppError(`Invalid lift_filter '${lift_filter}'`, 400, 'INVALID_SPEC')
+  }
+  const kind = String(obj.kind || '') as FrameFormulaKind
+  if (!VALID_KINDS.has(kind)) {
+    throw new AppError(`Invalid formula kind '${kind}'`, 400, 'INVALID_SPEC')
+  }
+  const base_offset = obj.base_offset === undefined ? 0 : Number(obj.base_offset)
+  if (!Number.isFinite(base_offset)) {
+    throw new AppError('base_offset must be a finite number', 400, 'INVALID_SPEC')
+  }
+
+  const paramNames = new Set(parameters.map(p => p.name))
+  const allowedFields = ALLOWED_FIELDS_BY_SOURCE[source]
+  const rawTerms = Array.isArray(obj.terms) ? obj.terms : []
+  if (rawTerms.length > MAX_TERMS) {
+    throw new AppError(`At most ${MAX_TERMS} formula terms allowed`, 400, 'INVALID_SPEC')
+  }
+  if (kind !== 'inol' && rawTerms.length === 0) {
+    throw new AppError('Formula requires at least one term', 400, 'INVALID_SPEC')
+  }
+  if (kind === 'ratio' && rawTerms.length !== 2) {
+    throw new AppError('Ratio formula requires exactly two terms', 400, 'INVALID_SPEC')
+  }
+
+  const terms: FormulaTerm[] = rawTerms.map((item, idx) => {
+    if (!item || typeof item !== 'object') {
+      throw new AppError(`Formula term at index ${idx} must be an object`, 400, 'INVALID_SPEC')
     }
-    const val = Number(raw)
+    const t = item as Record<string, unknown>
+    const field = String(t.field || '').trim()
+    if (!allowedFields.has(field)) {
+      throw new AppError(`Field '${field}' is not valid for source '${source}'`, 400, 'INVALID_SPEC')
+    }
+    const agg = (t.agg ? String(t.agg) : 'mean') as FrameAggregationKind
+    if (!VALID_AGGS.has(agg)) {
+      throw new AppError(`Invalid aggregation '${agg}'`, 400, 'INVALID_SPEC')
+    }
+    const normalize = (t.normalize ? String(t.normalize) : 'none') as FrameNormalizeKind
+    if (!VALID_NORMS.has(normalize)) {
+      throw new AppError(`Invalid normalization '${normalize}'`, 400, 'INVALID_SPEC')
+    }
+    const weight = t.weight === undefined ? 1 : Number(t.weight)
+    const scale = t.scale === undefined ? 1 : Number(t.scale)
+    const offset = t.offset === undefined ? 0 : Number(t.offset)
+    if (!Number.isFinite(weight) || !Number.isFinite(scale) || !Number.isFinite(offset)) {
+      throw new AppError(`Term '${field}' has non-finite coefficients`, 400, 'INVALID_SPEC')
+    }
+    const weight_param = typeof t.weight_param === 'string' && t.weight_param.trim() ? t.weight_param.trim() : null
+    if (weight_param && !paramNames.has(weight_param)) {
+      throw new AppError(`Unknown weight_param '${weight_param}'`, 400, 'INVALID_SPEC')
+    }
+    return {
+      label: typeof t.label === 'string' && t.label.trim() ? t.label.trim().slice(0, 64) : field,
+      field,
+      agg,
+      weight,
+      weight_param,
+      scale,
+      offset,
+      normalize,
+    }
+  })
+
+  const rawTransform = (obj.transform && typeof obj.transform === 'object' ? obj.transform : {}) as Record<string, unknown>
+  const transformKind = (rawTransform.kind ? String(rawTransform.kind) : 'none') as FrameTransformKind
+  if (!VALID_TRANSFORMS.has(transformKind)) {
+    throw new AppError(`Invalid transform kind '${transformKind}'`, 400, 'INVALID_SPEC')
+  }
+  const transform: TransformSpec = {
+    kind: transformKind,
+    window: rawTransform.window != null ? Number(rawTransform.window) : null,
+    window_param: typeof rawTransform.window_param === 'string' && rawTransform.window_param.trim() ? rawTransform.window_param.trim() : null,
+    half_life_days: rawTransform.half_life_days != null ? Number(rawTransform.half_life_days) : null,
+    half_life_param: typeof rawTransform.half_life_param === 'string' && rawTransform.half_life_param.trim() ? rawTransform.half_life_param.trim() : null,
+    alpha: rawTransform.alpha != null ? Number(rawTransform.alpha) : null,
+    alpha_param: typeof rawTransform.alpha_param === 'string' && rawTransform.alpha_param.trim() ? rawTransform.alpha_param.trim() : null,
+    clamp_min: rawTransform.clamp_min != null ? Number(rawTransform.clamp_min) : null,
+    clamp_max: rawTransform.clamp_max != null ? Number(rawTransform.clamp_max) : null,
+  }
+  for (const p of [transform.window_param, transform.half_life_param, transform.alpha_param]) {
+    if (p && !paramNames.has(p)) {
+      throw new AppError(`Unknown transform parameter '${p}'`, 400, 'INVALID_SPEC')
+    }
+  }
+  if (transform.clamp_min != null && transform.clamp_max != null && transform.clamp_min > transform.clamp_max) {
+    throw new AppError('clamp_min cannot exceed clamp_max', 400, 'INVALID_SPEC')
+  }
+
+  const rawZones = Array.isArray(obj.zones) ? obj.zones : []
+  if (rawZones.length > MAX_ZONES) {
+    throw new AppError(`At most ${MAX_ZONES} zones allowed`, 400, 'INVALID_SPEC')
+  }
+  const zones: ZoneRule[] = rawZones.map((item, idx) => {
+    if (!item || typeof item !== 'object') {
+      throw new AppError(`Zone at index ${idx} must be an object`, 400, 'INVALID_SPEC')
+    }
+    const z = item as Record<string, unknown>
+    const label = typeof z.label === 'string' ? z.label.trim().slice(0, 40) : ''
+    if (!label) throw new AppError('Zone label cannot be empty', 400, 'INVALID_SPEC')
+    const max_param = typeof z.max_param === 'string' && z.max_param.trim() ? z.max_param.trim() : null
+    if (max_param && !paramNames.has(max_param)) {
+      throw new AppError(`Unknown zone max_param '${max_param}'`, 400, 'INVALID_SPEC')
+    }
+    const max = z.max != null ? Number(z.max) : null
+    if (max !== null && !Number.isFinite(max)) {
+      throw new AppError(`Zone '${label}' max must be finite`, 400, 'INVALID_SPEC')
+    }
+    return { label, max, max_param }
+  })
+
+  const rawInol = obj.inol_options && typeof obj.inol_options === 'object'
+    ? (obj.inol_options as Record<string, unknown>)
+    : null
+  const inol_options = rawInol
+    ? {
+        stimulus_multiplier_param: typeof rawInol.stimulus_multiplier_param === 'string' ? rawInol.stimulus_multiplier_param.trim() || null : null,
+        min_rpe_param: typeof rawInol.min_rpe_param === 'string' ? rawInol.min_rpe_param.trim() || null : null,
+        cap_threshold_param: typeof rawInol.cap_threshold_param === 'string' ? rawInol.cap_threshold_param.trim() || null : null,
+      }
+    : null
+  if (inol_options) {
+    for (const p of [inol_options.stimulus_multiplier_param, inol_options.min_rpe_param, inol_options.cap_threshold_param]) {
+      if (p && !paramNames.has(p)) {
+        throw new AppError(`Unknown INOL parameter '${p}'`, 400, 'INVALID_SPEC')
+      }
+    }
+  }
+
+  return {
+    schema_version: SCHEMA_VERSION,
+    source,
+    group_by,
+    lift_filter,
+    kind,
+    terms,
+    base_offset,
+    transform,
+    zones,
+    inol_options,
+  }
+}
+
+export function resolveParamValues(specs: ParameterSpec[], rawParams: unknown): Record<string, number> {
+  const input = (rawParams && typeof rawParams === 'object' ? rawParams : {}) as Record<string, unknown>
+  const resolved: Record<string, number> = {}
+  const allowed = new Set(specs.map(s => s.name))
+  for (const key of Object.keys(input)) {
+    if (!allowed.has(key)) {
+      throw new AppError(`Unknown parameter '${key}'`, 400, 'INVALID_PARAMETERS')
+    }
+  }
+  for (const spec of specs) {
+    const val = input[spec.name] === undefined ? spec.default : Number(input[spec.name])
     if (!Number.isFinite(val)) {
       throw new AppError(`Parameter '${spec.name}' must be a finite number`, 400, 'INVALID_PARAMETERS')
     }
     if (val < spec.min || val > spec.max) {
-      throw new AppError(
-        `Parameter '${spec.name}' value ${val} is outside [${spec.min}, ${spec.max}]`,
-        400,
-        'INVALID_PARAMETERS',
-      )
+      throw new AppError(`Parameter '${spec.name}' value ${val} is outside [${spec.min}, ${spec.max}]`, 400, 'INVALID_PARAMETERS')
     }
     resolved[spec.name] = val
   }
   return resolved
 }
 
-const INOL_SOURCE = `import math
-
-def compute(frames, params):
-    rows = frames["weekly_loads"].to_dicts()
-    sets_rows = frames["sets"].to_dicts()
-    stimulus = float(params["stimulus_multiplier"])
-    cap_threshold = float(params["cap_threshold"])
-    low_threshold = float(params["low_threshold"])
-    intensity_floor = float(params["intensity_floor"])
-
-    if rows:
-        ordered = sorted(rows, key=lambda r: r.get("week_start") or "")
-        series = []
-        for row in ordered:
-            raw_total = (
-                float(row.get("raw_inol_squat") or 0.0)
-                + float(row.get("raw_inol_bench") or 0.0)
-                + float(row.get("raw_inol_deadlift") or 0.0)
-            )
-            adjusted = round((raw_total / 3.0) * stimulus, 4)
-            if adjusted < low_threshold:
-                zone = "low"
-            elif adjusted > cap_threshold:
-                zone = "high"
-            else:
-                zone = "optimal"
-            series.append({
-                "date": str(row.get("week_start") or ""),
-                "value": adjusted,
-                "zone": zone,
-                "label": f"INOL {adjusted:.2f}",
-            })
-    else:
-        by_week = {}
-        max_by_lift = {}
-        for row in sets_rows:
-            if row.get("status") not in ("completed", None, ""):
-                continue
-            lift = str(row.get("lift") or "other")
-            e1rm = float(row.get("e1rm_kg") or 0.0)
-            if e1rm > max_by_lift.get(lift, 0.0):
-                max_by_lift[lift] = e1rm
-        for row in sets_rows:
-            if row.get("status") not in ("completed", None, ""):
-                continue
-            week_key = str(row.get("session_date") or "")[:10]
-            lift = str(row.get("lift") or "other")
-            kg = float(row.get("kg") or 0.0)
-            reps = float(row.get("reps") or 0.0)
-            ref_max = max_by_lift.get(lift, 0.0)
-            if ref_max <= 0.0 or kg <= 0.0 or reps <= 0.0:
-                continue
-            pct = kg / ref_max
-            if pct < intensity_floor:
-                continue
-            denom = max(100.0 - min(pct * 100.0, 99.0), 1.0)
-            inol_val = (reps / denom) * stimulus
-            by_week[week_key] = by_week.get(week_key, 0.0) + inol_val
-        series = []
-        for date_key in sorted(by_week.keys()):
-            val = round(by_week[date_key], 4)
-            zone = "low" if val < low_threshold else ("high" if val > cap_threshold else "optimal")
-            series.append({"date": date_key, "value": val, "zone": zone, "label": f"INOL {val:.2f}"})
-
-    values = [point["value"] for point in series]
-    mean_val = round(sum(values) / len(values), 4) if values else 0.0
-    peak_val = round(max(values), 4) if values else 0.0
-    high_weeks = sum(1 for point in series if point["zone"] == "high")
-    return {
-        "series": series,
-        "summary": {
-            "mean_inol": mean_val,
-            "peak_inol": peak_val,
-            "high_zone_weeks": high_weeks,
-            "points": len(series),
-        },
-    }
-`
-
-const FATIGUE_INDEX_SOURCE = `import math
-
-def compute(frames, params):
-    rows = sorted(frames["weekly_loads"].to_dicts(), key=lambda r: r.get("week_start") or "")
-    w_axial = float(params["axial_weight"])
-    w_neural = float(params["neural_weight"])
-    w_peripheral = float(params["peripheral_weight"])
-    w_systemic = float(params["systemic_weight"])
-    alert_threshold = float(params["alert_threshold"])
-    weight_sum = max(w_axial + w_neural + w_peripheral + w_systemic, 1e-6)
-
-    series = []
-    for row in rows:
-        axial = float(row.get("axial") or 0.0)
-        neural = float(row.get("neural") or 0.0)
-        peripheral = float(row.get("peripheral") or 0.0)
-        systemic = float(row.get("systemic") or 0.0)
-        weighted = (
-            axial * w_axial
-            + neural * w_neural
-            + peripheral * w_peripheral
-            + systemic * w_systemic
-        ) / weight_sum
-        score = round(min(max(weighted, 0.0), 1.5), 4)
-        if score >= alert_threshold:
-            zone = "red"
-        elif score >= alert_threshold * 0.7:
-            zone = "yellow"
-        else:
-            zone = "green"
-        series.append({
-            "date": str(row.get("week_start") or ""),
-            "value": score,
-            "zone": zone,
-            "label": f"FI {score:.2f}",
-        })
-
-    values = [point["value"] for point in series]
-    latest = values[-1] if values else 0.0
-    mean_fi = round(sum(values) / len(values), 4) if values else 0.0
-    red_weeks = sum(1 for point in series if point["zone"] == "red")
-    return {
-        "series": series,
-        "summary": {
-            "latest_fi": round(latest, 4),
-            "mean_fi": mean_fi,
-            "red_weeks": red_weeks,
-            "points": len(series),
-        },
-    }
-`
-
-const READINESS_SOURCE = `import math
-
-def compute(frames, params):
-    weekly = sorted(frames["weekly_loads"].to_dicts(), key=lambda r: r.get("week_start") or "")
-    sessions = frames["sessions"].to_dicts()
-    tsb_weight = float(params["tsb_weight"])
-    wellness_weight = float(params["wellness_weight"])
-    fatigue_penalty = float(params["fatigue_penalty"])
-    acwr_target = float(params["acwr_target"])
-
-    wellness_by_week = {}
-    for sess in sessions:
-        date_key = str(sess.get("session_date") or "")[:10]
-        w_val = sess.get("wellness_mean")
-        if w_val is not None and date_key:
-            wellness_by_week.setdefault(date_key[:7], []).append(float(w_val))
-
-    series = []
-    for row in weekly:
-        week_start = str(row.get("week_start") or "")
-        tsb = float(row.get("tsb") or 0.0)
-        acwr = float(row.get("acwr") or 1.0)
-        fi = float(row.get("fi_score") or 0.0)
-        month_vals = wellness_by_week.get(week_start[:7], [])
-        wellness = (sum(month_vals) / len(month_vals)) if month_vals else 3.5
-        wellness_norm = (wellness - 1.0) / 4.0
-        acwr_penalty = abs(acwr - acwr_target) * 18.0
-        raw_score = (
-            60.0
-            + tsb * tsb_weight
-            + (wellness_norm - 0.5) * 30.0 * wellness_weight
-            - fi * 35.0 * fatigue_penalty
-            - acwr_penalty
-        )
-        score = round(min(max(raw_score, 0.0), 100.0), 2)
-        if score >= 70.0:
-            zone = "green"
-        elif score >= 45.0:
-            zone = "yellow"
-        else:
-            zone = "red"
-        series.append({
-            "date": week_start,
-            "value": score,
-            "zone": zone,
-            "label": f"Readiness {score:.1f}",
-        })
-
-    values = [point["value"] for point in series]
-    return {
-        "series": series,
-        "summary": {
-            "latest_readiness": values[-1] if values else 0.0,
-            "mean_readiness": round(sum(values) / len(values), 2) if values else 0.0,
-            "green_weeks": sum(1 for p in series if p["zone"] == "green"),
-            "points": len(series),
-        },
-    }
-`
-
-const ROLLING_PROGRESSION_SOURCE = `import math
-
-def compute(frames, params):
-    sets_rows = frames["sets"].to_dicts()
-    window_weeks = int(round(float(params["window_weeks"])))
-    min_rpe = float(params["min_rpe"])
-    deload_drop_pct = float(params["deload_drop_pct"])
-
-    weekly_peak = {}
-    for row in sets_rows:
-        if row.get("status") not in ("completed", None, ""):
-            continue
-        rpe = row.get("rpe")
-        if rpe is not None and float(rpe) < min_rpe:
-            continue
-        e1rm = float(row.get("e1rm_kg") or 0.0)
-        if e1rm <= 0.0:
-            continue
-        week_idx = row.get("week_index")
-        week_key = f"W{int(week_idx):03d}" if week_idx is not None else str(row.get("session_date") or "")[:10]
-        if e1rm > weekly_peak.get(week_key, 0.0):
-            weekly_peak[week_key] = e1rm
-
-    ordered_keys = sorted(weekly_peak.keys())
-    peaks = [weekly_peak[k] for k in ordered_keys]
-
-    series = []
-    for idx in range(len(ordered_keys)):
-        start = max(0, idx - window_weeks + 1)
-        win_vals = peaks[start : idx + 1]
-        if len(win_vals) >= 2:
-            rolling_med = sorted(win_vals)[len(win_vals) // 2]
-            filtered = [
-                (i, v)
-                for i, v in enumerate(win_vals)
-                if v >= rolling_med * (1.0 - deload_drop_pct)
-            ]
-        else:
-            filtered = [(0, win_vals[0])]
-        if len(filtered) < 2:
-            slope = 0.0
-        else:
-            n = len(filtered)
-            mean_x = sum(x for x, _ in filtered) / n
-            mean_y = sum(y for _, y in filtered) / n
-            num = sum((x - mean_x) * (y - mean_y) for x, y in filtered)
-            den = sum((x - mean_x) ** 2 for x, _ in filtered)
-            slope = round(num / den, 4) if den > 1e-9 else 0.0
-        zone = "green" if slope > 0.25 else ("red" if slope < -0.25 else "yellow")
-        series.append({
-            "week": ordered_keys[idx],
-            "date": ordered_keys[idx],
-            "value": slope,
-            "zone": zone,
-            "label": f"{slope:+.2f} kg/wk",
-        })
-
-    values = [point["value"] for point in series]
-    return {
-        "series": series,
-        "summary": {
-            "latest_slope_kg_wk": values[-1] if values else 0.0,
-            "mean_slope_kg_wk": round(sum(values) / len(values), 4) if values else 0.0,
-            "peak_e1rm_kg": round(max(peaks), 2) if peaks else 0.0,
-            "points": len(series),
-        },
-    }
-`
-
-const RECOVERY_DECAY_SOURCE = `import math
-
-def compute(frames, params):
-    rows = sorted(frames["weekly_loads"].to_dicts(), key=lambda r: r.get("week_start") or "")
-    fitness_tau = float(params["fitness_tau_days"])
-    fatigue_tau = float(params["fatigue_tau_days"])
-    fatigue_gain = float(params["fatigue_gain"])
-
-    decay_fit = math.exp(-7.0 / max(fitness_tau, 1.0))
-    decay_fat = math.exp(-7.0 / max(fatigue_tau, 1.0))
-
-    fitness = 0.0
-    fatigue = 0.0
-    series = []
-    for row in rows:
-        load = (
-            float(row.get("systemic") or 0.0) * 0.6
-            + float(row.get("neural") or 0.0) * 0.4
-        )
-        fitness = fitness * decay_fit + load * (1.0 - decay_fit)
-        fatigue = fatigue * decay_fat + load * (1.0 - decay_fat)
-        net_performance = round((fitness - fatigue_gain * fatigue) * 100.0, 3)
-        if net_performance >= 0.0:
-            zone = "green"
-        elif net_performance >= -15.0:
-            zone = "yellow"
-        else:
-            zone = "red"
-        series.append({
-            "date": str(row.get("week_start") or ""),
-            "value": net_performance,
-            "zone": zone,
-            "label": f"Net {net_performance:+.1f}",
-        })
-
-    values = [point["value"] for point in series]
-    return {
-        "series": series,
-        "summary": {
-            "latest_net_readiness": values[-1] if values else 0.0,
-            "min_net_readiness": min(values) if values else 0.0,
-            "max_net_readiness": max(values) if values else 0.0,
-            "points": len(series),
-        },
-    }
-`
-
-function buildTemplate(
+function makeTemplate(
   id: string,
   name: string,
   description: string,
   parameters: ParameterSpec[],
-  sourceCode: string,
+  rawSpec: FrameSpec,
 ): CustomFrameTemplate {
+  const canonicalParams = validateParameterSpecs(parameters)
+  const spec = validateFrameSpec(rawSpec, canonicalParams)
   return {
     id,
     forked_from: id,
@@ -591,70 +370,153 @@ function buildTemplate(
     description,
     engine: 'lambda_frame',
     schema_version: SCHEMA_VERSION,
-    parameters,
-    source_code: sourceCode,
-    definition_hash: computeDefinitionHash(sourceCode, parameters, SCHEMA_VERSION),
+    parameters: canonicalParams,
+    spec,
+    definition_hash: computeDefinitionHash(spec, canonicalParams, SCHEMA_VERSION),
   }
 }
 
 export const BUILTIN_TEMPLATES: CustomFrameTemplate[] = [
-  buildTemplate(
+  makeTemplate(
     'inol',
-    'Stimulus-Adjusted INOL',
-    'Weekly INOL scaled by athlete stimulus coefficient with configurable intensity floor and target thresholds.',
+    'Weekly INOL (Custom Stimulus)',
+    'Weekly Intensity & Number of Lifts across working sets with adjustable stimulus multiplier, minimum RPE floor, and weekly cap.',
     [
-      { name: 'stimulus_multiplier', label: 'Stimulus Multiplier', default: 1.0, min: 0.5, max: 1.8, step: 0.05, unit: 'x' },
-      { name: 'intensity_floor', label: 'Intensity Floor', default: 0.65, min: 0.5, max: 0.85, step: 0.02, unit: '%1RM' },
-      { name: 'low_threshold', label: 'Low Zone Threshold', default: 1.5, min: 0.5, max: 3.0, step: 0.1, unit: 'INOL' },
-      { name: 'cap_threshold', label: 'High Zone Cap', default: 3.5, min: 1.5, max: 6.0, step: 0.1, unit: 'INOL' },
+      { name: 'stimulus_multiplier', label: 'Stimulus multiplier', default: 1.0, min: 0.5, max: 2.0, step: 0.05, unit: 'x' },
+      { name: 'min_rpe', label: 'Minimum working RPE', default: 6.0, min: 5.0, max: 9.0, step: 0.5, unit: 'RPE' },
+      { name: 'cap_threshold', label: 'Upper weekly INOL cap', default: 3.0, min: 1.5, max: 5.0, step: 0.1, unit: 'INOL' },
     ],
-    INOL_SOURCE,
+    {
+      schema_version: SCHEMA_VERSION,
+      source: 'sets',
+      group_by: 'week',
+      lift_filter: 'all',
+      kind: 'inol',
+      terms: [],
+      base_offset: 0,
+      transform: { kind: 'none' },
+      zones: [
+        { label: 'low', max: 0.8 },
+        { label: 'productive', max_param: 'cap_threshold' },
+        { label: 'high', max: null },
+      ],
+      inol_options: {
+        stimulus_multiplier_param: 'stimulus_multiplier',
+        min_rpe_param: 'min_rpe',
+        cap_threshold_param: 'cap_threshold',
+      },
+    },
   ),
-  buildTemplate(
+  makeTemplate(
     'fatigue_index',
     'Weighted Fatigue Index',
-    'Four-dimension fatigue composite weighting axial, neural, peripheral, and systemic weekly stress.',
+    'Four-dimension weighted fatigue blend (axial, neural, peripheral, systemic) with configurable EWMA smoothing.',
     [
-      { name: 'axial_weight', label: 'Axial Weight', default: 1.0, min: 0.0, max: 2.0, step: 0.1, unit: 'wt' },
-      { name: 'neural_weight', label: 'Neural Weight', default: 1.2, min: 0.0, max: 2.0, step: 0.1, unit: 'wt' },
-      { name: 'peripheral_weight', label: 'Peripheral Weight', default: 0.8, min: 0.0, max: 2.0, step: 0.1, unit: 'wt' },
-      { name: 'systemic_weight', label: 'Systemic Weight', default: 1.0, min: 0.0, max: 2.0, step: 0.1, unit: 'wt' },
-      { name: 'alert_threshold', label: 'Alert Threshold', default: 0.65, min: 0.35, max: 1.0, step: 0.05, unit: 'score' },
+      { name: 'axial_weight', label: 'Axial weight', default: 0.35, min: 0, max: 1, step: 0.05, unit: 'w' },
+      { name: 'neural_weight', label: 'Neural weight', default: 0.3, min: 0, max: 1, step: 0.05, unit: 'w' },
+      { name: 'peripheral_weight', label: 'Peripheral weight', default: 0.2, min: 0, max: 1, step: 0.05, unit: 'w' },
+      { name: 'systemic_weight', label: 'Systemic weight', default: 0.15, min: 0, max: 1, step: 0.05, unit: 'w' },
+      { name: 'smoothing_alpha', label: 'EWMA smoothing', default: 0.4, min: 0.1, max: 1, step: 0.05, unit: 'alpha' },
     ],
-    FATIGUE_INDEX_SOURCE,
+    {
+      schema_version: SCHEMA_VERSION,
+      source: 'weekly_loads',
+      group_by: 'week',
+      lift_filter: 'all',
+      kind: 'weighted_sum',
+      base_offset: 0,
+      terms: [
+        { label: 'Axial fatigue', field: 'axial', agg: 'mean', weight: 0.35, weight_param: 'axial_weight', scale: 1, offset: 0, normalize: 'none' },
+        { label: 'Neural fatigue', field: 'neural', agg: 'mean', weight: 0.3, weight_param: 'neural_weight', scale: 1, offset: 0, normalize: 'none' },
+        { label: 'Peripheral fatigue', field: 'peripheral', agg: 'mean', weight: 0.2, weight_param: 'peripheral_weight', scale: 1, offset: 0, normalize: 'none' },
+        { label: 'Systemic fatigue', field: 'systemic', agg: 'mean', weight: 0.15, weight_param: 'systemic_weight', scale: 1, offset: 0, normalize: 'none' },
+      ],
+      transform: { kind: 'ewma', alpha: 0.4, alpha_param: 'smoothing_alpha', clamp_min: 0, clamp_max: 100 },
+      zones: [
+        { label: 'fresh', max: 40 },
+        { label: 'productive', max: 75 },
+        { label: 'overreaching', max: null },
+      ],
+    },
   ),
-  buildTemplate(
+  makeTemplate(
     'readiness',
-    'Composite Readiness Score',
-    'Combines Training Stress Balance (TSB), ACWR deviation, fatigue score, and session wellness into a 0-100 readiness index.',
+    'Meet Readiness Score',
+    'Composite readiness blending Training Stress Balance, fatigue load penalty, and wellness scores on a 0-100 scale.',
     [
-      { name: 'tsb_weight', label: 'TSB Sensitivity', default: 1.0, min: 0.2, max: 2.5, step: 0.1, unit: 'pts' },
-      { name: 'wellness_weight', label: 'Wellness Weight', default: 1.0, min: 0.0, max: 2.0, step: 0.1, unit: 'wt' },
-      { name: 'fatigue_penalty', label: 'Fatigue Penalty', default: 1.0, min: 0.2, max: 2.5, step: 0.1, unit: 'wt' },
-      { name: 'acwr_target', label: 'Target ACWR', default: 1.05, min: 0.8, max: 1.35, step: 0.05, unit: 'ratio' },
+      { name: 'tsb_weight', label: 'TSB weight', default: 1.0, min: 0, max: 3, step: 0.1, unit: 'x' },
+      { name: 'fatigue_penalty', label: 'Fatigue penalty', default: -0.5, min: -2, max: 0, step: 0.1, unit: 'x' },
+      { name: 'wellness_weight', label: 'Wellness weight', default: 8.0, min: 0, max: 15, step: 0.5, unit: 'pts' },
     ],
-    READINESS_SOURCE,
+    {
+      schema_version: SCHEMA_VERSION,
+      source: 'weekly_loads',
+      group_by: 'week',
+      lift_filter: 'all',
+      kind: 'weighted_sum',
+      base_offset: 50,
+      terms: [
+        { label: 'Training Stress Balance', field: 'tsb', agg: 'mean', weight: 1, weight_param: 'tsb_weight', scale: 1, offset: 0, normalize: 'none' },
+        { label: 'Fatigue load penalty', field: 'fi_score', agg: 'mean', weight: -0.5, weight_param: 'fatigue_penalty', scale: 1, offset: 0, normalize: 'none' },
+        { label: 'Wellness score', field: 'wellness_mean', agg: 'mean', weight: 8, weight_param: 'wellness_weight', scale: 1, offset: 0, normalize: 'none' },
+      ],
+      transform: { kind: 'none', clamp_min: 0, clamp_max: 100 },
+      zones: [
+        { label: 'fatigued', max: 45 },
+        { label: 'ready', max: 75 },
+        { label: 'peaked', max: null },
+      ],
+    },
   ),
-  buildTemplate(
+  makeTemplate(
     'rolling_progression',
-    'Rolling e1RM Progression',
-    'Rolling-window linear slope of weekly peak e1RM (kg/week) with automatic deload-drop filtering.',
+    'Rolling e1RM Progression Slope',
+    'Weekly linear progression slope (kg/week) over a configurable rolling training window.',
     [
-      { name: 'window_weeks', label: 'Rolling Window', default: 4.0, min: 2.0, max: 12.0, step: 1.0, unit: 'weeks' },
-      { name: 'min_rpe', label: 'Minimum Set RPE', default: 6.5, min: 5.0, max: 9.5, step: 0.5, unit: 'RPE' },
-      { name: 'deload_drop_pct', label: 'Deload Exclusion Drop', default: 0.15, min: 0.05, max: 0.35, step: 0.02, unit: 'ratio' },
+      { name: 'window_weeks', label: 'Rolling window', default: 4, min: 2, max: 12, step: 1, unit: 'wks' },
     ],
-    ROLLING_PROGRESSION_SOURCE,
+    {
+      schema_version: SCHEMA_VERSION,
+      source: 'sets',
+      group_by: 'week',
+      lift_filter: 'squat',
+      kind: 'rolling_regression',
+      base_offset: 0,
+      terms: [
+        { label: 'Weekly top e1RM', field: 'e1rm_kg', agg: 'max', weight: 1, scale: 1, offset: 0, normalize: 'none' },
+      ],
+      transform: { kind: 'rolling_slope', window: 4, window_param: 'window_weeks' },
+      zones: [
+        { label: 'regressing', max: -0.25 },
+        { label: 'maintaining', max: 0.25 },
+        { label: 'progressing', max: null },
+      ],
+    },
   ),
-  buildTemplate(
+  makeTemplate(
     'recovery_decay',
-    'Custom Recovery Decay',
-    'Banister-style dual-exponential fitness-fatigue decay curve tuned by fitness and fatigue time constants.',
+    'Recovery Half-Life Decay',
+    'Exponentially decaying fatigue accumulation with customizable athlete recovery half-life in days.',
     [
-      { name: 'fitness_tau_days', label: 'Fitness Decay Tau', default: 35.0, min: 14.0, max: 60.0, step: 1.0, unit: 'days' },
-      { name: 'fatigue_tau_days', label: 'Fatigue Decay Tau', default: 10.0, min: 3.0, max: 21.0, step: 1.0, unit: 'days' },
-      { name: 'fatigue_gain', label: 'Fatigue Gain Ratio', default: 1.4, min: 0.5, max: 3.0, step: 0.1, unit: 'x' },
+      { name: 'half_life_days', label: 'Recovery half-life', default: 5, min: 2, max: 14, step: 0.5, unit: 'days' },
+      { name: 'load_scale', label: 'Load scale', default: 1, min: 0.25, max: 2, step: 0.05, unit: 'x' },
     ],
-    RECOVERY_DECAY_SOURCE,
+    {
+      schema_version: SCHEMA_VERSION,
+      source: 'weekly_loads',
+      group_by: 'week',
+      lift_filter: 'all',
+      kind: 'recovery_decay',
+      base_offset: 0,
+      terms: [
+        { label: 'Systemic load', field: 'fi_score', agg: 'mean', weight: 1, weight_param: 'load_scale', scale: 1, offset: 0, normalize: 'none' },
+      ],
+      transform: { kind: 'exponential_decay', half_life_days: 5, half_life_param: 'half_life_days' },
+      zones: [
+        { label: 'recovered', max: 45 },
+        { label: 'accumulating', max: 85 },
+        { label: 'saturated', max: null },
+      ],
+    },
   ),
 ]

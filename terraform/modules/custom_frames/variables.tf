@@ -1,6 +1,6 @@
 variable "function_name" {
   type    = string
-  default = "pl-custom-frame-runner"
+  default = "powerlifting-custom-frames"
 }
 
 variable "table_name" {
@@ -8,19 +8,8 @@ variable "table_name" {
   default = "if-powerlifting-custom-frames"
 }
 
-variable "ecr_repository_name" {
-  type    = string
-  default = "pl-custom-frame-runner"
-}
-
-variable "image_tag" {
-  type    = string
-  default = "latest"
-}
-
 variable "image_uri" {
-  type    = string
-  default = ""
+  type = string
 }
 
 variable "memory_size" {
@@ -62,6 +51,6 @@ variable "tags" {
   type = map(string)
   default = {
     Project = "powerlifting-app"
-    Service = "custom-frames"
+    Service = "powerlifting-custom-frames"
   }
 }

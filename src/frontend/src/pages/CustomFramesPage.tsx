@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert, Badge, Button, Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { ArrowLeft, Code2, Database } from 'lucide-react'
+import { ArrowLeft, Database, Sliders } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import {
   fetchBacktestJob,
@@ -15,6 +15,7 @@ import {
   type BacktestJobRecord,
   type CustomFrameTemplate,
   type FrameExecutionResult,
+  type FrameSpec,
   type MetricDefinitionRecord,
   type MetricSummary,
   type ParameterSpec,
@@ -26,6 +27,20 @@ import { FrameEditorPanel } from '@/components/custom-frames/FrameEditorPanel'
 import { PreviewChartPanel } from '@/components/custom-frames/PreviewChartPanel'
 import { BacktestReportCardPanel } from '@/components/custom-frames/BacktestReportCardPanel'
 import { VersionHistoryPanel } from '@/components/custom-frames/VersionHistoryPanel'
+
+const DEFAULT_SPEC: FrameSpec = {
+  schema_version: 'v1',
+  source: 'weekly_loads',
+  group_by: 'week',
+  lift_filter: 'all',
+  kind: 'weighted_sum',
+  base_offset: 0,
+  terms: [
+    { label: 'Fatigue Index', field: 'fi_score', agg: 'mean', weight: 1, scale: 1, offset: 0, normalize: 'none' },
+  ],
+  transform: { kind: 'none' },
+  zones: [],
+}
 
 function defaultsMap(specs: ParameterSpec[]): Record<string, number> {
   const out: Record<string, number> = {}
@@ -57,7 +72,7 @@ export default function CustomFramesPage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [forkedFrom, setForkedFrom] = useState<string | null>(null)
-  const [sourceCode, setSourceCode] = useState('')
+  const [spec, setSpec] = useState<FrameSpec>(DEFAULT_SPEC)
   const [parameters, setParameters] = useState<ParameterSpec[]>([])
   const [paramValues, setParamValues] = useState<Record<string, number>>({})
   const [includeSensitivity, setIncludeSensitivity] = useState(true)
@@ -77,11 +92,11 @@ export default function CustomFramesPage() {
 
   const applyTemplate = useCallback((tpl: CustomFrameTemplate) => {
     setMetricId(`custom_${tpl.id}`)
-    setName(`${tpl.name} (Fork)`)
+    setName(`${tpl.name} (Custom)`)
     setDescription(tpl.description)
     setForkedFrom(tpl.id)
-    setSourceCode(tpl.source_code)
-    setParameters(tpl.parameters)
+    setSpec(structuredClone(tpl.spec))
+    setParameters(structuredClone(tpl.parameters))
     setParamValues(defaultsMap(tpl.parameters))
     setActiveSavedId(null)
     setActiveVersion(null)
@@ -118,8 +133,8 @@ export default function CustomFramesPage() {
           setName(first.name)
           setDescription(first.description)
           setForkedFrom(first.forked_from)
-          setSourceCode(first.source_code)
-          setParameters(first.parameters)
+          setSpec(structuredClone(first.spec))
+          setParameters(structuredClone(first.parameters))
           setParamValues(defaultsMap(first.parameters))
           setActiveSavedId(first.metric_id)
           setActiveVersion(first.latest_version)
@@ -162,8 +177,8 @@ export default function CustomFramesPage() {
     setName(metric.name)
     setDescription(metric.description)
     setForkedFrom(metric.forked_from)
-    setSourceCode(metric.source_code)
-    setParameters(metric.parameters)
+    setSpec(structuredClone(metric.spec))
+    setParameters(structuredClone(metric.parameters))
     setParamValues(defaultsMap(metric.parameters))
     setActiveSavedId(metric.metric_id)
     setActiveVersion(metric.latest_version)
@@ -177,8 +192,8 @@ export default function CustomFramesPage() {
     setName(record.name)
     setDescription(record.description)
     setForkedFrom(record.forked_from)
-    setSourceCode(record.source_code)
-    setParameters(record.parameters)
+    setSpec(structuredClone(record.spec))
+    setParameters(structuredClone(record.parameters))
     setParamValues(defaultsMap(record.parameters))
     setActiveSavedId(record.metric_id)
     setActiveVersion(record.version)
@@ -189,7 +204,7 @@ export default function CustomFramesPage() {
     setErrorMessage(null)
     try {
       const result = await previewCustomFrame({
-        source_code: sourceCode,
+        spec,
         parameters,
         params: paramValues,
         include_sensitivity: includeSensitivity,
@@ -213,7 +228,7 @@ export default function CustomFramesPage() {
         forked_from: forkedFrom,
         engine: 'lambda_frame',
         parameters,
-        source_code: sourceCode,
+        spec,
       })
       setActiveSavedId(created.metric_id)
       setActiveVersion(created.version)
@@ -263,7 +278,7 @@ export default function CustomFramesPage() {
   if (loading) {
     return (
       <Center mih={320}>
-        <Loader aria-label="Loading custom analytics workbook" />
+        <Loader aria-label="Loading custom analytics builder" />
       </Center>
     )
   }
@@ -273,12 +288,12 @@ export default function CustomFramesPage() {
       <Group justify="space-between" wrap="wrap">
         <Stack gap={2}>
           <Group gap="xs">
-            <Code2 size={20} />
+            <Sliders size={20} />
             <Title order={2}>Custom Analytics Frames</Title>
-            <Badge variant="light" color="blue">Hybrid Lambda + Spark</Badge>
+            <Badge variant="light" color="blue">Rust Lambda + Spark</Badge>
           </Group>
           <Text fz="sm" c="dimmed">
-            Fork built-in powerlifting metrics, tune bounded parameters in isolated Lambda frames, and validate with rolling-origin Spark backtests.
+            Customize built-in powerlifting formulas or blend your own metrics with sliders and dropdowns — evaluated in an isolated Rust Lambda and validated with rolling-origin Spark backtests.
           </Text>
         </Stack>
         <Group gap="xs">
@@ -297,7 +312,7 @@ export default function CustomFramesPage() {
             leftSection={<Database size={14} />}
             onClick={() => setSchemaOpen(true)}
           >
-            Semantic Layer v1 Schema
+            Available Fields
           </Button>
         </Group>
       </Group>
@@ -311,7 +326,7 @@ export default function CustomFramesPage() {
       )}
 
       {errorMessage && (
-        <Alert color="red" variant="light" withCloseButton onClose={() => setErrorMessage(null)} title="Frame error">
+        <Alert color="red" variant="light" withCloseButton onClose={() => setErrorMessage(null)} title="Formula error">
           <Text fz="xs">{errorMessage}</Text>
         </Alert>
       )}
@@ -329,7 +344,7 @@ export default function CustomFramesPage() {
         name={name}
         description={description}
         forkedFrom={forkedFrom}
-        sourceCode={sourceCode}
+        spec={spec}
         parameters={parameters}
         paramValues={paramValues}
         includeSensitivity={includeSensitivity}
@@ -339,7 +354,7 @@ export default function CustomFramesPage() {
         onMetricIdChange={setMetricId}
         onNameChange={setName}
         onDescriptionChange={setDescription}
-        onSourceCodeChange={setSourceCode}
+        onSpecChange={setSpec}
         onParametersChange={setParameters}
         onParamValueChange={(paramName, val) => setParamValues(prev => ({ ...prev, [paramName]: val }))}
         onIncludeSensitivityChange={setIncludeSensitivity}

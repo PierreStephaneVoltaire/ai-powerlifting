@@ -6,16 +6,40 @@ import unittest
 from pathlib import Path
 
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
-REPO_ROOT = Path(__file__).resolve().parents[3]
-LAMBDA_DIR = REPO_ROOT / "src" / "lambda" / "custom-frame-runner"
-for path in (PIPELINE_DIR, LAMBDA_DIR):
-    if str(path) not in sys.path:
-        sys.path.insert(0, str(path))
+if str(PIPELINE_DIR) not in sys.path:
+    sys.path.insert(0, str(PIPELINE_DIR))
 
 import backtest_job
 import cohort
-import templates
 import validation
+
+READINESS_DEFINITION = {
+    "metric_id": "custom_readiness",
+    "version": 2,
+    "schema_version": "v1",
+    "parameters": [
+        {"name": "tsb_weight", "label": "TSB weight", "default": 1.0, "min": 0.0, "max": 3.0, "step": 0.1, "unit": "x"},
+        {"name": "fatigue_penalty", "label": "Fatigue penalty", "default": -20.0, "min": -50.0, "max": 0.0, "step": 1.0, "unit": "x"},
+    ],
+    "spec": {
+        "schema_version": "v1",
+        "source": "weekly_loads",
+        "group_by": "week",
+        "lift_filter": "all",
+        "kind": "weighted_sum",
+        "base_offset": 50.0,
+        "terms": [
+            {"label": "TSB", "field": "tsb", "agg": "mean", "weight": 1.0, "weight_param": "tsb_weight", "scale": 1.0, "offset": 0.0, "normalize": "none"},
+            {"label": "Fatigue", "field": "fi_score", "agg": "mean", "weight": -20.0, "weight_param": "fatigue_penalty", "scale": 1.0, "offset": 0.0, "normalize": "none"},
+        ],
+        "transform": {"kind": "none", "clamp_min": 0.0, "clamp_max": 100.0},
+        "zones": [
+            {"label": "fatigued", "max": 45.0},
+            {"label": "ready", "max": 75.0},
+            {"label": "peaked", "max": None},
+        ],
+    },
+}
 
 
 def build_multi_year_frames(num_weeks: int = 36) -> dict:
@@ -183,13 +207,11 @@ class BacktestValidationTests(unittest.TestCase):
         self.assertEqual(broad["sample_size"], 10)
 
     def test_end_to_end_report_card_and_s3_uri_guard(self) -> None:
-        tpl = templates.get_template("readiness")
-        assert tpl is not None
         frames = build_multi_year_frames(num_weeks=34)
         report = backtest_job.run_local_backtest(
             athlete_pk="person_test_athlete",
             job_id="bt_20261128_001",
-            definition={**tpl, "metric_id": "custom_readiness", "version": 2},
+            definition=READINESS_DEFINITION,
             frames=frames,
             cohort_rows=build_synthetic_cohort(size=35),
             athlete_profile={"sex": "M", "equipment": "Raw", "weight_class": "83"},

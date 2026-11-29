@@ -1,4 +1,59 @@
 export type CustomFrameEngine = 'lambda_frame' | 'spark_batch'
+export type FrameDataSource = 'sets' | 'sessions' | 'weekly_loads' | 'competitions'
+export type FrameGroupBy = 'week' | 'session' | 'date'
+export type FrameLiftFilter = 'all' | 'squat' | 'bench' | 'deadlift'
+export type FrameFormulaKind = 'inol' | 'weighted_sum' | 'rolling_regression' | 'recovery_decay' | 'ratio'
+export type FrameAggregationKind = 'mean' | 'sum' | 'max' | 'min' | 'last' | 'count'
+export type FrameNormalizeKind = 'none' | 'zscore' | 'pct_max'
+export type FrameTransformKind = 'none' | 'rolling_mean' | 'ewma' | 'rolling_slope' | 'exponential_decay'
+
+export interface FormulaTerm {
+  label: string
+  field: string
+  agg: FrameAggregationKind
+  weight: number
+  weight_param?: string | null
+  scale: number
+  offset: number
+  normalize: FrameNormalizeKind
+}
+
+export interface TransformSpec {
+  kind: FrameTransformKind
+  window?: number | null
+  window_param?: string | null
+  half_life_days?: number | null
+  half_life_param?: string | null
+  alpha?: number | null
+  alpha_param?: string | null
+  clamp_min?: number | null
+  clamp_max?: number | null
+}
+
+export interface ZoneRule {
+  label: string
+  max?: number | null
+  max_param?: string | null
+}
+
+export interface InolOptions {
+  stimulus_multiplier_param?: string | null
+  min_rpe_param?: string | null
+  cap_threshold_param?: string | null
+}
+
+export interface FrameSpec {
+  schema_version: 'v1'
+  source: FrameDataSource
+  group_by: FrameGroupBy
+  lift_filter: FrameLiftFilter
+  kind: FrameFormulaKind
+  terms: FormulaTerm[]
+  base_offset: number
+  transform: TransformSpec
+  zones: ZoneRule[]
+  inol_options?: InolOptions | null
+}
 
 export interface ParameterSpec {
   name: string
@@ -29,7 +84,7 @@ export interface CustomFrameTemplate {
   engine: CustomFrameEngine
   schema_version: 'v1'
   parameters: ParameterSpec[]
-  source_code: string
+  spec: FrameSpec
   definition_hash: string
 }
 
@@ -44,7 +99,7 @@ export interface MetricDefinitionRecord {
   forked_from: string | null
   engine: CustomFrameEngine
   parameters: ParameterSpec[]
-  source_code: string
+  spec: FrameSpec
   definition_hash: string
   schema_version: 'v1'
   created_at: string
@@ -60,7 +115,7 @@ export interface MetricSummary {
   engine: CustomFrameEngine
   definition_hash: string
   parameters: ParameterSpec[]
-  source_code: string
+  spec: FrameSpec
   schema_version: 'v1'
   created_at: string
 }
@@ -92,6 +147,7 @@ export interface SemanticSliceV1 {
   }>
   weekly_loads: Array<{
     week_start: string
+    week_index?: number
     axial: number
     neural: number
     peripheral: number
@@ -102,6 +158,8 @@ export interface SemanticSliceV1 {
     fi_score: number
     tsb: number
     acwr: number
+    wellness_mean?: number | null
+    e1rm_total_kg?: number | null
   }>
   competitions: Array<{
     comp_date: string
@@ -126,15 +184,19 @@ export interface SemanticSliceV1 {
 }
 
 export interface FrameSeriesPoint {
+  x?: string
   date?: string
   week?: string
+  week_index?: number | null
   value: number
   label?: string
   zone?: string
 }
 
 export interface SensitivityBandPoint {
+  x?: string
   date?: string
+  baseline?: number
   lower: number
   upper: number
 }

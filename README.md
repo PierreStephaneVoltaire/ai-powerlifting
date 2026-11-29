@@ -69,6 +69,10 @@ the roadmap.
   - **Blocks** per-block deterministic analytics, AI evaluation, and exports.
   - **Compare** cross-block and lifetime comparison (deterministic + AI).
   - **Maxes** all-time and windowed max history.
+  - **Custom Frames** visual Formula Builder (no coding required) to fork and
+    tune training metrics (INOL, Fatigue Index, Readiness, Rolling Progression,
+    Recovery Decay) with live Rust Lambda previews and Spark batch backtesting
+    ([ADR 0017](docs/adr/0017-custom-formulas-and-analytics-frames.md)).
 - **Designer** phase CRUD, drag-and-drop session design, goals, federations,
   competitions, glossary.
 - **Templates** library, creation, block-to-template conversion, AI
@@ -299,6 +303,8 @@ flowchart LR
     CDN["CloudFront<br/>signed media"]
     Sync["Lambda<br/>master-sync"]
     Thumbs["Lambda<br/>video thumbnails"]
+    CustomFrames["Lambda (Rust)<br/>custom-frames preview"]
+    EMR["EMR Serverless<br/>Spark backtests"]
   end
 
   UI --> CF --> Tunnel --> Gateway
@@ -326,6 +332,8 @@ flowchart LR
   STS -->|"temporary role credentials"| Services
   Services --> DDB
   Services --> S3
+  BE -->|"custom frames"| CustomFrames
+  BE -->|"batch backtests"| EMR --> S3
   Rankings --> S3
   S3 --> CDN --> UI
   S3 -->|"upload event"| Thumbs --> DDB
@@ -339,8 +347,11 @@ program, templates, analytics, rankings and so on) is its own small service, so
 something heavy like loading the OpenPowerlifting dataset for rankings can't
 take the rest down with it. Only the heavy compute (analytics and rankings) is
 Rust; the AI reports and exports split off from it are small Go services. AWS
-holds the data, plus two Lambdas that are still around: master-sync, which
-copies the competition directory to every athlete, and video thumbnails.
+holds the data, plus three Lambdas: `master-sync` (copies the competition
+directory to every athlete), `video-thumbnail` (FFmpeg thumbnails), and
+`powerlifting-custom-frames` (a Packer-built Rust Lambda evaluating declarative
+custom formulas for Tier 1 live previews, paired with optional EMR Serverless
+Spark batch backtests; see [ADR 0017](docs/adr/0017-custom-formulas-and-analytics-frames.md)).
 
 Every model call goes through LiteLLM at `llm.nolift.training`. The ChatGPT
 subscription is logged in there once instead of in each pod, and the app only
@@ -421,9 +432,10 @@ powerlifting-app/
 │   ├── backend/              Express API (thin transport → typed services)
 │   ├── frontend/             React 19 + Vite PWA
 │   ├── services/             One folder per typed HTTP/MCP domain service, shared `runtime/`, and operation manifests
-│   ├── lambda/               Retained AWS Lambdas: master-sync and video-thumbnail
+│   ├── lambda/               AWS Lambdas: master-sync, video-thumbnail, and Rust custom-frame-runner (Packer)
 │   └── dependencies/types/   Shared TypeScript types
-├── docker/         Container build context
+├── pipeline/       Apache Spark batch backtest jobs for custom analytics frames
+├── docker/         Packer image builds (`*.pkr.hcl`)
 ├── deploy/argocd/  Portal, Coach and network Kubernetes manifests
 ├── terraform/      AWS, Cloudflare and Kubernetes platform stacks
 └── docs/           Architecture, formulas, and the implementation reference

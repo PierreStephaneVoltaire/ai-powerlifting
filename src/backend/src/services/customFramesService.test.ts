@@ -3,106 +3,95 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import test from 'node:test'
 import express from 'express'
+import { autoScopeForRoute } from '../auth/scope'
 import { errorHandler } from '../middleware/errorHandler'
 import { createCustomFramesRouter } from '../routes/customFrames'
 import { operationScope } from '../utils/operationScope'
 import {
   InMemoryCustomFramesStore,
-  LocalPythonTestFrameExecutor,
+  type LambdaFrameExecutor,
+  type LambdaInvocationInput,
   type SparkBacktestExecutor,
   type SparkBacktestStartInput,
 } from './customFrames/adapters'
 import {
   BUILTIN_TEMPLATES,
   computeDefinitionHash,
-  precheckFrameSource,
+  validateFrameSpec,
 } from './customFrames/catalog'
-import type { BacktestJobRecord, BacktestReportCard } from './customFrames/types'
+import type { BacktestJobRecord, BacktestReportCard, FrameExecutionResult } from './customFrames/types'
 import { CustomFramesService } from './customFramesService'
+
+class FakeLambdaFrameExecutor implements LambdaFrameExecutor {
+  invocations: LambdaInvocationInput[] = []
+
+  async execute(input: LambdaInvocationInput): Promise<FrameExecutionResult> {
+    this.invocations.push(input)
+    const count = Math.max(input.frames.weekly_loads.length, input.frames.sessions.length)
+    const series = Array.from({ length: count }, (_, idx) => ({
+      x: `W00${idx + 1}`,
+      date: `2026-01-${String((idx + 1) * 5).padStart(2, '0')}`,
+      week: `W00${idx + 1}`,
+      week_index: idx + 1,
+      value: Number((50 + idx * 3.5).toFixed(2)),
+      label: 'ready',
+      zone: 'ready',
+    }))
+    return {
+      schema_version: 'v1',
+      rpe_table: input.rpe_table,
+      definition_hash: computeDefinitionHash(input.spec, input.parameter_specs, 'v1'),
+      params_used: input.params,
+      series,
+      summary: { points: series.length, latest: series[series.length - 1]?.value ?? 0 },
+      sensitivity: input.include_sensitivity
+        ? {
+            delta: 0.1,
+            band: series.map(pt => ({ date: pt.date, lower: pt.value - 2, upper: pt.value + 2 })),
+            parameter_impacts: [],
+          }
+        : null,
+      quick_correlation: {
+        status: 'ok',
+        sample_size: Math.max(0, series.length - 1),
+        spearman_rho: 0.65,
+        pearson_r: 0.61,
+        next_week_hit_rate: 0.75,
+        target: 'delta_e1rm_pct',
+      },
+      row_counts: {
+        sets: input.frames.sets.length,
+        sessions: input.frames.sessions.length,
+        weekly_loads: input.frames.weekly_loads.length,
+        competitions: input.frames.competitions.length,
+        glossary_versions: input.frames.glossary_versions.length,
+      },
+      execution_ms: 4,
+    }
+  }
+}
 
 function buildSampleOperations(capturedCalls: Array<{ name: string; payload: Record<string, unknown> }>) {
   return async (name: string, payload: Record<string, unknown>) => {
     capturedCalls.push({ name, payload })
     if (name === 'session_list_full') {
-      return [
-        {
-          id: 's-1',
-          date: '2026-01-05',
-          week_number: 1,
-          block_id: 'b1',
-          phase: { name: 'hypertrophy' },
-          session_rpe: 7.5,
-          body_weight_kg: 83.0,
-          wellness_mean: 4.1,
-          completed: true,
-          exercises: [
-            {
-              name: 'Competition Squat',
-              set_rows: [
-                { kg: 185, reps: 5, rpe: 8, status: 'completed', e1rm_kg: 228 },
-                { kg: 185, reps: 5, rpe: 8.5, status: 'completed', e1rm_kg: 230 },
-              ],
-            },
-          ],
-        },
-        {
-          id: 's-2',
-          date: '2026-01-12',
-          week_number: 2,
-          block_id: 'b1',
-          phase: { name: 'strength' },
-          session_rpe: 8.0,
-          body_weight_kg: 83.2,
-          wellness_mean: 3.9,
-          completed: true,
-          exercises: [
-            {
-              name: 'Competition Squat',
-              set_rows: [
-                { kg: 192.5, reps: 4, rpe: 8, status: 'completed', e1rm_kg: 233 },
-              ],
-            },
-          ],
-        },
-        {
-          id: 's-3',
-          date: '2026-01-19',
-          week_number: 3,
-          block_id: 'b1',
-          phase: { name: 'strength' },
-          session_rpe: 8.2,
-          body_weight_kg: 83.1,
-          wellness_mean: 3.8,
-          completed: true,
-          exercises: [
-            {
-              name: 'Competition Squat',
-              set_rows: [
-                { kg: 197.5, reps: 3, rpe: 8.5, status: 'completed', e1rm_kg: 236 },
-              ],
-            },
-          ],
-        },
-        {
-          id: 's-4',
-          date: '2026-01-26',
-          week_number: 4,
-          block_id: 'b1',
-          phase: { name: 'peaking' },
-          session_rpe: 8.5,
-          body_weight_kg: 82.9,
-          wellness_mean: 4.0,
-          completed: true,
-          exercises: [
-            {
-              name: 'Competition Squat',
-              set_rows: [
-                { kg: 205, reps: 2, rpe: 8.5, status: 'completed', e1rm_kg: 240 },
-              ],
-            },
-          ],
-        },
-      ]
+      return [1, 2, 3, 4].map(w => ({
+        id: `s-${w}`,
+        date: `2026-01-${String(w * 7).padStart(2, '0')}`,
+        week_number: w,
+        block_id: 'b1',
+        phase: { name: 'strength' },
+        session_rpe: 7.5 + w * 0.25,
+        body_weight_kg: 83.0,
+        wellness_mean: 4.0,
+        completed: true,
+        exercises: [
+          {
+            name: 'Competition Squat',
+            set_rows: [{ kg: 185 + w * 5, reps: 4, rpe: 8, status: 'completed', e1rm_kg: 225 + w * 4 }],
+          },
+        ],
+      }))
     }
     if (name === 'health_list_competitions') {
       return {
@@ -219,7 +208,7 @@ class FakeSparkExecutor implements SparkBacktestExecutor {
 
 test('immutable versioning, hash determinism, and cross-athlete isolation', async () => {
   const store = new InMemoryCustomFramesStore()
-  const service = new CustomFramesService({ store, lambdaExecutor: new LocalPythonTestFrameExecutor() })
+  const service = new CustomFramesService({ store, lambdaExecutor: new FakeLambdaFrameExecutor() })
   const inol = BUILTIN_TEMPLATES.find(t => t.id === 'inol')!
 
   const v1 = await service.createMetricVersion('athlete-a', {
@@ -228,19 +217,18 @@ test('immutable versioning, hash determinism, and cross-athlete isolation', asyn
     description: 'First version',
     forked_from: 'inol',
     parameters: inol.parameters,
-    source_code: inol.source_code,
+    spec: inol.spec,
   })
   assert.equal(v1.version, 1)
-  assert.equal(v1.definition_hash, computeDefinitionHash(inol.source_code, inol.parameters, 'v1'))
+  assert.equal(v1.definition_hash, computeDefinitionHash(inol.spec, inol.parameters, 'v1'))
 
-  const updatedCode = `${inol.source_code}\n`
   const v2 = await service.createMetricVersion('athlete-a', {
     metric_id: 'my_inol',
     name: 'My INOL v2',
     description: 'Tighter cap',
     forked_from: 'inol',
     parameters: inol.parameters.map(p => (p.name === 'cap_threshold' ? { ...p, default: 3.2 } : p)),
-    source_code: updatedCode,
+    spec: { ...inol.spec, lift_filter: 'squat' },
   })
   assert.equal(v2.version, 2)
   assert.notEqual(v2.definition_hash, v1.definition_hash)
@@ -255,37 +243,36 @@ test('immutable versioning, hash determinism, and cross-athlete isolation', asyn
   assert.equal(metricsB.length, 0)
 })
 
-test('parameter bounds validation and AST pre-check reject unsafe input', async () => {
+test('declarative spec validation and parameter bounds reject invalid definitions', async () => {
   const store = new InMemoryCustomFramesStore()
-  const service = new CustomFramesService({ store, lambdaExecutor: new LocalPythonTestFrameExecutor() })
+  const service = new CustomFramesService({ store, lambdaExecutor: new FakeLambdaFrameExecutor() })
   const inol = BUILTIN_TEMPLATES.find(t => t.id === 'inol')!
 
-  for (const dangerous of [
-    'import os\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
-    'import subprocess\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
-    'from scipy import optimize as opt\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
-    'from . import helper\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
-    'from math import *\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
-    `import ${'  '.repeat(2000)}os\ndef compute(frames, params):\n    return {"series": [], "summary": {}}`,
-    'def compute(frames, params):\n    return eval("1+1")',
-    'def compute(frames, params):\n    open("/etc/passwd")\n    return {"series": [], "summary": {}}',
-    'def compute(frames, params):\n    return ().__class__',
-  ]) {
-    assert.throws(() => precheckFrameSource(dangerous), { name: 'AppError' })
-  }
+  assert.throws(
+    () => validateFrameSpec({ source: 'unknown_table', kind: 'weighted_sum', terms: [] }, []),
+    { name: 'AppError' },
+  )
+  assert.throws(
+    () => validateFrameSpec({
+      source: 'sets',
+      kind: 'weighted_sum',
+      terms: [{ field: 'bogus_field', agg: 'mean', weight: 1, scale: 1, offset: 0, normalize: 'none' }],
+    }, []),
+    { name: 'AppError' },
+  )
 
   await assert.rejects(
     () => service.createMetricVersion('athlete-a', {
       name: 'Bad bounds',
       parameters: [{ name: 'w', label: 'W', default: 5, min: 0, max: 2, step: 0.1, unit: 'x' }],
-      source_code: inol.source_code,
+      spec: inol.spec,
     }),
     /default must be within/,
   )
 
   await assert.rejects(
     () => service.previewFrame('athlete-a', {
-      source_code: inol.source_code,
+      spec: inol.spec,
       parameters: inol.parameters,
       params: { stimulus_multiplier: 9.5 },
     }),
@@ -293,23 +280,25 @@ test('parameter bounds validation and AST pre-check reject unsafe input', async 
   )
 })
 
-test('semantic slice strictly scopes reads to authenticated athlete and executes Tier-1 preview', async () => {
+test('semantic slice strictly scopes reads to authenticated athlete and invokes Rust Lambda payload', async () => {
   const calls: Array<{ name: string; payload: Record<string, unknown> }> = []
   const store = new InMemoryCustomFramesStore()
+  const executor = new FakeLambdaFrameExecutor()
   const service = new CustomFramesService({
     store,
-    lambdaExecutor: new LocalPythonTestFrameExecutor(),
+    lambdaExecutor: executor,
     invokeOperation: buildSampleOperations(calls),
   })
   const readiness = BUILTIN_TEMPLATES.find(t => t.id === 'readiness')!
   const result = await service.previewFrame('person_scoped_123', {
-    source_code: readiness.source_code,
+    spec: readiness.spec,
     parameters: readiness.parameters,
     params: { tsb_weight: 1.2 },
   })
   assert.equal(result.schema_version, 'v1')
   assert.equal(result.series.length, 4)
-  assert.ok(result.sensitivity && result.sensitivity.band.length === 4)
+  assert.equal(executor.invocations.length, 1)
+  assert.equal(executor.invocations[0].spec.kind, 'weighted_sum')
   assert.equal(calls.length, 3)
   for (const call of calls) {
     assert.equal(call.payload.pk, 'person_scoped_123')
@@ -322,7 +311,7 @@ test('Tier-2 backtest job starts, transitions to succeeded, and isolates jobs by
   const spark = new FakeSparkExecutor()
   const service = new CustomFramesService({
     store,
-    lambdaExecutor: new LocalPythonTestFrameExecutor(),
+    lambdaExecutor: new FakeLambdaFrameExecutor(),
     sparkExecutor: spark,
     invokeOperation: buildSampleOperations(calls),
   })
@@ -331,7 +320,7 @@ test('Tier-2 backtest job starts, transitions to succeeded, and isolates jobs by
     metric_id: 'fi_custom',
     name: 'FI Custom',
     parameters: tpl.parameters,
-    source_code: tpl.source_code,
+    spec: tpl.spec,
   })
   const job = await service.startBacktest('athlete-a', saved.metric_id, { version: 1 })
   assert.equal(job.status, 'queued')
@@ -350,7 +339,7 @@ test('Tier-2 backtest job starts, transitions to succeeded, and isolates jobs by
   await assert.rejects(() => service.getBacktestJob('athlete-b', job.job_id), /not found/i)
 })
 
-test('customFramesRouter blocks read-only users from mutating definitions or triggering backtests', async () => {
+test('customFramesRouter enforces global scope RBAC blocking read-only writes and backtests', async () => {
   const originalFetch = globalThis.fetch
   let grantWrite = false
   globalThis.fetch = (async (input, init) => {
@@ -367,7 +356,7 @@ test('customFramesRouter blocks read-only users from mutating definitions or tri
   const spark = new FakeSparkExecutor()
   const service = new CustomFramesService({
     store,
-    lambdaExecutor: new LocalPythonTestFrameExecutor(),
+    lambdaExecutor: new FakeLambdaFrameExecutor(),
     sparkExecutor: spark,
     invokeOperation: buildSampleOperations([]),
   })
@@ -396,6 +385,7 @@ test('customFramesRouter blocks read-only users from mutating definitions or tri
     }
     operationScope.run({ athlete: 'athlete-auth-1', person: 'person-auth-1' }, next)
   })
+  app.use(autoScopeForRoute())
   app.use('/api/custom-frames', createCustomFramesRouter(service))
   app.use(errorHandler)
 
@@ -417,7 +407,7 @@ test('customFramesRouter blocks read-only users from mutating definitions or tri
         metric_id: 'blocked_metric',
         name: 'Blocked',
         parameters: inol.parameters,
-        source_code: inol.source_code,
+        spec: inol.spec,
       }),
     })
     assert.equal(blockedCreate.status, 403)
@@ -430,7 +420,7 @@ test('customFramesRouter blocks read-only users from mutating definitions or tri
         metric_id: 'allowed_metric',
         name: 'Allowed',
         parameters: inol.parameters,
-        source_code: inol.source_code,
+        spec: inol.spec,
       }),
     })
     assert.equal(created.status, 201)

@@ -1,27 +1,23 @@
-output "lambda_function_name" {
-  value = aws_lambda_function.runner.function_name
+output "function_name" {
+  value = aws_lambda_function.this.function_name
 }
 
-output "lambda_function_arn" {
-  value = aws_lambda_function.runner.arn
+output "function_arn" {
+  value = aws_lambda_function.this.arn
 }
 
-output "lambda_execution_role_arn" {
-  value = aws_iam_role.runner_zero_priv.arn
+output "role_arn" {
+  value = aws_iam_role.this.arn
 }
 
-output "ecr_repository_url" {
-  value = aws_ecr_repository.runner.repository_url
+output "table_name" {
+  value = aws_dynamodb_table.this.name
 }
 
-output "dynamodb_table_name" {
-  value = aws_dynamodb_table.custom_frames.name
+output "table_arn" {
+  value = aws_dynamodb_table.this.arn
 }
 
-output "dynamodb_table_arn" {
-  value = aws_dynamodb_table.custom_frames.arn
-}
-
-output "backend_iam_policy_json" {
+output "backend_policy_json" {
   value = data.aws_iam_policy_document.backend_access.json
 }
