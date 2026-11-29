@@ -88,10 +88,13 @@ func TestSaveLifetimeReportWritesLatestAndStamped(t *testing.T) {
 	if result.GetMarkdownKey() != "lifetime/athlete_1/20260102T030405Z.md" || result.GetXlsxKey() != "lifetime/athlete_1/20260102T030405Z.xlsx" {
 		t.Fatalf("keys %v", result)
 	}
-	for _, key := range []string{"lifetime/athlete_1/latest.md", "lifetime/athlete_1/latest.xlsx", result.GetMarkdownKey(), result.GetXlsxKey()} {
+	for _, key := range []string{"lifetime/athlete_1/latest.md", "lifetime/athlete_1/latest.xlsx", "lifetime/athlete_1/latest.pdf", "lifetime/athlete_1/20260102T030405Z.pdf", result.GetMarkdownKey(), result.GetXlsxKey()} {
 		if len(objects.Objects[key]) == 0 {
 			t.Errorf("missing %s", key)
 		}
+	}
+	if !strings.HasPrefix(string(objects.Objects["lifetime/athlete_1/latest.pdf"]), "%PDF-1.4\n") {
+		t.Fatalf("invalid pdf header in saved lifetime report")
 	}
 	if !strings.Contains(string(objects.Objects["lifetime/athlete_1/latest.md"]), "| Summary | steady |") {
 		t.Fatalf("markdown %s", objects.Objects["lifetime/athlete_1/latest.md"])

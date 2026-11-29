@@ -26,6 +26,7 @@ import {
   Trophy,
   Settings,
   Bot,
+  Code2,
 } from 'lucide-react'
 
 interface SidebarProps {
@@ -36,6 +37,7 @@ interface NavItem {
   to: string
   icon: React.ComponentType<any>
   labelKey: string
+  defaultLabel?: string
   testId: string
   activePaths?: string[]
 }
@@ -45,6 +47,7 @@ const DESKTOP_NAV_ITEMS: NavItem[] = [
   { to: '/sessions', icon: Calendar, labelKey: 'nav.sessions', testId: 'sessions' },
   { to: '/designer', icon: ClipboardList, labelKey: 'nav.designer', testId: 'designer' },
   { to: '/analysis', icon: Activity, labelKey: 'nav.analysis', testId: 'analysis' },
+  { to: '/analysis/custom-frames', icon: Code2, labelKey: 'nav.customFrames', defaultLabel: 'Custom Frames', testId: 'custom-frames' },
   { to: '/log', icon: BookOpen, labelKey: 'nav.log', testId: 'log', activePaths: ['/log', '/notes', '/supplements', '/biometrics', '/diet'] },
   { to: '/tools', icon: Wrench, labelKey: 'nav.tools', testId: 'tools', activePaths: ['/tools', '/rankings'] },
   { to: '/profile', icon: User, labelKey: 'nav.profile', testId: 'profile' },
@@ -64,6 +67,7 @@ const MOBILE_MAIN_ITEMS: NavItem[] = [
 
 const MOBILE_MORE_ITEMS: NavItem[] = [
   { to: '/designer', icon: ClipboardList, labelKey: 'nav.designer', testId: 'designer' },
+  { to: '/analysis/custom-frames', icon: Code2, labelKey: 'nav.customFrames', defaultLabel: 'Custom Frames', testId: 'custom-frames' },
   { to: '/tools', icon: Wrench, labelKey: 'nav.tools', testId: 'tools', activePaths: ['/tools', '/rankings'] },
   { to: '/profile', icon: User, labelKey: 'nav.profile', testId: 'profile' },
   { to: '/assistant', icon: Bot, labelKey: 'nav.assistant', testId: 'assistant' },
@@ -96,8 +100,8 @@ function DesktopSidebar() {
       <ScrollArea offsetScrollbars style={{ minHeight: 0, flex: 1 }}>
         <Stack gap={4} p={12}>
           {DESKTOP_NAV_ITEMS.filter(visible).map((item) => {
-            const { to, icon: Icon, labelKey, testId } = item
-            const label = t(labelKey)
+            const { to, icon: Icon, labelKey, defaultLabel, testId } = item
+            const label = defaultLabel ? t(labelKey, { defaultValue: defaultLabel }) : t(labelKey)
             const isActive = isActiveItem(item, location.pathname)
 
             return (
@@ -163,8 +167,8 @@ function MobileMoreMenu() {
 
       <Menu.Dropdown style={{ maxHeight: 'calc(var(--app-viewport-height, 100dvh) - 96px)', overflowY: 'auto' }}>
         {MOBILE_MORE_ITEMS.filter(visible).map((item) => {
-          const { to, icon: Icon, labelKey } = item
-          const label = t(labelKey)
+          const { to, icon: Icon, labelKey, defaultLabel } = item
+          const label = defaultLabel ? t(labelKey, { defaultValue: defaultLabel }) : t(labelKey)
           const isActive = isActiveItem(item, location.pathname)
 
           return (

@@ -6,13 +6,15 @@ const ROUTE_SCOPES: Record<string, Scope> = {
   programs: 'program', sessions: 'sessions', exercises: 'glossary', maxes: 'performance', weight: 'weight-log',
   supplements: 'program', 'diet-notes': 'program', 'block-notes': 'program', competitions: 'competition',
   goals: 'goals', federations: 'federation', analytics: 'analytics', videos: 'videos',
-  templates: 'templates', export: 'program', import: 'imports', grants: 'grants', settings: 'settings', onboarding: 'settings', setup: 'settings', stats: 'analytics', jobs: 'settings', assistant: 'settings',
+  templates: 'templates', export: 'program', import: 'imports', grants: 'grants', settings: 'settings', onboarding: 'settings', setup: 'settings', stats: 'analytics', jobs: 'settings', assistant: 'settings', 'custom-frames': 'analytics',
 }
 
-const READ_ONLY_POSTS = new Set(['/api/analytics/analysis/sections/queue', '/api/analytics/block-comparison', '/api/analytics/block-comparison/ai'])
+const READ_ONLY_POSTS = new Set(['/api/analytics/analysis/sections/queue', '/api/analytics/block-comparison', '/api/analytics/block-comparison/ai', '/api/custom-frames/preview'])
 
 export function isReadOnlyPost(method: string, path: string): boolean {
-  return method === 'POST' && READ_ONLY_POSTS.has(path)
+  if (method !== 'POST') return false
+  if (READ_ONLY_POSTS.has(path)) return true
+  return /^\/api\/custom-frames\/[^/]+\/run$/.test(path)
 }
 
 export function findRouteRule(method: HttpMethod, path: string, query: Record<string, unknown> = {}): { scope: Scope; access: Access } | null {

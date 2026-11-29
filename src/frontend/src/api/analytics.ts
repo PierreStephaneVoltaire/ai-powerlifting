@@ -1057,7 +1057,9 @@ export async function fetchBlockAnalysis(blockKey: string, refresh = false, view
   return body.data
 }
 
-export function programExportUrl(format: 'xlsx' | 'markdown', window?: AnalysisWindow | null): string {
+export type ExportFormat = 'xlsx' | 'markdown' | 'pdf'
+
+export function programExportUrl(format: ExportFormat, window?: AnalysisWindow | null): string {
   const params = new URLSearchParams({ block: 'current' })
   if (window) {
     params.set('window_key', window.key)
@@ -1069,8 +1071,12 @@ export function programExportUrl(format: 'xlsx' | 'markdown', window?: AnalysisW
   return `/api/export/${format}?${params.toString()}`
 }
 
-export function blockAnalysisExportUrl(blockKey: string, format: 'xlsx' | 'markdown'): string {
+export function blockAnalysisExportUrl(blockKey: string, format: ExportFormat): string {
   return `/api/analytics/blocks/${encodeURIComponent(blockKey)}/export/${format}`
+}
+
+export function lifetimeExportUrl(format: ExportFormat): string {
+  return `/api/analytics/lifetime/export/${format}`
 }
 
 async function resolveReport<T>(value: T, cacheOnly = false): Promise<T> {

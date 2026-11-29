@@ -82,6 +82,7 @@
     "rankingsLocation": "Région des classements",
     "rankingsLocationDescription": "Utilisé pour vos percentiles nationaux et régionaux sur le tableau de bord.",
     "saveRankingsLocation": "Enregistrer la région",
+    "saveRankingsLocationFailed": "Impossible d'enregistrer la région des classements",
     "ageClass": "Catégorie d'âge",
     "ageClassDescription": "Catégorie IPF utilisée pour les standards de qualification. Open par défaut.",
     "saveAgeClass": "Enregistrer la catégorie"
@@ -223,6 +224,7 @@
   },
   "assistant": {
     "title": "Assistant",
+    "globalChat": "Chat assistant global",
     "empty": "Posez une question sur votre entraînement, vos compétitions ou votre programme.",
     "placeholder": "Écrivez à votre assistant...",
     "destructiveBadge": "Supprime des données",
