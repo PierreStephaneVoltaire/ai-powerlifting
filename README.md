@@ -191,9 +191,10 @@ validated against the operation's input schema, stored with a structured diff
 and the target version, and committed after you approve it (buttons in the web
 drawer, a reply in Discord). The commit re-checks the version, is idempotent,
 and reports any failure back to you. Everything is written to an append-only
-audit table. The web drawer opens from sessions, goals, supplements, biometrics
-and templates, streams the model's text as it's produced, and has a Stop
-button that terminates the workflow. See ADR-0007 and ADR-0008.
+audit table. The global assistant drawer opens from the top bar on any page,
+alongside scoped drawers in sessions, goals, supplements, biometrics and
+templates, streams the model's text as it's produced, and has a Stop button that
+terminates the workflow. See ADR-0007 and ADR-0008.
 
 ### How a request runs
 

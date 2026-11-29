@@ -4,8 +4,11 @@ import { useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import SettingsDrawer from './SettingsDrawer'
+import AssistantDrawer from '@/components/assistant/AssistantDrawer'
 import ReadOnlyBanner from '@/components/shared/ReadOnlyBanner'
 import RestTimerManager from '@/components/sessions/RestTimerManager'
+import { useAuth } from '@/auth/AuthProvider'
+import { useUiStore } from '@/store/uiStore'
 
 interface AppShellProps {
   children: ReactNode
@@ -13,6 +16,8 @@ interface AppShellProps {
 
 export default function AppShell({ children }: AppShellProps) {
   const location = useLocation()
+  const { user, readOnly } = useAuth('program')
+  const { drawerOpen, drawerType, closeDrawer } = useUiStore()
   const isLogin = location.pathname === '/login' || location.pathname === '/auth/callback'
 
   useEffect(() => {
@@ -115,6 +120,15 @@ export default function AppShell({ children }: AppShellProps) {
       </MantineAppShell.Footer>
 
       <SettingsDrawer />
+      {user && (
+        <AssistantDrawer
+          opened={drawerOpen && drawerType === 'assistant'}
+          onClose={closeDrawer}
+          scope="general"
+          context={{}}
+          readOnly={readOnly}
+        />
+      )}
       <RestTimerManager />
     </MantineAppShell>
   )

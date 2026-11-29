@@ -31,7 +31,7 @@ export default function PreferencesSettings() {
     setDefaultSessionsView,
   } = useSettingsStore()
   const { program, setSex: programSetSex, setWeekStartDay } = useProgramStore()
-  const { user, readOnly, age_class: authAgeClass } = useAuth('settings')
+  const { user, readOnly, age_class: authAgeClass, refreshAccess } = useAuth('settings')
   const effectiveSex = program?.meta?.sex ?? sex
 
   const [rankingCountry, setRankingCountry] = useState<string | null>(null)
@@ -66,12 +66,13 @@ export default function PreferencesSettings() {
     setRankingSaving(true)
     try {
       await updateRankingLocation({ ranking_country: rankingCountry, ranking_region: rankingRegion })
+      await refreshAccess()
     } catch {
       return
     } finally {
       setRankingSaving(false)
     }
-  }, [user, rankingCountry, rankingRegion])
+  }, [user, rankingCountry, rankingRegion, refreshAccess])
 
   const saveAgeClass = useCallback(async () => {
     if (!user) return
