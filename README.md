@@ -266,10 +266,10 @@ pod while it's in use. API-key providers can go higher.
 
 Public routes (`/`, `/about`, `/profiles` and `/profiles/:nickname`) return
 semantic HTML on the first response. Home and About content is rendered at
-build time from the page components; the profile directory and profiles are
+build time from the page components. The profile directory and profiles are
 rendered per request from anonymous public API reads through OAuth2 Proxy.
-`/sitemap.xml` lists public profiles with a short cache. Authenticated routes
-continue to receive the SPA shell. See [ADR 0013](docs/adr/0013-public-page-html-rendering.md)
+Public profile HTML and `/sitemap.xml` are cached for 60 seconds in the frontend.
+Authenticated routes receive the SPA shell. See [ADR 0013](docs/adr/0013-public-page-html-rendering.md)
 and the [architecture guide](docs/ARCHITECTURE.md#public-page-rendering).
 
 ```mermaid
@@ -286,8 +286,9 @@ flowchart LR
   subgraph Cluster["k3s cluster"]
     Tunnel["cloudflared"]
     Gateway["NGINX Gateway Fabric"]
-    FE["Frontend<br/>static PWA"]
-    BE["Express API<br/>sessions, auth, cache"]
+    FE["Frontend Node server<br/>public HTML + Vite PWA"]
+    Proxy["OAuth2 Proxy<br/>login + sessions"]
+    BE["Express API<br/>auth context + cache"]
     Valkey[("Valkey<br/>cache + sessions")]
     Services["19 typed domain services<br/>HTTP + MCP"]
     Analytics["pl-analytics<br/>Rust"]
@@ -320,10 +321,13 @@ flowchart LR
   Tunnel -->|"auth host"| Auth
   Auth --> Postgres
   Gateway -->|"/"| FE
-  Gateway -->|"/api"| BE
+  Gateway -->|"/api and /oauth2"| Proxy
+  FE -->|"anonymous public API reads"| Proxy
+  Proxy -->|"API requests"| BE
+  Proxy -->|"OIDC"| Auth
+  Proxy -->|"sessions"| Valkey
   BE --> Valkey
   BE -->|"typed operations"| Services
-  BE --> Auth
   Services --- Analytics
   Analytics <-->|"gRPC"| AnalyticsAI
   AnalyticsAI -->|"gRPC"| AnalyticsExport

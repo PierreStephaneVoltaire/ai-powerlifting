@@ -39,7 +39,10 @@ function reply(req, res, { body, status = 200, type = HTML, cache = 'no-cache' }
 
 async function serveAsset(req, res, pathname) {
   const file = resolve(DIST, `.${pathname}`)
-  if (!file.startsWith(`${DIST}${sep}`) || pathname.split('/').some(part => part.startsWith('.'))) return false
+  if (!file.startsWith(`${DIST}${sep}`) || pathname.split('/').some(part => part.startsWith('.'))) {
+    reply(req, res, { status: 404, type: TEXT, body: 'Not found' })
+    return true
+  }
   const info = await stat(file).catch(error => {
     if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
     return null
@@ -70,6 +73,7 @@ export async function createFrontendServer({ appDomain = process.env.APP_DOMAIN,
   const robotsText = `${robots.trimEnd()}\n\nSitemap: ${origin}/sitemap.xml\n`
   const api = profileApi(apiBaseUrl)
   const loadSitemap = sitemapLoader(api, origin)
+  const profilePages = new Map()
 
   async function handle(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -84,7 +88,9 @@ export async function createFrontendServer({ appDomain = process.env.APP_DOMAIN,
     } catch {
       return reply(req, res, { status: 400, type: TEXT, body: 'Invalid path' })
     }
-    const route = pathname.replace(/\/+$/, '') || '/'
+    let end = url.pathname.length
+    while (end > 1 && url.pathname[end - 1] === '/') end -= 1
+    const route = url.pathname.slice(0, end)
     const publicRoute = route.toLowerCase()
     if (Object.hasOwn(staticPages, publicRoute)) return reply(req, res, { body: staticPages[publicRoute] })
     if (route === '/robots.txt') return reply(req, res, { body: robotsText, type: TEXT })
@@ -95,9 +101,17 @@ export async function createFrontendServer({ appDomain = process.env.APP_DOMAIN,
           return reply(req, res, { body: await loadSitemap(), type: 'application/xml; charset=utf-8', cache: PUBLIC_CACHE })
         }
         if (!profile) return reply(req, res, { body: render(await renderDirectory(api, url.searchParams, origin)) })
-        const nickname = profile[1]
+        const nickname = decodeURIComponent(profile[1])
+        const cacheKey = nickname.toLowerCase()
+        const cached = profilePages.get(cacheKey)
+        if (cached && cached.expires > Date.now()) return reply(req, res, { body: cached.html, cache: PUBLIC_CACHE })
+        if (cached) profilePages.delete(cacheKey)
         const result = await api.detail(nickname)
-        return reply(req, res, { body: render(renderProfile(result, nickname, origin)), status: result ? 200 : 404 })
+        const html = render(renderProfile(result, nickname, origin))
+        if (!result) return reply(req, res, { body: html, status: 404 })
+        if (profilePages.size >= 1_000) profilePages.delete(profilePages.keys().next().value)
+        profilePages.set(cacheKey, { html, expires: Date.now() + 60_000 })
+        return reply(req, res, { body: html, cache: PUBLIC_CACHE })
       } catch {
         return route === '/sitemap.xml'
           ? reply(req, res, { status: 503, type: TEXT, body: 'Sitemap temporarily unavailable' })
@@ -105,7 +119,7 @@ export async function createFrontendServer({ appDomain = process.env.APP_DOMAIN,
       }
     }
     if (await serveAsset(req, res, pathname)) return
-    if (extname(pathname)) return reply(req, res, { status: 404, type: TEXT, body: 'Not found' })
+    if (pathname.startsWith('/assets/')) return reply(req, res, { status: 404, type: TEXT, body: 'Not found' })
     return reply(req, res, { body: shell })
   }
 

@@ -53,7 +53,7 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [
           /^\/(?:about|profiles(?:\/[^/?]+)?)?\/*(?:\?|$)/i,
-          /^\/api\//, /^\/oauth2\//, /^\/(llms\.txt|openapi\.json|robots\.txt|sitemap\.xml)$/,
+          /^\/api\//, /^\/oauth2\//, /^\/(llms\.txt|openapi\.json|robots\.txt|sitemap\.xml)(?:\?|$)/,
         ],
         runtimeCaching: [{
           urlPattern: ({ request, url, sameOrigin }) => sameOrigin && request.mode === 'navigate' && /^\/(?:about|profiles(?:\/[^/]+)?)?\/*$/i.test(url.pathname),

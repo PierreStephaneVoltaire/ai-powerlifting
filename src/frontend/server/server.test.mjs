@@ -55,20 +55,26 @@ test('build renders the home page and complete About content with deployment met
   assert.equal((body.match(/<title>/g) ?? []).length, 1)
   assert.equal((body.match(/application\/ld\+json/g) ?? []).length, 1)
   assert.match(body, /#0b1220/)
-  assert.equal(await (await get('/about', { headers: { 'User-Agent': 'crawler-test' } })).text(), body)
+  assert.equal(await (await get('/about', { headers: { 'User-Agent': 'crawler-test', 'X-Forwarded-Host': 'other.example' } })).text(), body)
 })
 
 test('directory and sitemap link only public profiles and follow all sitemap pages', async t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
   const requests = []
   const get = await start(t, (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     requests.push(url)
     if (url.pathname !== '/api/profiles/search') return res.writeHead(404).end()
     if (url.searchParams.get('cursor') === 'next&page') {
-      return data(res, { profiles: [{ ...publicProfile, nickname: 'another-lifter' }], next_cursor: null })
+      return data(res, { profiles: [{ ...publicProfile, nickname: 'another-lifter', display_name: publicProfile.athlete_pk }], next_cursor: null })
     }
     data(res, {
-      profiles: [publicProfile, { nickname: 'hidden-lifter', profile_visibility: 'private' }], next_cursor: 'next&page',
+      profiles: [
+        publicProfile,
+        { nickname: 'hidden-lifter', profile_visibility: 'private' },
+        { nickname: 'internal:account-fixture', profile_visibility: 'public' },
+      ], next_cursor: 'next&page',
     })
   })
   const directory = await get('/profiles?q=Test&tag=raw&federation=Test+Federation&ignored=secret')
@@ -79,9 +85,12 @@ test('directory and sitemap link only public profiles and follow all sitemap pag
   assert.match(html, /83 kg/)
   assert.match(html, /Approved tags<\/dt><dd>raw/)
   assert.match(html, /"@type":"CollectionPage"/)
-  assert.doesNotMatch(html, /hidden-lifter/)
+  assert.doesNotMatch(html, /hidden-lifter|account-fixture/)
   assert.match(html, /rel="next" href="\/profiles\?q=Test&amp;tag=raw&amp;federation=Test\+Federation&amp;cursor=next%26page"/)
   assert.deepEqual([...requests[0].searchParams], [['q', 'Test'], ['tag', 'raw'], ['federation', 'Test Federation']])
+  const next = await (await get('/profiles?cursor=next%26page')).text()
+  assert.match(next, /another-lifter \(@another-lifter\)/)
+  assert.doesNotMatch(next, /athlete-fixture/)
 
   const sitemap = await get('/sitemap.xml')
   assert.equal(sitemap.status, 200)
@@ -91,14 +100,18 @@ test('directory and sitemap link only public profiles and follow all sitemap pag
   for (const path of ['/', '/about', '/profiles', '/profiles/test-lifter', '/profiles/another-lifter']) {
     assert.ok(xml.includes(`<loc>https://portal.example${path}</loc>`), path)
   }
-  assert.doesNotMatch(xml, /hidden-lifter/)
+  assert.doesNotMatch(xml, /hidden-lifter|account-fixture/)
   assert.equal(await (await get('/sitemap.xml')).text(), xml)
-  assert.equal(requests.length, 3)
+  assert.equal(requests.length, 4)
+  now += 61_000
+  assert.equal(await (await get('/sitemap.xml')).text(), xml)
+  assert.equal(requests.length, 6)
   assert.match(await (await get('/robots.txt')).text(), /Sitemap: https:\/\/portal\.example\/sitemap\.xml/)
 })
 
 test('profile rendering uses only anonymous reads and caches the public HTML until expiration', async t => {
-  const clock = t.mock.method(Date, 'now', Date.now)
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
   const calls = []
   let published = true
   const get = await start(t, (req, res) => {
@@ -119,7 +132,7 @@ test('profile rendering uses only anonymous reads and caches the public HTML unt
         return data(res, { sessions: [{ date: '2026-11-02', completed: true, notes: 'private note fixture' }] })
       case '/api/analytics/blocks':
         return data(res, [{ blockKey: 'past', isCurrent: false }, { blockKey: 'current', isCurrent: true }])
-      case '/api/analytics/blocks/current/analysis?cacheOnly=true':
+      case '/api/analytics/blocks/current/analysis':
         return data(res, { block: { label: 'Peaking block' }, historical: { analyticsSummary: { totalVolumeKg: 1_500 } } })
       default:
         return res.writeHead(404).end()
@@ -148,9 +161,9 @@ test('profile rendering uses only anonymous reads and caches the public HTML unt
   }
 
   published = false
-  assert.equal(await (await get('/profiles/test-lifter?section=analysis')).text(), html)
+  assert.equal(await (await get('/profiles/TEST-LIFTER?section=analysis')).text(), html)
   assert.equal(calls.length, 4)
-  clock.mock.mockImplementation(() => Date.now === clock ? new Date().getTime() + 61_000 : 0)
+  now += 61_000
   const hidden = await get('/profiles/test-lifter')
   assert.equal(hidden.status, 404)
   assert.equal(hidden.headers.get('Cache-Control'), 'no-cache')
@@ -192,6 +205,9 @@ test('upstream errors and timeouts fall back to the SPA shell and leave sitemap 
   assert.equal(privateRoute.headers.get('Cache-Control'), 'no-cache')
   const shell = await privateRoute.text()
   assert.match(shell, /<div id="root"><\/div>/)
+  const template = await get('/designer/templates/20261128T101112.123456Z')
+  assert.equal(template.status, 200)
+  assert.equal(await template.text(), shell)
   for (const path of ['/profiles', '/profiles/slow']) {
     const response = await get(path, { signal: AbortSignal.timeout(5_000) })
     assert.equal(response.status, 200)
@@ -206,4 +222,5 @@ test('upstream errors and timeouts fall back to the SPA shell and leave sitemap 
   assert.match(asset.headers.get('Content-Type'), /^text\/javascript/)
   assert.equal(await asset.text(), '')
   assert.equal((await get('/.public-pages.json')).status, 404)
+  assert.equal((await get('/%2e%2e%2fserver%2fserver.mjs')).status, 404)
 })

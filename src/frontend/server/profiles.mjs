@@ -7,8 +7,17 @@ function profilePath(nickname) {
   return `/profiles/${encodeURIComponent(nickname)}`
 }
 
+function isAccountKey(value, profile) {
+  return value === profile.athlete_pk || value === profile.person_pk || /^person_(?:[a-f0-9]{24}|[a-f0-9]{32})$/i.test(value)
+}
+
 function hasHandle(profile) {
-  return typeof profile.nickname === 'string' && profile.nickname.length > 0 && !/^\.{1,2}$|^(search|tags|current)$/i.test(profile.nickname)
+  const { nickname } = profile
+  return typeof nickname === 'string' && /^[a-z0-9_-]{2,32}$/i.test(nickname) && !/^(search|tags|current)$/i.test(nickname) && !isAccountKey(nickname, profile)
+}
+
+function displayName(profile) {
+  return profile.display_name && !isAccountKey(profile.display_name, profile) ? profile.display_name : profile.nickname
 }
 
 export function profileApi(baseUrl) {
@@ -32,8 +41,8 @@ export function profileApi(baseUrl) {
   }
 
   return {
-    async search(params, signal) {
-      const data = await get(`/api/profiles/search?${params}`, { signal })
+    async search(params) {
+      const data = await get(`/api/profiles/search?${params}`)
       if (!Array.isArray(data?.profiles)) throw new Error('Invalid profile search response')
       return { profiles: data.profiles.filter(profile => profile?.profile_visibility === 'public' && hasHandle(profile)), cursor: data.next_cursor }
     },
@@ -42,7 +51,8 @@ export function profileApi(baseUrl) {
       const signal = AbortSignal.timeout(API_TIMEOUT_MS)
       const profile = await get(`/api${profilePath(nickname)}`, { optional: true, signal })
       if (!profile || profile.profile_visibility === 'private') return null
-      if (profile.profile_visibility !== 'public' || !hasHandle(profile)) throw new Error('Invalid public profile response')
+      if (profile.profile_visibility !== 'public') throw new Error('Invalid public profile response')
+      if (!hasHandle(profile)) return null
       const athlete = profile.athlete_pk
       if (profile.sessions_public !== true || !athlete) return { profile }
       const options = { athlete, optional: true, signal }
@@ -57,7 +67,7 @@ export function profileApi(baseUrl) {
   async function currentAnalysis(options) {
     const blocks = await get('/api/analytics/blocks', options)
     const current = blocks?.find(block => block.isCurrent)
-    return current ? get(`/api/analytics/blocks/${encodeURIComponent(current.blockKey)}/analysis?cacheOnly=true`, options) : null
+    return current ? get(`/api/analytics/blocks/${encodeURIComponent(current.blockKey)}/analysis`, options) : null
   }
 }
 
@@ -98,7 +108,7 @@ export async function renderDirectory(api, query, origin) {
   const params = directoryParams(query)
   const { profiles, cursor } = await api.search(params)
   const cards = profiles.map(profile => `<article>
-<h2><a href="${escapeHtml(profilePath(profile.nickname))}">${escapeHtml(profile.display_name)} (@${escapeHtml(profile.nickname)})</a></h2>
+<h2><a href="${escapeHtml(profilePath(profile.nickname))}">${escapeHtml(displayName(profile))} (@${escapeHtml(profile.nickname)})</a></h2>
 ${aboutAthlete(profile)}</article>`).join('\n')
   if (cursor) params.set('cursor', cursor)
   const description = 'Browse and filter public powerlifting Athletes and Coaches on NoLift by handle, display name, federation, role, and approved tags.'
@@ -152,7 +162,8 @@ export function renderProfile(result, nickname, origin) {
   }
   const { profile, program, analysis } = result
   const path = profilePath(profile.nickname)
-  const name = `${profile.display_name} (@${profile.nickname})`
+  const display = displayName(profile)
+  const name = `${display} (@${profile.nickname})`
   const description = profile.bio?.trim() || `${name} — powerlifting profile on NoLift.`
   const affiliations = federations(profile)
   const summary = profile.summary
@@ -173,14 +184,14 @@ export function renderProfile(result, nickname, origin) {
       jsonLd: {
         '@context': 'https://schema.org', '@type': 'ProfilePage', name, url: `${origin}${path}`,
         mainEntity: {
-          '@type': 'Person', name: profile.display_name, alternateName: `@${profile.nickname}`, description,
+          '@type': 'Person', name: display, alternateName: `@${profile.nickname}`, description,
           url: `${origin}${path}`,
           ...(profile.tags?.length ? { keywords: profile.tags.join(', ') } : {}),
           ...(affiliations.length ? { affiliation: affiliations.map(name => ({ '@type': 'Organization', name })) } : {}),
         },
       },
     }, origin),
-    body: publicPage(`<h1>${escapeHtml(profile.display_name)}</h1><p>@${escapeHtml(profile.nickname)}</p>
+    body: publicPage(`<h1>${escapeHtml(display)}</h1><p>@${escapeHtml(profile.nickname)}</p>
 ${profile.bio ? `<p>${escapeHtml(profile.bio)}</p>` : ''}
 ${aboutAthlete(profile)}
 ${section('Published lift totals', details([
@@ -206,9 +217,8 @@ export function sitemapLoader(api, origin) {
     const paths = new Set(STATIC_ROUTES)
     const seenCursors = new Set()
     const params = new URLSearchParams()
-    const signal = AbortSignal.timeout(API_TIMEOUT_MS)
     while (true) {
-      const { profiles, cursor } = await api.search(params, signal)
+      const { profiles, cursor } = await api.search(params)
       for (const profile of profiles) paths.add(profilePath(profile.nickname))
       if (!cursor) break
       if (seenCursors.has(cursor)) throw new Error('Profile search repeated its cursor')
