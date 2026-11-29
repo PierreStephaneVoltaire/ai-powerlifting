@@ -857,6 +857,19 @@ their source. Report deduplication and import review/apply retain their existing
 native contracts. Environment variables left in retained AI helpers do not
 select a separate inference provider.
 
+## Public page rendering
+
+The frontend Node server returns initial semantic HTML for `/`, `/about`,
+`/profiles` and `/profiles/:nickname`. Home and About reuse their React page
+components to generate HTML at build time. The directory and profiles are
+rendered per request from anonymous public API reads sent through OAuth2 Proxy;
+the frontend strips incoming request headers and sends no user credentials.
+`/sitemap.xml` is generated from paginated public profile results and cached
+briefly. Missing or private profiles return a 404 with `noindex` metadata.
+Authenticated routes continue to receive the Vite SPA shell, and public-page
+navigation falls back to the shell if an API read times out or fails. See
+[ADR 0013](./adr/0013-public-page-html-rendering.md).
+
 ## Authentication and publication
 
 Authentik remains available alongside direct Discord login. Application permissions use the Profile

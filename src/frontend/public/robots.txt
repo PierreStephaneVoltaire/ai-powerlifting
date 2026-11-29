@@ -28,5 +28,3 @@ Disallow: /roster
 Disallow: /inbox
 Disallow: /athlete
 Disallow: /lift-profiles/
-
-Sitemap: https://dev.nolift.training/sitemap.xml

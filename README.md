@@ -259,6 +259,14 @@ pod while it's in use. API-key providers can go higher.
 
 ## Architecture
 
+Public routes (`/`, `/about`, `/profiles` and `/profiles/:nickname`) return
+semantic HTML on the first response. Home and About content is rendered at
+build time from the page components; the profile directory and profiles are
+rendered per request from anonymous public API reads through OAuth2 Proxy.
+`/sitemap.xml` lists public profiles with a short cache. Authenticated routes
+continue to receive the SPA shell. See [ADR 0013](docs/adr/0013-public-page-html-rendering.md)
+and the [architecture guide](docs/ARCHITECTURE.md#public-page-rendering).
+
 ```mermaid
 flowchart LR
   subgraph Clients["Clients"]

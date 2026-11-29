@@ -124,6 +124,8 @@ jobs:
       - working-directory: src
         run: npm run build
       - working-directory: src
+        run: npm run test:server --workspace=frontend
+      - working-directory: src
         run: node --test test-dependency-updates.mjs
 
   terraform:

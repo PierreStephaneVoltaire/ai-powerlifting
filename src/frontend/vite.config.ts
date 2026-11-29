@@ -51,7 +51,15 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/oauth2\//, /^\/(llms\.txt|openapi\.json|robots\.txt|sitemap\.xml)$/],
+        navigateFallbackDenylist: [
+          /^\/(?:about|profiles(?:\/[^/?]+)?)?\/*(?:\?|$)/i,
+          /^\/api\//, /^\/oauth2\//, /^\/(llms\.txt|openapi\.json|robots\.txt|sitemap\.xml)$/,
+        ],
+        runtimeCaching: [{
+          urlPattern: ({ request, url, sameOrigin }) => sameOrigin && request.mode === 'navigate' && /^\/(?:about|profiles(?:\/[^/]+)?)?\/*$/i.test(url.pathname),
+          handler: 'NetworkOnly',
+          options: { precacheFallback: { fallbackURL: '/index.html' } },
+        }],
       },
       devOptions: {
         enabled: false,

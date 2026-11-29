@@ -3,7 +3,7 @@ import { Button, Center, Container, Group, Paper, SimpleGrid, Stack, Text, Title
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
-import { currentOrigin, usePageMeta } from '@/utils/pageMeta'
+import { currentOrigin, usePageMeta, type PageMetaOptions } from '@/utils/pageMeta'
 
 export function PublicLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
@@ -35,9 +35,8 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
 const EXAMPLE_HANDLE = 'failure'
 
-export default function LandingPage() {
-  const origin = currentOrigin()
-  usePageMeta({
+export function landingPageMeta(origin: string): PageMetaOptions {
+  return {
     title: 'NoLift — Powerlifting Meet-Prep Portal',
     description: 'Train with a plan. Peak with proof. Sessions, readiness analytics, attempt selection, and public powerlifting athlete and coach profiles.',
     path: '/',
@@ -53,7 +52,11 @@ export default function LandingPage() {
         'query-input': 'required name=search_term_string',
       },
     },
-  })
+  }
+}
+
+export default function LandingPage() {
+  usePageMeta(landingPageMeta(currentOrigin()))
 
   return (
     <Center mih="calc(100dvh - 140px)">

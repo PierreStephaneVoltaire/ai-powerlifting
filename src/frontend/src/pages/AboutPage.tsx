@@ -32,11 +32,10 @@ import {
 } from 'lucide-react'
 import { FORMULA_DESCRIPTIONS } from '@/constants/formulaDescriptions'
 import { CAPTURED_DATA_ITEMS } from '@/constants/capturedData'
-import { currentOrigin, usePageMeta } from '@/utils/pageMeta'
+import { currentOrigin, usePageMeta, type PageMetaOptions } from '@/utils/pageMeta'
 
-export default function AboutPage() {
-  const origin = currentOrigin()
-  usePageMeta({
+export function aboutPageMeta(origin: string): PageMetaOptions {
+  return {
     title: 'About — NoLift Powerlifting Meet-Prep Portal',
     description:
       'Methodology, mathematical formulas (e1RM, INOL, EWMA ACWR, Banister FFM, PRR calibration, readiness, DOTS, IPF GL), limitations, roadmap, and complete inventory of data collected in NoLift.',
@@ -57,7 +56,11 @@ export default function AboutPage() {
       },
       isBasedOn: `${origin}/openapi.json`,
     },
-  })
+  }
+}
+
+export default function AboutPage() {
+  usePageMeta(aboutPageMeta(currentOrigin()))
 
   return (
     <Container size="lg" px={0}>

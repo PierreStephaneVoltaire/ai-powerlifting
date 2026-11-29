@@ -34,7 +34,7 @@ source "docker" "powerlifting_frontend" {
   changes = [
     "WORKDIR /app",
     "EXPOSE 3001",
-    "CMD [\"serve\", \"-s\", \"/app/dist\", \"-l\", \"3001\"]"
+    "CMD [\"node\", \"/app/server/server.mjs\"]"
   ]
 }
 
@@ -45,7 +45,7 @@ build {
   provisioner "shell" {
     inline = [
       "apk add --no-cache curl",
-      "mkdir -p /workspace /app"
+      "mkdir -p /workspace /app/server"
     ]
   }
 
@@ -61,7 +61,7 @@ build {
       "npm run build --workspace=dependencies/types",
       "VITE_API_URL=${var.api_url} VITE_API_BASE_URL=${var.api_url} VITE_CLOUDFRONT_MEDIA_BASE_URL=${var.cloudfront_media_base_url} npm run build --workspace=frontend",
       "cp -r frontend/dist /app/dist",
-      "npm install -g serve"
+      "cp frontend/server/server.mjs frontend/server/html.mjs frontend/server/profiles.mjs /app/server/"
     ]
   }
 

@@ -102,6 +102,14 @@ spec:
     - operation:
         ports:
         - '4180'
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/powerlifting-app-frontend
+    to:
+    - operation:
+        ports:
+        - '4180'
   selector:
     matchLabels:
       app: oauth2-proxy
