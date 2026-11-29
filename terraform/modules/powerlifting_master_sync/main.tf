@@ -29,7 +29,8 @@ resource "aws_sqs_queue" "powerlifting_master_sync_dlq" {
 }
 
 resource "aws_iam_role" "powerlifting_master_sync_lambda" {
-  name = "powerlifting-master-sync-lambda-role"
+  name                 = "powerlifting-master-sync-lambda-role"
+  permissions_boundary = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/powerlifting-master-sync-boundary"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
