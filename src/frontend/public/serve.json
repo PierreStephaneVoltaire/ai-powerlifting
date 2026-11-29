@@ -1,8 +1,0 @@
-{
-  "headers": [
-    {
-      "source": "{sw.js,registerSW.js,index.html,manifest.webmanifest,llms.txt,openapi.json,robots.txt,sitemap.xml}",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-    }
-  ]
-}

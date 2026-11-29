@@ -34,6 +34,9 @@ spec:
           successThreshold: 1
           timeoutSeconds: 1
         name: frontend
+        env:
+        - name: APP_DOMAIN
+          value: nolift:private:app_domain
         ports:
         - containerPort: 3001
           name: http

@@ -193,6 +193,13 @@ spec:
   - from:
     - ipBlock:
         cidr: 169.254.7.127/32
+  - from:
+    - podSelector:
+        matchLabels:
+          app: powerlifting-app-frontend
+    ports:
+    - port: 15008
+      protocol: TCP
   podSelector:
     matchLabels:
       app: oauth2-proxy
@@ -1747,6 +1754,13 @@ spec:
     - podSelector:
         matchLabels:
           gateway.networking.k8s.io/gateway-name: nolift-waypoint
+  - ports:
+    - port: 15008
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: oauth2-proxy
   - ports:
     - port: 53
       protocol: UDP

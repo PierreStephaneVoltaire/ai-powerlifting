@@ -62,7 +62,7 @@ flowchart TB
   subgraph Cluster["k3s · powerlifting namespace"]
     Tunnel["cloudflared"]
     Gateway["NGINX Gateway Fabric"]
-    FE["powerlifting-app-frontend<br/>static PWA"]
+    FE["powerlifting-app-frontend<br/>public HTML + Vite PWA"]
     Proxy["oauth2-proxy<br/>browser login + session"]
     BE["powerlifting-app-backend<br/>Express API"]
     Valkey[("pl-valkey<br/>sessions + application cache")]
@@ -79,7 +79,8 @@ flowchart TB
   Gateway -->|"/"| FE
   Gateway -->|"/api and /oauth2"| Proxy
   Gateway -->|"auth hostname"| Auth
-  Proxy -->|"authenticated API requests"| BE
+  FE -->|"anonymous public API reads"| Proxy
+  Proxy -->|"API requests"| BE
   Proxy <-->|"OIDC"| Auth
   Auth <-->|"Discord identity source"| DiscordApp
   Auth --> Postgres
@@ -900,6 +901,25 @@ job results also require access to the domains and competition ties used in
 their source. Report deduplication and import review/apply retain their existing
 native contracts. Environment variables left in retained AI helpers do not
 select a separate inference provider.
+
+## Public page rendering
+
+The frontend Node server returns initial semantic HTML for `/`, `/about`,
+`/profiles` and `/profiles/:nickname`. Home and About reuse their React page
+components to generate HTML at build time. The directory and profiles are
+rendered from anonymous public API reads through OAuth2 Proxy. The frontend
+constructs fresh request headers and uses the public profile response to select
+the Athlete for published training reads. Mesh and network policies allow that
+connection to OAuth2 Proxy and restrict direct access to the API and domain
+services.
+
+The frontend caches successful profile HTML and the sitemap in memory for 60
+seconds. The sitemap follows all public profile search pages and uses
+`APP_DOMAIN` for canonical URLs. Missing or private profiles return a 404 with
+`noindex` metadata. Public page requests fall back to the SPA shell on upstream
+failure or after 2.5 seconds. The service worker routes public navigations to
+the server and uses the precached shell offline. React replaces the initial HTML
+on mount. See [ADR 0013](./adr/0013-public-page-html-rendering.md).
 
 ## Authentication and publication
 

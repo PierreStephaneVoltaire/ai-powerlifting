@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node server/prerender.mjs",
+    "test:server": "node --test server/server.test.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

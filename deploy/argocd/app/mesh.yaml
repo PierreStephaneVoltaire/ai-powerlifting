@@ -98,6 +98,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/powerlifting-app-frontend
     to:
     - operation:
         ports:
