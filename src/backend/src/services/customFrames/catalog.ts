@@ -8,19 +8,14 @@ export const MAX_PARAMETERS = 20
 
 const APPROVED_IMPORTS = new Set(['polars', 'numpy', 'scipy', 'scipy.stats', 'math', 'statistics'])
 const FORBIDDEN_TOKENS = [
-  /\b(?:eval|exec|compile|open|__import__|input|breakpoint|globals|locals|vars|getattr|setattr|delattr|hasattr)\s*\(/,
+  /\b(?:eval|exec|compile|open|__import__|input|breakpoint|globals|locals|vars|getattr|setattr|delattr|hasattr)[ \t]*\(/,
   /\b(?:os|sys|subprocess|socket|urllib|http|pathlib|shutil|ctypes|importlib|builtins|pickle|boto3|botocore|requests)\b/,
-  /\.\s*__[a-zA-Z0-9_]+__/,
+  /\.[ \t]*__[a-zA-Z0-9_]+__/,
   /\b__[a-zA-Z0-9_]+__\b/,
-  /\.\s*format(?:_map)?\s*\(/,
-  /^\s*class\s+\w+/m,
-  /^\s*global\s+/m,
-  /^\s*nonlocal\s+/m,
+  /\.[ \t]*format(?:_map)?[ \t]*\(/,
 ]
 
-const COMPUTE_DEF_RE = /^\s*def\s+compute\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*(?:->[^:]+)?:/m
-const IMPORT_LINE_RE = /^\s*import\s+(.+)$/gm
-const FROM_IMPORT_LINE_RE = /^\s*from\s+(\.*[\w.]*)\s+import\s+(.+)$/gm
+const COMPUTE_DEF_LINE_RE = /^def[ \t]+compute[ \t]*\([ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*\)[ \t]*(?:->[^:\r\n]{1,64})?:/
 
 export const SEMANTIC_SCHEMA_V1: SemanticSchemaDoc = {
   schema_version: SCHEMA_VERSION,
@@ -106,6 +101,37 @@ export function computeDefinitionHash(
   return createHash('sha256').update(canonical, 'utf8').digest('hex')
 }
 
+function splitSpaceTokens(line: string): string[] {
+  const tokens: string[] = []
+  let start = -1
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]
+    const isSpace = ch === ' ' || ch === '\t'
+    if (isSpace) {
+      if (start !== -1) {
+        tokens.push(line.slice(start, i))
+        start = -1
+      }
+    } else if (start === -1) {
+      start = i
+    }
+  }
+  if (start !== -1) {
+    tokens.push(line.slice(start))
+  }
+  return tokens
+}
+
+function firstToken(clause: string): string {
+  const trimmed = clause.trim()
+  if (!trimmed) return ''
+  let end = 0
+  while (end < trimmed.length && trimmed[end] !== ' ' && trimmed[end] !== '\t') {
+    end += 1
+  }
+  return trimmed.slice(0, end)
+}
+
 export function precheckFrameSource(sourceCode: string): void {
   if (typeof sourceCode !== 'string' || !sourceCode.trim()) {
     throw new AppError('source_code must be a non-empty Python frame definition', 400, 'SANDBOX_VIOLATION')
@@ -113,7 +139,20 @@ export function precheckFrameSource(sourceCode: string): void {
   if (Buffer.byteLength(sourceCode, 'utf8') > MAX_SOURCE_BYTES) {
     throw new AppError(`source_code exceeds ${MAX_SOURCE_BYTES} byte limit`, 400, 'SANDBOX_VIOLATION')
   }
-  if (!COMPUTE_DEF_RE.test(sourceCode)) {
+  const lines = sourceCode.split(/\r?\n/)
+  let hasComputeDef = false
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim()
+    if (!trimmed) continue
+    if (COMPUTE_DEF_LINE_RE.test(trimmed)) {
+      hasComputeDef = true
+    }
+    const tokens = splitSpaceTokens(trimmed)
+    if (tokens[0] === 'class' || tokens[0] === 'global' || tokens[0] === 'nonlocal') {
+      throw new AppError('Frame source contains a disallowed Python construct or module', 400, 'SANDBOX_VIOLATION')
+    }
+  }
+  if (!hasComputeDef) {
     throw new AppError('Frame must define top-level def compute(frames, params):', 400, 'SANDBOX_VIOLATION')
   }
   for (const pattern of FORBIDDEN_TOKENS) {
@@ -121,29 +160,39 @@ export function precheckFrameSource(sourceCode: string): void {
       throw new AppError('Frame source contains a disallowed Python construct or module', 400, 'SANDBOX_VIOLATION')
     }
   }
-  for (const match of sourceCode.matchAll(IMPORT_LINE_RE)) {
-    const names = match[1].split(',').map(part => part.trim().split(/\s+as\s+/)[0].trim())
-    for (const mod of names) {
-      if (!APPROVED_IMPORTS.has(mod)) {
-        throw new AppError(`Import '${mod}' is not allowed in custom frames`, 400, 'SANDBOX_VIOLATION')
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim()
+    if (!trimmed) continue
+    const tokens = splitSpaceTokens(trimmed)
+    if (tokens.length >= 2 && tokens[0] === 'import') {
+      const rest = trimmed.slice('import'.length).trim()
+      const names = rest.split(',').map(firstToken).filter(Boolean)
+      for (const mod of names) {
+        if (!APPROVED_IMPORTS.has(mod)) {
+          throw new AppError(`Import '${mod}' is not allowed in custom frames`, 400, 'SANDBOX_VIOLATION')
+        }
       }
+      continue
     }
-  }
-  for (const match of sourceCode.matchAll(FROM_IMPORT_LINE_RE)) {
-    const mod = match[1].trim()
-    const imported = match[2].split(',').map(part => part.trim().split(/\s+as\s+/)[0].trim())
-    if (mod.startsWith('.')) {
-      throw new AppError('Relative imports are not allowed', 400, 'SANDBOX_VIOLATION')
-    }
-    if (imported.includes('*')) {
-      throw new AppError('Wildcard imports are not allowed', 400, 'SANDBOX_VIOLATION')
-    }
-    if (mod === 'scipy') {
-      if (imported.some(name => name !== 'stats')) {
-        throw new AppError('Only scipy.stats may be imported from scipy', 400, 'SANDBOX_VIOLATION')
+    if (tokens.length >= 4 && tokens[0] === 'from') {
+      const importIdx = tokens.indexOf('import', 2)
+      if (importIdx === -1 || importIdx + 1 >= tokens.length) continue
+      const mod = tokens[1]
+      const rest = tokens.slice(importIdx + 1).join(' ')
+      const imported = rest.split(',').map(firstToken).filter(Boolean)
+      if (mod.startsWith('.')) {
+        throw new AppError('Relative imports are not allowed', 400, 'SANDBOX_VIOLATION')
       }
-    } else if (!APPROVED_IMPORTS.has(mod)) {
-      throw new AppError(`Import from '${mod}' is not allowed in custom frames`, 400, 'SANDBOX_VIOLATION')
+      if (imported.includes('*')) {
+        throw new AppError('Wildcard imports are not allowed', 400, 'SANDBOX_VIOLATION')
+      }
+      if (mod === 'scipy') {
+        if (imported.some(name => name !== 'stats')) {
+          throw new AppError('Only scipy.stats may be imported from scipy', 400, 'SANDBOX_VIOLATION')
+        }
+      } else if (!APPROVED_IMPORTS.has(mod)) {
+        throw new AppError(`Import from '${mod}' is not allowed in custom frames`, 400, 'SANDBOX_VIOLATION')
+      }
     }
   }
 }

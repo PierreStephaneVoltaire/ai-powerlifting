@@ -263,6 +263,10 @@ test('parameter bounds validation and AST pre-check reject unsafe input', async 
   for (const dangerous of [
     'import os\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
     'import subprocess\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
+    'from scipy import optimize as opt\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
+    'from . import helper\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
+    'from math import *\ndef compute(frames, params):\n    return {"series": [], "summary": {}}',
+    `import ${'  '.repeat(2000)}os\ndef compute(frames, params):\n    return {"series": [], "summary": {}}`,
     'def compute(frames, params):\n    return eval("1+1")',
     'def compute(frames, params):\n    open("/etc/passwd")\n    return {"series": [], "summary": {}}',
     'def compute(frames, params):\n    return ().__class__',
