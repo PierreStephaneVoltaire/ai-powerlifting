@@ -40,8 +40,9 @@ pub struct FatigueReadiness {
 pub fn fatigue_of(context: &Context<'_>) -> Computed<fatigue::FatigueIndex> {
     fatigue::fatigue_index(
         context.env,
-        &context.completed_history,
+        &context.full_history,
         FatigueWindow {
+            profiles: &context.program.lift_profiles,
             days: context.selected_week_count * 7,
             reference: Some(context.end),
             start: context.window_start.as_deref(),
@@ -82,7 +83,7 @@ pub fn inol_of(context: &Context<'_>) -> Computed<Inol> {
 pub fn readiness_of(context: &Context<'_>) -> Readiness {
     readiness::compute(
         context.env,
-        &context.all_to_ref,
+        &context.full_history,
         context.program,
         &context.program_start,
         Some(context.end),
@@ -146,7 +147,7 @@ pub fn build(context: &Context<'_>) -> FatigueReadiness {
             .into_ready(),
         volume_landmarks: landmarks::compute(
             context.env,
-            &context.completed_history,
+            &context.full_history,
             &context.maxes,
             &context.program_start,
             context.end,

@@ -6,6 +6,7 @@ interface BodyweightTrend {
   change: number
   entries: WeightEntry[]
   count: number
+  weeks: number
 }
 
 function validBodyweight(value: unknown): value is number {
@@ -79,5 +80,6 @@ export function buildBodyweightTrend(
     change: Number((latest - oldest).toFixed(precision)),
     entries: scoped.slice(-maxEntries),
     count: scoped.length,
+    weeks: (Date.parse(scoped[scoped.length - 1].date) - Date.parse(scoped[0].date)) / (7 * 24 * 60 * 60 * 1000),
   }
 }

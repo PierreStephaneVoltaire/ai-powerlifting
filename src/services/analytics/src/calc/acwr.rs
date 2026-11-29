@@ -85,7 +85,7 @@ fn ewma(loads: &[f64]) -> Option<Ratio> {
     })
 }
 
-fn dimensional(
+pub(crate) fn dimensional(
     daily: &BTreeMap<NaiveDate, Dims>,
     overreach: bool,
     reference: NaiveDate,

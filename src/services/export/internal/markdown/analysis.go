@@ -49,7 +49,7 @@ func (d sectionData) analysisSection() any {
 	if len(weekly) > 0 {
 		view.Weekly = buildWeekly(weekly, d.liftOrder)
 	}
-	if rows := report.LiftTrends(d.rawSessions, d.weightLog, d.sex); len(rows) > 0 {
+	if rows := report.LiftTrends(d.rawSessions, d.weightLog, d.sex, str(d.meta["e1rm_rpe_table"])); len(rows) > 0 {
 		view.Dots = buildDots(rows)
 	}
 	view.Weight = d.weightTrend()

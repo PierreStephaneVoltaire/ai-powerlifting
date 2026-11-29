@@ -7,7 +7,7 @@ import { useProgramStore } from '@/store/programStore'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useUiStore } from '@/store/uiStore'
 import { useCompetitionsStore } from '@/store/competitionsStore'
-import { fetchWeightLog, updateMetaField, fetchRankingPercentile, type RankingPercentileResult, type RankingPercentileCard } from '@/api/client'
+import { fetchWeightLog, updateMetaField, updateMetaFields, fetchRankingPercentile, type RankingPercentileResult, type RankingPercentileCard } from '@/api/client'
 import {
   fetchAnalysisManifest,
   fetchAnalysisSection,
@@ -261,6 +261,7 @@ export default function Dashboard() {
   const [localHeight, setLocalHeight] = useState('')
   const [localWingspan, setLocalWingspan] = useState('')
   const [localLegLength, setLocalLegLength] = useState('')
+  const [localLegLengthLandmark, setLocalLegLengthLandmark] = useState<'inseam' | 'trochanterion' | null>(null)
   const [localBodyFat, setLocalBodyFat] = useState<string | null>(null)
   const [dashboardAnalysisWindow, setDashboardAnalysisWindow] = useState<AnalysisWindow | null>(null)
   const [dashboardSectionPayloads, setDashboardSectionPayloads] = useState<Partial<Record<AnalysisSectionKey, Partial<WeeklyAnalysis>>>>({})
@@ -568,8 +569,20 @@ export default function Dashboard() {
     setLocalHeight(numberDraft(meta.height_cm))
     setLocalWingspan(numberDraft(meta.arm_wingspan_cm))
     setLocalLegLength(numberDraft(meta.leg_length_cm))
+    setLocalLegLengthLandmark(meta.leg_length_landmark ?? null)
     setLocalBodyFat(meta.body_fat_range ?? null)
     setEditingMeasurements(true)
+  }
+
+  const saveRpeTable = async (value: string | null) => {
+    if (value !== 'rts' && value !== 'helms') return
+    try {
+      await updateMetaField('e1rm_rpe_table', value)
+      await useProgramStore.getState().loadProgram()
+      pushToast({ message: 'e1RM RPE table updated', type: 'success' })
+    } catch {
+      pushToast({ message: 'Failed to update e1RM RPE table', type: 'error' })
+    }
   }
 
   const saveMeasurements = async () => {
@@ -580,12 +593,19 @@ export default function Dashboard() {
       pushToast({ message: 'Enter valid measurements before saving', type: 'error' })
       return
     }
+    if (legLength !== null && !localLegLengthLandmark) {
+      pushToast({ message: 'Choose the leg length measurement landmark before saving', type: 'error' })
+      return
+    }
 
     try {
-      for (const [field, value] of [['height_cm', height], ['arm_wingspan_cm', wingspan], ['leg_length_cm', legLength]] as const) {
-        await updateMetaField(field, value)
-      }
-      await updateMetaField('body_fat_range', localBodyFat ?? '')
+      await updateMetaFields({
+        height_cm: height,
+        arm_wingspan_cm: wingspan,
+        leg_length_cm: legLength,
+        leg_length_landmark: legLength === null ? null : localLegLengthLandmark,
+        body_fat_range: localBodyFat,
+      })
       await useProgramStore.getState().loadProgram()
       pushToast({ message: 'Measurements updated', type: 'success' })
       setEditingMeasurements(false)
@@ -855,6 +875,16 @@ export default function Dashboard() {
                   <Text size="xs" c="dimmed">cm</Text>
                 </Group>
               ))}
+              <Select
+                label="Leg length measurement"
+                description="Inseam runs from crotch to floor. Hip-to-floor runs from the greater trochanter to floor."
+                data={[{ value: 'inseam', label: 'Inseam (crotch to floor)' }, { value: 'trochanterion', label: 'Hip-to-floor (greater trochanter to floor)' }]}
+                value={localLegLengthLandmark}
+                onChange={(value) => setLocalLegLengthLandmark(value as 'inseam' | 'trochanterion' | null)}
+                placeholder="Confirm measurement landmark"
+                clearable
+                size="xs"
+              />
               <Group gap="xs" wrap="nowrap">
                 <Text size="xs" c="dimmed" w={86}>Body fat</Text>
                 <Select data={BODY_FAT_OPTIONS} value={localBodyFat} onChange={setLocalBodyFat} placeholder="Not set" clearable size="xs" style={{ flex: 1 }} data-testid="dashboard-body-fat" />
@@ -870,8 +900,19 @@ export default function Dashboard() {
                   </div>
                 </div>
               ))}
+              {meta.leg_length_cm && !meta.leg_length_landmark && <Text size="xs" c="yellow">Leg length landmark pending confirmation</Text>}
             </div>
           )}
+          <Select
+            label="e1RM RPE table"
+            description="Used for RPE-based estimated max calculations."
+            data={[{ value: 'rts', label: 'RTS' }, { value: 'helms', label: 'Helms et al.' }]}
+            value={meta.e1rm_rpe_table ?? 'rts'}
+            onChange={saveRpeTable}
+            disabled={readOnly}
+            size="xs"
+            mt="sm"
+          />
         </section>
 
 

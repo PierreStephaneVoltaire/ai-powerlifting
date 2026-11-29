@@ -2,25 +2,26 @@ import type { Sex } from '@powerlifting/types'
 import constants from '../../../services/runtime/calculation_constants.json'
 
 export const DOTS_COEFFICIENTS = constants.dots_coefficients
-const rpePercent: Record<string, number> = constants.rpe_percent
+const rpeTables = constants.rpe_tables
+export type RpeTable = keyof typeof rpeTables
 
-export function setPercentage(reps: number, rpe?: number | null): number | null {
+export function setPercentage(reps: number, rpe?: number | null, table: RpeTable = 'rts'): number | null {
   if (!Number.isInteger(reps)) return null
   if (reps < 1 || reps > 10) return null
-  if (rpe != null) return rpe >= 6 && rpe <= 10 ? rpePercent[`${reps}-${Math.trunc(rpe)}`] ?? null : null
-  return rpePercent[`${reps}-10`] ?? null
+  if (rpe != null) return rpe >= 6 && rpe <= 10 && Number.isInteger(rpe * 2) ? rpeTables[table][`${reps}-${rpe}` as keyof typeof rpeTables.rts] ?? null : null
+  return rpeTables[table][`${reps}-10` as keyof typeof rpeTables.rts] ?? null
 }
 
-export function estimateSetE1rm(weightKg: number, reps: number, rpe?: number | null): { e1rmKg: number; pct: number; method: 'rpe_table' | 'assumed_rpe_10' } | null {
-  const value = estimateSetE1rmValue(weightKg, reps, rpe)
+export function estimateSetE1rm(weightKg: number, reps: number, rpe?: number | null, table: RpeTable = 'rts'): { e1rmKg: number; pct: number; method: 'rpe_table' | 'assumed_rpe_10' } | null {
+  const value = estimateSetE1rmValue(weightKg, reps, rpe, table)
   if (value == null) return null
-  const pct = setPercentage(reps, rpe) as number
+  const pct = setPercentage(reps, rpe, table) as number
   return { e1rmKg: Number(value.toFixed(1)), pct, method: rpe != null ? 'rpe_table' : 'assumed_rpe_10' }
 }
 
-export function estimateSetE1rmValue(weightKg: number, reps: number, rpe?: number | null): number | null {
+export function estimateSetE1rmValue(weightKg: number, reps: number, rpe?: number | null, table: RpeTable = 'rts'): number | null {
   if (!Number.isFinite(weightKg) || weightKg <= 0) return null
-  const pct = setPercentage(reps, rpe)
+  const pct = setPercentage(reps, rpe, table)
   if (!pct) return null
   return weightKg / pct
 }

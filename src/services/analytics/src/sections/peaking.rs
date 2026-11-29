@@ -52,7 +52,8 @@ pub fn monotony_of(context: &Context<'_>) -> MonotonyStrain {
 pub fn decoupling_of(context: &Context<'_>) -> Computed<Decoupling> {
     banister::decoupling(
         context.env,
-        &context.completed_history,
+        &context.program.lift_profiles,
+        &context.full_history,
         &context.program_start,
         &context.maxes,
         Some(context.end),

@@ -9,6 +9,7 @@ const USER_UPDATE_FIELDS = new Set([
   'hotel_required', 'counts_toward_federation_ids', 'between_comp_plan', 'comp_day_protocol', 'decision_date',
   'attempt_selection',
   'projected_at_t_minus_1w', 'projection_snapshot_date', 'notes',
+  'exclude_from_calibration',
 ])
 
 function userCompetitionUpdates(body: unknown): UserCompetitionUpdate {

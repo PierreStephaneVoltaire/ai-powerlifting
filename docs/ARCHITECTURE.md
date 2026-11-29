@@ -448,7 +448,7 @@ flowchart TB
     Sec[analysis_section] --> Cache[analysisCache.ts\nper section/window cache]
   end
   subgraph P2[2. Frontend-local derivations]
-    Prog[program data] --> Fe[local e1RM/DOTS/IPF GL trends]
+    Prog[program data] --> Fe[local DOTS/IPF GL trends]
     Gloss[glossary + weight log] --> Fe
   end
   subgraph P3[3. Cache-only AI reports]
@@ -466,8 +466,10 @@ flowchart TB
 1. **Backend deterministic sections** — `analysis_section`, queued and cached per
    section/window by `analysisCache.ts`. Current section keys: `overview`,
    `fatigue_readiness`, `peaking`, `workload`, `alerts`.
-2. **Frontend-local derivations** — computed in-browser from program data,
-   glossary, and the weight log (e.g. local e1RM/DOTS/IPF GL trend cards).
+2. **Frontend-local derivations** — DOTS/IPF GL trends use program data,
+   glossary, and the weight log. Weekly e1RM estimates come from the backend
+   and show both the best set in the selected window and the 42-day session-best
+   P90 baseline. The athlete's selected RTS or Helms table drives those estimates.
 3. **Cache-only-by-default AI reports** — correlation analysis and full-block
    program evaluation load saved references; explicit Generate/Refresh actions
    produce new AI output. Read-only misses return a missing-cache response.
@@ -477,6 +479,14 @@ flowchart TB
 Max comparisons must use the same method and date range. Historical window
 maxima and current Estimated 1RMs have different meanings; for an identical
 method and range, the shared lift calculations are authoritative.
+
+The deterministic analysis cache includes the selected RPE table in its keys.
+Block snapshots also carry the athlete's analysis version and selected table.
+This invalidates saved calculations when earlier training or calibration meets
+change. Saved T-1-week projection snapshots retain
+the table used for reproducible post-meet calibration. Meet projections use
+current e1RM through four weeks. Longer horizons use a smooth DOTS interpolation
+from 250 to 450.
 
 ### Custom analytics frames (ADR 0017)
 

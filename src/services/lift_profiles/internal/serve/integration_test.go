@@ -16,11 +16,11 @@ import (
 
 type testAccess struct{}
 
-func (testAccess) Fetch(_ context.Context, _ string, _ map[string]any, c auth.Caller) error {
+func (testAccess) Fetch(_ context.Context, _ string, _ map[string]any, c auth.Caller) (map[string]any, error) {
 	if c.Person == "" || c.Athlete == "" {
-		return apperr.Forbidden("missing scope")
+		return nil, apperr.Forbidden("missing scope")
 	}
-	return nil
+	return nil, nil
 }
 
 func TestHTTPRejectsSpoofedAndMissingIdentity(t *testing.T) {

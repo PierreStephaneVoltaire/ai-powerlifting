@@ -17,30 +17,33 @@ type coefficients struct {
 }
 
 var dots map[string]coefficients
-var rpePercent map[string]float64
+var rpeTables map[string]map[string]float64
 
 func init() {
 	var constants struct {
 		Dots map[string]map[string]float64 `json:"dots_coefficients"`
-		RPE  map[string]float64            `json:"rpe_percent"`
+		RPE  map[string]map[string]float64 `json:"rpe_tables"`
 	}
 	if err := json.Unmarshal(constantsJSON, &constants); err != nil {
 		panic(err)
 	}
 	dots = map[string]coefficients{}
-	rpePercent = constants.RPE
+	rpeTables = constants.RPE
 	for sex, values := range constants.Dots {
 		dots[sex] = coefficients{values["a"], values["b"], values["c"], values["d"], values["e"]}
 	}
 }
 
-func Estimate1RM(weight float64, reps int, rpe *int) map[string]any {
+func Estimate1RM(weight float64, reps int, rpe *float64, table string) map[string]any {
 	result := map[string]any{"e1rm": nil, "method": nil, "input_weight_kg": Round(weight, 1), "rpe_based": nil}
-	level := 10
+	level := 10.0
 	if rpe != nil {
 		level = *rpe
 	}
-	pct := rpePercent[strconv.Itoa(reps)+"-"+strconv.Itoa(level)]
+	if table != "helms" {
+		table = "rts"
+	}
+	pct := rpeTables[table][strconv.Itoa(reps)+"-"+strconv.FormatFloat(level, 'f', -1, 64)]
 	if pct == 0 || weight <= 0 || math.IsNaN(weight) || math.IsInf(weight, 0) {
 		return result
 	}

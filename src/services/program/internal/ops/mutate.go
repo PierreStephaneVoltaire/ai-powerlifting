@@ -13,7 +13,7 @@ var allowedMetaFields = map[string]bool{
 	"current_body_weight_kg": true, "current_body_weight_lb": true, "manual_maxes": true, "lift_attempt_settings": true,
 	"target_squat_kg": true, "target_bench_kg": true, "target_dl_kg": true, "target_total_kg": true,
 	"attempt_pct": true, "height_cm": true, "arm_wingspan_cm": true, "leg_length_cm": true, "body_fat_range": true,
-	"blocks": true,
+	"blocks": true, "e1rm_rpe_table": true, "leg_length_landmark": true,
 }
 
 type mutator func(program map[string]any) (map[string]any, error)
@@ -76,6 +76,12 @@ func programUpdateMeta(d *Deps, r *Request) (any, error) {
 		if !validWeightClasses(classes) {
 			return nil, validation("weight_classes_kg must contain at most two positive numbers")
 		}
+	}
+	if value, present := updates["e1rm_rpe_table"]; present && value != "rts" && value != "helms" {
+		return nil, validation("e1rm_rpe_table must be rts or helms")
+	}
+	if value, present := updates["leg_length_landmark"]; present && value != nil && value != "inseam" && value != "trochanterion" {
+		return nil, validation("leg_length_landmark must be inseam, trochanterion, or null")
 	}
 	return d.mutateSource(r, func(program map[string]any) (map[string]any, error) {
 		meta := metaOf(program)

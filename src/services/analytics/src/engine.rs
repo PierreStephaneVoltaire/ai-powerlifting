@@ -8,6 +8,7 @@ use crate::ai::Ai;
 use crate::assemble::{self, Loaded, Scope};
 use crate::cache::Cache;
 use crate::calc::Env;
+use crate::constants::RpeTable;
 use crate::error::Error;
 use crate::snapshots::Snapshots;
 use crate::source::{Source, Window};
@@ -105,6 +106,14 @@ impl Engine {
         let mut raw = self.source.load(athlete, window).await?;
         with_default_sex(&mut raw.program, access_sex());
         assemble::build(raw, scope)
+    }
+
+    pub async fn rpe_table(&self, athlete: &str) -> Result<RpeTable, Error> {
+        match self.source.program(athlete).await {
+            Ok(program) => Ok(RpeTable::for_program(&program)),
+            Err(Error::NotFound(_)) => Ok(RpeTable::default()),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn env<'a>(&self, loaded: &'a Loaded) -> Env<'a> {

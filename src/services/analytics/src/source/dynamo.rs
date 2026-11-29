@@ -200,7 +200,7 @@ impl DynamoSource {
         Ok(effective_exercises(catalog, overlays))
     }
 
-    async fn load_all(&self, athlete: &str, window: &Window) -> Result<RawData, Error> {
+    async fn current_program(&self, athlete: &str) -> Result<(Value, String, Value), Error> {
         let health = &self.tables.health;
         let pointer = self.get(health, athlete, "program#current", true).await?;
         let program_sk = pointer
@@ -212,6 +212,12 @@ impl DynamoSource {
         if !program.is_object() {
             return Err(Error::NotFound(format!("Program not found: {program_sk}")));
         }
+        Ok((pointer, program_sk, program))
+    }
+
+    async fn load_all(&self, athlete: &str, window: &Window) -> Result<RawData, Error> {
+        let (pointer, program_sk, program) = self.current_program(athlete).await?;
+        let health = &self.tables.health;
         let (supplements, sessions, competitions, goals, weight_log, glossary) = tokio::try_join!(
             self.get(&self.tables.supplements, athlete, &program_sk, true),
             self.sessions(athlete, &program_sk, window),
@@ -268,6 +274,14 @@ mod tests {
 impl Source for DynamoSource {
     fn load<'a>(&'a self, athlete: &'a str, window: &'a Window) -> Loading<'a> {
         Box::pin(self.load_all(athlete, window))
+    }
+
+    fn program<'a>(&'a self, athlete: &'a str) -> Fetching<'a> {
+        Box::pin(async move {
+            self.current_program(athlete)
+                .await
+                .map(|(_, _, program)| program)
+        })
     }
 
     fn glossary<'a>(&'a self, athlete: &'a str) -> Fetching<'a> {

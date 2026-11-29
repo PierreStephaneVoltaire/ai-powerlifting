@@ -31,6 +31,17 @@ func Stimulus(definitions profile.Definitions, programs Programs) func(context.C
 		if athlete != "" {
 			program := programs.Context(ctx, athlete)
 			meta, _ := program["meta"].(map[string]any)
+			if meta == nil {
+				meta = map[string]any{}
+			}
+			if sex, _ := meta["sex"].(string); sex != "male" && sex != "female" {
+				settings, _ := program["settings"].(map[string]any)
+				if settingSex, _ := settings["sex"].(string); settingSex == "male" || settingSex == "female" {
+					meta["sex"] = settingSex
+				} else {
+					meta["sex"] = args["_athlete_sex"]
+				}
+			}
 			if details := profile.Athlete(meta); len(details) != 0 {
 				described["athlete"] = details
 			}
@@ -39,7 +50,7 @@ func Stimulus(definitions profile.Definitions, programs Programs) func(context.C
 		if err != nil {
 			return nil, err
 		}
-		tool := map[string]any{"type": "function", "function": map[string]any{"name": "estimate_lift_profile_stimulus", "description": "Estimate a 1-2 INOL stimulus coefficient from a structured lift profile.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"stimulus_coefficient": map[string]any{"type": "number", "minimum": 1, "maximum": 2, "description": "1.00 plus the summed per-field adjustments, two decimals"}, "confidence": map[string]any{"type": "string", "enum": []any{"low", "medium", "high"}}, "reasoning": map[string]any{"type": "string"}}, "required": []any{"stimulus_coefficient", "confidence", "reasoning"}}}}
+		tool := map[string]any{"type": "function", "function": map[string]any{"name": "estimate_lift_profile_stimulus", "description": "Estimate a 0.80-1.30 mechanical leverage coefficient for INOL.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"stimulus_coefficient": map[string]any{"type": "number", "minimum": 0.8, "maximum": 1.3, "description": "Mechanical leverage coefficient centered at 1.00, two decimals"}, "confidence": map[string]any{"type": "string", "enum": []any{"low", "medium", "high"}}, "reasoning": map[string]any{"type": "string"}}, "required": []any{"stimulus_coefficient", "confidence", "reasoning"}}}}
 		response, err := infer(ctx, cache.Request{Messages: []any{map[string]any{"role": "system", "content": strings.TrimSpace(stimulusPrompt)}, map[string]any{"role": "user", "content": "Estimate the stimulus coefficient for this lift profile:\n" + string(message)}}, Tools: []any{tool}})
 		if err != nil {
 			return nil, err

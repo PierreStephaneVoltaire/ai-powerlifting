@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use chrono::{Duration, NaiveDate};
 use serde::Serialize;
 
-use super::weeks::{calendar_week, infer_program_start, week_start_for};
+use super::weeks::{calendar_week, week_start_for};
 use super::{Computed, Dims, Env, Sessions, acwr, banister, deload, e1rm};
-use crate::model::{Exercise, Maxes};
+use crate::model::{Exercise, Lift, LiftProfile, Maxes};
 use crate::util::{clamp, median, parse_date, round};
 
 const AXIAL_EXPONENT: f64 = 1.30;
@@ -75,6 +75,18 @@ pub fn resolve_intensity(
     rpe: Option<f64>,
     maxes: &Maxes,
 ) -> f64 {
+    resolve_intensity_with(env, name_key, weight, reps, rpe, maxes, Default::default())
+}
+
+fn resolve_intensity_with(
+    env: Env<'_>,
+    name_key: &str,
+    weight: f64,
+    reps: i64,
+    rpe: Option<f64>,
+    maxes: &Maxes,
+    table: crate::constants::RpeTable,
+) -> f64 {
     let direct = match name_key {
         "squat" => maxes.squat,
         "bench press" | "bench" => maxes.bench,
@@ -94,7 +106,8 @@ pub fn resolve_intensity(
         category = entry.category.as_str();
     }
     if let Some(rpe) = rpe.filter(|rpe| *rpe > 0.0)
-        && let Some(estimate) = e1rm::estimate(weight, reps, Some(rpe)).filter(|value| *value > 0.0)
+        && let Some(estimate) =
+            e1rm::estimate_with(table, weight, reps, Some(rpe)).filter(|value| *value > 0.0)
     {
         return 1.0_f64.min(weight / estimate);
     }
@@ -128,7 +141,8 @@ pub fn resolve_intensity(
 fn exercise_dims(
     env: Env<'_>,
     exercise: &Exercise,
-    session_rpe: Option<f64>,
+    rpe: Option<f64>,
+    table: crate::constants::RpeTable,
     maxes: &Maxes,
 ) -> Option<(Dims, i64)> {
     let (kg, sets, reps) = (exercise.kg, exercise.sets_int(), exercise.reps_int());
@@ -136,8 +150,7 @@ fn exercise_dims(
         return None;
     }
     let profile = profile_for(env, &exercise.key);
-    let rpe = exercise.rpe.or(session_rpe);
-    let intensity = resolve_intensity(env, &exercise.key, kg, reps, rpe, maxes);
+    let intensity = resolve_intensity_with(env, &exercise.key, kg, reps, rpe, maxes, table);
     Some((per_set(kg, reps, profile, intensity, rpe), sets))
 }
 
@@ -153,8 +166,14 @@ pub fn weekly_by_dimension(
             continue;
         };
         let entry = weekly.entry(week).or_default();
-        for exercise in &session.exercises {
-            if let Some((dims, sets)) = exercise_dims(env, exercise, session.session_rpe, maxes) {
+        for (index, exercise) in session.exercises.iter().enumerate() {
+            if let Some((dims, sets)) = exercise_dims(
+                env,
+                exercise,
+                session.exercise_rpe(index),
+                session.rpe_table,
+                maxes,
+            ) {
                 entry.add(dims, sets as f64);
             }
         }
@@ -173,8 +192,14 @@ pub fn daily_by_dimension(
             continue;
         };
         let entry = daily.entry(date).or_default();
-        for exercise in &session.exercises {
-            if let Some((dims, sets)) = exercise_dims(env, exercise, session.session_rpe, maxes) {
+        for (index, exercise) in session.exercises.iter().enumerate() {
+            if let Some((dims, sets)) = exercise_dims(
+                env,
+                exercise,
+                session.exercise_rpe(index),
+                session.rpe_table,
+                maxes,
+            ) {
                 entry.add(dims, sets as f64);
             }
         }
@@ -281,27 +306,75 @@ pub fn reservoir_series(
     program_start: &str,
     maxes: &Maxes,
     reference: NaiveDate,
+    profiles: &[LiftProfile],
 ) -> Vec<Reservoir> {
-    let daily = daily_by_dimension(env, sessions, maxes);
+    let mut daily = daily_by_dimension(env, sessions, maxes);
     let Some(first) = daily.keys().next().copied() else {
         return Vec::new();
     };
     let start = parse_date(program_start).unwrap_or(first);
-    let decay = HALF_LIFE_DAYS.map(|half_life| (-(2.0_f64.ln()) / half_life).exp());
+    let decay = |days: f64| 0.5_f64.powf(1.0 / days);
+    let default_decay = HALF_LIFE_DAYS.map(decay);
+    let mut lift_decay = [None; 3];
+    for profile in profiles {
+        if let (Some(lift), Some(days)) = (
+            Lift::from_name(&profile.lift),
+            profile.recovery_half_life_days,
+        ) {
+            lift_decay[lift as usize] = Some(decay(days));
+        }
+    }
+    let mut lift_loads: [BTreeMap<NaiveDate, Dims>; 3] = Default::default();
+    if lift_decay.iter().any(Option::is_some) {
+        for session in sessions.iter().filter(|session| session.completed) {
+            let Some(date) = session.date else { continue };
+            for (index, exercise) in session.exercises.iter().enumerate() {
+                let Some(lift) = env.glossary.narrow_lift(&exercise.key) else {
+                    continue;
+                };
+                if lift_decay[lift as usize].is_some()
+                    && let Some((dims, sets)) = exercise_dims(
+                        env,
+                        exercise,
+                        session.exercise_rpe(index),
+                        session.rpe_table,
+                        maxes,
+                    )
+                {
+                    let sets = sets as f64;
+                    lift_loads[lift as usize]
+                        .entry(date)
+                        .or_default()
+                        .add(dims, sets);
+                    daily.entry(date).or_default().add(dims, -sets);
+                }
+            }
+        }
+    }
     let mut state = Dims::default();
+    let mut lift_states = [Dims::default(); 3];
     let mut series = Vec::new();
     let mut day = start;
     while day <= reference {
-        let intake = daily.get(&day).copied().unwrap_or_default();
-        state = Dims {
-            axial: state.axial * decay.axial + intake.axial,
-            neural: state.neural * decay.neural + intake.neural,
-            peripheral: state.peripheral * decay.peripheral + intake.peripheral,
-            systemic: state.systemic * decay.systemic + intake.systemic,
-        };
+        state = Dims::from_each(std::array::from_fn(|index| {
+            state.each()[index] * default_decay.each()[index]
+        }));
+        state.add(daily.get(&day).copied().unwrap_or_default(), 1.0);
+        let mut combined = state;
+        for (index, factor) in lift_decay.iter().enumerate() {
+            if let Some(factor) = factor {
+                let reservoir = &mut lift_states[index];
+                *reservoir = reservoir.map(|value| value * factor);
+                reservoir.add(
+                    lift_loads[index].get(&day).copied().unwrap_or_default(),
+                    1.0,
+                );
+                combined.add(*reservoir, 1.0);
+            }
+        }
         series.push(Reservoir {
             date: day,
-            dims: state,
+            dims: combined,
         });
         day += Duration::days(1);
     }
@@ -464,6 +537,7 @@ pub struct FatigueIndex {
 
 #[derive(Clone, Copy, Default)]
 pub struct FatigueWindow<'a> {
+    pub profiles: &'a [LiftProfile],
     pub days: i64,
     pub reference: Option<NaiveDate>,
     pub start: Option<&'a str>,
@@ -504,58 +578,41 @@ pub fn fatigue_index(
         .filter(|session| session.completed && session.date.is_some_and(|date| date <= end))
         .collect();
     let window_week_count = ((((end - start).num_days() + 1) as f64 / 7.0).ceil() as i64).max(1);
-    let owned_start;
-    let program_start = if program_start.is_empty() {
-        owned_start = infer_program_start(&history);
-        owned_start.as_str()
-    } else {
-        program_start
+    let Some(first_day) = history.iter().filter_map(|session| session.date).min() else {
+        return Computed::insufficient("No completed training history");
     };
-    let start_day = parse_date(program_start)
-        .or_else(|| {
-            if program_start.is_empty() {
-                Some(
-                    history
-                        .iter()
-                        .filter_map(|session| session.date)
-                        .min()
-                        .unwrap_or(env.today),
-                )
-            } else {
-                None
-            }
-        })
-        .unwrap_or(env.today);
+    let anchor = parse_date(program_start).unwrap_or(first_day);
+    let start_day = week_start_for(first_day, anchor);
+    let history_start = start_day.to_string();
+    let week_of =
+        |session: &crate::model::Session| session.date.map(|day| calendar_week(day, start_day));
     let mut by_week: BTreeMap<i64, Vec<&crate::model::Session>> = BTreeMap::new();
     for session in &history {
-        if let Some(week) = session.week(program_start) {
+        if let Some(week) = week_of(session) {
             by_week.entry(week).or_default().push(session);
         }
     }
-    let loads = deload::detect(&history, program_start);
-    let deload_weeks: Vec<i64> = loads
-        .iter()
+    let deload_weeks: Vec<i64> = deload::detect_by(&history, week_of)
+        .into_iter()
         .filter(|load| load.excluded())
         .map(|load| load.week)
         .collect();
-    let weekly_dims = weekly_by_dimension(env, &history, program_start, maxes);
-    let series = reservoir_series(env, &history, program_start, maxes, end);
-    let first_week = by_week
-        .keys()
-        .chain(weekly_dims.keys())
-        .copied()
-        .min()
-        .unwrap_or(1);
+    let weekly_dims: BTreeMap<i64, Dims> = weekly_by_date(env, &history, maxes, start_day)
+        .into_iter()
+        .map(|(day, dims)| (calendar_week(day, start_day), dims))
+        .collect();
+    let series = reservoir_series(env, &history, &history_start, maxes, end, window.profiles);
     let last_week = calendar_week(end, start_day);
     let monotony_rows: BTreeMap<NaiveDate, banister::MonotonyWeek> =
-        banister::monotony_strain(env, &history, program_start, maxes, Some(end), None)
+        banister::monotony_strain(env, &history, &history_start, maxes, Some(end), None)
             .weekly
             .into_iter()
             .filter_map(|row| Some((parse_date(&row.week_start)?, row)))
             .collect();
+    let daily_dims = daily_by_dimension(env, &history, maxes);
     let mut weekly: BTreeMap<i64, WeekFi> = BTreeMap::new();
     let mut streak = 0.0_f64;
-    for week in first_week..=last_week {
+    for week in 1..=last_week {
         let members = by_week.get(&week).map_or(&[][..], Vec::as_slice);
         let (mut failed, mut compound) = (0.0, 0.0);
         for exercise in members.iter().flat_map(|session| &session.exercises) {
@@ -575,16 +632,11 @@ pub fn fatigue_index(
         let failure_stress = clamp(failed_ratio / 0.15, 0.0, 1.0);
         let week_start = start_day + Duration::days((week - 1) * 7);
         let week_end = week_start + Duration::days(6);
-        let recent: Vec<&crate::model::Session> = history
-            .iter()
-            .copied()
-            .filter(|session| {
-                session
-                    .date
-                    .is_some_and(|date| date <= week_end && date >= week_start - Duration::days(28))
-            })
+        let recent = weekly_dims
+            .range(week - 4..=week)
+            .map(|(&week, &dims)| (week, dims))
             .collect();
-        let spike = dimensional_spike(&weekly_by_dimension(env, &recent, program_start, maxes));
+        let spike = dimensional_spike(&recent);
         let composite_spike = spike.composite.unwrap_or(0.0);
         let acute_spike_stress = clamp((composite_spike - 0.05) / 0.35, 0.0, 1.0);
 
@@ -682,7 +734,7 @@ pub fn fatigue_index(
             0.0
         });
 
-        let acwr_value = acwr::compute(env, &history, maxes, false, Some(week_end))
+        let acwr_value = acwr::dimensional(&daily_dims, false, week_end.min(end))
             .ready()
             .and_then(|result| result.composite)
             .unwrap_or(0.0);

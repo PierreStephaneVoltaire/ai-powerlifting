@@ -101,12 +101,13 @@ func (s *Service) calculate(name string, a map[string]any) (any, error) {
 		value, err := calc.Dots(n("total_kg"), n("bodyweight_kg"), a["sex"].(string))
 		return map[string]any{"dots": value}, err
 	case "estimate_1rm":
-		var rpe *int
+		var rpe *float64
 		if _, ok := a["rpe"]; ok {
-			x := int(n("rpe"))
+			x := n("rpe")
 			rpe = &x
 		}
-		return calc.Estimate1RM(n("weight_kg"), int(n("reps")), rpe), nil
+		table, _ := a["rpe_table"].(string)
+		return calc.Estimate1RM(n("weight_kg"), int(n("reps")), rpe, table), nil
 	case "days_until":
 		target, err := time.Parse("2006-01-02", a["target_date"].(string))
 		if err != nil {

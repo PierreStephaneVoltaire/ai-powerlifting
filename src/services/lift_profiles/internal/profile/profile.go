@@ -83,6 +83,18 @@ func (d Definitions) Clean(input map[string]any) map[string]any {
 		tolerance = "moderate"
 	}
 	result["volume_tolerance"] = tolerance
+	delete(result, "recovery_half_life_days")
+	delete(result, "recovery_half_life_source")
+	days, ok := input["recovery_half_life_days"].(float64)
+	if !ok {
+		if value, integer := input["recovery_half_life_days"].(int); integer {
+			days, ok = float64(value), true
+		}
+	}
+	if ok && days >= 1 && days <= 42 {
+		result["recovery_half_life_days"] = days
+		result["recovery_half_life_source"] = "manual_override"
+	}
 	notes, _ := input["notes"].(string)
 	runes := []rune(strings.TrimSpace(notes))
 	if len(runes) > 1000 {
@@ -176,6 +188,7 @@ func (d Definitions) SuggestSchema(lift string) map[string]any {
 
 func (d Definitions) Normalize(profiles []any, existing []any) []any {
 	videos := map[string]any{}
+	estimates := map[string]any{}
 	for _, raw := range existing {
 		item, ok := raw.(map[string]any)
 		if !ok {
@@ -184,6 +197,7 @@ func (d Definitions) Normalize(profiles []any, existing []any) []any {
 		lift, _ := item["lift"].(string)
 		if lift == "squat" || lift == "bench" || lift == "deadlift" {
 			videos[lift] = item["form_videos"]
+			estimates[lift] = item["recovery_half_life_estimate"]
 		}
 	}
 	result := make([]any, 0, len(profiles))
@@ -197,6 +211,10 @@ func (d Definitions) Normalize(profiles []any, existing []any) []any {
 			continue
 		}
 		lift := clean["lift"].(string)
+		delete(clean, "recovery_half_life_estimate")
+		if estimate := estimates[lift]; estimate != nil {
+			clean["recovery_half_life_estimate"] = estimate
+		}
 		if value, ok := videos[lift]; ok {
 			clean["form_videos"] = value
 		} else {

@@ -83,6 +83,7 @@ pub fn generate(
             env,
             &past,
             fatigue::FatigueWindow {
+                profiles: &program.lift_profiles,
                 days: (lookback_weeks * 7).max(7),
                 reference: Some(reference - Duration::days(7)),
                 ..Default::default()

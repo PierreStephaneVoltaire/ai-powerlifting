@@ -11,12 +11,13 @@ export const FORMULA_DESCRIPTIONS: FormulaDescription[] = [
   {
     id: 'estimated_1rm',
     title: 'Estimated 1RM',
-    summary: 'Estimated one-rep max from the RPE table (1-10 reps, RPE 6-10). Sets without an RPE are treated as RPE 10. 90th percentile of executed sets (completed or failed) over 6 weeks. No Epley/Brzycki.',
-    formula: `E1RM = weight / pct(reps, rpe)
-
--- RPE table (reps 1-10, RPE 6-10)
--- No RPE recorded: RPE 10 column
--- Final = P90(all executed estimates, last 42 days)`,
+    summary: 'One shared estimate powers backend and frontend. The selected rts or helms table includes half-RPE steps. Session RPE applies only to the heaviest completed working set per lift. The display shows the best set in the selected window and the 42-day session-best P90 baseline.',
+    formula: `E1RM = weight / pct(reps, resolved_RPE)
+resolved_RPE = set.rpe ?? exercise.rpe ?? session.session_rpe for the heaviest completed working set per lift
+No RPE = RPE 10
+Tables: rts or helms, reps 1-10, RPE 6.0-10.0 in 0.5 increments
+Best set in selected window = max qualifying session-best estimate
+42-day baseline = P90(session-best estimates per lift, last 42 days)`,
     variables: [
       { name: 'weight', description: 'Load lifted in kg' },
       { name: 'reps', description: 'Repetitions performed' },
@@ -42,15 +43,17 @@ fit_quality = 1 - MAD(residuals) / MAD(series)`,
   {
     id: 'competition_projection',
     title: 'Competition Projection',
-    summary: 'Diminishing-returns projection from current maxes. Uses PRR-calibrated lambda and clamps gain at a time-scaled ceiling that tops out at 20%.',
-    formula: `C_max = [E_now + delta_w * lambda_effective * (1 - lambda_effective^n) / (1 - lambda_effective)] * P
+    summary: 'Horizons up to 4 weeks use current e1RM with an uncertainty band. Longer horizons use diminishing returns with smooth DOTS interpolation. P applies only to tapered meet projections.',
+    formula: `For horizon <= 4 weeks: current E_now with uncertainty band
+For horizon > 4 weeks:
+C_max = [E_now + delta_w * lambda_effective * (1 - lambda_effective^n) / (1 - lambda_effective)] * P
 lambda_effective = min(lambda_tier * lambda_multiplier, 0.995)
 lambda_multiplier = clamp(median(PRR_total over last 3 completed meets), 0.92, 1.05)
 ceiling_pct = min(20%, 10% + 0.5% * max(0, weeks_to_comp - 8))
 clamped to [E_now, E_now * (1 + ceiling_pct)]
 
-lambda: DOTS < 300 -> 0.96, 300-400 -> 0.90, >= 400 -> 0.85
-P (peak): DOTS < 300 -> 1.01, 300-400 -> 1.03, >= 400 -> 1.05
+lambda: DOTS 250 -> 0.96, DOTS 350 -> 0.90, DOTS 450 -> 0.85, piecewise-linear interpolation between
+P (peak): DOTS 250 -> 1.01, DOTS 350 -> 1.03, DOTS 450 -> 1.05, piecewise-linear interpolation between
 n = weeks_remaining - taper_weeks - planned_deloads`,
     variables: [
       { name: 'E_now', description: 'Current estimated 1RM' },
@@ -63,15 +66,16 @@ n = weeks_remaining - taper_weeks - planned_deloads`,
   {
     id: 'projection_calibration',
     title: 'Projection Calibration (PRR)',
-    summary: 'Post-meet calibration of projection decay using Projection-to-Result Ratio (PRR) from recent completed competitions.',
-    formula: `PRR_lift = actual_lift / projected_at_t_minus_1w_lift
-PRR_total = actual_total / projected_total (only when all 3 lifts are valid)
+    summary: 'Post-meet decay calibration uses global total PRR from eligible meets. Meets can be excluded when results should not tune the projection.',
+    formula: `PRR_total = actual_total / projected_total (only when all 3 lifts are valid)
 lambda_multiplier = clamp(median(PRR_total over last 3 completed meets), 0.92, 1.05)
-Calibrated if at least 2 completed meets have valid total PRR`,
+Ignore entries with exclude_from_calibration = true
+Calibrated if at least 2 completed meets have valid total PRR
+projected_at_t_minus_1w.rpe_table records the selected table`,
     variables: [
       { name: 'actual_lift', description: 'Completed meet result for one lift' },
       { name: 'projected_at_t_minus_1w_lift', description: 'Snapshot projection taken 1 week before the meet' },
-      { name: 'PRR_total', description: 'Total PRR from the completed meet' },
+      { name: 'PRR_total', description: 'Global total PRR from the completed meet' },
       { name: 'lambda_multiplier', description: 'Per-athlete projection multiplier derived from recent PRR' },
     ],
     thresholds: [
@@ -87,11 +91,12 @@ Calibrated if at least 2 completed meets have valid total PRR`,
 MV = first bin with delta_e1rm >= 0
 MEV = first bin with delta_e1rm > 0
 MAV = bin with max delta_e1rm
-MRV = first bin where next_week_fi > 0.60 or delta_e1rm < 0`,
+MRV = first bin above MAV with subsequent per-lift e1RM decline,
+      rising RPE residual drift, or failed-set rate`,
     variables: [
       { name: 'weekly_sets', description: 'Main-lift sets actually executed (completed or failed) inside a training week' },
       { name: 'delta_e1rm', description: 'Week-over-week main-lift e1RM change' },
-      { name: 'next_week_fi', description: 'Fatigue index for the following week' },
+      { name: 'outcome_signals', description: 'Subsequent per-lift e1RM decline, rising RPE residual drift, or failed-set rate' },
       { name: 'history_weeks', description: 'Eligible weeks with lift data after excluding deloads and breaks' },
     ],
     thresholds: [
@@ -149,7 +154,7 @@ FI = 0.10*fail + 0.12*spike + 0.15*rpe + 0.34*reservoir
    + 0.10*streak + 0.10*density + 0.09*monotony`,
     variables: [
       { name: 'R_d,t', description: 'Decaying fatigue reservoir for each fatigue dimension' },
-      { name: 'half_life_d', description: 'Dimension-specific fatigue half-life in days' },
+      { name: 'half_life_d', description: 'Dimension-specific fatigue half-life in days, or the configured per-lift half-life for that lift’s load' },
       { name: 'ReservoirStress', description: 'Max-sensitive chronic fatigue pressure' },
       { name: 'failure_stress', description: 'Failed compound ratio clamped to 15%' },
       { name: 'acute_spike_stress', description: 'Normalized recent volume spike' },
@@ -169,29 +174,33 @@ FI = 0.10*fail + 0.12*spike + 0.15*rpe + 0.34*reservoir
   {
     id: 'inol',
     title: 'INOL',
-    summary: 'Selected-window stimulus-adjusted INOL with phase-adjusted target ranges, ramp-up grace, uncertainty bands, and volume/intensity trend pressure. Trend baselines use the full history across blocks. Reports raw, adjusted, the coefficient and where it came from per lift.',
+    summary: 'Per-lift INOL multiplies raw INOL by a mechanical coefficient from 0.80 to 1.30. Personal thresholds use volume tolerance, recoverable frequency, and phase. Generic reference ranges remain visible, and low-stimulus alerts respect lift recovery signals.',
     formula: `raw_set_INOL = reps / (100 * sqrt((1 - min(I, 0.995))^2 + 0.02^2))
 raw_weekly_INOL = sum(raw_set_INOL * sets)
-adjusted_weekly_INOL = raw_weekly_INOL * lift_stimulus_coefficient
-TargetRange_l,w = BaseRange_l * lift_stimulus_coefficient * PhaseMultiplier_w
+adjusted_weekly_INOL = raw_weekly_INOL * mechanical_coefficient
+personal_bounds_l,w = generic_lift_bounds * tolerance_factor * frequency_factor * phase_multiplier
+tolerance_factor = low 0.85, moderate 1.00, high 1.15
+frequency_factor = 1 day 0.90, 2 days 1.00, 3-4 days 1.10, 5+ days 1.20
+mechanical_coefficient = clamp(profile_coefficient, 0.80, 1.30), default 1.00
+personal_ceiling_status = insufficient_evidence until lift-specific outcome support
 DisplayRange = TargetRange widened for small selected windows
 TrendPressure = 0.60*volume_spike + 0.40*RI_spike
 I = weight / E_now (per set)`,
     variables: [
       { name: 'reps', description: 'Repetitions in the set' },
       { name: 'I', description: 'Intensity ratio (weight / estimated max)' },
-      { name: 'lift_stimulus_coefficient', description: 'Multiplier from the profile of the same lift, valid from 0.5 to 2.0 and not clamped inside that range; outside it the profile value is ignored and the coefficient is 1.0 (source: default)' },
+      { name: 'mechanical_coefficient', description: 'Per-lift mechanics multiplier centered at 1.00 and bounded to 0.80-1.30' },
     ],
     thresholds: [
-      { label: 'Squat', value: '1.6 - 3.5', flag: 'Default raw range, scaled by the stimulus coefficient before comparing with adjusted INOL' },
-      { label: 'Bench', value: '2.0 - 5.0', flag: 'Default raw range, scaled by the stimulus coefficient before comparing with adjusted INOL' },
-      { label: 'Deadlift', value: '1.0 - 2.5', flag: 'Default raw range, scaled by the stimulus coefficient before comparing with adjusted INOL' },
+      { label: 'Squat', value: '1.6 - 3.5', flag: 'Generic reference alongside separately derived personal thresholds' },
+      { label: 'Bench', value: '2.0 - 5.0', flag: 'Generic reference alongside separately derived personal thresholds' },
+      { label: 'Deadlift', value: '1.0 - 2.5', flag: 'Generic reference alongside separately derived personal thresholds' },
     ],
   },
   {
     id: 'acwr',
     title: 'ACWR (Acute:Chronic Workload Ratio)',
-    summary: 'Per-dimension workload ratio with weighted composite. Uses daily EWMA loads seeded from the full history across blocks and labels that describe workload pattern, not injury prediction. Dimensions without a ratio are excluded and the weights renormalised; acute and chronic values are shown per dimension. The planned-overreach note appears only on elevated zones and only when the active phase is tagged overreach.',
+    summary: 'Secondary workload context from per-dimension EWMA ratios seeded from full history. ACWR describes workload patterns and is not an injury prediction. Impellizzeri et al. (2020) discuss mathematical coupling between acute and chronic load.',
     formula: `EWMA_acute_d,t = 0.25 * load_d,t + 0.75 * EWMA_acute_d,t-1
 EWMA_chronic_d,t = (2/29) * load_d,t + (27/29) * EWMA_chronic_d,t-1
 ACWR_d = EWMA_acute_d,t / EWMA_chronic_d,t
@@ -254,14 +263,14 @@ StrainIndex = Strain / rolling_4wk_median(Strain)`,
   {
     id: 'decoupling',
     title: 'Strength-Fatigue Decoupling',
-    summary: 'Trailing 3-week divergence between SBD e1RM trend and fatigue-index trend.',
-    formula: `Decoupling = slope(e1RM_total, 3wk) - slope(FI, 3wk)
-e1RM slope is normalized to %/wk
-FI slope is normalized to percentage points / wk`,
+    summary: 'Trailing 6-week z-standardized divergence between mean per-lift Theil-Sen e1RM %/wk slope and fatigue-index slope.',
+    formula: `e1RM_pct_slope = mean_over_lifts(Theil-Sen(e1RM_lift, 6wk) / median(e1RM_lift) * 100)
+FI_slope = Theil-Sen(FI, 6wk) * 100
+Decoupling = z(e1RM_pct_slope) - z(FI_slope)`,
     variables: [
-      { name: 'e1RM_total', description: 'Weekly sum of best squat, bench, and deadlift e1RM estimates' },
-      { name: 'FI', description: 'Fatigue index score for the week-end window' },
-      { name: 'slope', description: 'Three-point linear slope over trailing weeks' },
+      { name: 'e1RM_lift', description: 'Weekly best completed e1RM per lift (squat, bench, deadlift evaluated separately)' },
+      { name: 'FI', description: 'Fatigue index score for each week-end window' },
+      { name: 'z(...)', description: 'Population z-score across qualifying 6-week windows' },
     ],
     thresholds: [
       { label: 'Fatigue dominant', value: '< 0', flag: 'Strength is not outpacing fatigue' },
@@ -326,9 +335,9 @@ Expected band selected by weeks_to_comp:
   {
     id: 'readiness_score',
     title: 'Readiness Score',
-    summary: 'Composite score predicting training readiness. Missing data re-weights available components without penalizing. Performance trend component only uses executed sets.',
-    formula: `TrainingReadiness = 100 * (1 - weighted_penalty(fatigue, rpe_drift, performance_trend))
-ExternalReadiness = 100 * (1 - weighted_penalty(wellness, bodyweight))
+    summary: 'Composite readiness score. Missing data reweights available components. Inner training weights are fatigue 0.45, RPE drift 0.30, performance trend 0.25. External weights are wellness 0.60, bodyweight 0.40.',
+    formula: `TrainingReadiness = 100 * (1 - weighted_penalty(0.45*fatigue, 0.30*rpe_drift, 0.25*performance_trend))
+ExternalReadiness = 100 * (1 - weighted_penalty(0.60*wellness, 0.40*bodyweight))
 OverallReadiness = 0.70*TrainingReadiness + 0.30*ExternalReadiness`,
     variables: [
       { name: 'F_norm', description: 'Normalized fatigue index (0-1)' },

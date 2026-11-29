@@ -15,12 +15,20 @@ func TestScoreTrendInBothFormats(t *testing.T) {
 		"weightLog":  []any{map[string]any{"date": "2025-01-01", "kg": 80.0}},
 		"sessions": []map[string]any{
 			{"date": "2025-01-02", "block": "b", "week_number": 1.0, "completed": true, "exercises": []any{map[string]any{"name": "Bench Press", "sets_data": []any{map[string]any{"kg": 100.0, "reps": 1.0, "rpe": 10.0}, map[string]any{"kg": 200.0, "reps": 1.0}}, "set_statuses": []any{"completed", "pending"}}}},
+			{"date": "2025-01-09", "block": "b", "week_number": 2.0, "completed": true, "exercises": []any{
+				map[string]any{"name": "Squat", "kg": 150.0, "reps": 1.0, "rpe": 10.0, "sets": 1.0},
+				map[string]any{"name": "Bench Press", "kg": 100.0, "reps": 1.0, "rpe": 10.0, "sets": 1.0},
+				map[string]any{"name": "Deadlift", "kg": 200.0, "reps": 1.0, "rpe": 10.0, "sets": 1.0},
+			}},
 			{"date": "2025-01-03", "block": "other", "week_number": 1.0, "completed": true, "exercises": []any{map[string]any{"name": "Squat", "kg": 500.0, "reps": 1.0}}},
 		},
 	}
 	markdown := BlockMarkdown(bundle, time.Time{})
-	if !strings.Contains(markdown, "| 1 |  | 100 |  | 100 | 68.95 | 51.19 | classic_bench |") {
-		t.Fatalf("unexpected score table:\n%s", markdown)
+	if !strings.Contains(markdown, "| 1 |  | 100 |  | 100 |  | 51.19 | classic_bench |") {
+		t.Fatalf("unexpected bench-only score row:\n%s", markdown)
+	}
+	if !strings.Contains(markdown, "| 2 | 150 | 100 | 200 | 450 | 310.3 | 63.47 | classic_powerlifting |") {
+		t.Fatalf("unexpected full-total score row:\n%s", markdown)
 	}
 	content, err := BlockWorkbook(bundle)
 	if err != nil {
@@ -34,11 +42,18 @@ func TestScoreTrendInBothFormats(t *testing.T) {
 	if value, _ := file.GetCellValue("e1RM and DOTS", "C2"); value != "100" {
 		t.Fatalf("bench = %q", value)
 	}
+	if value, _ := file.GetCellValue("e1RM and DOTS", "F2"); value != "" {
+		t.Fatalf("bench-only DOTS = %q", value)
+	}
 	if value, _ := file.GetCellValue("e1RM and DOTS", "G2"); value != "51.19" {
 		t.Fatalf("IPF GL = %q", value)
 	}
+	if value, _ := file.GetCellValue("e1RM and DOTS", "F3"); value != "310.3" {
+		t.Fatalf("full-total DOTS = %q", value)
+	}
 	delete(bundle, "weightLog")
-	if strings.Contains(BlockMarkdown(bundle, time.Time{}), "68.95") {
+	noWeight := BlockMarkdown(bundle, time.Time{})
+	if strings.Contains(noWeight, "310.3") || strings.Contains(noWeight, "51.19") {
 		t.Fatal("score used unavailable bodyweight")
 	}
 }

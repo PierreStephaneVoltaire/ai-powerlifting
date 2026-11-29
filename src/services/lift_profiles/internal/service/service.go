@@ -38,7 +38,8 @@ func (s *Service) Call(ctx context.Context, name string, args map[string]any, ca
 			return Response{}, apperr.Forbidden("Reserved authorization fields cannot be supplied")
 		}
 	}
-	if err := s.Access.Fetch(ctx, name, args, caller); err != nil {
+	access, err := s.Access.Fetch(ctx, name, args, caller)
+	if err != nil {
 		return Response{}, err
 	}
 	if op.InternalOnly && !caller.IsBackend() {
@@ -89,6 +90,9 @@ func (s *Service) Call(ctx context.Context, name string, args map[string]any, ca
 		}
 		return Response{Status: http.StatusAccepted, Body: map[string]any{"job_id": queued.ID, "status": queued.Status}}, nil
 	}
+	if name == "lift_profile_estimate_stimulus" {
+		scoped["_athlete_sex"] = access["athlete_sex"]
+	}
 	meta := execution.Meta{JobID: job, Athlete: caller.Athlete, Person: caller.Person, Operation: name}
 	outcome, err := s.Executions.Start(ctx, meta, func(ctx context.Context, infer execution.Inferer) (any, error) {
 		result, err := handler(ctx, scoped, infer)
@@ -125,7 +129,7 @@ func (s *Service) Resume(ctx context.Context, id string, body map[string]any, ca
 	if caller.Person == "" {
 		return Response{}, apperr.Forbidden("Authenticated Person required")
 	}
-	if err := s.Access.Fetch(ctx, "domain_resume", map[string]any{"operation": meta.Operation}, caller); err != nil {
+	if _, err := s.Access.Fetch(ctx, "domain_resume", map[string]any{"operation": meta.Operation}, caller); err != nil {
 		return Response{}, err
 	}
 	if meta.Person != caller.Person || meta.Athlete != caller.Athlete {

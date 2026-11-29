@@ -14,7 +14,7 @@ func TestMuscleGroupsDeduplicateAcrossBuckets(t *testing.T) {
 }
 
 func TestStimulus(t *testing.T) {
-	for input, want := range map[float64]float64{1.23: 1.25, 0.4: 1, 3: 2} {
+	for input, want := range map[float64]float64{1.23: 1.25, 0.4: 0.8, 3: 1.3} {
 		if got := Stimulus(input); got != want {
 			t.Fatalf("Stimulus(%v) = %v, want %v", input, got, want)
 		}
@@ -38,8 +38,8 @@ func TestSelectProfilesOrdersRelatedFirst(t *testing.T) {
 }
 
 func TestAthleteContext(t *testing.T) {
-	got := Athlete(map[string]any{"current_body_weight_kg": 84.5, "height_cm": float64(0), "body_fat_range": "15_20", "sex": ""})
-	want := map[string]any{"bodyweight_kg": 84.5, "body_fat_range": "15 to 20%"}
+	got := Athlete(map[string]any{"current_body_weight_kg": 84.5, "height_cm": float64(0), "leg_length_cm": 91.0, "body_fat_range": "15_20", "sex": "male"})
+	want := map[string]any{"bodyweight_kg": 84.5, "leg_length_cm": 91.0, "leg_length_landmark": "pending_confirmation", "body_fat_range": "15 to 20%", "sex": "male"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %#v", got)
 	}

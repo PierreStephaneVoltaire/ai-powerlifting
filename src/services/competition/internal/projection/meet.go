@@ -22,7 +22,7 @@ type Calibration struct {
 func calibrate(competitions []Competition, reference Day) Calibration {
 	var totals []float64
 	for _, competition := range sortCompetitionsDescending(competitions) {
-		if competition.Date == nil || competition.Date.After(reference) || competition.Status != "completed" {
+		if competition.ExcludeFromCalibration || competition.Date == nil || competition.Date.After(reference) || competition.Status != "completed" {
 			continue
 		}
 		if total, ok := competition.prrTotal(); ok && total > 0 {
@@ -44,11 +44,13 @@ func calibrate(competitions []Competition, reference Day) Calibration {
 }
 
 type LiftProjection struct {
-	Current    float64
-	Projected  float64
-	Slope      float64
-	Confidence float64
-	Clamped    bool
+	Current         float64
+	Projected       float64
+	Slope           float64
+	Confidence      float64
+	Clamped         bool
+	UncertaintyLow  float64
+	UncertaintyHigh float64
 }
 
 type Projection struct {
@@ -139,13 +141,33 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 	}
 	weeksToComp := float64(daysBetween(comp, reference)) / 7.0
 	sessions := program.Sessions
+	calendarSessions := make([]Session, 0, len(sessions))
+	for _, session := range sessions {
+		if session.Completed && session.Date != nil && !session.Date.After(reference) {
+			calendarSessions = append(calendarSessions, session)
+		}
+	}
+	start := inferProgramStart(calendarSessions)
+	if first, ok := ParseDay(start); ok {
+		for index := range calendarSessions {
+			if calendarSessions[index].Date != nil {
+				week := floorDiv(daysBetween(*calendarSessions[index].Date, first), 7) + 1
+				calendarSessions[index].WeekNumber = &week
+			}
+		}
+	}
 	programStart := program.ProgramStart()
 	if programStart == "" {
 		programStart = inferProgramStart(sessions)
 	}
-	maxes := maxesFromCompetitions(program.Competitions, reference)
-	if maxes.Empty() {
-		maxes = maxesFromSessions(sessions, 42, reference)
+	maxes := maxesFromSessions(calendarSessions, 42, reference, program.RpeTable)
+	competitionMaxes := maxesFromCompetitions(program.Competitions, reference)
+	for _, lift := range lifts {
+		if _, ok := maxes.Get(lift); !ok {
+			if value, found := competitionMaxes.Get(lift); found {
+				maxes.Set(lift, value)
+			}
+		}
 	}
 	if maxes.Empty() {
 		return nil, "No session data to estimate maxes from"
@@ -166,13 +188,7 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 	if bodyweight > 0 && totalNow > 0 {
 		dotsNow, _ = dots(totalNow, bodyweight, sex)
 	}
-	baseLambda, peakFactor := 0.90, 1.03
-	switch {
-	case dotsNow >= 400:
-		baseLambda, peakFactor = 0.85, 1.05
-	case dotsNow < 300:
-		baseLambda, peakFactor = 0.96, 1.01
-	}
+	baseLambda, peakFactor := projectionFactors(dotsNow)
 	lambda := baseLambda
 	if calibration.LambdaMultiplier != nil {
 		lambda = math.Min(baseLambda**calibration.LambdaMultiplier, 0.995)
@@ -184,10 +200,14 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 	case weeksToComp >= 8:
 		taper = 2
 	}
-	weekNow := currentWeek(programStart, sessions, today)
+	planSessions := program.PlanSessions
+	if planSessions == nil {
+		planSessions = sessions
+	}
+	weekNow := currentWeek(programStart, planSessions, reference)
 	compWeek := float64(weekNow) + weeksToComp
 	remaining := 0.0
-	for _, load := range detectWeekLoads(sessions, programStart) {
+	for _, load := range detectWeekLoads(planSessions, programStart) {
 		if load.isDeload && weekNow <= load.week && float64(load.week) <= compWeek {
 			remaining++
 		}
@@ -207,7 +227,7 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 			continue
 		}
 		slope, fitValue := 0.0, 0.0
-		if result, ok := progressionRate(sessions, lift, program.Glossary, programStart, reference); ok {
+		if result, ok := progressionRate(calendarSessions, lift, program.Glossary, programStart, reference, program.RpeTable); ok {
 			hasProgression = true
 			slope, fitValue = result.slope, result.fitQuality
 		}
@@ -220,22 +240,30 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 				gain = slope * nT
 			}
 		}
-		projected := (current + gain) * peakFactor
+		projected := current + gain
+		if weeksToComp <= 4 {
+			projected = current
+		}
+		if weeksToComp > 4 {
+			projected *= peakFactor
+		}
 		ceiling := current * (1 + ceilingPct)
 		clamped := projected > ceiling
 		projected = math.Max(current, math.Min(projected, ceiling))
 		projection.Lifts[lift.Key()] = LiftProjection{
-			Current:    round(current, 1),
-			Projected:  round(projected, 1),
-			Slope:      slope,
-			Confidence: round(clamp(fitValue, 0, 1), 2),
-			Clamped:    clamped,
+			Current:         round(current, 1),
+			Projected:       round(projected, 1),
+			Slope:           slope,
+			Confidence:      round(clamp(fitValue, 0, 1), 2),
+			Clamped:         clamped,
+			UncertaintyLow:  round(projected*0.95, 1),
+			UncertaintyHigh: round(projected*1.05, 1),
 		}
 	}
 	if len(projection.Lifts) == 0 {
 		return nil, "No lift maxes found (squat, bench, deadlift)"
 	}
-	if !hasProgression {
+	if !hasProgression && weeksToComp > 4 {
 		return nil, "Insufficient session data to estimate progression"
 	}
 	total, confidence := 0.0, 0.0
@@ -249,4 +277,19 @@ func Meet(program Program, compDate string, reference, today Day) (*Projection, 
 	projection.Confidence = round(confidence/float64(len(projection.Lifts)), 2)
 	projection.WeeksToComp = round(weeksToComp, 1)
 	return projection, ""
+}
+
+func projectionFactors(dots float64) (float64, float64) {
+	if dots <= 250 {
+		return 0.96, 1.01
+	}
+	if dots >= 450 {
+		return 0.85, 1.05
+	}
+	if dots <= 350 {
+		fraction := (dots - 250) / 100
+		return 0.96 - 0.06*fraction, 1.01 + 0.02*fraction
+	}
+	fraction := (dots - 350) / 100
+	return 0.90 - 0.05*fraction, 1.03 + 0.02*fraction
 }

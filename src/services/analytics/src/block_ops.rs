@@ -33,8 +33,8 @@ fn view_key(block_key: &str, version: &str) -> String {
     format!("native_block_view#{block_key}#{version}")
 }
 
-fn bundle_key(block_key: &str, tail: &str) -> String {
-    format!("native_block#{block_key}#{tail}")
+fn bundle_key(block_key: &str, tail: &str, data_version: &str) -> String {
+    format!("native_block#{block_key}#{data_version}#{tail}")
 }
 
 fn lifetime_key(version: &str, block_keys: &[String]) -> String {
@@ -55,18 +55,31 @@ fn mark_cached(mut saved: Value) -> Value {
 }
 
 impl Engine {
+    async fn formula_cache_version(&self, athlete: &str) -> Result<String, Error> {
+        let version = self.cache.version(athlete).await;
+        let table = self.rpe_table(athlete).await?;
+        Ok(format!("{version}-{}", table.key()))
+    }
+
     async fn everything(&self, athlete: &str) -> Result<Loaded, Error> {
         self.load(athlete, &Window::default(), Scope::Everything)
             .await
     }
 
-    async fn stored_bundle(&self, athlete: &str, block_key: &str) -> Option<Bundle> {
+    async fn stored_bundle(
+        &self,
+        athlete: &str,
+        block_key: &str,
+        data_version: &str,
+    ) -> Option<Bundle> {
         let snapshots = self.snapshots.as_ref()?;
         match snapshots.read(athlete, block_key).await {
             Ok(body) => {
                 let body = body?;
                 let stored_build = body.get("buildId").and_then(Value::as_str);
-                if stored_build != self.build_id.as_deref() {
+                if stored_build != self.build_id.as_deref()
+                    || body.get("dataVersion").and_then(Value::as_str) != Some(data_version)
+                {
                     return None;
                 }
                 serde_json::from_value(body).ok()
@@ -78,15 +91,16 @@ impl Engine {
         }
     }
 
-    async fn store_bundle(&self, athlete: &str, bundle: &Bundle) {
+    async fn store_bundle(&self, athlete: &str, bundle: &Bundle, data_version: &str) {
         let Some(snapshots) = self.snapshots.as_ref() else {
             return;
         };
         let Ok(mut body) = to_value(bundle) else {
             return;
         };
-        if let (Some(map), Some(build_id)) = (body.as_object_mut(), &self.build_id) {
-            map.insert("buildId".to_owned(), Value::String(build_id.clone()));
+        body["dataVersion"] = json!(data_version);
+        if let Some(build_id) = &self.build_id {
+            body["buildId"] = json!(build_id);
         }
         if let Err(error) = snapshots
             .write(athlete, &bundle.block.block_key, body)
@@ -120,11 +134,14 @@ impl Engine {
     ) -> Result<Option<Bundle>, Error> {
         let entry = scoped_entry(workspace, raw);
         let past = !entry.is_current && self.snapshots.is_some();
-        let cache_key = bundle_key(&raw.block_key, &entry.source_fingerprint);
-        let latest_key = bundle_key(&raw.block_key, "latest");
+        let version = self.cache.version(athlete).await;
+        let data_version = format!("{version}-{}", workspace.program.rpe_table().key());
+        let cache_key = bundle_key(&raw.block_key, &entry.source_fingerprint, &data_version);
+        let latest_key = bundle_key(&raw.block_key, "latest", &data_version);
         if !refresh || cache_only {
             let stored = if past {
-                self.stored_bundle(athlete, &raw.block_key).await
+                self.stored_bundle(athlete, &raw.block_key, &data_version)
+                    .await
             } else {
                 None
             };
@@ -141,7 +158,7 @@ impl Engine {
                 saved.block.is_current = entry.is_current;
                 saved.cached = true;
                 if past && !was_stored {
-                    self.store_bundle(athlete, &saved).await;
+                    self.store_bundle(athlete, &saved, &data_version).await;
                 }
                 return Ok(Some(saved));
             }
@@ -157,7 +174,7 @@ impl Engine {
             .write(athlete, &latest_key, &computed, false)
             .await;
         if past {
-            self.store_bundle(athlete, &computed).await;
+            self.store_bundle(athlete, &computed, &data_version).await;
         }
         Ok(Some(computed))
     }
@@ -194,7 +211,7 @@ impl Engine {
 
     pub async fn blocks_list(&self, arguments: Map<String, Value>) -> Result<Value, Error> {
         let args: PkArgs = args::parse(arguments)?;
-        let version = self.cache.version(&args.pk).await;
+        let version = self.formula_cache_version(&args.pk).await?;
         let key = index_key(&version);
         if let Some(saved) = self.cache.read::<Value>(&args.pk, &key).await {
             return Ok(self.annotate_stored(&args.pk, saved).await);
@@ -206,7 +223,9 @@ impl Engine {
         };
         let entries = index::build(&workspace(&loaded, self.clock.today()));
         let value = to_value(&entries)?;
-        self.cache.write(&args.pk, &key, &value, false).await;
+        if self.formula_cache_version(&args.pk).await? == version {
+            self.cache.write(&args.pk, &key, &value, false).await;
+        }
         Ok(self.annotate_stored(&args.pk, value).await)
     }
 
@@ -214,7 +233,7 @@ impl Engine {
         let args: BlockArgs = args::parse(arguments)?;
         let refresh = args.refresh.unwrap_or(false);
         let cache_only = args.cache_only.unwrap_or(false);
-        let version = self.cache.version(&args.pk).await;
+        let version = self.formula_cache_version(&args.pk).await?;
         let view = view_key(&args.block_key, &version);
         if (!refresh || cache_only)
             && let Some(saved) = self.cache.read::<Value>(&args.pk, &view).await
@@ -235,7 +254,9 @@ impl Engine {
             .await?
             .ok_or_else(|| Error::CacheMiss(format!("Block {} not cached", args.block_key)))?;
         let value = to_value(&bundle)?;
-        self.cache.write(&args.pk, &view, &value, false).await;
+        if self.formula_cache_version(&args.pk).await? == version {
+            self.cache.write(&args.pk, &view, &value, false).await;
+        }
         Ok(value)
     }
 
@@ -257,7 +278,7 @@ impl Engine {
             .bundle_for(&workspace, env, &args.pk, raw, true, false)
             .await?
             .ok_or_else(|| Error::NotFound(format!("Block {} not found", args.block_key)))?;
-        let version = self.cache.version(&args.pk).await;
+        let version = self.formula_cache_version(&args.pk).await?;
         let view = to_value(&bundle)?;
         self.cache
             .write(&args.pk, &view_key(&args.block_key, &version), &view, false)
@@ -316,7 +337,7 @@ impl Engine {
     pub async fn lifetime_report(&self, arguments: Map<String, Value>) -> Result<Value, Error> {
         let args: LifetimeArgs = args::parse(arguments)?;
         let refresh = args.refresh.unwrap_or(false);
-        let version = self.cache.version(&args.pk).await;
+        let version = self.formula_cache_version(&args.pk).await?;
         let mut block_keys = args.block_keys.clone().unwrap_or_default();
         block_keys.sort();
         block_keys.dedup();
@@ -329,7 +350,9 @@ impl Engine {
         }
         let report = self.compute_lifetime(&args.pk, &block_keys).await?;
         let value = to_value(&report)?;
-        self.cache.write(&args.pk, &key, &value, false).await;
+        if self.formula_cache_version(&args.pk).await? == version {
+            self.cache.write(&args.pk, &key, &value, false).await;
+        }
         Ok(value)
     }
 
@@ -405,12 +428,12 @@ mod tests {
     }
 
     #[test]
-    fn block_cache_keys_keep_the_python_layout() {
+    fn block_cache_keys_partition_formula_dependent_data() {
         assert_eq!(index_key("7"), "native_block_index#7");
         assert_eq!(view_key("current", "7"), "native_block_view#current#7");
         assert_eq!(
-            bundle_key("current", "latest"),
-            "native_block#current#latest"
+            bundle_key("current", "latest", "7-rts"),
+            "native_block#current#7-rts#latest"
         );
     }
 }

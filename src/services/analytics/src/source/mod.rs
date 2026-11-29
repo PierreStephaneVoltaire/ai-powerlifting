@@ -61,5 +61,6 @@ pub type Fetching<'a> = Pin<Box<dyn Future<Output = Result<Value, Error>> + Send
 
 pub trait Source: Send + Sync {
     fn load<'a>(&'a self, athlete: &'a str, window: &'a Window) -> Loading<'a>;
+    fn program<'a>(&'a self, athlete: &'a str) -> Fetching<'a>;
     fn glossary<'a>(&'a self, athlete: &'a str) -> Fetching<'a>;
 }

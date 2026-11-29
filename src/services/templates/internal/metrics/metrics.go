@@ -235,7 +235,7 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 				}
 			case "rpe", "user_selected":
 				if e1rm != 0 {
-					if pct := rpePercent[fmt.Sprintf("%d-%d", int(reps), int(value))]; pct != 0 {
+					if pct := rpePercent[fmt.Sprintf("%d-%g", int(reps), value)]; pct != 0 {
 						kg, source = pct*e1rm, "rpe_table_of_e1rm"
 					}
 				}

@@ -28,6 +28,7 @@ pub fn calibration(competitions: &[Competition], reference: NaiveDate) -> Calibr
         .into_iter()
         .filter(|competition| competition.date.is_some_and(|date| date <= reference))
         .filter(|competition| competition.status == "completed")
+        .filter(|competition| competition.raw["exclude_from_calibration"].as_bool() != Some(true))
         .filter_map(Competition::prr_total)
         .filter(|total| *total > 0.0)
         .collect();
@@ -51,11 +52,15 @@ pub struct LiftProjection {
     pub slope_kg_per_week: f64,
     pub confidence: f64,
     pub ceiling_clamped: bool,
+    pub uncertainty_low: f64,
+    pub uncertainty_high: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Projection {
     pub total: f64,
+    pub uncertainty_low: f64,
+    pub uncertainty_high: f64,
     pub confidence: f64,
     pub weeks_to_comp: f64,
     pub method: &'static str,
@@ -81,6 +86,30 @@ pub fn meet_projection(
     }
     let weeks_to_comp = (comp - reference).num_days() as f64 / 7.0;
     let meta = &program.meta;
+    let history: Vec<_> = program
+        .all_sessions()
+        .iter()
+        .filter(|session| session.completed && session.date.is_some_and(|date| date <= reference))
+        .collect();
+    let earliest = history.iter().filter_map(|session| session.date).min();
+    let calendar_sessions: Vec<crate::model::Session> = history
+        .iter()
+        .map(|session| {
+            let mut raw = session.raw.clone();
+            if let (Some(first), Some(date), Some(map)) =
+                (earliest, session.date, raw.as_object_mut())
+            {
+                map.insert(
+                    "week_number".to_owned(),
+                    serde_json::json!((date - first).num_days().div_euclid(7) + 1),
+                );
+            }
+            let mut normalized = crate::model::Session::from_value(raw);
+            normalized.rpe_table = session.rpe_table;
+            normalized
+        })
+        .collect();
+    let calendar_refs: Vec<&crate::model::Session> = calendar_sessions.iter().collect();
     let owned_start;
     let program_start = {
         let configured = meta.program_start();
@@ -92,23 +121,27 @@ pub fn meet_projection(
             owned_start.as_str()
         }
     };
-    let competitions: Vec<&Competition> = program.competitions.iter().collect();
-    let from_competitions = e1rm::from_competitions(&competitions, reference);
-    let from_sessions = e1rm::from_sessions(sessions, 42, reference);
-    let maxes = if from_competitions.is_empty() {
-        from_sessions
-    } else {
-        from_competitions
-    };
+    let competitions: Vec<&Competition> = program.all_competitions().iter().collect();
+    let meet_maxes = e1rm::from_competitions(&competitions, reference);
+    let mut maxes = e1rm::p90_baseline(&history, 42, reference);
+    for lift in Lift::ALL {
+        if maxes.get(lift).is_none()
+            && let Some(meet_max) = meet_maxes.get(lift)
+        {
+            maxes.set(lift, meet_max);
+        }
+    }
     if maxes.is_empty() {
         return Computed::insufficient("No session data to estimate maxes from");
     }
-    let calibration = calibration(&program.competitions, reference);
+    let calibration = calibration(program.all_competitions(), reference);
     let bodyweight = first_number(&meta.map, &["current_body_weight_kg", "bodyweight_kg"]);
-    let sex = match meta.get("sex") {
-        None => "male".to_owned(),
-        Some(value) => value.as_str().unwrap_or_default().to_lowercase(),
-    };
+    let sex = meta
+        .get("sex")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(&program.settings_sex)
+        .to_lowercase();
     let total_now: f64 = Lift::ALL
         .iter()
         .map(|lift| maxes.get(*lift).unwrap_or(0.0))
@@ -118,13 +151,7 @@ pub fn meet_projection(
     } else {
         0.0
     };
-    let (base_lambda, peak_factor) = if dots_now >= 400.0 {
-        (0.85, 1.05)
-    } else if dots_now < 300.0 {
-        (0.96, 1.01)
-    } else {
-        (0.90, 1.03)
-    };
+    let (base_lambda, peak_factor) = projection_factors(dots_now);
     let mut lambda = base_lambda;
     if let Some(multiplier) = calibration.lambda_multiplier {
         lambda = (base_lambda * multiplier).min(0.995);
@@ -136,7 +163,12 @@ pub fn meet_projection(
     } else {
         1.0
     };
-    let week_now = current_week(program_start, sessions, env.today);
+    let to_reference: Vec<_> = sessions
+        .iter()
+        .copied()
+        .filter(|session| session.date.is_some_and(|date| date <= reference))
+        .collect();
+    let week_now = current_week(program_start, &to_reference, reference);
     let comp_week = week_now as f64 + weeks_to_comp;
     let remaining = deload::detect(sessions, program_start)
         .iter()
@@ -157,7 +189,7 @@ pub fn meet_projection(
             continue;
         };
         let progression = progression::lift_progression_rate(
-            sessions,
+            &calendar_refs,
             lift,
             env.glossary,
             program_start,
@@ -180,7 +212,11 @@ pub fn meet_projection(
         } else {
             0.0
         };
-        let mut projected = (current + gain) * peak_factor;
+        let mut projected = if weeks_to_comp <= 4.0 {
+            current
+        } else {
+            (current + gain) * peak_factor
+        };
         let ceiling = current * (1.0 + ceiling_pct);
         let clamped = projected > ceiling;
         projected = current.max(projected.min(ceiling));
@@ -192,25 +228,44 @@ pub fn meet_projection(
                 slope_kg_per_week: slope,
                 confidence: round(clamp(fit, 0.0, 1.0), 2),
                 ceiling_clamped: clamped,
+                uncertainty_low: round(projected * 0.95, 1),
+                uncertainty_high: round(projected * 1.05, 1),
             },
         );
     }
     if lifts.is_empty() {
         return Computed::insufficient("No lift maxes found (squat, bench, deadlift)");
     }
-    if !has_progression {
+    if !has_progression && weeks_to_comp > 4.0 {
         return Computed::insufficient("Insufficient session data to estimate progression");
     }
     let total = lifts.values().map(|lift| lift.projected).sum::<f64>();
     let confidence = lifts.values().map(|lift| lift.confidence).sum::<f64>() / lifts.len() as f64;
     Computed::Ready(Projection {
         total: round(total, 1),
+        uncertainty_low: round(lifts.values().map(|lift| lift.uncertainty_low).sum(), 1),
+        uncertainty_high: round(lifts.values().map(|lift| lift.uncertainty_high).sum(), 1),
         confidence: round(confidence, 2),
         weeks_to_comp: round(weeks_to_comp, 1),
         method: "session_estimated",
         lifts,
         projection_calibration: calibration,
     })
+}
+
+fn projection_factors(dots: f64) -> (f64, f64) {
+    if dots <= 250.0 {
+        return (0.96, 1.01);
+    }
+    if dots >= 450.0 {
+        return (0.85, 1.05);
+    }
+    if dots <= 350.0 {
+        let fraction = (dots - 250.0) / 100.0;
+        return (0.96 - 0.06 * fraction, 1.01 + 0.02 * fraction);
+    }
+    let fraction = (dots - 350.0) / 100.0;
+    (0.90 - 0.05 * fraction, 1.03 + 0.02 * fraction)
 }
 
 pub fn first_number(map: &Map<String, Value>, keys: &[&str]) -> f64 {

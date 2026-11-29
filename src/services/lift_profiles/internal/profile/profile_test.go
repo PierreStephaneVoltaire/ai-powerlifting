@@ -27,14 +27,14 @@ func TestCleanAndPreserveVideos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := []any{map[string]any{"lift": "deadlift", "options": map[string]any{"stance": "sumo", "hip_height": "high", "grip": "invalid"}, "volume_tolerance": "extreme", "notes": strings.Repeat("é", 1001), "form_videos": map[string]any{"front": "untrusted"}}, map[string]any{"lift": "curl"}}
+	input := []any{map[string]any{"lift": "deadlift", "options": map[string]any{"stance": "sumo", "hip_height": "high", "grip": "invalid"}, "volume_tolerance": "extreme", "recovery_half_life_days": float64(14), "notes": strings.Repeat("é", 1001), "form_videos": map[string]any{"front": "untrusted"}}, map[string]any{"lift": "curl"}}
 	stored := []any{map[string]any{"lift": "deadlift", "form_videos": map[string]any{"side": "original"}}}
 	result := defs.Normalize(input, stored)
 	if len(result) != 1 {
 		t.Fatalf("got %d profiles", len(result))
 	}
 	got := result[0].(map[string]any)
-	if !reflect.DeepEqual(got["options"], map[string]any{"stance": "sumo", "hip_height": "low"}) || got["volume_tolerance"] != "moderate" || len([]rune(got["notes"].(string))) != 1000 || !reflect.DeepEqual(got["form_videos"], map[string]any{"side": "original"}) {
+	if !reflect.DeepEqual(got["options"], map[string]any{"stance": "sumo", "hip_height": "low"}) || got["volume_tolerance"] != "moderate" || got["recovery_half_life_days"] != float64(14) || got["recovery_half_life_source"] != "manual_override" || len([]rune(got["notes"].(string))) != 1000 || !reflect.DeepEqual(got["form_videos"], map[string]any{"side": "original"}) {
 		t.Fatalf("unexpected profile: %#v", got)
 	}
 }

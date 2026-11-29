@@ -3,10 +3,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{Duration, NaiveDate};
 
 use crate::calc::{Dims, Env, e1rm, fatigue, muscle_volume};
-use crate::model::{Exercise, Lift, Maxes, NARROW_TRANSFER, Session};
+use crate::model::{Lift, Maxes, NARROW_TRANSFER, Session};
 use crate::proto::analytics::{
-    CorrelationStat, ExercisePosition, ExerciseProfile, ExerciseWeek, FatigueDims, FatigueWeek, LiftSession,
-    LiftTransferWeights, MuscleLandmark, MuscleWeek,
+    CorrelationStat, ExercisePosition, ExerciseProfile, ExerciseWeek, FatigueDims, FatigueWeek,
+    LiftSession, LiftTransferWeights, MuscleLandmark, MuscleWeek,
 };
 use crate::util::{mean, median, pearson, round};
 
@@ -99,20 +99,6 @@ fn reference_max(env: Env<'_>, maxes: &Maxes, key: &str) -> Option<f64> {
         .filter(|max| *max > 0.0)
 }
 
-fn estimate(exercise: &Exercise, session_rpe: Option<f64>) -> Option<f64> {
-    let (kg, reps) = (exercise.kg, exercise.reps_int());
-    if kg <= 0.0 || reps <= 0 {
-        return None;
-    }
-    e1rm::estimate(kg, reps, exercise.rpe.or(session_rpe)).or_else(|| {
-        Some(if exercise.reps < 30.0 {
-            kg * (1.0 + exercise.reps / 30.0)
-        } else {
-            kg
-        })
-    })
-}
-
 fn pairs_for(
     weekly_e1rm: &BTreeMap<i64, [Option<f64>; 3]>,
     lift: Lift,
@@ -183,7 +169,7 @@ pub fn build(input: Input<'_>) -> Drivers {
     let mut muscle_by_date: BTreeMap<NaiveDate, BTreeMap<String, f64>> = BTreeMap::new();
     for (index, session) in completed.iter().enumerate() {
         let week = session.week_number.unwrap_or(1);
-        for exercise in &session.exercises {
+        for (exercise_index, exercise) in session.exercises.iter().enumerate() {
             let sets = exercise.executed_sets();
             if sets <= 0.0 {
                 continue;
@@ -213,9 +199,8 @@ pub fn build(input: Input<'_>) -> Drivers {
                 dose.intensity_sets += sets;
                 dose.intensity_sum += sets * exercise.kg / max * 100.0;
             }
-            if let Some(rpe) = exercise
-                .rpe
-                .or(session.session_rpe)
+            if let Some(rpe) = session
+                .exercise_rpe(exercise_index)
                 .filter(|rpe| *rpe > 0.0)
             {
                 dose.rpe_count += 1.0;
@@ -354,18 +339,7 @@ pub fn build(input: Input<'_>) -> Drivers {
             .map(|(muscle, sets)| (muscle, round(sets, 1)))
             .collect();
         for lift in Lift::ALL {
-            let performed: Vec<&Exercise> = session
-                .exercises
-                .iter()
-                .filter(|exercise| {
-                    Lift::from_name(&exercise.key) == Some(lift) && exercise.executed_sets() > 0.0
-                })
-                .collect();
-            let Some(top) = performed
-                .iter()
-                .filter_map(|exercise| estimate(exercise, session.session_rpe))
-                .max_by(f64::total_cmp)
-            else {
+            let Some(top) = e1rm::session_bests(session).get(lift) else {
                 continue;
             };
             let history = best.entry(lift).or_default();
@@ -375,9 +349,14 @@ pub fn build(input: Input<'_>) -> Drivers {
                 .take(TRAILING_SESSIONS)
                 .copied()
                 .max_by(f64::total_cmp);
-            let rpes: Vec<f64> = performed
+            let rpes: Vec<f64> = session
+                .exercises
                 .iter()
-                .filter_map(|exercise| exercise.rpe.or(session.session_rpe))
+                .enumerate()
+                .filter(|(_, exercise)| {
+                    Lift::from_name(&exercise.key) == Some(lift) && exercise.completed_sets() > 0.0
+                })
+                .filter_map(|(index, _)| session.exercise_rpe(index))
                 .filter(|rpe| *rpe > 0.0)
                 .collect();
             let row = LiftSession {

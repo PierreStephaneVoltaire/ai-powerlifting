@@ -32,6 +32,9 @@ func readJSON(t *testing.T, path string, into any) {
 
 func goldenBundle(t *testing.T) (map[string]any, string) {
 	t.Helper()
+	if _, err := os.Stat(filepath.Join(goldenDir, "manifest.json")); os.IsNotExist(err) {
+		t.Skip("operator golden fixtures are unavailable")
+	}
 	var manifest struct {
 		Calls []manifestCall `json:"calls"`
 	}

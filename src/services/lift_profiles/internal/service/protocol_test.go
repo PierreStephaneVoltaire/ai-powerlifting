@@ -14,11 +14,11 @@ import (
 
 type allowAccess struct{}
 
-func (allowAccess) Fetch(_ context.Context, _ string, _ map[string]any, caller auth.Caller) error {
+func (allowAccess) Fetch(_ context.Context, _ string, _ map[string]any, caller auth.Caller) (map[string]any, error) {
 	if caller.Person == "" || caller.Athlete == "" {
-		return apperr.Forbidden("scope required")
+		return nil, apperr.Forbidden("scope required")
 	}
-	return nil
+	return map[string]any{"athlete_sex": "female"}, nil
 }
 
 type noCache struct{}
@@ -65,5 +65,30 @@ func TestAIExecutionIsBoundToPersonAndAthlete(t *testing.T) {
 	completed := response.Body.(map[string]any)
 	if completed["status"] != "succeeded" || completed["result"].(map[string]any)["options"].(map[string]any)["grip_width"] != "wide" {
 		t.Fatalf("got %#v", completed)
+	}
+}
+
+func TestStimulusContractAllowsSubUnitCoefficient(t *testing.T) {
+	registry, err := contract.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, found := registry.Get("lift_profile_estimate_stimulus")
+	if !found {
+		t.Fatal("operation missing")
+	}
+	result := map[string]any{
+		"lift":                            "bench",
+		"stimulus_coefficient":            0.85,
+		"stimulus_coefficient_confidence": "high",
+		"stimulus_coefficient_reasoning":  "advantaged leverage",
+		"stimulus_coefficient_updated_at": "2026-11-28T00:00:00Z",
+	}
+	if err := op.ValidateResult(result); err != nil {
+		t.Fatalf("expected 0.85 to pass contract validation: %v", err)
+	}
+	result["stimulus_coefficient"] = 1.4
+	if err := op.ValidateResult(result); err == nil {
+		t.Fatal("expected 1.4 to fail result contract validation")
 	}
 }

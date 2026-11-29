@@ -16,7 +16,7 @@ var mutableFields = map[string]bool{
 	"targets": true, "results": true, "post_meet_report": true, "hotel_required": true,
 	"counts_toward_federation_ids": true, "between_comp_plan": true, "comp_day_protocol": true,
 	"decision_date": true, "attempt_selection": true, "projected_at_t_minus_1w": true,
-	"projection_snapshot_date": true, "notes": true,
+	"projection_snapshot_date": true, "exclude_from_calibration": true, "notes": true,
 }
 
 type Service struct {
@@ -152,6 +152,12 @@ func (s Service) Update(ctx context.Context, pk string, args map[string]any) (ma
 	}
 	if units, present := patch["units"]; present && units != "kg" && units != "lb" {
 		return nil, validation("competition.units must be kg or lb")
+	}
+
+	if value, present := patch["exclude_from_calibration"]; present {
+		if _, ok := value.(bool); !ok {
+			return nil, validation("competition.exclude_from_calibration must be a boolean")
+		}
 	}
 
 	sk := store.EntrySKPrefix + masterID

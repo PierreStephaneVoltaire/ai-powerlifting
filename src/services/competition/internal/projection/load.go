@@ -68,6 +68,23 @@ func exerciseFromValue(value any) Exercise {
 			exercise.Statuses = append(exercise.Statuses, text)
 		}
 	}
+	if sets, ok := object["sets_data"].([]any); ok {
+		for _, raw := range sets {
+			set, _ := raw.(map[string]any)
+			row := ExerciseSet{Kg: exercise.Kg, Reps: exercise.Reps}
+			if present(set["kg"]) {
+				row.Kg = numOf(set["kg"])
+			}
+			if present(set["reps"]) {
+				row.Reps = numOf(set["reps"])
+			}
+			if present(set["rpe"]) {
+				rpe := numOf(set["rpe"])
+				row.RPE = &rpe
+			}
+			exercise.SetData = append(exercise.SetData, row)
+		}
+	}
 	return exercise
 }
 
@@ -130,7 +147,8 @@ func CompetitionFromEntry(entry map[string]any) (Competition, bool) {
 	if !pyval.Truthy(status) || status == "available" {
 		return Competition{}, false
 	}
-	competition := Competition{Status: pyval.Str(status)}
+	excluded, _ := entry["exclude_from_calibration"].(bool)
+	competition := Competition{Status: pyval.Str(status), ExcludeFromCalibration: excluded}
 	if date := pyval.Or(entry["start_date"], entry["date"]); pyval.Truthy(date) {
 		competition.DateText = pyval.Str(date)
 	}

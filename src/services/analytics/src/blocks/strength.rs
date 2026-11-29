@@ -26,13 +26,6 @@ pub fn canonical_lift(name: &str) -> Option<&'static str> {
     None
 }
 
-pub fn set_e1rm(kg: f64, reps: f64, rpe: Option<f64>) -> Option<f64> {
-    if reps.fract() != 0.0 || reps < 1.0 {
-        return None;
-    }
-    e1rm::estimate(kg, reps as i64, rpe)
-}
-
 pub fn total_of(strength: &Strength) -> Option<f64> {
     let total = strength.squat.unwrap_or(0.0)
         + strength.bench.unwrap_or(0.0)
@@ -63,14 +56,11 @@ struct Record {
 fn records(sessions: &[&Session]) -> Vec<Record> {
     let mut found = Vec::new();
     for session in sessions.iter().filter(|session| session.completed) {
-        for exercise in &session.exercises {
-            let Some(lift) = canonical_lift(&exercise.name) else {
-                continue;
-            };
-            let rpe = exercise.rpe.or(session.session_rpe);
-            if let Some(value) = set_e1rm(exercise.kg, exercise.reps, rpe) {
+        let estimates = e1rm::session_bests(session);
+        for lift in crate::model::Lift::ALL {
+            if let Some(value) = estimates.get(lift) {
                 found.push(Record {
-                    lift,
+                    lift: lift.key(),
                     date: session.date_text.clone(),
                     e1rm: value,
                 });

@@ -207,7 +207,7 @@ impl<'a> Context<'a> {
         }
         let competitions: Vec<&crate::model::Competition> = program.competitions.iter().collect();
         let from_competitions = e1rm::from_competitions(&competitions, end);
-        let from_sessions = e1rm::from_sessions(&completed_history, 42, end);
+        let from_sessions = e1rm::from_sessions(&full_history, 42, end);
         let (maxes, method) = if !params.provided_maxes.is_empty() {
             (params.provided_maxes, "provided")
         } else if !from_competitions.is_empty() {

@@ -15,7 +15,7 @@ func TestSharedCalculationDataAndScores(t *testing.T) {
 		t.Fatal("calculation data differs from shared definitions")
 	}
 	rpe := 8.5
-	if max, ok := EstimatedMax(80, 5, &rpe); !ok || max != 98.2 {
+	if max, ok := EstimatedMax(80, 5, &rpe); !ok || max != 97.1 {
 		t.Fatalf("estimated max %v, %v", max, ok)
 	}
 	if score, ok := IPFScore(100, 80, "male", "classic_bench"); !ok || score <= 0 {

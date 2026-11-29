@@ -208,6 +208,12 @@ export interface PeakingTimeline {
   specificity_bands: PeakingTimelineBandSegment[]
 }
 
+export interface E1rmValues {
+  squat: number | null
+  bench: number | null
+  deadlift: number | null
+}
+
 export interface WeeklyAnalysis {
   week: number
   selected_week_start?: number | null
@@ -285,10 +291,18 @@ export interface WeeklyAnalysis {
     deadlift?: number
     method?: string
   } | null
+  e1rm?: {
+    rpe_table: 'rts' | 'helms'
+    best_in_window: E1rmValues
+    baseline_p90: E1rmValues
+    weekly: Array<E1rmValues & { week: number; date: string }>
+  }
   estimated_dots: number | null
   estimated_dots_reason?: string | null
   projections: Array<{
     total: number
+    uncertainty_low?: number
+    uncertainty_high?: number
     confidence: number
     weeks_to_comp?: number
     method?: string
@@ -322,6 +336,8 @@ export interface WeeklyAnalysis {
     lifts?: Record<string, InolLift>
     coefficient_sources?: Record<string, 'profile' | 'default'>
     stimulus_coefficients?: Record<string, number>
+    hristov_reference_range?: { low: number; high: number }
+    reference_ranges?: Record<string, { low: number; high: number }>
     thresholds?: Record<string, { low: number; high: number }>
     phase_adjusted_thresholds?: Record<string, {
       low: number
@@ -336,6 +352,8 @@ export interface WeeklyAnalysis {
       ri_ratio: number
     }>
     ramp_up_grace?: Record<string, boolean>
+    personal_ceiling_status?: Record<string, 'empirical' | 'insufficient_evidence'>
+    recovery_strain?: Record<string, boolean>
     flags: string[]
   } | null
   acwr?: AcwrResult | { status: 'insufficient_data'; reason: string } | null

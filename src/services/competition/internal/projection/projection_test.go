@@ -1,6 +1,7 @@
 package projection
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -57,7 +58,7 @@ func TestMeetNeedsProgressionEvenWithCompetitionMaxes(t *testing.T) {
 	}
 }
 
-func TestSessionMaxesNeedTwoLiftsWithThreeEstimatesEach(t *testing.T) {
+func TestSessionMaxesNeedThreeEstimatesPerLift(t *testing.T) {
 	reference := day(t, "2027-03-01")
 	date := day(t, "2027-02-20")
 	build := func(names ...string) []Session {
@@ -69,12 +70,12 @@ func TestSessionMaxesNeedTwoLiftsWithThreeEstimatesEach(t *testing.T) {
 		}
 		return sessions
 	}
-	if !maxesFromSessions(build("Squat"), 42, reference).Empty() {
-		t.Error("one lift is not enough")
+	if _, ok := maxesFromSessions(build("Squat"), 42, reference).Get(Squat); !ok {
+		t.Error("one lift baseline must be available")
 	}
 	maxes := maxesFromSessions(build("Squat", "Deadlift"), 42, reference)
 	squat, ok := maxes.Get(Squat)
-	if !ok || squat != 100/0.88 {
+	if !ok || squat != 100/0.863 {
 		t.Errorf("squat %v %v", squat, ok)
 	}
 	if _, ok := maxes.Get(Bench); ok {
@@ -92,11 +93,18 @@ func TestSessionMaxesNeedTwoLiftsWithThreeEstimatesEach(t *testing.T) {
 
 func TestEstimateUsesTheRPETable(t *testing.T) {
 	rpe := 8.0
-	if value, ok := estimate(100, 5, &rpe); !ok || value != 100/0.815 {
+	if value, ok := estimate(100, 5, &rpe, "rts"); !ok || math.Abs(value-100/0.811) > 1e-9 {
 		t.Errorf("%v %v", value, ok)
 	}
-	if value, ok := estimate(100, 5, nil); !ok || value != 100/0.88 {
+	if value, ok := estimate(100, 5, nil, "rts"); !ok || value != 100/0.863 {
 		t.Errorf("%v %v", value, ok)
+	}
+	half := 8.5
+	if value, ok := estimate(100, 1, &half, "rts"); !ok || value != 100/0.939 {
+		t.Errorf("RTS half RPE: %v %v", value, ok)
+	}
+	if value, ok := estimate(100, 1, &half, "helms"); !ok || math.Abs(value-100/0.93) > 1e-9 {
+		t.Errorf("Helms half RPE: %v %v", value, ok)
 	}
 	for name, call := range map[string]func() (float64, bool){
 		"reps over ten": func() (float64, bool) { return estimate(100, 11, nil) },
@@ -105,6 +113,17 @@ func TestEstimateUsesTheRPETable(t *testing.T) {
 	} {
 		if _, ok := call(); ok {
 			t.Errorf("%s must not estimate", name)
+		}
+	}
+}
+
+func TestProjectionFactorsInterpolateAcrossDotsRange(t *testing.T) {
+	for _, test := range []struct {
+		dots, lambda, peak float64
+	}{{250, 0.96, 1.01}, {300, 0.93, 1.02}, {350, 0.90, 1.03}, {400, 0.875, 1.04}, {450, 0.85, 1.05}} {
+		lambda, peak := projectionFactors(test.dots)
+		if math.Abs(lambda-test.lambda) > 1e-9 || math.Abs(peak-test.peak) > 1e-9 {
+			t.Errorf("DOTS %.0f factors %.3f %.3f", test.dots, lambda, peak)
 		}
 	}
 }
@@ -213,6 +232,11 @@ func TestCalibration(t *testing.T) {
 	if calibrate([]Competition{future}, reference).Meets != 0 {
 		t.Fatal("future meets are not history")
 	}
+	excluded := build("2026-12-01", 1.2)
+	excluded.ExcludeFromCalibration = true
+	if calibrate([]Competition{excluded}, reference).Meets != 0 {
+		t.Fatal("excluded meets are not calibration history")
+	}
 }
 
 func TestDeloadDetection(t *testing.T) {
@@ -230,5 +254,38 @@ func TestDeloadDetection(t *testing.T) {
 	hard := []Session{week(1, 100, 8), week(2, 100, 8), week(3, 60, 8)}
 	if detectWeekLoads(hard, "2027-01-04")[2].isDeload {
 		t.Fatal("a light but hard week is not a deload")
+	}
+}
+
+func TestSessionBestUsesOnlyFirstHeaviestSetForSessionRPE(t *testing.T) {
+	date := day(t, "2027-02-20")
+	loggedRPE, sessionRPE := 10.0, 6.0
+	exercises := []Exercise{
+		{Key: "squat", Kg: 100, Reps: 1, Sets: 1, RPE: &loggedRPE},
+		{Key: "squat", Kg: 100, Reps: 1, Sets: 1},
+		{Key: "bench", Kg: 90, Reps: 1, Sets: 1, RPE: &loggedRPE},
+	}
+	var sessions []Session
+	for range 3 {
+		sessions = append(sessions, Session{Date: &date, Completed: true, SessionRPE: &sessionRPE, Exercises: exercises})
+	}
+	maxes := maxesFromSessions(sessions, 42, date)
+	if got, ok := maxes.Get(Squat); !ok || got != 100 {
+		t.Fatalf("squat %v %v", got, ok)
+	}
+}
+
+func TestMeetUsesRecentPerLiftBaselineBeforeCompetitionResults(t *testing.T) {
+	reference := day(t, "2027-04-24")
+	var sessions []Session
+	for week := range 3 {
+		date := reference.AddDate(0, 0, -14+week*7)
+		number := int64(week + 1)
+		sessions = append(sessions, Session{Date: &date, WeekNumber: &number, Completed: true, Exercises: []Exercise{{Key: "squat", Kg: 100, Reps: 1, Sets: 1}}})
+	}
+	competition, _ := CompetitionFromEntry(map[string]any{"user_status": "completed", "start_date": "2026-01-01", "results": map[string]any{"squat_kg": 200.0, "bench_kg": 90.0}})
+	result, reason := Meet(Program{Sessions: sessions, Competitions: []Competition{competition}}, "2027-05-01", reference, reference)
+	if result == nil || result.Lifts["squat"].Current != 100 || result.Lifts["bench"].Current != 90 {
+		t.Fatalf("projection %+v, reason %q", result, reason)
 	}
 }

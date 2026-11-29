@@ -154,5 +154,9 @@ func (d Dynamo) GlossaryEntries(ctx context.Context, pk string) ([]Item, error) 
 }
 
 func (d Dynamo) Sessions(ctx context.Context, pk, programSK string) ([]Item, error) {
-	return d.query(ctx, d.Tables.Sessions, "", pk, SessionSKPrefix+programSK+"#")
+	prefix := SessionSKPrefix
+	if programSK != "" {
+		prefix += programSK + "#"
+	}
+	return d.query(ctx, d.Tables.Sessions, "", pk, prefix)
 }

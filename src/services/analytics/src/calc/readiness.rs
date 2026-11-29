@@ -2,16 +2,16 @@ use chrono::{Duration, NaiveDate};
 use serde::Serialize;
 
 use super::{Env, Sessions, e1rm, fatigue};
-use crate::model::{Competition, Maxes, ProgramData, Session};
+use crate::model::{Competition, Lift, Maxes, ProgramData, Session};
 use crate::util::{clamp, mean, num_of, round, theil_sen};
 
 #[derive(Debug, Serialize)]
 pub struct ReadinessComponents {
-    pub fatigue_norm: f64,
-    pub rpe_drift: f64,
-    pub wellness: f64,
-    pub performance_trend: f64,
-    pub bw_deviation: f64,
+    pub fatigue_norm: Option<f64>,
+    pub rpe_drift: Option<f64>,
+    pub wellness: Option<f64>,
+    pub performance_trend: Option<f64>,
+    pub bw_deviation: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -26,7 +26,7 @@ pub struct Readiness {
     pub external_readiness_confidence: f64,
 }
 
-fn wellness_penalty(sessions: Sessions<'_>, days: i64, reference: NaiveDate) -> f64 {
+fn wellness_penalty(sessions: Sessions<'_>, days: i64, reference: NaiveDate) -> Option<f64> {
     let cutoff = reference - Duration::days(days);
     let values: Vec<f64> = sessions
         .iter()
@@ -37,22 +37,17 @@ fn wellness_penalty(sessions: Sessions<'_>, days: i64, reference: NaiveDate) -> 
         })
         .flat_map(|session| session.wellness.iter().copied())
         .collect();
-    if values.is_empty() {
-        return 0.5;
-    }
-    round(clamp(1.0 - mean(&values) / 5.0, 0.0, 1.0), 3)
+    (!values.is_empty()).then(|| round(clamp(1.0 - mean(&values) / 5.0, 0.0, 1.0), 3))
 }
 
 fn performance_penalty(
-    env: Env<'_>,
     sessions: Sessions<'_>,
     maxes: &Maxes,
     days: i64,
     reference: NaiveDate,
-) -> f64 {
+) -> Option<f64> {
     let cutoff = reference - Duration::days(days);
-    let mut days_map: std::collections::BTreeMap<NaiveDate, [Option<f64>; 3]> =
-        std::collections::BTreeMap::new();
+    let mut by_lift: [std::collections::BTreeMap<NaiveDate, f64>; 3] = Default::default();
     for session in sessions.iter().filter(|session| session.completed) {
         let Some(date) = session
             .date
@@ -60,68 +55,35 @@ fn performance_penalty(
         else {
             continue;
         };
-        let lifts = days_map.entry(date).or_default();
-        for exercise in &session.exercises {
-            let Some(lift) = crate::model::Lift::from_name(&exercise.key) else {
-                continue;
-            };
-            if exercise.failed_sets() > 0
-                || exercise.executed_sets() <= 0.0
-                || exercise.kg <= 0.0
-                || exercise.reps_int() <= 0
-            {
-                continue;
-            }
-            let Some(value) = e1rm::estimate(exercise.kg, exercise.reps_int(), session.session_rpe)
-            else {
-                continue;
-            };
-            let slot = &mut lifts[lift as usize];
-            if slot.is_none_or(|current| value > current) {
-                *slot = Some(value);
+        let bests = e1rm::session_bests(session);
+        for lift in Lift::ALL {
+            if let Some(value) = bests.get(lift) {
+                let best = by_lift[lift as usize].entry(date).or_default();
+                *best = best.max(value);
             }
         }
     }
-    let series: Vec<(NaiveDate, f64)> = days_map
+    let slopes: Vec<f64> = Lift::ALL
         .into_iter()
-        .filter_map(|(date, lifts)| {
-            let present: Vec<f64> = lifts.into_iter().flatten().collect();
-            (!present.is_empty())
-                .then(|| (date, present.iter().sum::<f64>() / present.len() as f64))
+        .filter_map(|lift| {
+            let points = &by_lift[lift as usize];
+            if points.len() < 2 {
+                return None;
+            }
+            let start = *points.first_key_value()?.0;
+            let xs: Vec<f64> = points
+                .keys()
+                .map(|date| (*date - start).num_days() as f64 / 7.0)
+                .collect();
+            let ys: Vec<f64> = points.values().copied().collect();
+            let baseline = maxes
+                .get(lift)
+                .filter(|max| *max > 0.0)
+                .unwrap_or_else(|| mean(&ys));
+            Some(theil_sen(&ys, &xs).slope / baseline)
         })
         .collect();
-    if series.len() < 2 {
-        return 0.5;
-    }
-    let xs: Vec<f64> = series
-        .iter()
-        .map(|(date, _)| (*date - series[0].0).num_days() as f64 / 7.0)
-        .collect();
-    let ys: Vec<f64> = series.iter().map(|(_, value)| *value).collect();
-    let slope = theil_sen(&ys, &xs).slope;
-    let estimated;
-    let maxes = if maxes.is_empty() {
-        estimated = e1rm::from_sessions_default(sessions, env.today);
-        &estimated
-    } else {
-        maxes
-    };
-    let values: Vec<f64> = crate::model::Lift::ALL
-        .iter()
-        .filter_map(|lift| maxes.get(*lift))
-        .filter(|value| *value > 0.0)
-        .collect();
-    let denominator = if values.is_empty() {
-        2.5
-    } else {
-        (mean(&values) * 0.01).max(2.5)
-    };
-    let penalty = if slope < 0.0 {
-        clamp(-slope / denominator, 0.0, 1.0)
-    } else {
-        0.0
-    };
-    round(penalty, 3)
+    (!slopes.is_empty()).then(|| round(clamp(-mean(&slopes) / 0.01, 0.0, 1.0), 3))
 }
 
 pub fn next_competition<'a>(
@@ -140,7 +102,7 @@ fn bodyweight_penalty(
     program: &ProgramData,
     days: i64,
     reference: NaiveDate,
-) -> f64 {
+) -> Option<f64> {
     let cutoff = reference - Duration::days(days);
     let mut entries: Vec<(NaiveDate, f64)> = sessions
         .iter()
@@ -148,12 +110,12 @@ fn bodyweight_penalty(
             let date = session
                 .date
                 .filter(|date| cutoff <= *date && *date <= reference)?;
-            Some((date, session.body_weight_kg?))
+            Some((date, session.body_weight_kg.filter(|weight| *weight > 0.0)?))
         })
         .collect();
     entries.sort_by_key(|(date, _)| *date);
-    if entries.len() < 2 {
-        return 0.5;
+    if entries.len() < 2 || entries.first()?.0 == entries.last()?.0 {
+        return None;
     }
     let recent = &entries[entries.len() - entries.len().min(7)..];
     let xs: Vec<f64> = recent
@@ -173,17 +135,17 @@ fn bodyweight_penalty(
         let weeks = ((date - reference).num_days() as f64 / 7.0).max(1.0 / 7.0);
         if weeks <= 6.0 {
             let expected = (weight_class - current) / weeks;
-            return round(clamp((actual - expected).abs() / 0.5, 0.0, 1.0), 3);
+            return Some(round(clamp((actual - expected).abs() / 0.5, 0.0, 1.0), 3));
         }
     }
     let center = mean(&ys);
     if center <= 0.0 {
-        return 0.5;
+        return None;
     }
     let cv = (ys.iter().map(|value| (value - center).powi(2)).sum::<f64>() / ys.len() as f64)
         .sqrt()
         / center;
-    round(clamp(cv / 0.03, 0.0, 1.0), 3)
+    Some(round(clamp(cv / 0.03, 0.0, 1.0), 3))
 }
 
 fn score_from(components: &[(f64, f64)]) -> (f64, f64) {
@@ -223,11 +185,12 @@ pub fn compute(
         .copied()
         .filter(|session| session.date.is_some_and(|date| date <= reference))
         .collect();
-    let maxes = e1rm::from_sessions_default(&eligible, env.today);
+    let maxes = e1rm::p90_baseline(&eligible, 42, reference);
     let fatigue_score = fatigue::fatigue_index(
         env,
         &eligible,
         fatigue::FatigueWindow {
+            profiles: &program.lift_profiles,
             days: 14,
             reference: Some(reference),
             ..Default::default()
@@ -253,7 +216,7 @@ pub fn compute(
     let rpe_penalty = (!rpes.is_empty()).then(|| clamp((mean(&rpes) - target) / 2.0, 0.0, 1.0));
 
     let wellness = wellness_penalty(&eligible, 14, reference);
-    let performance = performance_penalty(env, &eligible, &maxes, 14, reference);
+    let performance = performance_penalty(&eligible, &maxes, 14, reference);
     let bodyweight = bodyweight_penalty(&eligible, program, 14, reference);
 
     let mut training = Vec::new();
@@ -263,22 +226,22 @@ pub fn compute(
     if let Some(penalty) = rpe_penalty {
         training.push((0.30, penalty));
     }
-    training.push((0.25, performance));
-    let external = [(0.60, wellness), (0.40, bodyweight)];
+    if let Some(penalty) = performance {
+        training.push((0.25, penalty));
+    }
+    let external: Vec<_> = [(0.60, wellness), (0.40, bodyweight)]
+        .into_iter()
+        .filter_map(|(weight, value)| Some((weight, value?)))
+        .collect();
     let (training_score, training_confidence) = score_from(&training);
     let (external_score, external_confidence) = score_from(&external);
-    let (score, confidence) = if training_confidence > 0.0 && external_confidence > 0.0 {
-        (
-            round(0.70 * training_score + 0.30 * external_score, 1),
-            round(0.70 * training_confidence + 0.30 * external_confidence, 2),
-        )
-    } else if training_confidence > 0.0 {
-        (training_score, training_confidence)
-    } else if external_confidence > 0.0 {
-        (external_score, external_confidence)
-    } else {
-        (50.0, 0.0)
+    let score = match (training_confidence > 0.0, external_confidence > 0.0) {
+        (true, true) => round(0.70 * training_score + 0.30 * external_score, 1),
+        (true, false) => training_score,
+        (false, true) => external_score,
+        (false, false) => 50.0,
     };
+    let confidence = round(0.70 * training_confidence + 0.30 * external_confidence, 2);
     Readiness {
         score,
         training_score,
@@ -291,11 +254,11 @@ pub fn compute(
             "red"
         },
         components: ReadinessComponents {
-            fatigue_norm: fatigue_score.map_or(0.5, |value| round(value, 3)),
-            rpe_drift: rpe_penalty.map_or(0.5, |value| round(value, 3)),
-            wellness: round(wellness, 3),
-            performance_trend: round(performance, 3),
-            bw_deviation: round(bodyweight, 3),
+            fatigue_norm: fatigue_score.map(|value| round(value, 3)),
+            rpe_drift: rpe_penalty.map(|value| round(value, 3)),
+            wellness,
+            performance_trend: performance,
+            bw_deviation: bodyweight,
         },
         readiness_confidence: confidence,
         training_readiness_confidence: training_confidence,
