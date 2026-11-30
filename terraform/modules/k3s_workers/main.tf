@@ -146,7 +146,10 @@ resource "aws_launch_template" "workers" {
   })}")
 }
 resource "aws_autoscaling_group" "workers" {
-  lifecycle { prevent_destroy = true }
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [desired_capacity]
+  }
   depends_on          = [aws_route_table_association.workers]
   name                = "nolift-k3s-workers"
   min_size            = var.min
@@ -194,6 +197,22 @@ resource "aws_autoscaling_group" "workers" {
     value               = "nolift-k3s-worker"
     propagate_at_launch = true
   }
+}
+
+resource "aws_autoscaling_schedule" "workers_sleep" {
+  scheduled_action_name  = "nolift-workers-sleep"
+  autoscaling_group_name = aws_autoscaling_group.workers.name
+  recurrence             = "0 6 * * *"
+  time_zone              = "America/Toronto"
+  desired_capacity       = 0
+}
+
+resource "aws_autoscaling_schedule" "workers_wake" {
+  scheduled_action_name  = "nolift-workers-wake"
+  autoscaling_group_name = aws_autoscaling_group.workers.name
+  recurrence             = "0 21 * * *"
+  time_zone              = "America/Toronto"
+  desired_capacity       = 1
 }
 resource "aws_sqs_queue" "interruptions" {
   lifecycle { prevent_destroy = true }

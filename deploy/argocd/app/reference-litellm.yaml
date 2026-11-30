@@ -21,6 +21,21 @@ spec:
         app: reference-litellm
         istio.io/dataplane-mode: ambient
     spec:
+      tolerations:
+      - key: nolift.io/pool
+        operator: Equal
+        value: aws-spot
+        effect: NoSchedule
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: nolift.io/pool
+                operator: In
+                values:
+                - aws-spot
       automountServiceAccountToken: true
       containers:
       - args:

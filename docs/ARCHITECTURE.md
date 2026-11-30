@@ -376,7 +376,11 @@ projected workload identity. Spot workers are tainted, so existing workloads
 remain on the home node unless explicitly configured otherwise. Argo manages
 the termination handler, which drains workers on interruption or scale-in, and
 a CronJob that removes stale worker records. Terraform keeps the desired worker
-count at zero by default.
+count at zero initially. Auto Scaling schedules set the count to zero at 6 a.m.
+and one at 9 p.m. in the America/Toronto time zone. The deployment pipeline
+also aligns the desired count with the current time after an AWS apply. Selected
+non-page services prefer the Spot worker and can fall back to the home node when
+it is unavailable.
 
 [ADR 0011](adr/0011-argocd-mutation-injection-and-spot-workers.md)
 

@@ -488,6 +488,12 @@ jobs:
           umask 077
           terraform plan -input=false -no-color -var="region=${{ env.AWS_REGION }}" -out="$RUNNER_TEMP/aws.tfplan"
           terraform apply -input=false -no-color "$RUNNER_TEMP/aws.tfplan"
+          if [[ "$TF_VAR_workers_enabled" == true ]]; then
+            hour="$(TZ=America/Toronto date +%H)"
+            capacity=1
+            if (( 10#$hour >= 6 && 10#$hour < 21 )); then capacity=0; fi
+            aws autoscaling update-auto-scaling-group --auto-scaling-group-name nolift-k3s-workers --desired-capacity "$capacity"
+          fi
           printf 'workload_issuer=%s\n' "$(terraform output -raw workload_identity_issuer)" >> "$GITHUB_OUTPUT"
 
   kubernetes-apply:

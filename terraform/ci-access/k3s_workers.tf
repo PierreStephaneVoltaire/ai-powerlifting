@@ -80,7 +80,7 @@ resource "aws_iam_role_policy" "k3s_workers" {
       },
       {
         Effect   = "Allow"
-        Action   = ["autoscaling:CreateAutoScalingGroup", "autoscaling:UpdateAutoScalingGroup", "autoscaling:CreateOrUpdateTags", "autoscaling:DeleteTags", "autoscaling:PutLifecycleHook", "autoscaling:StartInstanceRefresh", "autoscaling:CancelInstanceRefresh"]
+        Action   = ["autoscaling:CreateAutoScalingGroup", "autoscaling:UpdateAutoScalingGroup", "autoscaling:CreateOrUpdateTags", "autoscaling:DeleteTags", "autoscaling:PutLifecycleHook", "autoscaling:PutScheduledUpdateGroupAction", "autoscaling:DeleteScheduledAction", "autoscaling:StartInstanceRefresh", "autoscaling:CancelInstanceRefresh"]
         Resource = "arn:aws:autoscaling:${var.region}:${local.account}:autoScalingGroup:*:autoScalingGroupName/nolift-k3s-workers"
       },
       {

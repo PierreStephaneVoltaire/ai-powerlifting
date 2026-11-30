@@ -31,6 +31,16 @@ spec:
         istio.io/dataplane-mode: ambient
         nolift.io/aws-workload: 'true'
     spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: nolift.io/pool
+                operator: In
+                values:
+                - aws-spot
       tolerations:
       - key: nolift.io/pool
         operator: Equal

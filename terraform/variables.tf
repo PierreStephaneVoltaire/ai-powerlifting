@@ -68,6 +68,10 @@ variable "worker_azs" {
 variable "worker_min" {
   type    = number
   default = 0
+  validation {
+    condition     = var.worker_min == 0
+    error_message = "worker_min must be zero for scheduled worker sleep."
+  }
 }
 variable "worker_desired" {
   type    = number
@@ -76,6 +80,10 @@ variable "worker_desired" {
 variable "worker_max" {
   type    = number
   default = 3
+  validation {
+    condition     = var.worker_max >= 1
+    error_message = "worker_max must be at least one for scheduled worker wake."
+  }
 }
 variable "worker_instance_types" {
   type    = list(string)
