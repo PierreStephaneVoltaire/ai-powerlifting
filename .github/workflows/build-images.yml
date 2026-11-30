@@ -543,11 +543,12 @@ jobs:
           python scripts/migrate_identity_pointers.py
           python scripts/migrate_identity_pointers.py --apply
 
-      - env:
-          K8S_TFVARS: ${{ secrets.K8S_TFVARS }}
+      - name: Fetch Kubernetes Terraform variables
         run: |
+          set -euo pipefail
           umask 077
-          printf '%s' "$K8S_TFVARS" > "$RUNNER_TEMP/k8s.tfvars"
+          aws ssm get-parameter --name /powerlifting/terraform/k8s-tfvars --with-decryption --query Parameter.Value --output text > "$RUNNER_TEMP/k8s.tfvars"
+          test -s "$RUNNER_TEMP/k8s.tfvars" || { echo "SSM parameter /powerlifting/terraform/k8s-tfvars is empty" >&2; exit 1; }
 
       - env:
           COACH_TFVARS: ${{ secrets.COACH_TFVARS }}

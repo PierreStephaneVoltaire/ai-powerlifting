@@ -362,8 +362,9 @@ for the Argo Terraform apply. Kustomize preserves the repository and digest
 when the updater adds a redundant `:latest` tag. This keeps sibling pod
 templates stable when one service gets a new digest. Authentik
 grants console access through the `argocd-admins` group. The release environment
-supplies `ARGOCD_DOMAIN`. Its `K8S_TFVARS` contains the matching
-`argocd_domain` and the Authentik usernames in `argocd_admins`.
+supplies `ARGOCD_DOMAIN`. Kubernetes tfvars are fetched from the SSM SecureString
+`/powerlifting/terraform/k8s-tfvars`; they contain the matching `argocd_domain`
+and the Authentik usernames in `argocd_admins`.
 
 After Terraform updates the Application specs, Argo CD reconciles the selected
 branch automatically and Image Updater reconciles the ECR digests.
