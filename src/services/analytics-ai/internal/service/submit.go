@@ -220,7 +220,11 @@ func (s *Service) start(ctx context.Context, call request) (Response, error) {
 			return Response{}, err
 		}
 	}
-	meta := execution.Meta{JobID: job, Athlete: athlete, Person: person, Operation: name, GenerationID: generationID, GenerationAttempt: attempt}
+	meta := execution.Meta{
+		JobID: job, Athlete: athlete, Person: person, Operation: name,
+		GenerationID: generationID, GenerationAttempt: attempt,
+		Arguments: call.arguments, Access: call.access,
+	}
 	run, finish := s.runner(call, generationID, attempt)
 	outcome, err := s.Executions.Start(ctx, meta, run, finish)
 	if err != nil {

@@ -160,7 +160,7 @@ func outcomeBody(outcome execution.Outcome) map[string]any {
 }
 
 func (s *Service) Resume(ctx context.Context, executionID string, body map[string]any, caller auth.Caller) (Response, error) {
-	meta, found := s.Executions.Lookup(executionID)
+	meta, found := s.Executions.Lookup(ctx, executionID)
 	if !found {
 		return Response{}, apperr.Uncertain("Execution unavailable")
 	}
@@ -174,11 +174,34 @@ func (s *Service) Resume(ctx context.Context, executionID string, body map[strin
 		return Response{}, apperr.Forbidden("Execution belongs to another Person")
 	}
 	challengeID, _ := body["challenge_id"].(string)
-	outcome, err := s.Executions.Resume(ctx, executionID, caller.ActiveJob(), caller.Athlete, challengeID, body["content"])
+	outcome, err := s.Executions.Resume(ctx, executionID, caller.ActiveJob(), caller.Athlete, challengeID, body["content"], s.resumeFactory(caller))
 	if err != nil {
 		return Response{}, err
 	}
 	return ok(outcomeBody(outcome)), nil
+}
+
+func (s *Service) resumeFactory(caller auth.Caller) execution.Factory {
+	return func(meta execution.Meta) (execution.Run, execution.Finish, error) {
+		operation, found := s.Registry.Get(meta.Operation)
+		if !found {
+			return nil, nil, apperr.UnknownOperation()
+		}
+		resumedCaller := caller
+		resumedCaller.Person = meta.Person
+		resumedCaller.Athlete = meta.Athlete
+		if meta.GenerationID != "" {
+			resumedCaller.Generation = &auth.Generation{ID: meta.GenerationID, Attempt: meta.GenerationAttempt}
+		}
+		call := request{
+			operation: operation,
+			arguments: meta.Arguments,
+			caller:    resumedCaller,
+			access:    meta.Access,
+		}
+		run, finish := s.runner(call, meta.GenerationID, meta.GenerationAttempt)
+		return run, finish, nil
+	}
 }
 
 func (s *Service) Regenerate(ctx context.Context, caller auth.Caller, blockKey string) (correlation, evaluation bool) {

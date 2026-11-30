@@ -80,7 +80,7 @@ func run() error {
 		Source:     data.Analytics{Client: analyticsv1.NewAnalyticsDataClient(analyticsConn)},
 		Exporter:   data.Export{Client: exportv1.NewExportsClient(exportConn)},
 		Backend:    generation.Reports{Pointers: generation.Valkey{Client: kv.Client}, Objects: generation.S3{Client: s3.NewFromConfig(awsCfg), Bucket: cfg.Bucket}, Prefix: cfg.ReportsPrefix},
-		Executions: execution.New(cache.Prompts{KV: kv, URL: cfg.PromptCacheURL, HTTP: httpClient}),
+		Executions: execution.NewWithStore(cache.Prompts{KV: kv, URL: cfg.PromptCacheURL, HTTP: httpClient}, execution.RedisStore{Client: kv.Client}),
 		Now:        time.Now,
 	}
 
