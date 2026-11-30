@@ -295,6 +295,7 @@ export interface WeeklyAnalysis {
     rpe_table: 'rts' | 'helms'
     best_in_window: E1rmValues
     baseline_p90: E1rmValues
+    prior?: E1rmValues
     weekly: Array<E1rmValues & { week: number; date: string }>
   }
   estimated_dots: number | null

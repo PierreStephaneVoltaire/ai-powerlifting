@@ -90,3 +90,32 @@ func TestPlannedActualComplianceAndWeeklyChanges(t *testing.T) {
 		t.Fatalf("squat change = %q", value)
 	}
 }
+
+func TestScoreTrendCarriesForwardMissingLifts(t *testing.T) {
+	bundle := map[string]any{
+		"block":      map[string]any{"label": "Alternating", "block": "b", "startDate": "2026-10-01", "endDate": "2026-10-31", "weekStart": 1.0, "weekEnd": 3.0},
+		"athleteSex": "male",
+		"weightLog":  []any{map[string]any{"date": "2026-10-01", "kg": 80.0}},
+		"weekly": map[string]any{
+			"e1rm": map[string]any{
+				"rpe_table": "rts",
+				"prior":     map[string]any{"squat": 150.0, "bench": 100.0, "deadlift": nil},
+				"weekly": []any{
+					map[string]any{"week": 1.0, "date": "2026-10-05", "squat": nil, "bench": nil, "deadlift": 200.0},
+					map[string]any{"week": 2.0, "date": "2026-10-12", "squat": 155.0, "bench": 105.0, "deadlift": nil},
+					map[string]any{"week": 3.0, "date": "2026-10-19", "squat": nil, "bench": 105.0, "deadlift": 205.0},
+				},
+			},
+		},
+	}
+	markdown := BlockMarkdown(bundle, time.Time{})
+	for _, expected := range []string{
+		"| 1 |  |  | 200 | 450 | 310.3 | 63.47 | classic_powerlifting |",
+		"| 2 | 155 | 105 |  | 460 | 317.19 | 64.88 | classic_powerlifting |",
+		"| 3 |  | 105 | 205 | 465 | 320.64 | 65.58 | classic_powerlifting |",
+	} {
+		if !strings.Contains(markdown, expected) {
+			t.Fatalf("missing %q in:\n%s", expected, markdown)
+		}
+	}
+}

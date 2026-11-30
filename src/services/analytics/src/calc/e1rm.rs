@@ -139,3 +139,63 @@ pub fn from_sessions(sessions: Sessions<'_>, lookback_days: i64, reference: Naiv
 pub fn from_sessions_default(sessions: Sessions<'_>, reference: NaiveDate) -> Maxes {
     from_sessions(sessions, 42, reference)
 }
+
+pub fn latest_before(
+    sessions: Sessions<'_>,
+    before: NaiveDate,
+    lookback_days: Option<i64>,
+) -> Maxes {
+    let min_date = lookback_days.map(|days| before - Duration::days(days));
+    let mut latest_anchor: [Option<(NaiveDate, &str, Option<i64>)>; 3] = [None; 3];
+    let mut scored: Vec<(NaiveDate, &str, Option<i64>, Maxes)> = Vec::new();
+    for session in sessions {
+        let Some(date) = session.date else {
+            continue;
+        };
+        if date >= before || min_date.is_some_and(|min| date < min) || !session.completed {
+            continue;
+        }
+        let best = session_bests(session);
+        if best.is_empty() {
+            continue;
+        }
+        for lift in Lift::ALL {
+            if best.get(lift).is_some() {
+                let slot = lift as usize;
+                if latest_anchor[slot].is_none_or(|(prev, _, _)| date > prev) {
+                    latest_anchor[slot] =
+                        Some((date, session.block_key.as_str(), session.week_number));
+                }
+            }
+        }
+        scored.push((date, session.block_key.as_str(), session.week_number, best));
+    }
+    let mut maxes = Maxes::default();
+    for lift in Lift::ALL {
+        let Some((anchor_date, anchor_block, anchor_week)) = latest_anchor[lift as usize] else {
+            continue;
+        };
+        let cutoff = anchor_date - Duration::days(6);
+        for (date, block, week, best) in &scored {
+            let same_week = match (anchor_week, week) {
+                (Some(a), Some(b)) => {
+                    *block == anchor_block
+                        && a == *b
+                        && (anchor_date - *date).num_days().abs() <= 13
+                }
+                _ => *date >= cutoff && *date <= anchor_date,
+            };
+            if same_week
+                && let Some(value) = best.get(lift)
+                && maxes.get(lift).is_none_or(|current| value > current)
+            {
+                maxes.set(lift, value);
+            }
+        }
+    }
+    maxes
+}
+
+pub fn latest_on_or_before(sessions: Sessions<'_>, reference: NaiveDate) -> Maxes {
+    latest_before(sessions, reference + Duration::days(1), None)
+}

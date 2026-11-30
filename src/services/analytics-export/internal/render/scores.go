@@ -88,13 +88,26 @@ func (b block) scoreTrendRows() []Row {
 	sort.Ints(keys)
 	rows := []Row{{"Week", "Squat kg", "Bench kg", "Deadlift kg", "Total kg", "DOTS", "IPF GL", "IPF GL mode", "Squat change kg", "Bench change kg", "Deadlift change kg"}}
 	sex := text(b.bundle["athleteSex"])
+	carried := map[string]float64{}
+	prior := record(e1rm["prior"])
+	for _, lift := range []string{"squat", "bench", "deadlift"} {
+		if value, ok := number(prior[lift]); ok && value > 0 {
+			carried[lift] = value
+		}
+	}
 	for _, week := range keys {
 		item := weeks[week]
 		squat, bench, deadlift := item.lifts["squat"], item.lifts["bench"], item.lifts["deadlift"]
-		total := squat + bench + deadlift
-		if total == 0 {
+		if squat == 0 && bench == 0 && deadlift == 0 {
 			continue
 		}
+		for _, lift := range []string{"squat", "bench", "deadlift"} {
+			if item.lifts[lift] > 0 {
+				carried[lift] = item.lifts[lift]
+			}
+		}
+		effSquat, effBench, effDeadlift := carried["squat"], carried["bench"], carried["deadlift"]
+		total := effSquat + effBench + effDeadlift
 		weight := item.weight
 		if weight <= 0 {
 			weight = b.nearestWeight(item.date)
@@ -104,7 +117,7 @@ func (b block) scoreTrendRows() []Row {
 		if c, ok := scores.DOTS[sex]; ok && weight > 0 {
 			denominator := c["a"] + c["b"]*weight + c["c"]*math.Pow(weight, 2) + c["d"]*math.Pow(weight, 3) + c["e"]*math.Pow(weight, 4)
 			result := 0.0
-			if squat > 0 && bench > 0 && deadlift > 0 {
+			if effSquat > 0 && effBench > 0 && effDeadlift > 0 {
 				if math.Abs(denominator) < 1e-12 {
 					dots = 0
 				} else {
@@ -112,9 +125,9 @@ func (b block) scoreTrendRows() []Row {
 				}
 				mode = "classic_powerlifting"
 				result = total
-			} else if squat == 0 && bench > 0 && deadlift == 0 {
+			} else if effSquat == 0 && effBench > 0 && effDeadlift == 0 {
 				mode = "classic_bench"
-				result = bench
+				result = effBench
 			}
 			if mode != "" {
 				coeff := scores.IPF[mode][sex]

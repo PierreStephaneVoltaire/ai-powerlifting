@@ -1,3 +1,4 @@
+use chrono::Duration;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -72,6 +73,16 @@ pub fn current_maxes(context: &Context<'_>) -> CurrentMaxes {
     }
 }
 
+fn fill_missing_maxes(target: &mut Maxes, fallback: &Maxes) {
+    for lift in Lift::ALL {
+        if target.get(lift).is_none_or(|value| value <= 0.0)
+            && let Some(value) = fallback.get(lift).filter(|value| *value > 0.0)
+        {
+            target.set(lift, value);
+        }
+    }
+}
+
 fn display_e1rm(context: &Context<'_>) -> Value {
     let mut weeks: BTreeMap<i64, Vec<&Session>> = BTreeMap::new();
     for session in &context.completed_in_window {
@@ -80,6 +91,25 @@ fn display_e1rm(context: &Context<'_>) -> Value {
         {
             weeks.entry(week).or_default().push(session);
         }
+    }
+    let first_date = weeks
+        .values()
+        .next()
+        .and_then(|sessions| sessions.iter().filter_map(|session| session.date).min());
+    let mut prior = match first_date {
+        Some(date) => e1rm::latest_before(&context.full_history, date, Some(42)),
+        None => Maxes::default(),
+    };
+    if let Some(date) = first_date {
+        let min_comp = date - Duration::days(42);
+        let recent_competitions: Vec<&crate::model::Competition> = context
+            .program
+            .all_competitions()
+            .iter()
+            .filter(|comp| comp.date.is_some_and(|d| d >= min_comp && d < date))
+            .collect();
+        let from_comp = e1rm::from_competitions(&recent_competitions, date - Duration::days(1));
+        fill_missing_maxes(&mut prior, &from_comp);
     }
     let values = |maxes| {
         let maxes = rounded_maxes(&maxes);
@@ -99,6 +129,7 @@ fn display_e1rm(context: &Context<'_>) -> Value {
         "rpe_table": context.program.rpe_table(),
         "best_in_window": values(e1rm::window_bests(&context.completed_in_window)),
         "baseline_p90": values(e1rm::p90_baseline(&context.full_history, 42, context.end)),
+        "prior": values(prior),
         "weekly": weekly,
     })
 }
@@ -106,7 +137,23 @@ fn display_e1rm(context: &Context<'_>) -> Value {
 pub fn projections(context: &Context<'_>) -> Projections {
     let program = context.program;
     let meta = &program.meta;
-    let rounded = rounded_maxes(&context.maxes);
+    let mut dot_maxes = rounded_maxes(&context.maxes);
+    if Lift::ALL
+        .iter()
+        .any(|lift| dot_maxes.get(*lift).is_none_or(|value| value <= 0.0))
+    {
+        let window_best = rounded_maxes(&e1rm::window_bests(&context.completed_in_window));
+        fill_missing_maxes(&mut dot_maxes, &window_best);
+        let latest = rounded_maxes(&e1rm::latest_on_or_before(
+            &context.full_history,
+            context.end,
+        ));
+        fill_missing_maxes(&mut dot_maxes, &latest);
+        let all_competitions: Vec<&crate::model::Competition> =
+            program.all_competitions().iter().collect();
+        let from_comp = rounded_maxes(&e1rm::from_competitions(&all_competitions, context.end));
+        fill_missing_maxes(&mut dot_maxes, &from_comp);
+    }
     let bodyweight = projection::first_number(
         &meta.map,
         &["current_body_weight_kg", "bodyweight_kg", "body_weight_kg"],
@@ -120,15 +167,19 @@ pub fn projections(context: &Context<'_>) -> Projections {
     };
     let all_present = Lift::ALL
         .iter()
-        .all(|lift| rounded.get(*lift).is_some_and(|value| value != 0.0));
+        .all(|lift| dot_maxes.get(*lift).is_some_and(|value| value > 0.0));
     let (mut estimated_dots, mut estimated_dots_reason) = (None, None);
-    if bodyweight > 0.0 && matches!(sex.as_str(), "male" | "female") && all_present {
-        let total: f64 = Lift::ALL
-            .iter()
-            .map(|lift| rounded.get(*lift).unwrap_or(0.0))
-            .sum();
-        if total > 0.0 {
-            estimated_dots = scoring::dots(total, bodyweight, &sex);
+    if bodyweight > 0.0 && matches!(sex.as_str(), "male" | "female") {
+        if all_present {
+            let total: f64 = Lift::ALL
+                .iter()
+                .map(|lift| dot_maxes.get(*lift).unwrap_or(0.0))
+                .sum();
+            if total > 0.0 {
+                estimated_dots = scoring::dots(total, bodyweight, &sex);
+            }
+        } else {
+            estimated_dots_reason = Some("Missing lift estimates");
         }
     } else {
         estimated_dots_reason = Some("Missing sex or bodyweight");
