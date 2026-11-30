@@ -123,3 +123,89 @@ fn rpe_table_handles_deload_rpe_five_and_weekly_grouping_keeps_full_week_togethe
     assert!(weekly[0]["bench"].is_number());
     assert!(weekly[0]["deadlift"].is_number());
 }
+
+#[test]
+fn display_e1rm_prior_and_estimated_dots_fill_missing_lifts_from_recent_history() {
+    use pl_analytics::calc::Env;
+    use pl_analytics::model::{Glossary, ProgramData};
+    use pl_analytics::sections::{self, Params};
+
+    let history = vec![
+        Session::from_value(json!({
+            "date": "2026-06-27",
+            "week_number": 20,
+            "block": "stale-block",
+            "completed": true,
+            "exercises": [
+                {"name": "Deadlift", "sets": 1, "reps": 1, "kg": 240.0, "rpe": 10.0}
+            ]
+        })),
+        Session::from_value(json!({
+            "date": "2026-10-01",
+            "week_number": 1,
+            "block": "prior-block",
+            "completed": true,
+            "exercises": [
+                {"name": "Squat", "sets": 1, "reps": 1, "kg": 180.0, "rpe": 10.0},
+                {"name": "Bench Press", "sets": 1, "reps": 1, "kg": 115.0, "rpe": 10.0}
+            ]
+        })),
+        Session::from_value(json!({
+            "date": "2026-10-03",
+            "week_number": 1,
+            "block": "prior-block",
+            "completed": true,
+            "exercises": [
+                {"name": "Squat", "sets": 1, "reps": 1, "kg": 150.0, "rpe": 10.0}
+            ]
+        })),
+        Session::from_value(json!({
+            "date": "2026-10-10",
+            "week_number": 1,
+            "block": "current",
+            "completed": true,
+            "exercises": [
+                {"name": "Deadlift", "sets": 1, "reps": 1, "kg": 200.0, "rpe": 10.0}
+            ]
+        })),
+        Session::from_value(json!({
+            "date": "2026-10-15",
+            "week_number": 2,
+            "block": "current",
+            "completed": true,
+            "exercises": [
+                {"name": "Squat", "sets": 1, "reps": 1, "kg": 175.0, "rpe": 10.0},
+                {"name": "Bench Press", "sets": 1, "reps": 1, "kg": 117.5, "rpe": 10.0}
+            ]
+        })),
+    ];
+    let current_sessions: Vec<Session> = history[3..]
+        .iter()
+        .map(|session| Session::from_value(session.raw.clone()))
+        .collect();
+    let program = ProgramData::from_value(
+        &json!({"meta": {"program_start": "2026-10-06", "current_body_weight_kg": 80.0, "sex": "male"}}),
+        current_sessions,
+    )
+    .with_history(history);
+    let glossary = Glossary::default();
+    let env = Env {
+        today: NaiveDate::from_ymd_opt(2026, 10, 20).unwrap(),
+        glossary: &glossary,
+    };
+    let params = Params {
+        weeks: 2,
+        block: Some("current".to_owned()),
+        window_start: Some("2026-10-06".to_owned()),
+        window_end: Some("2026-10-20".to_owned()),
+        ref_date: Some("2026-10-20".to_owned()),
+        week_start: Some(1),
+        week_end: Some(2),
+        ..Params::default()
+    };
+    let overview = sections::compute(env, &program, "overview", &params).unwrap();
+    assert_eq!(overview["e1rm"]["prior"]["squat"], 180.0);
+    assert_eq!(overview["e1rm"]["prior"]["bench"], 115.0);
+    assert!(overview["e1rm"]["prior"]["deadlift"].is_null());
+    assert!(overview["estimated_dots"].as_f64().unwrap() > 300.0);
+}

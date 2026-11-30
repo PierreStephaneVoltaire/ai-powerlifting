@@ -959,9 +959,15 @@ export default function AnalysisPage() {
                     {dotsTrend.rows.map(r => (
                       <Table.Tr key={`${r.week}-${r.date}`}>
                         <Table.Td fw={500}>W{r.week}</Table.Td>
-                        <Table.Td ta="right">{r.squat !== null ? formatDisplayWeight(r.squat, unit) : '--'}</Table.Td>
-                        <Table.Td ta="right">{r.bench !== null ? formatDisplayWeight(r.bench, unit) : '--'}</Table.Td>
-                        <Table.Td ta="right">{r.deadlift !== null ? formatDisplayWeight(r.deadlift, unit) : '--'}</Table.Td>
+                        <Table.Td ta="right" c={r.carried.squat ? 'dimmed' : undefined} title={r.carried.squat ? 'Carried from previous week' : undefined}>
+                          {r.effectiveSquat !== null ? formatDisplayWeight(r.effectiveSquat, unit) : '--'}
+                        </Table.Td>
+                        <Table.Td ta="right" c={r.carried.bench ? 'dimmed' : undefined} title={r.carried.bench ? 'Carried from previous week' : undefined}>
+                          {r.effectiveBench !== null ? formatDisplayWeight(r.effectiveBench, unit) : '--'}
+                        </Table.Td>
+                        <Table.Td ta="right" c={r.carried.deadlift ? 'dimmed' : undefined} title={r.carried.deadlift ? 'Carried from previous week' : undefined}>
+                          {r.effectiveDeadlift !== null ? formatDisplayWeight(r.effectiveDeadlift, unit) : '--'}
+                        </Table.Td>
                         <Table.Td ta="right" fw={500} visibleFrom="sm">{r.total !== null ? formatDisplayWeight(r.total, unit) : '--'}</Table.Td>
                         <Table.Td ta="right" fw={700} c="blue">{r.dots?.toFixed(2) ?? '--'}</Table.Td>
                         <Table.Td ta="right" visibleFrom="sm">
