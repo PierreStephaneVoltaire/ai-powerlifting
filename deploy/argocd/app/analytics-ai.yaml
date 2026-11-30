@@ -6,15 +6,12 @@ metadata:
   labels:
     istio.io/use-waypoint: nolift-waypoint
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: pl-analytics-ai
   strategy:
-    rollingUpdate:
-      maxSurge: 25%
-      maxUnavailable: 25%
-    type: RollingUpdate
+    type: Recreate
   template:
     metadata:
       labels:
@@ -27,16 +24,6 @@ spec:
         operator: Equal
         value: aws-spot
         effect: NoSchedule
-      topologySpreadConstraints:
-      - maxSkew: 1
-        topologyKey: kubernetes.io/hostname
-        whenUnsatisfiable: DoNotSchedule
-        nodeTaintsPolicy: Honor
-        labelSelector:
-          matchLabels:
-            app: pl-analytics-ai
-        matchLabelKeys:
-        - pod-template-hash
       automountServiceAccountToken: false
       containers:
       - env:
