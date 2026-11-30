@@ -488,3 +488,44 @@ func TestBlockEvaluationBuildsItsPayloadFromTheBlockData(t *testing.T) {
 		t.Fatalf("the wrapper must serve the saved evaluation: %v %v", cached, err)
 	}
 }
+
+func TestCrossReplicaServiceStartAndResume(t *testing.T) {
+	h := newHarness(t)
+	podB := &Service{
+		Registry:   h.svc.Registry,
+		Access:     h.svc.Access,
+		Coach:      h.svc.Coach,
+		Source:     h.svc.Source,
+		Exporter:   h.svc.Exporter,
+		Backend:    h.svc.Backend,
+		Executions: execution.NewWithStore(h.svc.Executions.Prompts, h.svc.Executions.Store),
+		Now:        h.svc.Now,
+	}
+
+	response, err := h.call(t, "analytics.block_evaluation", map[string]any{"pk": "athlete_1", "blockKey": "block_1"}, person())
+	if err != nil {
+		t.Fatal(err)
+	}
+	generationID := asMap(t, response.Body)["generation_id"].(string)
+	started, err := h.call(t, "block_program_evaluation", submittedArguments(t, h, 0), inCoachJob(person(), generationID, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	challenge := asMap(t, started.Body)
+	answer := map[string]any{
+		"summary": "Steady.", "what_is_working": []any{}, "what_is_not_working": []any{}, "key_takeaways": []any{},
+		"conclusion": "Carry on.", "insufficient_data": false,
+	}
+	done, err := podB.Resume(context.Background(), challenge["execution_id"].(string), map[string]any{"challenge_id": challenge["challenge_id"], "content": answer}, inCoachJob(person(), generationID, 1))
+	if err != nil {
+		t.Fatalf("resume on second replica failed: %v", err)
+	}
+	result := asMap(t, asMap(t, done.Body)["result"])
+	if result["summary"] != "Steady." || result["conclusion"] != "Carry on." {
+		t.Fatalf("unexpected cross-replica result %v", result)
+	}
+	cached, err := podB.Call(context.Background(), "analytics.block_evaluation", map[string]any{"pk": "athlete_1", "blockKey": "block_1", "cacheOnly": true}, person())
+	if err != nil || asMap(t, cached.Body)["summary"] != "Steady." {
+		t.Fatalf("second replica failed to read saved report: %v %v", cached, err)
+	}
+}
