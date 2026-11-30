@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { invokeToolDirect } from '../utils/agent'
 import { callOperation, readGeneration } from '../utils/operations'
 import * as programController from '../controllers/programController'
+import { upstreamStatus } from '../utils/upstreamStatus'
 
 export const analyticsRouter = Router()
 
@@ -18,7 +19,7 @@ analyticsRouter.get('/generations/:generationId', async (req, res) => {
   try {
     res.json({ data: await readGeneration(req.params.generationId, req.mapped_pk!), error: null })
   } catch (err) {
-    res.status(502).json({ data: null, error: String(err) })
+    res.status(upstreamStatus(err)).json({ data: null, error: String(err) })
   }
 })
 
@@ -84,7 +85,7 @@ analyticsRouter.get('/correlation', async (req, res) => {
     })
     res.json({ data, error: null })
   } catch (err) {
-    res.status(502).json({ data: null, error: `Tool invocation error: ${err}` })
+    res.status(upstreamStatus(err)).json({ data: null, error: `Tool invocation error: ${err}` })
   }
 })
 
@@ -98,7 +99,7 @@ analyticsRouter.get('/program-evaluation', async (req, res) => {
     })
     res.json({ data, error: null })
   } catch (err) {
-    res.status(502).json({ data: null, error: `Tool invocation error: ${err}` })
+    res.status(upstreamStatus(err)).json({ data: null, error: `Tool invocation error: ${err}` })
   }
 })
 
@@ -108,7 +109,7 @@ analyticsRouter.post('/lift-profile/estimate-stimulus', async (req, res) => {
     const data = await invokeToolDirect('lift_profile_estimate_stimulus', { profile, pk: req.mapped_pk })
     res.json({ data, error: null })
   } catch (err) {
-    res.status(502).json({ data: null, error: `Tool invocation error: ${err}` })
+    res.status(upstreamStatus(err)).json({ data: null, error: `Tool invocation error: ${err}` })
   }
 })
 
@@ -118,6 +119,6 @@ analyticsRouter.post('/lift-profile/suggest', async (req, res) => {
     const data = await invokeToolDirect('lift_profile_suggest', { lift, description, ...(profile ? { profile } : {}), pk: req.mapped_pk })
     res.json({ data, error: null })
   } catch (err) {
-    res.status(502).json({ data: null, error: `Tool invocation error: ${err}` })
+    res.status(upstreamStatus(err)).json({ data: null, error: `Tool invocation error: ${err}` })
   }
 })

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express'
 import { invokeAnalyticsOperation } from '../services/analyticsGateway'
+import { upstreamStatus } from '../utils/upstreamStatus'
 import { isIsoDate, normalizeAnalysisSectionKeys, normalizeAnalysisWindowKey, type AnalysisSectionKey } from '../services/analysisCache'
 
 export const analyticsServiceRouter = Router()
@@ -8,14 +9,8 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-function statusFor(error: unknown): number {
-  if (typeof (error as { statusCode?: unknown })?.statusCode === 'number') return (error as { statusCode: number }).statusCode
-  const match = String(error).match(/service error (\d+)/i)
-  return match ? Number(match[1]) : 502
-}
-
 function failed(res: Response, error: unknown, message: string): void {
-  res.status(statusFor(error)).json({ data: null, error: `${message}: ${error}` })
+  res.status(upstreamStatus(error)).json({ data: null, error: `${message}: ${error}` })
 }
 
 analyticsServiceRouter.get('/analysis/manifest', async (req: Request, res: Response) => {
