@@ -44,6 +44,8 @@ spec:
       - env:
         - name: ASSISTANT_URL
           value: http://pl-assistant.powerlifting.svc.cluster.local:8000
+        - name: POWERLIFTING_WAKE_URL
+          value: http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/__wake
         - name: DISCORD_OPERATOR_ID
           value: nolift:private:discord_operator_id
         - name: OPERATOR_PERSON

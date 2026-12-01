@@ -12,6 +12,8 @@ resources:
 - glossary.yaml
 - goals.yaml
 - imports.yaml
+- idle-gate.yaml
+- idle-scaling.yaml
 - lift-profiles.yaml
 - litellm-keys.yaml
 - litellm.yaml

@@ -43,6 +43,7 @@ kubernetes:
   - 'scripts/k3s-home-tailnet-setup.sh'
   - 'scripts/verify_network_canary.py'
   - 'scripts/test_verify_*.py'
+  - 'scripts/test_keda_scaling.py'
 terraform:
   - 'terraform/**'
   - 'src/lambda/**'

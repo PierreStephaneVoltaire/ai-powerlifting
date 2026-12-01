@@ -32,8 +32,15 @@ resource "kubectl_manifest" "application" {
         path           = "deploy/argocd/${each.key}"
         kustomize      = { patches = local.mutations[each.key] }
       }
+      ignoreDifferences = [for doc in local.docs[each.key] : {
+        group        = "apps"
+        kind         = "Deployment"
+        name         = doc.spec.scaleTargetRef.name
+        namespace    = var.namespace
+        jsonPointers = ["/spec/replicas"]
+      } if doc.kind == "ScaledObject"]
       syncPolicy = merge({
-        syncOptions = ["ServerSideApply=true", "PruneLast=true", "ClientSideApplyMigration=false", "FailOnSharedResource=true"]
+        syncOptions = ["ServerSideApply=true", "PruneLast=true", "ClientSideApplyMigration=false", "FailOnSharedResource=true", "RespectIgnoreDifferences=true"]
       }, var.argocd_auto_sync ? { automated = { prune = true, selfHeal = true } } : {})
     }
   })

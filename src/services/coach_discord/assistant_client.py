@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from dataclasses import dataclass, field
 
 import httpx
@@ -51,7 +52,15 @@ class AssistantClient:
     def _headers(self, person: str, athlete: str) -> dict[str, str]:
         return {'X-Person-Pk': person, 'X-Athlete-Pk': athlete}
 
+    async def _wake(self) -> None:
+        url = os.getenv("POWERLIFTING_WAKE_URL")
+        if url:
+            async with httpx.AsyncClient(timeout=115, transport=self.transport) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+
     async def ask(self, person: str, athlete: str, conversation_id: str, text: str) -> Answer:
+        await self._wake()
         async with self._client() as client:
             response = await client.post(f"/v1/conversations/{conversation_id}/turns", json={"messages": [{"role": "user", "content": text}], "athlete": athlete}, headers=self._headers(person, athlete))
             response.raise_for_status()
@@ -70,6 +79,7 @@ class AssistantClient:
         return Answer("The assistant is still working; ask again in a moment.")
 
     async def decide(self, person: str, athlete: str, proposal_id: str, approve: bool, target: str | None = None) -> str | None:
+        await self._wake()
         action = "approve" if approve else "reject"
         async with self._client() as client:
             response = await client.post(f"/v1/proposals/{proposal_id}/{action}", json={"target": target} if target else {}, headers=self._headers(person, athlete))

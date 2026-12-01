@@ -1402,6 +1402,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/oauth2-proxy
+        - cluster.local/ns/powerlifting/sa/nolift-idle-gate
     to:
     - operation:
         ports:
@@ -1424,6 +1425,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/nolift-idle-gate
     to:
     - operation:
         ports:

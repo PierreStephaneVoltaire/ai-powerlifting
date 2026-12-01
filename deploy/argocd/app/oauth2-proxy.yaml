@@ -30,7 +30,7 @@ spec:
         - --provider=oidc
         - --email-domain=*
         - --redirect-url=https://$(APP_DOMAIN)/oauth2/callback
-        - --upstream=http://powerlifting-app-backend.powerlifting.svc.cluster.local:3005/
+        - --upstream=http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/
         - --scope=openid profile email groups roles powerlifting_identity offline_access
         - --code-challenge-method=S256
         - --insecure-oidc-skip-nonce=false

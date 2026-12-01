@@ -153,6 +153,16 @@ spec:
     - port: 15008
       protocol: TCP
     to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: keda
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: interceptor
+  - ports:
+    - port: 15008
+      protocol: TCP
+    to:
     - podSelector:
         matchLabels:
           gateway.networking.k8s.io/gateway-name: nolift-waypoint
@@ -1724,6 +1734,9 @@ spec:
     - podSelector:
         matchLabels:
           app: oauth2-proxy
+    - podSelector:
+        matchLabels:
+          app: nolift-idle-gate
     ports:
     - port: 15008
       protocol: TCP
@@ -1778,6 +1791,9 @@ spec:
     - podSelector:
         matchLabels:
           gateway.networking.k8s.io/gateway-name: edge
+    - podSelector:
+        matchLabels:
+          app: nolift-idle-gate
     ports:
     - port: 15008
       protocol: TCP

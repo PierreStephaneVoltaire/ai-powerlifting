@@ -3,15 +3,49 @@ import json
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
+import httpx
+import pytest
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 
 from services.coach_discord.app import create_app
-from services.coach_discord.assistant_client import Answer, proposal_message
+from services.coach_discord.assistant_client import Answer, AssistantClient, proposal_message
 from services.coach_discord.gateway import NOT_LINKED, Relay, chunks, conversation_for
 from services.coach_discord.store import Registration, RegistrationStore
 
 ACCESS = {'X-PL-Source-Principal': 'spiffe://cluster.local/ns/powerlifting/sa/powerlifting-app-backend'}
+
+
+def test_discord_wakes_services_before_submitting_a_turn(monkeypatch):
+    monkeypatch.setenv("POWERLIFTING_WAKE_URL", "http://wake/__wake")
+    requests = []
+
+    def respond(request):
+        requests.append((request.url.host, request.url.path))
+        if request.url.host == "wake":
+            return httpx.Response(204)
+        if request.url.path.endswith("/turns"):
+            return httpx.Response(200, json={"job_id": "job"})
+        return httpx.Response(200, json={"status": "succeeded", "result": {"content": "done"}})
+
+    client = AssistantClient("http://assistant", transport=httpx.MockTransport(respond))
+    result = asyncio.run(client.ask("person", "athlete", "conversation", "hello"))
+    assert result.content == "done"
+    assert requests == [("wake", "/__wake"), ("assistant", "/v1/conversations/conversation/turns"), ("assistant", "/v1/jobs/job/result")]
+
+
+def test_discord_does_not_submit_a_turn_when_waking_fails(monkeypatch):
+    monkeypatch.setenv("POWERLIFTING_WAKE_URL", "http://wake/__wake")
+    requests = []
+
+    def respond(request):
+        requests.append(request.url.host)
+        return httpx.Response(503)
+
+    client = AssistantClient("http://assistant", transport=httpx.MockTransport(respond))
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(client.ask("person", "athlete", "conversation", "hello"))
+    assert requests == ["wake"]
 
 
 class Directory:

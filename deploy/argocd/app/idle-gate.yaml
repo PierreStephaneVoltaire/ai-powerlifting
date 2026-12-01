@@ -1,0 +1,335 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+rules:
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  resourceNames:
+  - pl-analytics
+  - pl-analytics-ai
+  - pl-analytics-export
+  - pl-assistant
+  - pl-calculations
+  - pl-competition
+  - pl-export
+  - pl-federation
+  - pl-glossary
+  - pl-goals
+  - pl-imports
+  - pl-lift-profiles
+  - pl-performance
+  - pl-profile
+  - pl-program
+  - pl-prompt-cache-api
+  - pl-prompt-cache-mcp
+  - pl-rankings
+  - pl-sessions
+  - pl-templates
+  - pl-videos
+  - pl-weight-log
+  verbs:
+  - get
+  - list
+  - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nolift-idle-gate
+subjects:
+- kind: ServiceAccount
+  name: nolift-idle-gate
+  namespace: powerlifting
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+data:
+  default.conf: "server {\n  listen 8080;\n  location = /__wake { return 204; }\n\
+    \  location /api {\n    proxy_set_header Host $http_host;\n    proxy_pass http://powerlifting-app-backend.powerlifting.svc.cluster.local:3005;\n\
+    \  }\n  location / {\n    proxy_set_header Host $http_host;\n    proxy_pass http://powerlifting-app-frontend.powerlifting.svc.cluster.local:3001;\n\
+    \  }\n}\n"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nolift-idle-gate
+  template:
+    metadata:
+      labels:
+        app: nolift-idle-gate
+        istio.io/dataplane-mode: ambient
+    spec:
+      serviceAccountName: nolift-idle-gate
+      initContainers:
+      - name: wait-spec-1
+        image: registry.k8s.io/kubectl:v1.34.5
+        command:
+        - /bin/kubectl
+        args:
+        - --namespace=powerlifting
+        - wait
+        - --for=jsonpath={.spec.replicas}=1
+        - --timeout=110s
+        - deployment/pl-calculations
+        - deployment/pl-competition
+        - deployment/pl-federation
+        - deployment/pl-glossary
+        - deployment/pl-goals
+        - deployment/pl-imports
+        - deployment/pl-lift-profiles
+        - deployment/pl-performance
+        - deployment/pl-profile
+        - deployment/pl-program
+        - deployment/pl-prompt-cache-api
+        - deployment/pl-prompt-cache-mcp
+        - deployment/pl-templates
+        - deployment/pl-videos
+        - deployment/pl-weight-log
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: kubernetes-api
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
+      - name: wait-spec-2
+        image: registry.k8s.io/kubectl:v1.34.5
+        command:
+        - /bin/kubectl
+        args:
+        - --namespace=powerlifting
+        - wait
+        - --for=jsonpath={.spec.replicas}=2
+        - --timeout=110s
+        - deployment/pl-analytics
+        - deployment/pl-analytics-ai
+        - deployment/pl-analytics-export
+        - deployment/pl-export
+        - deployment/pl-rankings
+        - deployment/pl-sessions
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: kubernetes-api
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
+      - name: wait-spec-4
+        image: registry.k8s.io/kubectl:v1.34.5
+        command:
+        - /bin/kubectl
+        args:
+        - --namespace=powerlifting
+        - wait
+        - --for=jsonpath={.spec.replicas}=4
+        - --timeout=110s
+        - deployment/pl-assistant
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: kubernetes-api
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
+      - name: wait-status-1
+        image: registry.k8s.io/kubectl:v1.34.5
+        command:
+        - /bin/kubectl
+        args:
+        - --namespace=powerlifting
+        - wait
+        - --for=jsonpath={.status.availableReplicas}=1
+        - --timeout=110s
+        - deployment/pl-calculations
+        - deployment/pl-competition
+        - deployment/pl-federation
+        - deployment/pl-glossary
+        - deployment/pl-goals
+        - deployment/pl-imports
+        - deployment/pl-lift-profiles
+        - deployment/pl-performance
+        - deployment/pl-profile
+        - deployment/pl-program
+        - deployment/pl-prompt-cache-api
+        - deployment/pl-prompt-cache-mcp
+        - deployment/pl-templates
+        - deployment/pl-videos
+        - deployment/pl-weight-log
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: kubernetes-api
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
+      - name: wait-status-2
+        image: registry.k8s.io/kubectl:v1.34.5
+        command:
+        - /bin/kubectl
+        args:
+        - --namespace=powerlifting
+        - wait
+        - --for=jsonpath={.status.availableReplicas}=2
+        - --timeout=110s
+        - deployment/pl-analytics
+        - deployment/pl-analytics-ai
+        - deployment/pl-analytics-export
+        - deployment/pl-export
+        - deployment/pl-rankings
+        - deployment/pl-sessions
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: kubernetes-api
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
+      - name: wait-status-4
+        image: registry.k8s.io/kubectl:v1.34.5
+        command:
+        - /bin/kubectl
+        args:
+        - --namespace=powerlifting
+        - wait
+        - --for=jsonpath={.status.availableReplicas}=4
+        - --timeout=110s
+        - deployment/pl-assistant
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: kubernetes-api
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
+      containers:
+      - name: proxy
+        image: public.ecr.aws/nginx/nginx-unprivileged:1.27-alpine
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 101
+          seccompProfile:
+            type: RuntimeDefault
+        ports:
+        - containerPort: 8080
+        readinessProbe:
+          tcpSocket:
+            port: 8080
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        volumeMounts:
+        - name: config
+          mountPath: /etc/nginx/conf.d
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: nolift-idle-gate
+      - name: kubernetes-api
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 3600
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+              - key: ca.crt
+                path: ca.crt
+          - downwardAPI:
+              items:
+              - path: namespace
+                fieldRef:
+                  fieldPath: metadata.namespace
+      automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+spec:
+  selector:
+    app: nolift-idle-gate
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  selector:
+    matchLabels:
+      app: nolift-idle-gate
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
+    to:
+    - operation:
+        ports:
+        - '8080'

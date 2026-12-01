@@ -32,12 +32,12 @@ resource "kubectl_manifest" "database_network_policy" {
       podSelector = { matchLabels = { "cnpg.io/cluster" = each.key } }
       policyTypes = concat(contains(var.network_policy_ingress_databases, each.key) ? ["Ingress"] : [], contains(var.network_policy_egress_databases, each.key) ? ["Egress"] : [])
       }, contains(var.network_policy_ingress_databases, each.key) ? {
-      ingress = [
+      ingress = concat([
         { from = [{ podSelector = { matchLabels = { app = each.key == "assistant-postgres" ? "pl-assistant" : "litellm" } } }, { podSelector = { matchLabels = { "cnpg.io/cluster" = each.key } } }], ports = [{ protocol = "TCP", port = 5432 }] },
         { from = [{ namespaceSelector = { matchLabels = { "kubernetes.io/metadata.name" = "cnpg-system" } }, podSelector = { matchLabels = { "app.kubernetes.io/name" = "cloudnative-pg" } } }], ports = [{ protocol = "TCP", port = 8000 }] },
         { from = [{ namespaceSelector = { matchLabels = { "kubernetes.io/metadata.name" = "monitoring" } }, podSelector = { matchLabels = { app = "prometheus" } } }], ports = [{ protocol = "TCP", port = 9187 }] },
         { from = [{ ipBlock = { cidr = "169.254.7.127/32" } }] }
-      ]
+      ], each.key == "assistant-postgres" ? [{ from = [{ namespaceSelector = { matchLabels = { "kubernetes.io/metadata.name" = "keda" } }, podSelector = { matchLabels = { "app.kubernetes.io/name" = "keda-operator" } } }], ports = [{ protocol = "TCP", port = 5432 }] }] : [])
       } : {}, contains(var.network_policy_egress_databases, each.key) ? {
       egress = concat([
         { to = [{ podSelector = { matchLabels = { "cnpg.io/cluster" = each.key } } }], ports = [{ protocol = "TCP", port = 5432 }, { protocol = "TCP", port = 8000 }] },

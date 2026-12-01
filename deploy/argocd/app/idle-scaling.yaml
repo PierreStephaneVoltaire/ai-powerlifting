@@ -1,0 +1,806 @@
+---
+apiVersion: http.keda.sh/v1beta1
+kind: InterceptorRoute
+metadata:
+  name: nolift-wake
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  target:
+    service: nolift-idle-gate
+    port: 8080
+  rules:
+  - paths:
+    - value: /
+  scalingMetric:
+    concurrency:
+      targetValue: 1
+  timeouts:
+    readiness: 110s
+  coldStart:
+    maxPendingRequests: 100
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: nolift-assistant-work
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  secretTargetRef:
+  - parameter: host
+    name: assistant-postgres-connection
+    key: host
+  - parameter: port
+    name: assistant-postgres-connection
+    key: port
+  - parameter: dbName
+    name: assistant-postgres-connection
+    key: dbname
+  - parameter: userName
+    name: assistant-postgres-connection
+    key: user
+  - parameter: password
+    name: assistant-postgres-connection
+    key: password
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-analytics
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-analytics
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 2
+  maxReplicaCount: 2
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-analytics-ai
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-analytics-ai
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 2
+  maxReplicaCount: 2
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-analytics-export
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-analytics-export
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 2
+  maxReplicaCount: 2
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-assistant
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-assistant
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 4
+  maxReplicaCount: 4
+  fallback:
+    failureThreshold: 3
+    replicas: 4
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-calculations
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-calculations
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-competition
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-competition
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-export
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-export
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 2
+  maxReplicaCount: 2
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-federation
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-federation
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-glossary
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-glossary
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-goals
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-goals
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-imports
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-imports
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-lift-profiles
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-lift-profiles
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-performance
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-performance
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-profile
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-profile
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-program
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-program
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-prompt-cache-api
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-prompt-cache-api
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-prompt-cache-mcp
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-prompt-cache-mcp
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-rankings
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-rankings
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 2
+  maxReplicaCount: 2
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-sessions
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-sessions
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 2
+  maxReplicaCount: 2
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-templates
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-templates
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-videos
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-videos
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pl-weight-log
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: pl-weight-log
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: nolift-idle-gate
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: nolift-idle-gate
+  pollingInterval: 5
+  cooldownPeriod: 3600
+  initialCooldownPeriod: 3600
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: nolift-wake
+  - type: postgresql
+    authenticationRef:
+      name: nolift-assistant-work
+    metadata:
+      query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
+        + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
+      targetQueryValue: '1'
+      sslmode: prefer
