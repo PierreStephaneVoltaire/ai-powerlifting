@@ -65,7 +65,12 @@ func New(deps Deps) (*Service, error) {
 		access:   &access.Provider{People: repo, DB: deps.DB, Now: deps.Env.Now},
 		tags:     &tags.Catalog{DB: deps.DB, People: repo, Env: deps.Env},
 	}
-	s.checker = &access.Checker{Rules: deps.Registry.Rule, DB: deps.DB, Backend: func(source string) bool { return auth.Caller{Source: source}.IsBackend() }}
+	s.checker = &access.Checker{
+		Rules:          deps.Registry.Rule,
+		DB:             deps.DB,
+		Backend:        func(source string) bool { return auth.Caller{Source: source}.IsBackend() },
+		ServiceAccount: auth.ServiceAccount,
+	}
 	s.handlers = map[string]handler{}
 	s.registerAccess()
 	s.registerIdentity()
@@ -107,7 +112,8 @@ func (s *Service) Call(ctx context.Context, name string, arguments map[string]an
 			if inner == nil {
 				inner = map[string]any{}
 			}
-			if err := s.checker.Check(ctx, nested, inner, claims, granted); err != nil {
+			delegated := access.Claims{Athlete: caller.Athlete, Source: caller.Source, Delegated: true}
+			if err := s.checker.Check(ctx, nested, inner, delegated, granted); err != nil {
 				return nil, asError(err)
 			}
 		}

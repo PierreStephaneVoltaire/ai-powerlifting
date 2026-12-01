@@ -21,15 +21,36 @@ var metaDomains = []struct {
 	{"federation", []string{"federation"}},
 }
 
+var internalOperationOwners = map[string]string{
+	"program_apply_session_import": "pl-program",
+	"template_apply_sessions":      "pl-program",
+	"template_delete":              "pl-templates",
+	"video_upload_confirm":         "pl-videos",
+	"video_upload_presign":         "pl-videos",
+}
+
 type Checker struct {
-	Rules   func(string) (contract.Rule, bool)
-	DB      *store.DB
-	Backend func(source string) bool
+	Rules          func(string) (contract.Rule, bool)
+	DB             *store.DB
+	Backend        func(source string) bool
+	ServiceAccount func(source string) string
 }
 
 type Claims struct {
-	Athlete string
-	Source  string
+	Athlete   string
+	Source    string
+	Delegated bool
+}
+
+func (c *Checker) internalCallerAllowed(operation string, claims Claims) bool {
+	if c.Backend != nil && c.Backend(claims.Source) {
+		return true
+	}
+	if !claims.Delegated || c.ServiceAccount == nil {
+		return false
+	}
+	owner := internalOperationOwners[operation]
+	return owner != "" && c.ServiceAccount(claims.Source) == owner
 }
 
 func truthyBool(arguments map[string]any, key string) bool { return arguments[key] == true }
@@ -77,7 +98,7 @@ func (c *Checker) Check(ctx context.Context, operation string, arguments map[str
 	if !ok {
 		return apperr.Forbidden("Operation has no permission mapping")
 	}
-	if rule.InternalOnly && !c.Backend(claims.Source) {
+	if rule.InternalOnly && !c.internalCallerAllowed(operation, claims) {
 		return apperr.Forbidden("Operation is internal to the gateway")
 	}
 	if operation == "identity_resolve" || operation == "access_context" || rule.Public {

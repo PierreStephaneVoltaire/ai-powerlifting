@@ -136,3 +136,60 @@ func TestEveryOperationHasAHandler(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessContextInternalOnlyAllowsOwningDomainWorkloadOnly(t *testing.T) {
+	h := newHarness(t, options{})
+	h.seed("user", value.Item{
+		"pk": "person_a", "mapped_pk": "person_a", "username": "person_a", "nickname": "a",
+		"roles": []any{"athlete"}, "profile_visibility": "private",
+		"bodyweight_kg": 83.0, "sex": "male",
+		"training_maxes": map[string]any{"squat_kg": 180.0, "bench_kg": 120.0, "deadlift_kg": 220.0},
+	})
+
+	callWith := func(person, athlete, source, operation string, inner map[string]any) (any, error) {
+		c := caller(person, athlete)
+		c.Source = source
+		return h.call("access_context", map[string]any{"operation": operation, "arguments": inner}, c)
+	}
+
+	allowed := []struct {
+		operation string
+		arguments map[string]any
+		source    string
+	}{
+		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-templates"},
+		{"program_apply_session_import", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-program"},
+		{"video_upload_presign", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-videos"},
+		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/powerlifting-app-backend"},
+	}
+	for _, tc := range allowed {
+		if _, err := callWith("person_a", "person_a", tc.source, tc.operation, tc.arguments); err != nil {
+			t.Fatalf("%s from %s failed: %v", tc.operation, tc.source, err)
+		}
+	}
+
+	deniedGateway := []struct {
+		operation string
+		arguments map[string]any
+		source    string
+	}{
+		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-assistant"},
+		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-program"},
+		{"template_delete", map[string]any{"sk": "template#1"}, ""},
+		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-templates"},
+		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-profile"},
+	}
+	for _, tc := range deniedGateway {
+		_, err := callWith("person_a", "person_a", tc.source, tc.operation, tc.arguments)
+		var failure *apperr.Error
+		if !asTyped(err, &failure) || failure.Status != 403 || failure.Message != "Operation is internal to the gateway" {
+			t.Fatalf("%s from %s: got %v, want 403 Operation is internal to the gateway", tc.operation, tc.source, err)
+		}
+	}
+
+	_, err := callWith("", "", "spiffe://cluster.local/ns/powerlifting/sa/pl-templates", "template_delete", map[string]any{"sk": "template#1"})
+	var failure *apperr.Error
+	if !asTyped(err, &failure) || failure.Status != 403 || failure.Message != "Not permitted" {
+		t.Fatalf("unauthenticated template_delete: got %v, want 403 Not permitted", err)
+	}
+}
