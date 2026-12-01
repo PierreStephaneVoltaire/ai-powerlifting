@@ -204,6 +204,8 @@ resource "aws_autoscaling_schedule" "workers_sleep" {
   autoscaling_group_name = aws_autoscaling_group.workers.name
   recurrence             = "0 6 * * *"
   time_zone              = "America/Toronto"
+  min_size               = var.min
+  max_size               = var.max
   desired_capacity       = 0
 }
 
@@ -212,6 +214,8 @@ resource "aws_autoscaling_schedule" "workers_wake" {
   autoscaling_group_name = aws_autoscaling_group.workers.name
   recurrence             = "0 21 * * *"
   time_zone              = "America/Toronto"
+  min_size               = var.min
+  max_size               = var.max
   desired_capacity       = 1
 }
 resource "aws_sqs_queue" "interruptions" {
