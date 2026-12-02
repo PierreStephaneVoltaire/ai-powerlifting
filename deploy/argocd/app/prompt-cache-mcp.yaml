@@ -56,6 +56,10 @@ spec:
           value: /cache/uv
         - name: FASTEMBED_CACHE_PATH
           value: /cache/fastembed
+        - name: HOME
+          value: /cache
+        - name: TMPDIR
+          value: /tmp
         image: ghcr.io/astral-sh/uv:python3.12-bookworm-slim
         imagePullPolicy: IfNotPresent
         name: mcp
@@ -81,14 +85,32 @@ spec:
         - mountPath: /cache
           mountPropagation: None
           name: cache
+        - mountPath: /tmp
+          name: tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 10001
+          runAsNonRoot: true
+          runAsUser: 10001
+          seccompProfile:
+            type: RuntimeDefault
       enableServiceLinks: false
-      securityContext: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       serviceAccountName: pl-prompt-cache-mcp
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 30
       volumes:
       - emptyDir: {}
         name: cache
+      - emptyDir: {}
+        name: tmp
 ---
 apiVersion: v1
 kind: Service

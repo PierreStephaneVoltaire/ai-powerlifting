@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { RankingLocationFields } from '@/components/settings/RankingLocationFields'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router'
 import {
   Alert,
   Badge,

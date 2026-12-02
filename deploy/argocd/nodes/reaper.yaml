@@ -9,9 +9,14 @@ kind: ClusterRole
 metadata:
   name: nolift-node-reaper
 rules:
-- apiGroups: [""]
-  resources: [nodes]
-  verbs: [get, list, delete]
+- apiGroups:
+  - ''
+  resources:
+  - nodes
+  verbs:
+  - get
+  - list
+  - delete
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -44,7 +49,9 @@ spec:
           containers:
           - name: reaper
             image: public.ecr.aws/aws-cli/aws-cli:2.37.0
-            command: [/bin/sh, -c]
+            command:
+            - /bin/sh
+            - -c
             args:
             - |
               set -eu
@@ -68,10 +75,39 @@ spec:
             env:
             - name: TAILSCALE_CLIENT_ID
               valueFrom:
-                secretKeyRef: {name: node-reaper-tailscale, key: client_id}
+                secretKeyRef:
+                  name: node-reaper-tailscale
+                  key: client_id
             - name: TAILSCALE_CLIENT_SECRET
               valueFrom:
-                secretKeyRef: {name: node-reaper-tailscale, key: client_secret}
+                secretKeyRef:
+                  name: node-reaper-tailscale
+                  key: client_secret
             resources:
-              requests: {cpu: 25m, memory: 64Mi}
-              limits: {cpu: 200m, memory: 128Mi}
+              requests:
+                cpu: 25m
+                memory: 64Mi
+              limits:
+                cpu: 200m
+                memory: 128Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+              runAsGroup: 65532
+              runAsNonRoot: true
+              runAsUser: 65532
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+            - mountPath: /tmp
+              name: tmp
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+          - emptyDir: {}
+            name: tmp

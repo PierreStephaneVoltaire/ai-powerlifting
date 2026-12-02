@@ -75,10 +75,26 @@ spec:
         - mountPath: /data
           mountPropagation: None
           name: data
+        - mountPath: /tmp
+          name: tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
+          seccompProfile:
+            type: RuntimeDefault
       enableServiceLinks: false
       imagePullSecrets:
       - name: ecr-registry
-      securityContext: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       serviceAccountName: pl-rankings
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 30
@@ -94,6 +110,8 @@ spec:
       - emptyDir:
           sizeLimit: 1Gi
         name: data
+      - emptyDir: {}
+        name: tmp
 ---
 apiVersion: v1
 kind: Service

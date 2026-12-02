@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core'
 import { GitBranch, ClipboardList, BookOpen, Trophy, Import, Target, Shield } from 'lucide-react'
 import BlockTransitionPanel from '@/components/BlockTransitionPanel'

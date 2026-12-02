@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { LiftProfileSummary } from '@/components/lift-profiles/LiftProfileSummary'
 import { describeLiftProfile, normalizeLiftProfiles as mergeLiftProfiles } from '@/utils/liftProfile'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { differenceInCalendarDays, format, parse } from 'date-fns'
 import { useProgramStore } from '@/store/programStore'
 import { useSettingsStore } from '@/store/settingsStore'

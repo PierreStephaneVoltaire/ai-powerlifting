@@ -8,6 +8,11 @@ import (
 	"unicode/utf16"
 )
 
+type Field struct {
+	Key   string
+	Value any
+}
+
 func Dump(v any) string {
 	var out strings.Builder
 	dump(&out, v, ",", ":")
@@ -58,6 +63,17 @@ func dump(out *strings.Builder, v any, itemSep, keySep string) {
 			dump(out, item, itemSep, keySep)
 		}
 		out.WriteByte(']')
+	case []Field:
+		out.WriteByte('{')
+		for i, field := range typed {
+			if i > 0 {
+				out.WriteString(itemSep)
+			}
+			dumpString(out, field.Key)
+			out.WriteString(keySep)
+			dump(out, field.Value, itemSep, keySep)
+		}
+		out.WriteByte('}')
 	case map[string]any:
 		keys := make([]string, 0, len(typed))
 		for key := range typed {

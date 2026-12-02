@@ -1,7 +1,7 @@
 import { Alert, Text } from '@mantine/core'
 import { useAuth } from '@/auth/AuthProvider'
 import { routePermission } from '@/auth/routes'
-import { useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router'
 import { Eye } from 'lucide-react'
 
 export default function ReadOnlyBanner() {

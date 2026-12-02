@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { Radio, Text, Textarea, Group, Paper, Stack, LoadingOverlay } from '@mantine/core'
 import { uploadImport, uploadTemplateImport } from '../../api/client'
 import type { ImportType } from '@powerlifting/types'

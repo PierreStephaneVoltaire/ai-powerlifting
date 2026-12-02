@@ -9,7 +9,7 @@ import { TemplateMuscleWorkload } from './TemplateMuscleWorkload'
 import { ApplyModal } from './ApplyModal'
 import { MaxResolutionGate } from './MaxResolutionGate'
 import { confirmApplyTemplate, deleteTemplate, publishTemplate, unpublishTemplate } from '../../api/client'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { templateEditRoute } from '../../utils/templateRoutes'
 
 interface Props {

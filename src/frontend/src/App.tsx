@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useLocation, Link } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, Link } from 'react-router'
 import { Alert, Button, Center, Loader, Select, Stack, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { routePermission } from '@/auth/routes'

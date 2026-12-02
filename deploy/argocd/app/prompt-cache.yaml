@@ -45,8 +45,27 @@ spec:
         - mountPath: /qdrant/storage
           mountPropagation: None
           name: storage
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /qdrant/snapshots
+          name: snapshots
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 10001
+          runAsNonRoot: true
+          runAsUser: 10001
+          seccompProfile:
+            type: RuntimeDefault
       enableServiceLinks: false
-      securityContext: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 10001
       serviceAccountName: pl-prompt-cache
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 30
@@ -54,6 +73,10 @@ spec:
       - name: storage
         persistentVolumeClaim:
           claimName: pl-prompt-cache-data
+      - emptyDir: {}
+        name: tmp
+      - emptyDir: {}
+        name: snapshots
 ---
 apiVersion: v1
 kind: Service

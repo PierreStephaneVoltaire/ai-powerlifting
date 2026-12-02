@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { StaticRouter } from 'react-router-dom/server.js'
+import { StaticRouter } from 'react-router'
 import '@/i18n'
 import AboutPage, { aboutPageMeta } from '@/pages/AboutPage'
 import LandingPage, { landingPageMeta, PublicLayout } from '@/pages/LandingPage'

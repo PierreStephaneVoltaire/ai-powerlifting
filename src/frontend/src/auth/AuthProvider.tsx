@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router'
 import { routePermission } from './routes'
 import { checkSession, clearCache, clearDelegatedCachedRecords, readVerifiedIdentity, saveVerifiedIdentity } from '@/api/cache'
 import { requestPartition, setRequestAthlete, setRequestPerson } from '@/api/context'

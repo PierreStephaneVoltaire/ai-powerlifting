@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Save, X } from 'lucide-react'
 import {
   Stack, Group, Title, Text, Button, Alert, LoadingOverlay, Divider,

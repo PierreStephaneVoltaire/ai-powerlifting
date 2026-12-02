@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import DraftNumberInput from '@/components/sessions/DraftNumberInput'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { CheckCircle, ExternalLink, Save, Search, Target, Trophy } from 'lucide-react'
 import {
   Accordion,

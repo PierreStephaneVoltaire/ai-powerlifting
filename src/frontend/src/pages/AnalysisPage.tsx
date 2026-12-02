@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import i18n from '@/i18n'
 import { LiftProfileSummary } from '@/components/lift-profiles/LiftProfileSummary'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 import {
   Activity, Download, CheckCircle, TrendingUp, Dumbbell,
   Scale, Moon, Beef, Ruler, Utensils, RefreshCw,

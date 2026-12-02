@@ -1,6 +1,6 @@
 import { useAuth } from '@/auth/AuthProvider'
 import { routePermission } from '@/auth/routes'
-import { useLocation, NavLink as RouterNavLink } from 'react-router-dom'
+import { useLocation, NavLink as RouterNavLink } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import {
   NavLink,

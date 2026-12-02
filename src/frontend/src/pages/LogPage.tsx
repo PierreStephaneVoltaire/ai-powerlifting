@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core'
 import { BookOpen, Pill, Utensils } from 'lucide-react'
 

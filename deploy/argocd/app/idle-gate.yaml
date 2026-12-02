@@ -3,6 +3,7 @@ kind: ServiceAccount
 metadata:
   name: nolift-idle-gate
   namespace: powerlifting
+automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -62,10 +63,19 @@ metadata:
   name: nolift-idle-gate
   namespace: powerlifting
 data:
-  default.conf: "server {\n  listen 8080;\n  location = /__wake { return 204; }\n\
-    \  location /api {\n    proxy_set_header Host $http_host;\n    proxy_pass http://powerlifting-app-backend.powerlifting.svc.cluster.local:3005;\n\
-    \  }\n  location / {\n    proxy_set_header Host $http_host;\n    proxy_pass http://powerlifting-app-frontend.powerlifting.svc.cluster.local:3001;\n\
-    \  }\n}\n"
+  default.conf: |
+    server {
+      listen 8080;
+      location = /__wake { return 204; }
+      location /api {
+        proxy_set_header Host $http_host;
+        proxy_pass http://powerlifting-app-backend.powerlifting.svc.cluster.local:3005;
+      }
+      location / {
+        proxy_set_header Host $http_host;
+        proxy_pass http://powerlifting-app-frontend.powerlifting.svc.cluster.local:3001;
+      }
+    }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -114,6 +124,10 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
@@ -140,6 +154,10 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
@@ -161,6 +179,10 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
@@ -196,6 +218,10 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
@@ -222,6 +248,10 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
@@ -243,6 +273,10 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
@@ -257,6 +291,8 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 101
           runAsNonRoot: true
           runAsUser: 101
           seccompProfile:
@@ -277,6 +313,10 @@ spec:
         - name: config
           mountPath: /etc/nginx/conf.d
           readOnly: true
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /var/cache/nginx
+          name: nginx-cache
       volumes:
       - name: config
         configMap:
@@ -297,7 +337,15 @@ spec:
               - path: namespace
                 fieldRef:
                   fieldPath: metadata.namespace
+      - emptyDir: {}
+        name: tmp
+      - emptyDir: {}
+        name: nginx-cache
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
 ---
 apiVersion: v1
 kind: Service

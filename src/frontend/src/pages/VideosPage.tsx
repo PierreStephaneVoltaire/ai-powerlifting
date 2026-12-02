@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { Calendar, Film } from 'lucide-react'
 import { Select, Loader, Paper, Stack, Text, Group, Button, Center, Box } from '@mantine/core'
 import { useProgramStore } from '@/store/programStore'

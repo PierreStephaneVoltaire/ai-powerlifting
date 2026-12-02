@@ -126,7 +126,7 @@ spec:
         - name: PL_PROFILE_URL
           value: http://pl-profile.powerlifting.svc.cluster.local:8000
         - name: PL_DOMAIN_OPERATION_AI
-          value: >-
+          value: |-
             {
               "block_correlation_analysis": {"model":"pl-analysis","effort":"medium"},
               "block_program_evaluation": {"model":"pl-analysis","effort":"high"},
@@ -193,10 +193,26 @@ spec:
           mountPropagation: None
           name: aws
           readOnly: true
+        - mountPath: /tmp
+          name: tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
+          seccompProfile:
+            type: RuntimeDefault
       enableServiceLinks: false
       imagePullSecrets:
       - name: ecr-registry
-      securityContext: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       serviceAccountName: pl-assistant
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 60
@@ -209,6 +225,8 @@ spec:
               audience: sts.amazonaws.com
               expirationSeconds: 3600
               path: web-identity-token
+      - emptyDir: {}
+        name: tmp
 ---
 apiVersion: v1
 kind: Service

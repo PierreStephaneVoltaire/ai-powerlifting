@@ -1,6 +1,6 @@
 import { useReducer, useEffect } from 'react'
 import { Stepper, Paper, Title, Stack, Group, Text } from '@mantine/core'
-import { useSearchParams, Link } from 'react-router-dom'
+import { useSearchParams, Link } from 'react-router'
 import { Step1_Upload } from './Step1_Upload'
 import { Step2_Classification } from './Step2_Classification'
 import { Step3_GlossaryReview } from './Step3_GlossaryReview'

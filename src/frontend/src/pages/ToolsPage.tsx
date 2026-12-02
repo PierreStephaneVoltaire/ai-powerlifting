@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { Card, SimpleGrid, Text, UnstyledButton, Group, Stack } from '@mantine/core'
 import { Calculator, ActivitySquare, Scale, Percent, ArrowRightLeft, Trophy } from 'lucide-react'
 

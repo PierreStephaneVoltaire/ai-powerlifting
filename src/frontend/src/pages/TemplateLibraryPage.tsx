@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SimpleGrid, Button, Group, LoadingOverlay, Stack, Text, Tabs } from '@mantine/core'
 import { Plus } from 'lucide-react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router'
 import { fetchTemplates } from '../api/client'
 import { TemplateCard } from '../components/templates/TemplateCard'
 import type { TemplateListEntry } from '@powerlifting/types'

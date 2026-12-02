@@ -2,7 +2,7 @@ import { callOperation } from '../utils/operations'
 import { invokeToolDirect } from '../utils/agent'
 import { AppError } from '../middleware/errorHandler'
 import type { GlossaryExercise, GlossaryStore } from '@powerlifting/types'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'crypto'
 
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'])
 
@@ -70,7 +70,7 @@ export async function getGlossary(pk: string): Promise<GlossaryStore> {
 export async function upsertExercise(pk: string, exercise: GlossaryExercise): Promise<void> {
   exercise = normalizeExercise(exercise)
   if (!exercise.id) {
-    exercise.id = uuidv4()
+    exercise.id = randomUUID()
   }
   await callOperation('exercise_upsert', { pk, exercise })
 }

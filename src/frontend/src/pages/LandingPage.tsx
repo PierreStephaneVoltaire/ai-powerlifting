@@ -1,7 +1,7 @@
 import { Activity, Search } from 'lucide-react'
 import { Badge, Box, Button, Container, Divider, Group, Paper, SimpleGrid, Stack, Table, Text, TextInput, Title } from '@mantine/core'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { currentOrigin, usePageMeta, type PageMetaOptions } from '@/utils/pageMeta'
 

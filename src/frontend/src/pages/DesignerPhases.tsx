@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import i18n from '@/i18n'
 import { Plus, Edit2, Trash2, Save, ExternalLink } from 'lucide-react'
 import { useProgramStore } from '@/store/programStore'

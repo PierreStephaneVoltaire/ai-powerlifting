@@ -21,6 +21,7 @@ data "archive_file" "powerlifting_master_sync" {
 resource "aws_sqs_queue" "powerlifting_master_sync_dlq" {
   name                      = "powerlifting-master-sync-dlq"
   message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
 
   tags = {
     Project = "if-prototype-a1"

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Card, Text, Group, Badge, Button, Stack } from '@mantine/core'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import type { TemplateListEntry } from '@powerlifting/types'
 import { templateDetailRoute } from '../../utils/templateRoutes'
 

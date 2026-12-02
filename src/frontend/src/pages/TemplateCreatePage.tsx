@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router'
 import { Stack, Group, Title, Text, TextInput, Textarea, Button, Alert } from '@mantine/core'
 import { createBlankTemplate } from '../api/client'
 import { useAuth } from '@/auth/AuthProvider'
