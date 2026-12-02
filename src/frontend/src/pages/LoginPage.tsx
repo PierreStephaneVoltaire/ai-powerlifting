@@ -1,26 +1,17 @@
-import { Center, Stack, Text, Paper } from '@mantine/core'
+import { Center, Stack, Text, Paper, Title } from '@mantine/core'
 import { useSearchParams } from 'react-router-dom'
 import LoginOptions from '@/components/auth/LoginOptions'
 
-const DISCORD_ERROR_MESSAGES: Record<string, string> = {
-  no_code: 'Discord authorization code was not received.',
-  invalid_state: 'Security verification failed. Please try again.',
-  auth_failed: 'Discord authentication failed. Please try again.',
-}
-
-const AUTHENTIK_ERROR_MESSAGES: Record<string, string> = {
-  authentik_failed: 'Login failed. Please try again.',
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  authentik_failed: 'Sign in failed. Please try again.',
+  auth_failed: 'Authentication failed. Please try again.',
   no_code: 'Authorization code was not received.',
   invalid_state: 'Security verification failed. Please try again.',
 }
 
 function formatError(error: string | null): string {
   if (!error) return ''
-  return (
-    DISCORD_ERROR_MESSAGES[error] ||
-    AUTHENTIK_ERROR_MESSAGES[error] ||
-    'An error occurred during sign in.'
-  )
+  return AUTH_ERROR_MESSAGES[error] || 'An error occurred during sign in.'
 }
 
 export default function LoginPage() {
@@ -30,22 +21,26 @@ export default function LoginPage() {
 
   return (
     <Center mih="calc(100dvh - 140px)">
-      <Paper shadow="sm" p={{ base: 'md', sm: 'xl' }} radius="md" w="100%" maw={400}>
+      <Paper withBorder shadow="sm" p={{ base: 'md', sm: 'xl' }} radius="md" w="100%" maw={420}>
         <Stack align="center" gap="lg">
-          <Text size="xl" fw={700}>NoLift Training</Text>
+          <Stack gap={4} align="center">
+            <Title order={1} size="h3">NoLift</Title>
+            <Text size="sm" c="dimmed" ta="center">
+              Sign in or create an account to access your training workspace.
+            </Text>
+          </Stack>
 
           {errorMessage && (
-            <Text c="red" size="sm">
+            <Text c="red" size="sm" ta="center">
               {errorMessage}
             </Text>
           )}
 
           <LoginOptions />
 
-          <Text size="xs" c="dimmed">
-            Sign in to access your personal training data.
-            <br />
-            Without signing in, you'll see shared demo data.
+          <Text size="xs" c="dimmed" ta="center">
+            Register with a username and password, or continue with Discord through Sign in.
+            Personal training records remain private unless you publish a profile.
           </Text>
         </Stack>
       </Paper>

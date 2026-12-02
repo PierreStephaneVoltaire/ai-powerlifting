@@ -38,7 +38,8 @@
     "about": "À propos",
     "more": "Plus",
     "home": "Accueil",
-    "signIn": "Connexion"
+    "signIn": "Connexion",
+    "signUp": "Inscription"
   },
   "settings": {
     "title": "Paramètres",

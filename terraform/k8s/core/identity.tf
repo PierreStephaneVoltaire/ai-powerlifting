@@ -127,6 +127,7 @@ resource "authentik_application" "powerlifting" {
   name               = "NoLift Powerlifting"
   slug               = "nolift-powerlifting"
   protocol_provider  = authentik_provider_oauth2.powerlifting.id
+  meta_launch_url    = "https://${var.app_domain}/oauth2/start?rd=%2F"
   meta_description   = "Powerlifting meet-prep portal (NoLift)"
   policy_engine_mode = "any"
 }

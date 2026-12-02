@@ -1,4 +1,4 @@
-import { Button } from '@mantine/core'
+import { Button, Stack } from '@mantine/core'
 import { useAuth } from '@/auth/AuthProvider'
 
 interface LoginOptionsProps {
@@ -6,10 +6,16 @@ interface LoginOptionsProps {
 }
 
 export default function LoginOptions({ compact = false }: LoginOptionsProps) {
-  const { signIn } = useAuth()
+  const { signIn, signUp } = useAuth()
+  const size = compact ? 'sm' : 'md'
   return (
-    <Button size={compact ? 'md' : 'lg'} onClick={signIn} fullWidth style={{ minHeight: 44 }} data-testid="signin-authentik">
-      Log in
-    </Button>
+    <Stack gap="xs" w="100%">
+      <Button size={size} onClick={signIn} fullWidth style={{ minHeight: 44 }} data-testid="signin-authentik">
+        Sign in
+      </Button>
+      <Button size={size} variant="default" onClick={signUp} fullWidth style={{ minHeight: 44 }} data-testid="signup-authentik">
+        Create account
+      </Button>
+    </Stack>
   )
 }

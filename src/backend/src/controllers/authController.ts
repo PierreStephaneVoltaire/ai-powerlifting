@@ -1,6 +1,23 @@
 import { Request, Response } from 'express'
 import { deriveOnboardingStatus } from '../services/userSettings'
 import { evaluateRbac } from '../auth/rbac'
+import { AppError } from '../middleware/errorHandler'
+
+export function buildSignUpUrl(issuerUrl = process.env.AUTHENTIK_ISSUER_URL, clientId = process.env.AUTHENTIK_CLIENT_ID): string {
+  if (!issuerUrl || !clientId) throw new AppError('Authentik OIDC is not configured', 503, 'AUTH_UNAVAILABLE')
+  let origin: string
+  try {
+    origin = new URL(issuerUrl).origin
+  } catch {
+    throw new AppError('Authentik OIDC is not configured', 503, 'AUTH_UNAVAILABLE')
+  }
+  const nextPath = `/application/launch/${encodeURIComponent(clientId)}/`
+  return `${origin}/if/flow/nolift-enrollment/?next=${encodeURIComponent(nextPath)}`
+}
+
+export function signUp(_req: Request, res: Response): void {
+  res.redirect(302, buildSignUpUrl())
+}
 
 export function listProviders(_req: Request, res: Response): void {
   res.json({ authentik: { enabled: true } })

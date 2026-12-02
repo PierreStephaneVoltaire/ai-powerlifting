@@ -46,7 +46,7 @@ export function pageRenderer(shell) {
 
 export function publicPage(body) {
   return `<div class="public-directory">
-<nav aria-label="Public navigation"><a href="/">Home</a><a href="/profiles">Search</a><a href="/about">About</a><a href="/login">Sign in</a></nav>
+<nav aria-label="Public navigation"><a href="/">NoLift</a><a href="/profiles">Search</a><a href="/about">About</a><a href="/login">Sign in</a><a href="/api/auth/signup">Sign up</a></nav>
 <main>${body}</main></div>`
 }
 

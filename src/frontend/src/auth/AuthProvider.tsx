@@ -41,11 +41,13 @@ interface AuthContextType extends AuthState {
   selectRole: (role: ActiveRole) => void
   refreshAccess: () => Promise<void>
   signIn: () => void
+  signUp: () => void
   signOut: () => Promise<void>
 }
 const empty: AuthState = { user: null, mapped_pk: 'operator', person_pk: '', own_athlete_pk: '', athlete_display_name: 'Demo', permissions: [], readOnly: true, is_onboarded: false, ranking_country: null, ranking_region: null, age_class: 'open', offline: false }
 const signIn = () => { window.location.href = '/oauth2/start?rd=%2F' }
-const AuthContext = createContext<AuthContextType>({ ...empty, loading: true, selectAthlete: async () => {}, selectRole: () => {}, refreshAccess: async () => {}, signIn, signOut: async () => {} })
+const signUp = () => { window.location.href = '/api/auth/signup' }
+const AuthContext = createContext<AuthContextType>({ ...empty, loading: true, selectAthlete: async () => {}, selectRole: () => {}, refreshAccess: async () => {}, signIn, signUp, signOut: async () => {} })
 export function useAuth(domain?: string) {
   const value = useContext(AuthContext)
   const location = useLocation()
@@ -183,5 +185,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRequestPerson(''); setRequestAthlete('operator'); stateRef.current = empty; setState(empty)
     if (result.redirect === '/oauth2/sign_out?rd=%2F') window.location.assign(result.redirect)
   }
-  return <AuthContext.Provider value={{ ...state, loading, selectAthlete, selectRole, refreshAccess, signIn, signOut }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ ...state, loading, selectAthlete, selectRole, refreshAccess, signIn, signUp, signOut }}>{children}</AuthContext.Provider>
 }

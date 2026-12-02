@@ -38,7 +38,8 @@
     "about": "About",
     "more": "More",
     "home": "Home",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "signUp": "Sign up"
   },
   "settings": {
     "title": "Settings",
