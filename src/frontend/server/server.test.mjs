@@ -36,7 +36,7 @@ test('build renders the home page and complete About content with deployment met
   const home = await get('/')
   assert.equal(home.status, 200)
   const html = await home.text()
-  assert.match(html, /<h1[^>]*>Powerlifting meet-prep notebook<\/h1>/)
+  assert.match(html, /<h1[^>]*>Peak for platform day\.<\/h1>/)
   assert.match(html, /href="\/api\/auth\/signup"/)
   assert.match(html, /href="\/profiles"/)
   assert.match(html, /href="\/about"/)

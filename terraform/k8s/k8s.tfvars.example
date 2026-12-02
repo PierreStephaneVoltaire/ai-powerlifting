@@ -56,7 +56,6 @@ tables = {
 }
 llm_domain                   = ""
 litellm_providers = {
-  chatgpt    = { type = "chatgpt" }
   openrouter = { type = "openrouter" }
 }
 litellm_models = {
@@ -66,12 +65,12 @@ litellm_models = {
   gemini-4-neon     = [{ provider = "openrouter", model = "google/gemini-4-neon" }]
   gemini-4-argon    = [{ provider = "openrouter", model = "google/gemini-4-argon" }]
   pl-standard = [
-    { provider = "chatgpt", model = "gpt-5.6-terra", weight = 1 },
+    { provider = "openrouter", model = "openai/gpt-5.6-terra", weight = 1 },
     { provider = "openrouter", model = "google/gemini-4-carbon", weight = 1 },
     { provider = "openrouter", model = "anthropic/claude-sonnet-5", weight = 1 },
     { provider = "openrouter", model = "google/gemini-4-neon", weight = 1.2 },
   ]
-  pl-light     = [{ provider = "chatgpt", model = "gpt-6-luna" }]
+  pl-light     = [{ provider = "openrouter", model = "openai/gpt-6-luna" }]
   pl-documents = [{ provider = "openrouter", model = "google/gemini-4-neon" }]
   pl-background = [{ provider = "openrouter", model = "deepseek/deepseek-v4-flash" }]
   pl-coordinator = [
