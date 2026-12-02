@@ -40,7 +40,7 @@ variable "litellm_image" {
 }
 variable "argocd_auto_sync" {
   type    = bool
-  default = false
+  default = true
 }
 variable "argocd_client_secret" {
   type      = string

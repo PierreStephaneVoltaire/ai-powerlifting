@@ -91,7 +91,7 @@ litellm_fallbacks = {
 litellm_admins            = []
 argocd_domain             = ""
 argocd_admins             = []
-argocd_auto_sync          = false
+argocd_auto_sync          = true
 
 
 namespace_service_entry_visibility_enabled = false
