@@ -42,29 +42,29 @@ const EXAMPLE_LIFTS = [
   { lift: 'Deadlift', color: 'var(--lift-deadlift)', e1rm: '250.0', first: '227.5', second: '240.0', third: '247.5' },
 ]
 
-const SCOPE_ITEMS = [
+const HIGHLIGHTS = [
   {
-    title: 'Programs & sessions',
-    description: 'Blocks and phases anchored to a Competition Entry. Log planned and actual sets, kilograms, reps, RPE, session bodyweight, pre-session wellness, and lift videos, or import an existing spreadsheet.',
+    title: 'Train toward a real date',
+    description: 'Anchor your blocks and phases to your next meet so every training week has a clear purpose.',
   },
   {
-    title: 'Peaking & fatigue math',
-    description: 'Deterministic e1RM, DOTS, IPF GL, phase-adjusted INOL, EWMA ACWR, 4D fatigue state, Banister fitness–fatigue, PRR projection calibration, readiness, and meet-day attempt selection.',
+    title: 'Log lifts without the clutter',
+    description: 'Record weights, reps, RPE, and lift videos in seconds — or import your existing spreadsheet.',
   },
   {
-    title: 'Coach & Handler grants',
-    description: 'Athletes own their records. Coach and Handler grants attach to a Competition Entry, expire seven days after the competition date, and can be revoked at any time.',
+    title: 'Peak without guessing',
+    description: 'Watch your estimated maxes, readiness, and suggested meet-day attempts update from the lifting you actually do.',
   },
   {
-    title: 'Signal over logging friction',
-    description: 'Per-meal macros, nightly sleep scores, and continuous wearable streams are not required. Every stored field feeds a documented formula or a scoped evaluation tool.',
+    title: 'Share with your coach or handler',
+    description: 'Give temporary meet-prep access to your team while keeping full control and privacy over your records.',
   },
 ]
 
 export function landingPageMeta(origin: string): PageMetaOptions {
   return {
     title: 'NoLift — Powerlifting Meet-Prep Portal',
-    description: 'Powerlifting meet-prep notebook. Build training blocks anchored to a target competition, log sets with load and RPE, and compute e1RM, fatigue, readiness, and attempt selection.',
+    description: 'Powerlifting meet-prep portal. Plan training blocks toward meet day, log your lifts, and step onto the platform knowing your attempts.',
     path: '/',
     jsonLd: {
       '@context': 'https://schema.org',
@@ -97,11 +97,9 @@ export default function LandingPage() {
       <Stack gap="xl" py={{ base: 'xs', sm: 'md' }}>
         <SimpleGrid cols={{ base: 1, md: 2 }} spacing="xl" style={{ alignItems: 'center' }}>
           <Stack gap="md">
-            <Title order={1}>Powerlifting meet-prep notebook</Title>
-            <Text size="md" c="dimmed" maw={560}>
-              Build training blocks anchored to a target competition, log planned and actual sets
-              (kilograms, reps, RPE, failed sets), and compute e1RM progression, fatigue, readiness,
-              and attempt selection from logged training.
+            <Title order={1}>Peak for platform day.</Title>
+            <Text size="md" c="dimmed" maw={520}>
+              Log your training, track your progress toward meet day, and step onto the platform knowing your numbers.
             </Text>
             <Group gap="sm" wrap="wrap">
               <Button component="a" href="/api/auth/signup" size="md" style={{ minHeight: 44 }} data-testid="landing-signup">
@@ -112,8 +110,7 @@ export default function LandingPage() {
               </Button>
             </Group>
             <Text size="xs" c="dimmed" maw={520}>
-              Register with a username and password, or continue with Discord through Sign in.
-              Personal training records remain private unless an Athlete publishes specific domains.
+              Sign up with email or continue with Discord. Training records stay private by default.
             </Text>
           </Stack>
 
@@ -195,9 +192,9 @@ export default function LandingPage() {
         <Divider />
 
         <Stack gap="md">
-          <Title order={2} size="h3">What the portal tracks</Title>
+          <Title order={2} size="h3">Built for meet prep, not busywork</Title>
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
-            {SCOPE_ITEMS.map((item) => (
+            {HIGHLIGHTS.map((item) => (
               <Stack key={item.title} gap={4}>
                 <Text fw={600} size="sm">{item.title}</Text>
                 <Text size="sm" c="dimmed">{item.description}</Text>
@@ -208,53 +205,34 @@ export default function LandingPage() {
 
         <Divider />
 
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-          <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
-            <Stack gap="sm" h="100%">
-              <Title order={2} size="h4">Search public profiles</Title>
-              <Text size="sm" c="dimmed" style={{ flex: 1 }}>
-                Find Athletes and Coaches who have published a profile by handle, display name, federation, weight class, or approved tag.
-              </Text>
-              <form action="/profiles" method="get" onSubmit={handleSearch}>
-                <Group gap="xs" wrap="nowrap">
-                  <TextInput
-                    name="q"
-                    value={query}
-                    onChange={(event) => setQuery(event.currentTarget.value)}
-                    placeholder="Handle or display name"
-                    aria-label="Handle or display name"
-                    style={{ flex: 1 }}
-                  />
-                  <Button type="submit" variant="default" leftSection={<Search size={15} />}>
-                    Search
-                  </Button>
-                </Group>
-              </form>
-              <Group gap="xs">
-                <Button component={Link} to="/profiles" variant="subtle" size="xs" px={0}>
-                  Browse full directory
+        <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
+          <Stack gap="sm">
+            <Title order={2} size="h4">Find lifters and coaches</Title>
+            <Text size="sm" c="dimmed">
+              Browse athletes and coaches sharing their public profiles and meet prep.
+            </Text>
+            <form action="/profiles" method="get" onSubmit={handleSearch}>
+              <Group gap="xs" wrap="nowrap">
+                <TextInput
+                  name="q"
+                  value={query}
+                  onChange={(event) => setQuery(event.currentTarget.value)}
+                  placeholder="Handle or display name"
+                  aria-label="Handle or display name"
+                  style={{ flex: 1 }}
+                />
+                <Button type="submit" variant="default" leftSection={<Search size={15} />}>
+                  Search
                 </Button>
               </Group>
-            </Stack>
-          </Paper>
-
-          <Paper withBorder radius="md" p={{ base: 'md', sm: 'lg' }}>
-            <Stack gap="sm" h="100%">
-              <Title order={2} size="h4">Methodology &amp; formulas</Title>
-              <Text size="sm" c="dimmed" style={{ flex: 1 }}>
-                Exact mathematical formulas, variable definitions, interpretation thresholds, known model limitations, and the complete inventory of captured data.
-              </Text>
-              <Group gap="xs" wrap="wrap">
-                <Button component={Link} to="/about" variant="default">
-                  About the methodology
-                </Button>
-                <Button component={Link} to="/about#data-collected" variant="subtle">
-                  Data inventory
-                </Button>
-              </Group>
-            </Stack>
-          </Paper>
-        </SimpleGrid>
+            </form>
+            <Group gap="xs">
+              <Button component={Link} to="/profiles" variant="subtle" size="xs" px={0}>
+                Browse full directory
+              </Button>
+            </Group>
+          </Stack>
+        </Paper>
       </Stack>
     </Container>
   )
