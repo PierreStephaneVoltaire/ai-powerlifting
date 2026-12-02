@@ -3,7 +3,6 @@ package agent
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"powerlifting/assistant/internal/llm"
@@ -186,12 +185,23 @@ func PseudoTools(scope []string, depth, maxDepth int) []llm.ToolDef {
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["supplements","federations"]},"query":{"type":"string"},"federation_id":{"type":"string"},"effective_date":{"type":"string"}},"required":["kind","query"],"additionalProperties":false}`),
 	}})
 	if depth < maxDepth {
-		kinds, _ := json.Marshal(tools.SubagentKinds())
+		delegateSchema, _ := json.Marshal(map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"kind":          map[string]any{"type": "string", "enum": tools.SubagentKinds()},
+				"task":          map[string]any{"type": "string"},
+				"complexity":    map[string]any{"type": "string", "enum": []string{"low", "medium", "high"}},
+				"escalate_from": map[string]any{"type": "integer"},
+				"needs_web":     map[string]any{"type": "boolean"},
+			},
+			"required":             []string{"task"},
+			"additionalProperties": false,
+		})
 		defs = append(defs,
 			llm.ToolDef{Type: "function", Function: llm.FunctionDef{
 				Name:        DelegateTool,
 				Description: "Hand a self-contained task to a responder subagent and receive its answer with a delegation_id. The subagent can use every portal tool the Person may use. Pick complexity to choose its model: low for lookups and simple edits, medium for multi-step analysis or drafting, high for hard multi-object work. kind is an optional focus hint. Set needs_web to true when the task needs current external information from the web. Set escalate_from to a failed delegation_id to retry on a stronger model.",
-				Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"kind":{"type":"string","enum":%s},"task":{"type":"string"},"complexity":{"type":"string","enum":["low","medium","high"]},"escalate_from":{"type":"integer"},"needs_web":{"type":"boolean"}},"required":["task"],"additionalProperties":false}`, kinds)),
+				Parameters:  json.RawMessage(delegateSchema),
 			}},
 			llm.ToolDef{Type: "function", Function: llm.FunctionDef{
 				Name:        ReviewTool,
@@ -206,11 +216,25 @@ func PseudoTools(scope []string, depth, maxDepth int) []llm.ToolDef {
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"reason":{"type":"string"}},"required":["reason"],"additionalProperties":false}`),
 	}})
 	if writes := tools.Writes(scope); len(writes) > 0 {
-		encoded, _ := json.Marshal(writes)
+		proposeSchema, _ := json.Marshal(map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"operation":         map[string]any{"type": "string", "enum": writes},
+				"arguments":         map[string]any{"type": "object"},
+				"summary":           map[string]any{"type": "string"},
+				"target_id":         map[string]any{"type": "string"},
+				"read_operation":    map[string]any{"type": "string"},
+				"read_arguments":    map[string]any{"type": "object"},
+				"destructive":       map[string]any{"type": "boolean"},
+				"history_dependent": map[string]any{"type": "boolean"},
+			},
+			"required":             []string{"operation", "arguments", "summary", "target_id", "read_operation"},
+			"additionalProperties": false,
+		})
 		defs = append(defs, llm.ToolDef{Type: "function", Function: llm.FunctionDef{
 			Name:        ProposeTool,
 			Description: "Propose a change for the Person to approve. Nothing is written until they approve. Give the exact write operation and arguments, the id of the object changed, and a read operation that returns that object so its version is captured. Set history_dependent when the change is only safe given earlier conversation you could not see.",
-			Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"operation":{"type":"string","enum":%s},"arguments":{"type":"object"},"summary":{"type":"string"},"target_id":{"type":"string"},"read_operation":{"type":"string"},"read_arguments":{"type":"object"},"destructive":{"type":"boolean"},"history_dependent":{"type":"boolean"}},"required":["operation","arguments","summary","target_id","read_operation"],"additionalProperties":false}`, encoded)),
+			Parameters:  json.RawMessage(proposeSchema),
 		}})
 	}
 	return defs

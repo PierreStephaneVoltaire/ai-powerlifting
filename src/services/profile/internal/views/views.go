@@ -387,7 +387,10 @@ func (v *Views) Search(ctx context.Context, args SearchArgs, actor string) (map[
 	var next any
 	if len(matched) > pageSize {
 		last := page[len(page)-1]
-		cursor := `{"filter": ` + value.DumpSpaced(print) + `, "after": ` + value.DumpSpaced([]any{last.display, last.handle}) + `}`
+		cursor := value.DumpSpaced([]value.Field{
+			{Key: "filter", Value: print},
+			{Key: "after", Value: []any{last.display, last.handle}},
+		})
 		next = strings.TrimRight(base64.URLEncoding.EncodeToString([]byte(cursor)), "=")
 	}
 	return map[string]any{"profiles": profiles, "next_cursor": next}, nil

@@ -1,4 +1,4 @@
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Alert, Button, Center, Loader, Stack, Text } from '@mantine/core'
 import { ArrowLeft } from 'lucide-react'
 import { useProgramStore } from '@/store/programStore'

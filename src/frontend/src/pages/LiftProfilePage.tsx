@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router'
 import i18n from '@/i18n'
 import { AlertCircle, ArrowLeft, Film, RotateCcw, Save, Sparkles, Upload } from 'lucide-react'
 import {

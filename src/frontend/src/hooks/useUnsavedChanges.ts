@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useBlocker } from 'react-router-dom'
+import { useBlocker } from 'react-router'
 import i18n from '@/i18n'
 
 export function useUnsavedChanges(hasChanges: boolean) {

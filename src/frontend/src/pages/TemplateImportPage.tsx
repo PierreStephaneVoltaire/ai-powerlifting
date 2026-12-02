@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useDropzone } from 'react-dropzone'
 import { Alert, Button, Group, LoadingOverlay, Paper, Stack, Text, Textarea, Title } from '@mantine/core'
 import { Upload } from 'lucide-react'

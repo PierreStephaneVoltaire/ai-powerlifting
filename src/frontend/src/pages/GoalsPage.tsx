@@ -1,6 +1,6 @@
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { Plus, Save, Target, Trash2 } from 'lucide-react'
 import {
   Accordion,

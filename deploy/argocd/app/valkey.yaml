@@ -65,8 +65,25 @@ spec:
         - mountPath: /data
           mountPropagation: None
           name: data
+        - mountPath: /tmp
+          name: tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 999
+          runAsNonRoot: true
+          runAsUser: 999
+          seccompProfile:
+            type: RuntimeDefault
       enableServiceLinks: true
-      securityContext: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 999
       serviceAccountName: pl-valkey
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 30
@@ -74,6 +91,8 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: pl-valkey-data
+      - emptyDir: {}
+        name: tmp
 ---
 apiVersion: v1
 kind: Service

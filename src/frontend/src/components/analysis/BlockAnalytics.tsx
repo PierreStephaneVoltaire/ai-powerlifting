@@ -492,7 +492,7 @@ function BlockAnalysisDetails({
                     {(['squat_kg', 'bench_kg', 'deadlift_kg', 'total_kg'] as const).map((key) => {
                       const item = outcome.projectionAccuracy?.[key]
                       if (!item) return null
-                      const label = key.replace('_kg', '').replace('deadlift', 'deadlift')
+                      const label = key.replace('_kg', '')
                       return (
                         <Table.Tr key={key}>
                           <Table.Td tt="capitalize">{label === 'total' ? 'Total' : label}</Table.Td>

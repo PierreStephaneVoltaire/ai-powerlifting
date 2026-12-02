@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Group, Loader, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import api from '@/api/http'
 import { useAuth } from '@/auth/AuthProvider'
 import { useSettingsStore } from '@/store/settingsStore'

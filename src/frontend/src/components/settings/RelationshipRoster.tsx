@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Badge, Button, Card, Group, Loader, Stack, Text } from '@mantine/core'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { listRelationshipsApi, type RelationshipRequest } from '@/api/relationships'
 import { useAuth } from '@/auth/AuthProvider'
 import { useProgramStore } from '@/store/programStore'

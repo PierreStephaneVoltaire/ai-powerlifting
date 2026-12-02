@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Text, TextInput } from '@mantine/core'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import type { BlockTransitionInput, TemplateListEntry, WeekStartDay } from '@powerlifting/types'
 import { confirmApplyTemplate, fetchTemplates, transitionBlock } from '@/api/client'

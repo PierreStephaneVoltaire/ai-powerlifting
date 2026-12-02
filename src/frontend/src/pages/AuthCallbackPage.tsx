@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { Center, Loader, Stack, Text } from '@mantine/core'
 import { getOnboardingStatus } from '@/api/onboarding'
 

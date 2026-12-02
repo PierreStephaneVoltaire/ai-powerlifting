@@ -94,10 +94,26 @@ spec:
           mountPropagation: None
           name: aws
           readOnly: true
+        - mountPath: /tmp
+          name: tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
+          seccompProfile:
+            type: RuntimeDefault
       enableServiceLinks: false
       imagePullSecrets:
       - name: ecr-registry
-      securityContext: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       serviceAccountName: pl-templates
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 30
@@ -110,6 +126,8 @@ spec:
               audience: sts.amazonaws.com
               expirationSeconds: 3600
               path: web-identity-token
+      - emptyDir: {}
+        name: tmp
 ---
 apiVersion: v1
 kind: Service

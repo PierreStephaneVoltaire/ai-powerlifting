@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Stack, Text, Title, Button, Group, LoadingOverlay, Alert, List } from '@mantine/core'
 import { CheckCircle, AlertTriangle } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { applyImport } from '../../api/client'
 import type { ImportPending, GlossaryExercise } from '@powerlifting/types'
 import type { WizardOverrides } from './ImportWizard'

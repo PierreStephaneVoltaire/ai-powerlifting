@@ -1,5 +1,5 @@
 import { Center, Stack, Text, Paper, Title } from '@mantine/core'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 import LoginOptions from '@/components/auth/LoginOptions'
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {

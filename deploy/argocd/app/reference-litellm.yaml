@@ -73,8 +73,29 @@ spec:
           mountPropagation: None
           name: config
           readOnly: true
+        - mountPath: /tmp
+          name: tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 10001
+          runAsNonRoot: true
+          runAsUser: 10001
+          seccompProfile:
+            type: RuntimeDefault
+        env:
+        - name: HOME
+          value: /tmp
+        - name: TMPDIR
+          value: /tmp
       enableServiceLinks: true
-      securityContext: {}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       serviceAccountName: reference-litellm
       shareProcessNamespace: false
       terminationGracePeriodSeconds: 30
@@ -84,6 +105,8 @@ spec:
           name: reference-litellm-config
           optional: false
         name: config
+      - emptyDir: {}
+        name: tmp
 ---
 apiVersion: v1
 kind: Service
