@@ -126,6 +126,12 @@ Where AI shows up:
 - **Session note drafting**, **auto-regulation** suggestions, and the
   **Assistant** (web drawer + Discord)
 
+### AI gateway (LiteLLM)
+
+- **Model routing** — logical aliases (`pl-coordinator`, `pl-strong`, `pl-light`, etc.) with weighted routing and automatic fallbacks across ChatGPT, OpenRouter, and OpenAI-compatible providers.
+- **Centralized control** — SSM-backed provider keys, MCP tool registration, and Authentik SSO for the admin UI.
+- **Prompt caching** — exact cache in **Valkey** plus semantic lookup in **Qdrant** for domain AI calls.
+
 ### Keeping it honest
 
 Every structured AI response is validated against a JSON schema before anything
@@ -143,6 +149,33 @@ Valid JSON still doesn't mean good advice, so I keep a few hard rules:
   approve before anything writes.
 - **No silent retries.** Interrupted jobs are surfaced so you can see what
   happened instead of silently re-running.
+
+---
+
+## Data pipeline
+
+- **AWS EMR Serverless (Apache Spark)** — runs batch backtests for Custom
+  Analytics Frames against historical holdouts and OpenPowerlifting cohorts,
+  writing versioned report cards to S3.
+
+---
+
+## Kubernetes platform
+
+- **OIDC & workload identity** — k3s ServiceAccount JWTs federated with AWS IAM
+  (no static keys), plus **Authentik** + **OAuth2 Proxy** for user/admin SSO.
+- **Scheduling & Spot workers** — bare-metal **k3s** paired with tainted private
+  **EC2 Spot** workers over **Tailscale**, scheduled Auto Scaling, and graceful
+  interruption draining.
+- **Scale-to-zero** — **KEDA** + HTTP Add-on scales idle services to zero and
+  wakes them on HTTP traffic or queued assistant jobs.
+- **Service mesh & edge** — **Istio Ambient** (sidecarless STRICT mTLS + L7
+  waypoint authorization), Kubernetes `NetworkPolicy`, **Cloudflare Tunnel**,
+  and **NGINX Gateway Fabric**.
+- **Monitoring & logging** — **Prometheus**, **Loki**, **Promtail**,
+  `kube-state-metrics`, and **Grafana**.
+- **GitOps & delivery** — **Packer** images to ECR, **Argo CD** + **Image
+  Updater**, and modular **Terraform** stacks via an in-cluster runner.
 
 ---
 
