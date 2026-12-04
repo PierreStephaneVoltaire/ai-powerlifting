@@ -80,7 +80,7 @@ func Handler(svc *service.Service, log *slog.Logger) http.Handler {
 		return &apperr.Error{Status: status, Code: "http", Message: message}
 	}
 	router := chi.NewRouter()
-	router.Use(middleware.Recoverer, middleware.Timeout(requestTimeout), accessLog(log))
+	router.Use(middleware.Recoverer, middleware.Timeout(requestTimeout))
 	config := huma.DefaultConfig(serviceName, "1.0.0")
 	config.Info.Description = "Training program exports."
 	config.DocsRenderer = huma.DocsRendererSwaggerUI
@@ -210,13 +210,3 @@ func asStatusError(err error) error {
 	return apperr.Internal(err.Error())
 }
 
-func accessLog(log *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			started := time.Now()
-			wrapped := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-			next.ServeHTTP(wrapped, r)
-			log.Info("request", "method", r.Method, "path", r.URL.Path, "status", wrapped.Status(), "duration_ms", time.Since(started).Milliseconds())
-		})
-	}
-}

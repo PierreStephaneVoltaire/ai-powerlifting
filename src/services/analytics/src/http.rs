@@ -40,6 +40,7 @@ pub fn router(service: Arc<Service>) -> Router {
             REQUEST_TIMEOUT,
         ))
         .layer(TraceLayer::new_for_http())
+        .layer(axum::middleware::from_fn(pl_otel::http_middleware))
         .with_state(service)
 }
 

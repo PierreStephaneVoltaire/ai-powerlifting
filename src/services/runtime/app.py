@@ -16,11 +16,13 @@ from .access import permission_map
 from .access_store import current_context
 from .mesh import caller
 from .job_token import JobTokenRejected, MeshIdentity, resolve_mcp_identity
+from .otel import configure_otel
 
 
 DOMAIN = os.environ["PL_DOMAIN"]
 OPERATIONS = load_operations(DOMAIN)
 app = FastAPI(title=f"Powerlifting {DOMAIN}")
+configure_otel(app, f"pl-{DOMAIN}")
 
 
 @app.get("/health")

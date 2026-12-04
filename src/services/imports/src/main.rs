@@ -7,6 +7,10 @@ fn setting(name: &str, fallback: &str) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let otel = pl_otel::init(
+        "pl-imports",
+        "info,aws_config=warn,aws_smithy_runtime=warn,aws_sdk_dynamodb=warn",
+    );
     let region = aws_config::Region::new(setting("AWS_REGION", "ca-central-1"));
     let aws = aws_config::defaults(aws_config::BehaviorVersion::latest())
         .region(region)
@@ -27,5 +31,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await?;
+    otel.shutdown();
     Ok(())
 }

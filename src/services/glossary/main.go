@@ -1,6 +1,7 @@
 package main
 
 import (
+	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
@@ -30,7 +31,12 @@ import (
 const shutdownGrace = 20 * time.Second
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	_, shutdownOTel, otelErr := plotel.Setup(context.Background(), "pl-glossary", slog.LevelInfo)
+	if otelErr != nil {
+		slog.Error("otel setup", "error", otelErr)
+		os.Exit(1)
+	}
+	defer func() { _ = shutdownOTel(context.Background()) }()
 	if err := run(); err != nil {
 		slog.Error("service stopped", "error", err)
 		os.Exit(1)
@@ -79,7 +85,7 @@ func run() error {
 	defer cancel()
 	go estimator.Run(stop)
 
-	server := &http.Server{Addr: ":" + cfg.Port, Handler: serve.New(&serve.API{Service: svc, Domain: contract.Domain}), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: ":" + cfg.Port, Handler: plotel.WrapHandler(serve.New(&serve.API{Service: svc, Domain: contract.Domain}), "pl-glossary", slog.Default()), ReadHeaderTimeout: 10 * time.Second}
 	failures := make(chan error, 1)
 	go func() { failures <- server.ListenAndServe() }()
 	slog.Info("serving", "port", cfg.Port)

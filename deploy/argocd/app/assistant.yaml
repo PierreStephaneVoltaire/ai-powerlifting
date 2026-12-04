@@ -61,6 +61,12 @@ spec:
       - env:
         - name: HTTP_ADDR
           value: :8000
+        - name: OTEL_SERVICE_NAME
+          value: pl-assistant
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.monitoring.svc.cluster.local:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
         - name: GOMEMLIMIT
           value: 1792MiB
         - name: PL_REFERENCE_LITELLM_URL

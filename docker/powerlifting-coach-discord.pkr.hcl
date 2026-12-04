@@ -43,7 +43,7 @@ build {
   }
 
   provisioner "file" {
-    sources     = ["../src/services/runtime/__init__.py", "../src/services/runtime/mesh.py"]
+    sources     = ["../src/services/runtime/__init__.py", "../src/services/runtime/mesh.py", "../src/services/runtime/otel.py"]
     destination = "/opt/powerlifting/services/runtime/"
   }
 
