@@ -3,6 +3,7 @@ package domainjobs
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"maps"
 	"net/http"
 
@@ -41,6 +42,7 @@ type Service struct {
 	HTTP       *http.Client
 	Chat       func(context.Context, llm.ChatRequest) (llm.ChatResponse, error)
 	Lifetime   func(context.Context, string) (string, error)
+	Log        *slog.Logger
 }
 
 type StepInput struct {

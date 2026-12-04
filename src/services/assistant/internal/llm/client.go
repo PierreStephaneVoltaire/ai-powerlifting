@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	chatTimeout  = 180 * time.Second
+	chatTimeout  = 10 * time.Minute
 	maxBodyBytes = 8 << 20
 )
 

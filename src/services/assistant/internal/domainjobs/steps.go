@@ -104,7 +104,15 @@ func (s *Service) advance(ctx context.Context, job store.DomainJob, previous sta
 		}
 		answer, err := s.infer(ctx, s.Models[operation.Name], job.ID, job.Person, challenge, report)
 		if err != nil {
-			return state{}, nil, problem{Code: "model_failed", Message: "LiteLLM did not return a valid answer to the domain challenge"}
+			if s.Log != nil {
+				s.Log.ErrorContext(ctx, "domain inference failed", "job_id", job.ID, "operation", payload.Operation, "model", s.Models[operation.Name].Model, "error", err)
+			}
+			message := "AI processing failed for this operation. Please retry."
+			var infErr *inferenceError
+			if errors.As(err, &infErr) && infErr.userMessage != "" {
+				message = infErr.userMessage
+			}
+			return state{}, nil, problem{Code: "model_failed", Message: message}
 		}
 		return state{Next: "resume", Data: marshal(answered{ExecutionID: challenge.ExecutionID, ChallengeID: challenge.ChallengeID, Content: answer})}, nil, nil
 	}
