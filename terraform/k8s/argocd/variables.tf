@@ -50,15 +50,33 @@ variable "kubernetes_api_cidrs" {
   type    = set(string)
   default = []
 }
+variable "core_inputs" {
+  type = object({
+    grafana_datasources_hash = string
+    grafana_dashboards_hash  = string
+    promtail_config_hash     = string
+    prometheus_config_hash   = string
+    metrics_retention_days   = number
+    runner_namespace         = string
+    runner_name              = string
+    runner_repository_url    = string
+    database_ingress         = set(string)
+    database_egress          = set(string)
+  })
+}
 variable "app_inputs" {
   type = object({
-    job_token_public_key = string
-    mcp_aliases          = string
-    litellm_checksum     = string
-    reference_checksum   = string
-    waypoint_callers     = set(string)
-    ingress              = set(string)
-    egress               = set(string)
+    job_token_public_key             = string
+    mcp_aliases                      = string
+    mcp_aliases_json                 = string
+    litellm_checksum                 = string
+    litellm_keys_checksum            = string
+    reference_checksum               = string
+    external_service_entries_enabled = bool
+    litellm_openai_default_enabled   = bool
+    waypoint_callers                 = set(string)
+    ingress                          = set(string)
+    egress                           = set(string)
   })
 }
 variable "coach_inputs" {

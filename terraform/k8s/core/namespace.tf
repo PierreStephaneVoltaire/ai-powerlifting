@@ -7,6 +7,7 @@ resource "kubernetes_namespace_v1" "powerlifting" {
     ignore_changes = [metadata[0].annotations]
   }
 }
+
 resource "kubernetes_namespace_v1" "monitoring" {
   metadata {
     name = "monitoring"
@@ -36,5 +37,12 @@ resource "kubernetes_namespace_v1" "dapr_system" {
     ignore_changes = [
       metadata[0].annotations,
     ]
+  }
+}
+
+resource "kubernetes_namespace_v1" "keda" {
+  metadata {
+    name   = "keda"
+    labels = { "istio.io/dataplane-mode" = "ambient" }
   }
 }

@@ -29,7 +29,8 @@ locals {
   network_pod_names = { "pl-litellm-keys" = "litellm-keys", "ecr-refresher" = "ecr-token-refresher" }
   network_waypoint_callers = toset(concat(
     [for principal in local.mesh_principals : trimprefix(principal, "cluster.local/ns/${var.namespace}/sa/")],
-    flatten([for entry in values(local.all_external_service_entries) : tolist(entry.callers)]),
+    local.required_external_callers,
+    flatten([for entry in values(var.external_service_entries) : tolist(entry.callers)]),
     ["pl-assistant", "pl-coach", "pl-coach-discord"],
   ))
 }

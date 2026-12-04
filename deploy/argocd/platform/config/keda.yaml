@@ -1,0 +1,95 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: keda-assistant-status
+  namespace: powerlifting
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  resourceNames:
+  - assistant-postgres-connection
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: keda-assistant-status
+  namespace: powerlifting
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: keda-assistant-status
+subjects:
+- kind: ServiceAccount
+  name: keda-operator
+  namespace: keda
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: keda-interceptor
+  namespace: keda
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: interceptor
+      app.kubernetes.io/name: http-add-on
+  mtls:
+    mode: STRICT
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: keda-interceptor
+  namespace: keda
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: interceptor
+      app.kubernetes.io/name: http-add-on
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/oauth2-proxy
+        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+        - cluster.local/ns/powerlifting/sa/edge-powerlifting
+    to:
+    - operation:
+        ports:
+        - '8080'
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/keda/sa/keda-add-ons-http-external-scaler
+    to:
+    - operation:
+        ports:
+        - '9090'
+  - from:
+    - source:
+        ipBlocks:
+        - 169.254.7.127/32
+    to:
+    - operation:
+        ports:
+        - '9090'
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: powerlifting-keda-interceptor
+  namespace: keda
+spec:
+  from:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    namespace: powerlifting
+  to:
+  - group: ''
+    kind: Service
+    name: keda-add-ons-http-interceptor-proxy

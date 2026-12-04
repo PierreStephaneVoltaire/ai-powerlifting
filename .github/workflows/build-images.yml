@@ -601,11 +601,12 @@ jobs:
           terraform -chdir=terraform/k8s/argocd init -input=false -backend-config="bucket=$TF_STATE_BUCKET" \
             -backend-config="key=powerlifting-app/k8s/argocd.tfstate" -backend-config="region=$AWS_REGION" -backend-config="encrypt=true" -backend-config="use_lockfile=true"
 
+          TF_VAR_core_inputs=$(terraform -chdir=terraform/k8s/core output -json manifest_inputs)
           TF_VAR_app_inputs=$(terraform -chdir=terraform/k8s/app output -json manifest_inputs)
           TF_VAR_coach_inputs=$(terraform -chdir=terraform/coach output -json manifest_inputs)
           TF_VAR_network_inputs=$(terraform -chdir=terraform/k8s/network output -json manifest_inputs)
           TF_VAR_argocd_client_secret=$(terraform -chdir=terraform/k8s/core output -raw argocd_client_secret)
-          export TF_VAR_app_inputs TF_VAR_coach_inputs TF_VAR_network_inputs TF_VAR_argocd_client_secret
+          export TF_VAR_core_inputs TF_VAR_app_inputs TF_VAR_coach_inputs TF_VAR_network_inputs TF_VAR_argocd_client_secret
 
           updater=deployment/argocd-image-updater-controller
           resume_image_updater() {

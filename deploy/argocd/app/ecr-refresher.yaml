@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ecr-refresher
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ecr-refresher
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  resourceNames:
+  - ecr-registry
+  verbs:
+  - get
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ecr-refresher
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+subjects:
+- kind: ServiceAccount
+  name: ecr-refresher
+  namespace: powerlifting
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ecr-refresher
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ecr-token-refresher
+  namespace: powerlifting
+spec:
+  schedule: '0 */6 * * *'
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 3
+  successfulJobsHistoryLimit: 1
+  startingDeadlineSeconds: 120
+  jobTemplate:
+    metadata: {}
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: ecr-token-refresher
+            istio.io/dataplane-mode: ambient
+            nolift.io/aws-workload: 'true'
+        spec:
+          serviceAccountName: ecr-refresher
+          restartPolicy: OnFailure
+          containers:
+          - name: refresher
+            image: public.ecr.aws/aws-cli/aws-cli:2.37.0
+            command:
+            - /bin/sh
+            - -c
+            args:
+            - |
+              set -eu
+              TOKEN=$(aws ecr get-login-password --region "$AWS_REGION")
+              AUTH=$(printf 'AWS:%s' "$TOKEN" | base64 -w0)
+              CONFIG=$(jq -nc --arg server "$ECR_REGISTRY" --arg token "$TOKEN" --arg auth "$AUTH" '{auths: {($server): {username: "AWS", password: $token, auth: $auth}}}')
+              PATCH=$(jq -nc --arg config "$(printf '%s' "$CONFIG" | base64 -w0)" '{data: {".dockerconfigjson": $config}}')
+              SA=/var/run/secrets/kubernetes.io/serviceaccount
+              status=$(curl -s -o /tmp/response -w '%{http_code}' -X PATCH --cacert "$SA/ca.crt" -H "Authorization: Bearer $(cat "$SA/token")" -H "Content-Type: application/merge-patch+json" -d "$PATCH" "https://kubernetes.default.svc/api/v1/namespaces/powerlifting/secrets/ecr-registry")
+              if [ "$status" != "200" ]; then cat /tmp/response >&2; exit 1; fi
+            env:
+            - name: ECR_REGISTRY
+              value: nolift:private:ecr_registry
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                cpu: 100m
+                memory: 128Mi
+            volumeMounts:
+            - name: aws
+              mountPath: /secrets/aws
+              readOnly: true
+          volumes:
+          - name: aws
+            projected:
+              sources:
+              - serviceAccountToken:
+                  audience: sts.amazonaws.com
+                  expirationSeconds: 3600
+                  path: web-identity-token

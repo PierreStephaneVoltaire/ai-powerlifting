@@ -351,18 +351,29 @@ used by the UI. Cloudflare handles edge rate limiting.
 
 ### Workload delivery
 
-Each Argo Application reads one manifest directory on the release branch.
-Owner releases from `feature/*` use GitHub's `stage` environment and publish
-`latest` to ECR. A release from `master` selects the golden branch again.
-The in-cluster runner scans those files for ECR names, private values and workload
-identity markers. Terraform owns the resulting Kustomize patches. Image Updater
-owns the digest overrides and reads the refreshed ECR pull secret. The pinned
-updater can overwrite concurrent Application changes, so the runner pauses it
-for the Argo Terraform apply. Kustomize preserves the repository and digest
-when the updater adds a redundant `:latest` tag. This keeps sibling pod
-templates stable when one service gets a new digest. Authentik
-grants console access through the `argocd-admins` group. The release environment
-supplies `ARGOCD_DOMAIN`. Kubernetes tfvars are fetched from the SSM SecureString
+Terraform retains only core cluster installations (the Istio Ambient mesh in
+`terraform/k8s/mesh` and Argo CD + Image Updater in `terraform/k8s/argocd`),
+namespaces, Secrets, ConfigMaps, PVCs, StorageClass, and external API
+configuration (AWS, Authentik, Tailscale). Every other Kubernetes resource —
+application workloads, ServiceAccounts, RBAC, NetworkPolicies, Istio policies,
+Gateway resources, Gateway API CRDs, CNPG + PostgreSQL Clusters, Dapr, KEDA +
+HTTP Add-on, Authentik workloads, NGINX Gateway Fabric, ARC runner scale sets,
+monitoring workloads, and worker node utilities — lives in `deploy/argocd/` and
+is reconciled by Argo CD with Terraform override injection.
+
+Each Argo Application reads one manifest directory or Helm chart + Git values
+file on the release branch. Owner releases from `feature/*` use GitHub's `stage`
+environment and publish `latest` to ECR. A release from `master` selects the
+golden branch again. The in-cluster runner scans those files for ECR names,
+private values and workload identity markers. Terraform owns the resulting
+Kustomize patches and Helm override values. Image Updater owns the digest
+overrides and reads the refreshed ECR pull secret. The pinned updater can
+overwrite concurrent Application changes, so the runner pauses it for the Argo
+Terraform apply. Kustomize preserves the repository and digest when the updater
+adds a redundant `:latest` tag. This keeps sibling pod templates stable when one
+service gets a new digest. Authentik grants console access through the
+`argocd-admins` group. The release environment supplies `ARGOCD_DOMAIN`.
+Kubernetes tfvars are fetched from the SSM SecureString
 `/powerlifting/terraform/k8s-tfvars`; they contain the matching `argocd_domain`
 and the Authentik usernames in `argocd_admins`.
 

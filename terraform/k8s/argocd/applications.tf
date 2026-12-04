@@ -32,15 +32,24 @@ resource "kubectl_manifest" "application" {
         path           = "deploy/argocd/${each.key}"
         kustomize      = { patches = local.mutations[each.key] }
       }
-      ignoreDifferences = [for doc in local.docs[each.key] : {
-        group        = "apps"
-        kind         = "Deployment"
-        name         = doc.spec.scaleTargetRef.name
-        namespace    = var.namespace
-        jsonPointers = ["/spec/replicas"]
-      } if doc.kind == "ScaledObject"]
+      ignoreDifferences = concat(
+        [for doc in local.docs[each.key] : {
+          group        = "apps"
+          kind         = "Deployment"
+          name         = doc.spec.scaleTargetRef.name
+          namespace    = var.namespace
+          jsonPointers = ["/spec/replicas"]
+        } if doc.kind == "ScaledObject"],
+        [for doc in local.docs[each.key] : {
+          group        = "batch"
+          kind         = "Job"
+          name         = doc.metadata.name
+          namespace    = var.namespace
+          jsonPointers = ["/spec/selector", "/spec/template/metadata/labels"]
+        } if doc.kind == "Job"]
+      )
       syncPolicy = merge({
-        syncOptions = ["ServerSideApply=true", "PruneLast=true", "ClientSideApplyMigration=false", "FailOnSharedResource=true", "RespectIgnoreDifferences=true"]
+        syncOptions = ["ServerSideApply=true", "PruneLast=true", "ClientSideApplyMigration=false", "FailOnSharedResource=true", "RespectIgnoreDifferences=true", "SkipDryRunOnMissingResource=true"]
       }, var.argocd_auto_sync ? { automated = { prune = true, selfHeal = true } } : {})
     }
   })
@@ -60,5 +69,5 @@ resource "kubectl_manifest" "application" {
       error_message = "The project may only adopt namespaced workload manifests."
     }
   }
-  depends_on = [kubectl_manifest.project, kubectl_manifest.argocd_backend]
+  depends_on = [kubectl_manifest.project]
 }

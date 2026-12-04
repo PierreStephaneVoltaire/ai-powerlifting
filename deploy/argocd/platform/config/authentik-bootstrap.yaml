@@ -1,0 +1,61 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: authentik-bootstrap-token
+  namespace: powerlifting
+  labels:
+    app: authentik
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        app: authentik
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: true
+      enableServiceLinks: true
+      shareProcessNamespace: false
+      containers:
+      - name: bootstrap
+        image: ghcr.io/goauthentik/server:2026.5.3
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - /manage.py
+        - shell
+        - -c
+        - |
+          import os, django
+          os.environ.setdefault("DJANGO_SETTINGS_MODULE", "authentik.root.settings")
+          django.setup()
+          from authentik.core.models import User, Token
+
+          password = os.environ["AUTHENTIK_BOOTSTRAP_PASSWORD"]
+          if not password:
+              raise ValueError("AUTHENTIK_BOOTSTRAP_PASSWORD must be non-empty")
+
+          user, created = User.objects.get_or_create(
+              username="akadmin",
+              defaults={
+                  "email": os.environ.get("AUTHENTIK_BOOTSTRAP_EMAIL", "root@example.com"),
+                  "name": "authentik Default Admin",
+                  "is_superuser": True,
+              },
+          )
+          if created:
+              user.set_password(password)
+              user.save()
+
+          token, tok_created = Token.objects.get_or_create(
+              identifier="terraform-provider",
+              user=user,
+              defaults={"intent": "api", "expiring": False},
+          )
+          if tok_created:
+              token.key = os.environ["AUTHENTIK_BOOTSTRAP_TOKEN"]
+              token.save()
+        envFrom:
+        - secretRef:
+            name: authentik-env
+            optional: false

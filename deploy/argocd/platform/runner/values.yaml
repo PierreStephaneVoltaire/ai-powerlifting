@@ -1,0 +1,14 @@
+githubConfigSecret: github-app
+minRunners: 0
+maxRunners: 2
+controllerServiceAccount:
+  namespace: powerlifting-runner
+  name: arc-gha-rs-controller
+template:
+  spec:
+    serviceAccountName: powerlifting-deployer
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner:latest
+        command:
+          - /home/runner/run.sh

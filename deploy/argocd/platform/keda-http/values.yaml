@@ -1,0 +1,6 @@
+operator:
+  watchNamespace: powerlifting
+interceptor:
+  directPodRouting: false
+  coldStart:
+    maxPendingRequests: 100

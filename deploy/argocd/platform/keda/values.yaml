@@ -1,0 +1,8 @@
+watchNamespace: powerlifting
+permissions:
+  operator:
+    restrict:
+      secret: true
+  metricServer:
+    restrict:
+      secret: true
