@@ -15,21 +15,35 @@ interface Props {
 export const EvaluationPanel: React.FC<Props> = ({ sk, evaluation, programContext = '', onRefresh, readOnly = false }) => {
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const controllerRef = React.useRef<AbortController | null>(null)
+
+  React.useEffect(() => () => {
+    controllerRef.current?.abort()
+  }, [])
 
   const handleEvaluate = async () => {
     if (readOnly) return
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
     setLoading(true)
     setError(null)
     try {
-      await evaluateTemplate(sk, programContext)
+      await evaluateTemplate(sk, programContext, controller.signal)
       onRefresh()
     } catch (err) {
+      if (controller.signal.aborted || axios.isCancel(err) || (err instanceof DOMException && err.name === 'AbortError')) {
+        return
+      }
       const message = axios.isAxiosError(err)
         ? err.response?.data?.error || err.message
         : err instanceof Error ? err.message : 'Template evaluation failed'
       setError(message)
     } finally {
-      setLoading(false)
+      if (controllerRef.current === controller) {
+        controllerRef.current = null
+        setLoading(false)
+      }
     }
   }
 

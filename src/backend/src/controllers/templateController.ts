@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { Request, Response } from 'express'
 import { callOperation } from '../utils/operations'
-import { coachChat, invokeToolDirect, templateConversation } from '../utils/agent'
+import { coachChat, templateConversation } from '../utils/agent'
 import { AppError } from '../middleware/errorHandler'
 import { serviceHeaders } from '../utils/serviceHeaders'
 import { coachUrl } from '../utils/coachUrl'
@@ -139,9 +139,14 @@ export async function evaluateTemplate(req: Request, res: Response) {
   const sk = normalizeTemplateSk(req.params.sk)
   try {
     const context = typeof req.body?.context === 'string' ? req.body.context.slice(0, 4000) : undefined
-    const result = await invokeToolDirect('template_evaluate', { sk, ...templateActor(req), pk: req.mapped_pk, ...(context === undefined ? {} : { context }) })
+    const result = await callOperation('template_evaluate', { sk, ...templateActor(req), pk: req.mapped_pk, ...(context === undefined ? {} : { context }) }, false)
+    if (result?.job_id) {
+      res.status(202).json(result)
+      return
+    }
     res.json(result)
   } catch (err: any) {
+    if (err instanceof AppError) throw err
     throw new AppError(`Evaluation failed: ${err.message}`, 502)
   }
 }

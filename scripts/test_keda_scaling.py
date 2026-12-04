@@ -43,6 +43,13 @@ class ScalingConfigurationTests(unittest.TestCase):
         env = {item["name"]: item.get("value") for item in discord["spec"]["template"]["spec"]["containers"][0]["env"]}
         self.assertEqual(env["POWERLIFTING_WAKE_URL"], "http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/__wake")
 
+    def test_idle_gate_matches_edge_proxy_timeouts_and_body_size(self):
+        gate = documents(APP / "idle-gate.yaml")
+        config = next(item for item in gate if item["kind"] == "ConfigMap")["data"]["default.conf"]
+        self.assertIn("client_max_body_size 500M;", config)
+        self.assertIn("proxy_read_timeout 300s;", config)
+        self.assertIn("proxy_send_timeout 300s;", config)
+
 
 if __name__ == "__main__":
     unittest.main()
