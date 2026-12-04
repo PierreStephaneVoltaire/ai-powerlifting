@@ -80,7 +80,7 @@ func loadDomainJobs(ctx context.Context, cfg config.Config, d *activities.Deps) 
 		return nil, err
 	}
 	jobs := &domainjobs.Service{
-		Store: d.Store, Access: d.Access, Catalog: catalog, Models: models, Chat: d.Chat,
+		Store: d.Store, Access: d.Access, Catalog: catalog, Models: models, Chat: d.Chat, Log: d.Log,
 		HTTP: &http.Client{Timeout: time.Minute}, ServiceURL: os.Getenv("PL_SERVICE_URL_TEMPLATE"),
 	}
 	if jobs.ServiceURL == "" {

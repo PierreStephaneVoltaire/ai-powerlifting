@@ -43,6 +43,7 @@ func Setup(ctx context.Context, defaultServiceName string, level slog.Level) (*s
 		serviceName = defaultServiceName
 	}
 
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{},
 		propagation.Baggage{},

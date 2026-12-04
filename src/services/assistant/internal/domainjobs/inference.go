@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -19,6 +20,20 @@ var readInput = llm.ToolDef{Type: "function", Function: llm.FunctionDef{
 	Name: "read_job_input", Description: "Read the next chunk of the current job's input.",
 	Parameters: json.RawMessage(`{"type":"object","properties":{"offset":{"type":"integer","minimum":0}},"required":["offset"]}`),
 }}
+
+type inferenceError struct {
+	userMessage string
+	cause       error
+}
+
+func (e *inferenceError) Error() string {
+	if e.cause != nil {
+		return fmt.Sprintf("%s: %v", e.userMessage, e.cause)
+	}
+	return e.userMessage
+}
+
+func (e *inferenceError) Unwrap() error { return e.cause }
 
 func answerSchema(challenge continuation) json.RawMessage {
 	if len(challenge.Tools) != 0 {
@@ -35,12 +50,37 @@ func answerSchema(challenge continuation) json.RawMessage {
 
 func completionText(text string) string {
 	text = strings.TrimSpace(text)
-	if strings.HasPrefix(text, "```") && strings.HasSuffix(text, "```") {
-		if newline := strings.IndexByte(text, '\n'); newline >= 0 && newline < len(text)-3 {
-			return strings.TrimSpace(text[newline+1 : len(text)-3])
+	if start := strings.Index(text, "```"); start >= 0 {
+		after := text[start+3:]
+		if newline := strings.IndexByte(after, '\n'); newline >= 0 {
+			body := after[newline+1:]
+			if end := strings.LastIndex(body, "```"); end >= 0 {
+				return strings.TrimSpace(body[:end])
+			}
 		}
 	}
 	return text
+}
+
+func classifyChatError(err error) *inferenceError {
+	var limit *llm.LimitError
+	if errors.As(err, &limit) {
+		return &inferenceError{
+			userMessage: "The file is too large for the AI model context window. Try splitting it into smaller sheets or weeks.",
+			cause:       err,
+		}
+	}
+	var netErr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
+		return &inferenceError{
+			userMessage: "AI processing timed out waiting for the model to finish. Try retrying or splitting the file into smaller parts.",
+			cause:       err,
+		}
+	}
+	return &inferenceError{
+		userMessage: "The AI service failed while processing this request. Please retry in a moment.",
+		cause:       err,
+	}
 }
 
 func (s *Service) infer(ctx context.Context, settings Model, jobID, person string, challenge continuation, report string) (json.RawMessage, error) {
@@ -63,7 +103,7 @@ func (s *Service) infer(ctx context.Context, settings Model, jobID, person strin
 		var err error
 		schema, err = compileSchema(rawSchema)
 		if err != nil {
-			return nil, errors.New("domain supplied an invalid response schema")
+			return nil, &inferenceError{userMessage: "Internal error preparing the AI output format.", cause: err}
 		}
 		system = append(system, "Reply with exactly one JSON object matching this JSON Schema:\n"+string(rawSchema))
 	}
@@ -84,10 +124,11 @@ func (s *Service) infer(ctx context.Context, settings Model, jobID, person strin
 		input = nil
 		request.Messages = append(request.Messages, llm.Message{Role: "user", Content: source})
 	}
+	var lastFailure *inferenceError
 	for attempts := 0; attempts < 3; {
 		response, err := s.Chat(ctx, request)
 		if err != nil {
-			return nil, fmt.Errorf("LiteLLM inference failed: %w", err)
+			return nil, classifyChatError(err)
 		}
 		if len(response.ToolCalls) == 1 && offset < len(input) {
 			call := response.ToolCalls[0]
@@ -113,23 +154,59 @@ func (s *Service) infer(ctx context.Context, settings Model, jobID, person strin
 		}
 		attempts++
 		if offset < len(input) {
+			lastFailure = &inferenceError{userMessage: "The AI stopped reading the file before finishing. Try retrying or splitting the file."}
 			request.Messages = append(request.Messages, llm.Message{Role: "user", Content: fmt.Sprintf("Continue reading the job input from offset %d before answering.", offset)})
 			continue
 		}
-		if schema == nil && response.Content != "" && response.FinishReason != "length" {
+		if response.FinishReason == "length" || response.FinishReason == "max_tokens" {
+			lastFailure = &inferenceError{
+				userMessage: "The AI output was cut off before finishing. Try importing fewer sheets or weeks at once.",
+				cause:       fmt.Errorf("finish_reason=%s", response.FinishReason),
+			}
+			request.Messages = append(request.Messages,
+				llm.Message{Role: "assistant", Content: response.Content},
+				llm.Message{Role: "user", Content: "Your previous response was truncated due to length. Return a complete, concise JSON object matching the schema."},
+			)
+			continue
+		}
+		if schema == nil && response.Content != "" {
 			return marshal(response.Content), nil
 		}
-		if schema != nil && response.FinishReason != "length" {
+		if schema != nil {
 			candidate := completionText(response.Content)
 			value, err := jsonschema.UnmarshalJSON(strings.NewReader(candidate))
-			if err == nil && schema.Validate(value) == nil {
-				return json.RawMessage(candidate), nil
+			if err != nil {
+				lastFailure = &inferenceError{
+					userMessage: "The AI returned malformed JSON that could not be parsed. Please retry.",
+					cause:       err,
+				}
+				request.Messages = append(request.Messages,
+					llm.Message{Role: "assistant", Content: response.Content},
+					llm.Message{Role: "user", Content: fmt.Sprintf("The previous response was not valid JSON (%v). Return only one valid JSON object matching the schema.", err)},
+				)
+				continue
 			}
+			if err := schema.Validate(value); err != nil {
+				lastFailure = &inferenceError{
+					userMessage: "The AI returned data that did not match the expected structure. Please retry.",
+					cause:       err,
+				}
+				request.Messages = append(request.Messages,
+					llm.Message{Role: "assistant", Content: response.Content},
+					llm.Message{Role: "user", Content: fmt.Sprintf("The previous JSON failed schema validation (%v). Fix it and return only one valid JSON object matching the schema.", err)},
+				)
+				continue
+			}
+			return json.RawMessage(candidate), nil
 		}
+		lastFailure = &inferenceError{userMessage: "The AI returned an empty response. Please retry."}
 		request.Messages = append(request.Messages,
 			llm.Message{Role: "assistant", Content: response.Content},
-			llm.Message{Role: "user", Content: "The previous answer did not validate. Return a complete answer in the requested format."},
+			llm.Message{Role: "user", Content: "The previous answer was empty. Return a complete answer in the requested format."},
 		)
 	}
-	return nil, errors.New("model did not produce a valid domain response")
+	if lastFailure != nil {
+		return nil, lastFailure
+	}
+	return nil, &inferenceError{userMessage: "The AI did not produce a valid response. Please retry."}
 }
