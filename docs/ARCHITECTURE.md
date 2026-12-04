@@ -351,15 +351,17 @@ used by the UI. Cloudflare handles edge rate limiting.
 
 ### Workload delivery
 
-Terraform retains only core cluster installations (the Istio Ambient mesh in
-`terraform/k8s/mesh` and Argo CD + Image Updater in `terraform/k8s/argocd`),
+Terraform retains only core cluster services (the Istio Ambient mesh in
+`terraform/k8s/mesh`, Argo CD + Image Updater in `terraform/k8s/argocd`, the
+GitHub Actions runner scale set in `terraform/k8s/core` + `terraform/k8s/perms`,
+and Authentik with its CNPG PostgreSQL database in `terraform/k8s/core`),
 namespaces, Secrets, ConfigMaps, PVCs, StorageClass, and external API
 configuration (AWS, Authentik, Tailscale). Every other Kubernetes resource —
-application workloads, ServiceAccounts, RBAC, NetworkPolicies, Istio policies,
-Gateway resources, Gateway API CRDs, CNPG + PostgreSQL Clusters, Dapr, KEDA +
-HTTP Add-on, Authentik workloads, NGINX Gateway Fabric, ARC runner scale sets,
-monitoring workloads, and worker node utilities — lives in `deploy/argocd/` and
-is reconciled by Argo CD with Terraform override injection.
+application workloads, app CNPG PostgreSQL clusters (`assistant-postgres`,
+`litellm-postgres`), ServiceAccounts, RBAC, NetworkPolicies, Istio policies,
+Gateway resources, Gateway API CRDs, Dapr, KEDA + HTTP Add-on, NGINX Gateway
+Fabric, monitoring workloads, and worker node utilities — lives in
+`deploy/argocd/` and is reconciled by Argo CD with Terraform override injection.
 
 Each Argo Application reads one manifest directory or Helm chart + Git values
 file on the release branch. Owner releases from `feature/*` use GitHub's `stage`

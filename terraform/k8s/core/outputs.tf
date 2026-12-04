@@ -7,7 +7,7 @@ output "registry_server" {
 }
 
 output "runner_label" {
-  value = var.runner_name
+  value = helm_release.runner_scale_set.name
 }
 
 output "grafana_url" {
@@ -21,9 +21,6 @@ output "manifest_inputs" {
     promtail_config_hash     = sha256(kubernetes_config_map_v1.promtail_config.data["promtail.yaml"])
     prometheus_config_hash   = sha256(kubernetes_config_map_v1.prometheus_config.data["prometheus.yml"])
     metrics_retention_days   = var.metrics_retention_days
-    runner_namespace         = var.runner_namespace
-    runner_name              = var.runner_name
-    runner_repository_url    = var.runner_repository_url
     database_ingress         = var.network_policy_ingress_databases
     database_egress          = var.network_policy_egress_databases
   }

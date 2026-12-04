@@ -23,6 +23,21 @@ ALLOWED_NON_K8S_PREFIXES = (
     "tls_",
 )
 
+ALLOWED_CORE_STACK_RESOURCES = {
+    "terraform/k8s/core": {
+        ("helm_release", "authentik_powerlifting"),
+        ("helm_release", "cnpg"),
+        ("helm_release", "runner_controller"),
+        ("helm_release", "runner_scale_set"),
+        ("kubectl_manifest", "authentik_postgres"),
+        ("kubernetes_job_v1", "authentik_powerlifting_bootstrap_token"),
+    },
+    "terraform/k8s/perms": {
+        ("kubernetes_service_account_v1", "runner"),
+        ("kubernetes_cluster_role_binding_v1", "runner_cluster"),
+    },
+}
+
 NON_CORE_STACKS = [
     ROOT / "terraform/k8s/core",
     ROOT / "terraform/k8s/perms",
@@ -33,6 +48,7 @@ NON_CORE_STACKS = [
 ]
 
 ALLOWED_CORE_HELM_RELEASES = {
+    "core": {"authentik_powerlifting", "cnpg", "runner_controller", "runner_scale_set"},
     "mesh": {"base", "istiod", "cni", "ztunnel"},
     "argocd": {"argocd", "argocd_image_updater"},
 }
@@ -47,18 +63,22 @@ def stack_resources(directory: pathlib.Path) -> list[tuple[str, str, str]]:
 
 
 class ArgoCdBoundaryTests(unittest.TestCase):
-    def test_only_secrets_configs_pvcs_namespaces_and_external_apis_in_non_core_stacks(self) -> None:
+    def test_only_core_services_secrets_configs_pvcs_namespaces_and_external_apis_in_terraform(self) -> None:
         violations: list[str] = []
         for stack in NON_CORE_STACKS:
+            rel = str(stack.relative_to(ROOT))
+            allowed_extra = ALLOWED_CORE_STACK_RESOURCES.get(rel, set())
             for filename, rtype, rname in stack_resources(stack):
                 if rtype in ALLOWED_NON_CORE_K8S_TYPES:
                     continue
                 if rtype.startswith(ALLOWED_NON_K8S_PREFIXES):
                     continue
-                violations.append(f"{stack.relative_to(ROOT)}/{filename}: {rtype}.{rname}")
+                if (rtype, rname) in allowed_extra:
+                    continue
+                violations.append(f"{rel}/{filename}: {rtype}.{rname}")
         self.assertEqual(violations, [], "Non-core Kubernetes resources found in Terraform:\n" + "\n".join(violations))
 
-    def test_only_istio_and_argocd_helm_releases_in_terraform(self) -> None:
+    def test_only_core_helm_releases_in_terraform(self) -> None:
         for stack_name, allowed_names in ALLOWED_CORE_HELM_RELEASES.items():
             stack = ROOT / "terraform/k8s" / stack_name
             helm_names = {rname for _, rtype, rname in stack_resources(stack) if rtype == "helm_release"}
@@ -69,10 +89,7 @@ class ArgoCdBoundaryTests(unittest.TestCase):
         block = re.search(r"platform_helm_apps\s*=\s*\{(.*?)\n  \}", platform_tf, re.DOTALL)
         self.assertIsNotNone(block)
         apps = re.findall(r"^\s{4}([a-z0-9-]+)\s*=\s*\{", block.group(1), re.MULTILINE)
-        self.assertEqual(
-            set(apps),
-            {"gateway", "cnpg", "dapr", "keda", "keda-http", "authentik", "arc", "runner"},
-        )
+        self.assertEqual(set(apps), {"gateway", "dapr", "keda", "keda-http"})
         for app in apps:
             values_file = ROOT / "deploy/argocd/platform" / app / "values.yaml"
             self.assertTrue(values_file.is_file(), f"Missing {values_file}")

@@ -57,9 +57,6 @@ variable "core_inputs" {
     promtail_config_hash     = string
     prometheus_config_hash   = string
     metrics_retention_days   = number
-    runner_namespace         = string
-    runner_name              = string
-    runner_repository_url    = string
     database_ingress         = set(string)
     database_egress          = set(string)
   })

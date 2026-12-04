@@ -1,27 +1,6 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: authentik-postgres
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
-    argocd.argoproj.io/sync-wave: '-2'
-spec:
-  instances: 2
-  primaryUpdateStrategy: unsupervised
-  storage:
-    storageClass: postgres-local-path
-    size: 10Gi
-  bootstrap:
-    initdb:
-      database: authentik
-      owner: authentik
-      secret:
-        name: authentik-postgres-app
----
-apiVersion: postgresql.cnpg.io/v1
-kind: Cluster
-metadata:
   name: assistant-postgres
   namespace: powerlifting
   annotations:

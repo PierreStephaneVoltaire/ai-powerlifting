@@ -31,35 +31,11 @@ removed {
   lifecycle { destroy = false }
 }
 removed {
-  from = helm_release.cnpg
-  lifecycle { destroy = false }
-}
-removed {
-  from = kubectl_manifest.authentik_postgres
-  lifecycle { destroy = false }
-}
-removed {
   from = kubectl_manifest.assistant_postgres
   lifecycle { destroy = false }
 }
 removed {
   from = kubectl_manifest.litellm_postgres
-  lifecycle { destroy = false }
-}
-removed {
-  from = helm_release.authentik_powerlifting
-  lifecycle { destroy = false }
-}
-removed {
-  from = kubernetes_job_v1.authentik_powerlifting_bootstrap_token
-  lifecycle { destroy = false }
-}
-removed {
-  from = helm_release.runner_controller
-  lifecycle { destroy = false }
-}
-removed {
-  from = helm_release.runner_scale_set
   lifecycle { destroy = false }
 }
 removed {

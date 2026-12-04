@@ -20,12 +20,6 @@ resource "helm_release" "argocd" {
           type      = "helm"
           enableOCI = "true"
         }
-        arc-charts = {
-          name      = "arc-charts"
-          url       = "ghcr.io/actions/actions-runner-controller-charts"
-          type      = "helm"
-          enableOCI = "true"
-        }
       }
       cm = {
         url                                  = "https://${var.argocd_domain}"
