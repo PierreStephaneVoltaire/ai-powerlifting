@@ -64,9 +64,24 @@ spec:
         spec:
           serviceAccountName: ecr-refresher
           restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
           containers:
           - name: refresher
             image: public.ecr.aws/aws-cli/aws-cli:2.37.0
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 65532
+              runAsGroup: 65532
+              seccompProfile:
+                type: RuntimeDefault
             command:
             - /bin/sh
             - -c
@@ -94,6 +109,8 @@ spec:
             - name: aws
               mountPath: /secrets/aws
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
           volumes:
           - name: aws
             projected:
@@ -102,3 +119,5 @@ spec:
                   audience: sts.amazonaws.com
                   expirationSeconds: 3600
                   path: web-identity-token
+          - name: tmp
+            emptyDir: {}

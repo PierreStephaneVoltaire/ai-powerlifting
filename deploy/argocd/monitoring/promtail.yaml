@@ -17,7 +17,6 @@ rules:
   - ''
   resources:
   - nodes
-  - nodes/proxy
   - services
   - endpoints
   - pods
@@ -60,6 +59,9 @@ spec:
         promtail-config-hash: nolift:private:promtail_config_hash
     spec:
       serviceAccountName: promtail
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       tolerations:
       - effect: NoSchedule
         operator: Exists
@@ -82,8 +84,15 @@ spec:
         args:
         - -config.file=/etc/promtail/promtail.yaml
         securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
           runAsUser: 0
           runAsGroup: 0
+          seccompProfile:
+            type: RuntimeDefault
         ports:
         - containerPort: 9080
           name: http

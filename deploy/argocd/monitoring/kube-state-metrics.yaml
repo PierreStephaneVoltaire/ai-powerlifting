@@ -153,9 +153,26 @@ spec:
         app: kube-state-metrics
     spec:
       serviceAccountName: kube-state-metrics
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: kube-state-metrics
         image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.12.0
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 65534
+          runAsGroup: 65534
+          seccompProfile:
+            type: RuntimeDefault
         args:
         - --resources=configmaps,endpoints,limitranges,namespaces,nodes,persistentvolumeclaims,persistentvolumes,pods,replicationcontrollers,resourcequotas,serviceaccounts,services,mutatingwebhookconfigurations,validatingwebhookconfigurations,daemonsets,deployments,replicasets,statefulsets,horizontalpodautoscalers,cronjobs,jobs,certificatesigningrequests,leases,endpointslices,ingressclasses,ingresses,networkpolicies,poddisruptionbudgets,clusterrolebindings,clusterroles,rolebindings,roles,storageclasses,volumeattachments
         ports:

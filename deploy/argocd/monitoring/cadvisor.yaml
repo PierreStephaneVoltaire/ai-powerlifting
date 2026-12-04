@@ -24,6 +24,9 @@ spec:
     spec:
       serviceAccountName: cadvisor
       hostPID: true
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       tolerations:
       - effect: NoSchedule
         operator: Exists
@@ -56,6 +59,9 @@ spec:
           protocol: TCP
         securityContext:
           privileged: true
+          readOnlyRootFilesystem: true
+          seccompProfile:
+            type: RuntimeDefault
         volumeMounts:
         - name: rootfs
           mountPath: /rootfs

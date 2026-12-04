@@ -5,6 +5,8 @@ metadata:
   namespace: powerlifting
   labels:
     app: authentik
+  annotations:
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
 spec:
   backoffLimit: 4
   template:
@@ -13,13 +15,30 @@ spec:
         app: authentik
     spec:
       restartPolicy: Never
-      automountServiceAccountToken: true
+      automountServiceAccountToken: false
       enableServiceLinks: true
       shareProcessNamespace: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: bootstrap
         image: ghcr.io/goauthentik/server:2026.5.3
         imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault
         command:
         - python
         - /manage.py
@@ -59,3 +78,9 @@ spec:
         - secretRef:
             name: authentik-env
             optional: false
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

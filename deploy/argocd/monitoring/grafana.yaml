@@ -20,6 +20,11 @@ spec:
     spec:
       securityContext:
         fsGroup: 472
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        seccompProfile:
+          type: RuntimeDefault
       volumes:
       - name: datasources
         configMap:
@@ -30,9 +35,22 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: grafana-data
+      - name: tmp
+        emptyDir: {}
       containers:
       - name: grafana
         image: grafana/grafana:11.0.0
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 472
+          runAsGroup: 472
+          seccompProfile:
+            type: RuntimeDefault
         ports:
         - containerPort: 3000
           name: http
@@ -55,6 +73,8 @@ spec:
           readOnly: true
         - name: data
           mountPath: /var/lib/grafana
+        - name: tmp
+          mountPath: /tmp
         resources:
           limits:
             memory: 256Mi
