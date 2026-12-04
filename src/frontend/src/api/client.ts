@@ -1,5 +1,6 @@
 import axios from 'axios'
 import api from './http'
+import { pollJobResult } from './jobs'
 import {
   cachedGet,
   invalidateDomain,
@@ -633,9 +634,13 @@ export async function deleteTemplate(sk: string): Promise<{ status: 'deleted'; s
   return res.data
 }
 
-export async function evaluateTemplate(sk: string, context: string): Promise<AiTemplateEvaluation> {
-  const res = await api.post(templatePath(sk, '/evaluate'), { context })
-  return res.data
+export async function evaluateTemplate(sk: string, context: string, signal?: AbortSignal): Promise<AiTemplateEvaluation> {
+  const res = await api.post<AiTemplateEvaluation | { job_id: string; status: string }>(templatePath(sk, '/evaluate'), { context }, { signal })
+  const data = res.data
+  if (data && typeof data === 'object' && 'job_id' in data && typeof data.job_id === 'string') {
+    return pollJobResult<AiTemplateEvaluation>(data.job_id, { signal })
+  }
+  return data as AiTemplateEvaluation
 }
 
 export async function applyTemplate(sk: string, body: {
