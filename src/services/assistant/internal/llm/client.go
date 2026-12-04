@@ -7,13 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 )
 
-const (
-	chatTimeout  = 10 * time.Minute
-	maxBodyBytes = 8 << 20
-)
+const maxBodyBytes = 8 << 20
 
 type FunctionCall struct {
 	Name      string `json:"name"`
@@ -121,7 +117,7 @@ type Client struct {
 }
 
 func New(baseURL, apiKey string) *Client {
-	return &Client{BaseURL: baseURL, APIKey: apiKey, HTTP: &http.Client{Timeout: chatTimeout}}
+	return &Client{BaseURL: baseURL, APIKey: apiKey, HTTP: &http.Client{}}
 }
 
 func (c *Client) post(ctx context.Context, path string, payload any, meta Metadata, private bool, out any) error {
