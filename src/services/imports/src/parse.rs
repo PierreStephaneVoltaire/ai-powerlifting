@@ -112,15 +112,163 @@ fn value(cell: &Data) -> Value {
     }
 }
 
+fn has_uncached_formulas<R: std::io::Read + std::io::Seek>(
+    workbook: &mut calamine::Sheets<R>,
+    names: &[String],
+) -> bool {
+    for name in names {
+        let Ok(formulas) = workbook.worksheet_formula(name) else {
+            continue;
+        };
+        if formulas.is_empty() {
+            continue;
+        }
+        let Ok(values) = workbook.worksheet_range(name) else {
+            return true;
+        };
+        for (row, col, formula) in formulas.used_cells() {
+            if formula.trim().is_empty() {
+                continue;
+            }
+            let abs_row = formulas.start().map_or(row as u32, |(sr, _)| sr + row as u32);
+            let abs_col = formulas.start().map_or(col as u32, |(_, sc)| sc + col as u32);
+            match values.get_value((abs_row, abs_col)) {
+                None | Some(Data::Empty) => return true,
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+fn normalize_xlsx_for_eval(bytes: &[u8]) -> Result<Vec<u8>> {
+    let mut reader = zip::ZipArchive::new(Cursor::new(bytes))?;
+    let empty_cell = Regex::new(r"<(?:[a-zA-Z0-9_]+:)?c\b[^>]*?(?:/>|>\s*</(?:[a-zA-Z0-9_]+:)?c>)")?;
+    let mut out = Cursor::new(Vec::with_capacity(bytes.len()));
+    {
+        let mut writer = zip::ZipWriter::new(&mut out);
+        for index in 0..reader.len() {
+            let mut entry = reader.by_index(index)?;
+            let name = entry.name()?.into_owned();
+            if entry.is_dir() {
+                continue;
+            }
+            let mut content = Vec::with_capacity(entry.size() as usize);
+            std::io::Read::read_to_end(&mut entry, &mut content)?;
+            if name.starts_with("xl/worksheets/_rels/") && name.ends_with(".rels") {
+                if let Ok(text) = String::from_utf8(content.clone()) {
+                    content = text.replace("Target=\"/xl/", "Target=\"../").into_bytes();
+                }
+            } else if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
+                if let Ok(text) = String::from_utf8(content.clone()) {
+                    content = empty_cell.replace_all(&text, "").into_owned().into_bytes();
+                }
+            }
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            writer.start_file(&name, options)?;
+            std::io::Write::write_all(&mut writer, &content)?;
+        }
+        writer.finish()?;
+    }
+    Ok(out.into_inner())
+}
+
+fn evaluate_model(bytes: &[u8]) -> Result<ironcalc::base::Model<'static>> {
+    let normalized = normalize_xlsx_for_eval(bytes).unwrap_or_else(|_| bytes.to_vec());
+    let wb = ironcalc::import::load_from_xlsx_bytes(&normalized, "import", "en", "UTC")?;
+    let mut model = ironcalc::base::Model::from_workbook(wb, "en")
+        .map_err(|err| format!("workbook evaluation failed: {err}"))?;
+    model.evaluate();
+    Ok(model)
+}
+
+fn is_date_format(fmt: &str) -> bool {
+    let lower = fmt.to_ascii_lowercase();
+    (lower.contains("yy") || lower.contains("dd") || lower.contains("mm"))
+        && !lower.contains('#')
+        && !lower.contains("0.0")
+}
+
+fn evaluated_cell(model: &ironcalc::base::Model<'_>, sheet_index: u32, row: i32, col: i32) -> Data {
+    match model.get_cell_value_by_index(sheet_index, row, col) {
+        Ok(ironcalc::base::cell::CellValue::String(text)) if !text.is_empty() => Data::String(text),
+        Ok(ironcalc::base::cell::CellValue::Number(n)) => {
+            if model
+                .get_style_for_cell(sheet_index, row, col)
+                .is_ok_and(|style| is_date_format(&style.num_fmt))
+            {
+                Data::DateTime(calamine::ExcelDateTime::new(
+                    n,
+                    calamine::ExcelDateTimeType::DateTime,
+                    false,
+                ))
+            } else {
+                Data::Float(n)
+            }
+        }
+        Ok(ironcalc::base::cell::CellValue::Boolean(b)) => Data::Bool(b),
+        _ => Data::Empty,
+    }
+}
+
+fn sheet_grid<R: std::io::Read + std::io::Seek>(
+    workbook: &mut calamine::Sheets<R>,
+    name: &str,
+    sheet_index: u32,
+    model: Option<&ironcalc::base::Model<'_>>,
+) -> Result<Vec<Vec<Data>>> {
+    let values = workbook.worksheet_range(name)?;
+    let formulas = model.and_then(|_| workbook.worksheet_formula(name).ok());
+    let Some((model, formulas)) = model.zip(formulas.as_ref()).filter(|(_, f)| !f.is_empty()) else {
+        return Ok(values.rows().map(|r| r.to_vec()).collect());
+    };
+    let (v_sr, v_sc) = values.start().unwrap_or((0, 0));
+    let (v_er, v_ec) = values.end().unwrap_or((0, 0));
+    let (f_sr, f_sc) = formulas.start().unwrap_or((v_sr, v_sc));
+    let (f_er, f_ec) = formulas.end().unwrap_or((v_er, v_ec));
+    let start_row = v_sr.min(f_sr);
+    let start_col = v_sc.min(f_sc);
+    let end_row = v_er.max(f_er);
+    let end_col = v_ec.max(f_ec);
+    let height = (end_row - start_row + 1) as usize;
+    let width = (end_col - start_col + 1) as usize;
+    let mut grid = vec![vec![Data::Empty; width]; height];
+    for (r, c, cell) in values.used_cells() {
+        let abs_r = v_sr + r as u32;
+        let abs_c = v_sc + c as u32;
+        grid[(abs_r - start_row) as usize][(abs_c - start_col) as usize] = cell.clone();
+    }
+    for (r, c, formula) in formulas.used_cells() {
+        if formula.trim().is_empty() {
+            continue;
+        }
+        let abs_r = f_sr + r as u32;
+        let abs_c = f_sc + c as u32;
+        let slot = &mut grid[(abs_r - start_row) as usize][(abs_c - start_col) as usize];
+        if matches!(slot, Data::Empty) {
+            *slot = evaluated_cell(model, sheet_index, (abs_r + 1) as i32, (abs_c + 1) as i32);
+        }
+    }
+    Ok(grid)
+}
+
 fn workbook(bytes: &[u8], template: bool) -> Result<(Vec<Value>, BTreeMap<String, Vec<String>>)> {
     let mut workbook = open_workbook_auto_from_rs(Cursor::new(bytes))?;
     let names = workbook.sheet_names().to_vec();
+    let model = if has_uncached_formulas(&mut workbook, &names) {
+        std::panic::catch_unwind(|| evaluate_model(bytes))
+            .ok()
+            .and_then(std::result::Result::ok)
+    } else {
+        None
+    };
     let week_pattern = Regex::new(r"(?i)\bweek\s*#?\s*(\d+)\b")?;
     let mut rows = Vec::new();
     let mut headings = BTreeMap::new();
-    for name in names {
-        let range = workbook.worksheet_range(&name)?;
-        let sheet: Vec<&[Data]> = range.rows().collect();
+    for (sheet_index, name) in names.into_iter().enumerate() {
+        let grid = sheet_grid(&mut workbook, &name, sheet_index as u32, model.as_ref())?;
+        let sheet: Vec<&[Data]> = grid.iter().map(Vec::as_slice).collect();
         if sheet.len() < 2 {
             continue;
         }
@@ -248,7 +396,7 @@ fn workbook(bytes: &[u8], template: bool) -> Result<(Vec<Value>, BTreeMap<String
                 {
                     continue;
                 }
-                has_data |= !cell.is_null();
+                has_data |= !cell.is_null() && cell.as_str().is_none_or(|s| !s.trim().is_empty());
                 row.insert(headers[index].clone(), cell);
             }
             if template && row.contains_key("day") {
@@ -348,5 +496,60 @@ mod tests {
         assert_eq!(result.rows[0]["exercise"], "Squat");
         assert_eq!(result.rows[1]["exercise"], "Bench");
         assert_eq!(result.rows[1]["day"], "Monday");
+    }
+
+    #[test]
+    fn evaluates_uncached_xlsx_formulas_and_empty_numeric_cells() {
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut z = zip::ZipWriter::new(&mut buf);
+            let opts = zip::write::SimpleFileOptions::default();
+            let files: &[(&str, &str)] = &[
+                (
+                    "[Content_Types].xml",
+                    r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>"#,
+                ),
+                (
+                    "_rels/.rels",
+                    r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#,
+                ),
+                (
+                    "xl/workbook.xml",
+                    r#"<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Block" sheetId="1" r:id="rId1"/><sheet name="Week 1" sheetId="2" r:id="rId2"/></sheets></workbook>"#,
+                ),
+                (
+                    "xl/_rels/workbook.xml.rels",
+                    r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#,
+                ),
+                (
+                    "xl/styles.xml",
+                    r#"<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"#,
+                ),
+                (
+                    "xl/worksheets/sheet1.xml",
+                    r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Sat</t></is></c><c r="B1" t="n"><v>212.5</v></c><c r="C1" t="inlineStr"><is><t>AMRAP</t></is></c><c r="D1" t="n"></c></row></sheetData></worksheet>"#,
+                ),
+                (
+                    "xl/worksheets/sheet2.xml",
+                    r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>day</t></is></c><c r="B1" t="inlineStr"><is><t>lift</t></is></c><c r="C1" t="inlineStr"><is><t>weight (kg)</t></is></c><c r="D1" t="inlineStr"><is><t>reps</t></is></c></row><row r="2"><c r="A2"><f>Block!A1</f></c><c r="B2"><f>IF(C2="","","Squat")</f></c><c r="C2"><f>Block!B1</f></c><c r="D2"><f>IF(Block!D1&lt;&gt;"",6,Block!C1)</f></c></row></sheetData></worksheet>"#,
+                ),
+            ];
+            for (path, body) in files {
+                z.start_file(*path, opts).unwrap();
+                std::io::Write::write_all(&mut z, body.as_bytes()).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        let encoded = STANDARD.encode(buf.into_inner());
+        let result = extract(&encoded, "peaking.xlsx", true).unwrap();
+        let week_row = result
+            .rows
+            .iter()
+            .find(|r| r.get("_sheet").and_then(Value::as_str) == Some("Week 1"))
+            .expect("Week 1 row");
+        assert_eq!(week_row["day"], "Sat");
+        assert_eq!(week_row["lift"], "Squat");
+        assert_eq!(week_row["weight (kg)"], 212.5);
+        assert_eq!(week_row["reps"], "AMRAP");
     }
 }
