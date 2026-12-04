@@ -74,13 +74,13 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
+        runAsUser: 65532
+        runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       containers:
       - name: otel-collector
-        image: otel/opentelemetry-collector-contrib:0.120.0
+        image: cgr.dev/chainguard/opentelemetry-collector-contrib:latest
         args:
         - --config=/etc/otelcol/config.yaml
         securityContext:
