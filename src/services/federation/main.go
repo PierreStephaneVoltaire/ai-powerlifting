@@ -1,6 +1,7 @@
 package main
 
 import (
+	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -22,7 +23,12 @@ import (
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log, shutdownOTel, otelErr := plotel.Setup(context.Background(), "pl-federation", slog.LevelInfo)
+	if otelErr != nil {
+		slog.Error("otel setup", "error", otelErr)
+		os.Exit(1)
+	}
+	defer func() { _ = shutdownOTel(context.Background()) }()
 	registry, err := contract.Load()
 	if err != nil {
 		log.Error("load operations", "error", err)
@@ -66,7 +72,7 @@ func main() {
 		masterTable = "if-powerlifting-master-federations"
 	}
 	svc := service.New(registry, auth.NewAccess(strings.TrimRight(profile, "/")), store.Store{DB: dynamodb.NewFromConfig(awsCfg), Table: table, MasterTable: masterTable}, store.Valkey{Client: client}, log)
-	server := &http.Server{Addr: ":" + port, Handler: serve.Handler(svc, log), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: ":" + port, Handler: plotel.WrapHandler(serve.Handler(svc, log), "pl-federation", log), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	failures := make(chan error, 1)

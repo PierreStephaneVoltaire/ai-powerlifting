@@ -14,19 +14,16 @@ use pl_analytics::source::fixture::FixtureSource;
 use pl_analytics::{grpc, http};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tracing_subscriber::EnvFilter;
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt()
-        .json()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-            EnvFilter::new("info,aws_config=warn,aws_smithy_runtime=warn,aws_sdk_dynamodb=warn,aws_sdk_s3=warn")
-        }))
-        .init();
+    let otel = pl_otel::init(
+        "pl-analytics",
+        "info,aws_config=warn,aws_smithy_runtime=warn,aws_sdk_dynamodb=warn,aws_sdk_s3=warn",
+    );
     let config = Config::from_env();
     let source: Arc<dyn Source> = match config.source {
         SourceKind::Dynamo => {
@@ -74,6 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     axum::serve(listener, http::router(service))
         .with_graceful_shutdown(shutdown())
         .await?;
+    otel.shutdown();
     Ok(())
 }
 

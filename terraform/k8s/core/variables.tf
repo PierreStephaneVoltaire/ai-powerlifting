@@ -131,3 +131,8 @@ variable "workout_videos_table" {
   type    = string
   default = "workout-Videos"
 }
+
+variable "tempo_storage_gb" {
+  type    = number
+  default = 5
+}

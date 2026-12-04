@@ -1,6 +1,7 @@
 package main
 
 import (
+	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
@@ -18,7 +19,12 @@ import (
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log, shutdownOTel, otelErr := plotel.Setup(context.Background(), "pl-calculations", slog.LevelInfo)
+	if otelErr != nil {
+		slog.Error("otel setup", "error", otelErr)
+		os.Exit(1)
+	}
+	defer func() { _ = shutdownOTel(context.Background()) }()
 	registry, err := contract.Load()
 	if err != nil {
 		log.Error("load operations", "error", err)
@@ -32,7 +38,7 @@ func main() {
 	if port == "" {
 		port = "8000"
 	}
-	server := &http.Server{Addr: ":" + port, Handler: serve.Handler(service.New(registry, auth.NewAccess(strings.TrimRight(profile, "/"))), log), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: ":" + port, Handler: plotel.WrapHandler(serve.Handler(service.New(registry, auth.NewAccess(strings.TrimRight(profile, "/"))), log), "pl-calculations", log), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	failures := make(chan error, 1)

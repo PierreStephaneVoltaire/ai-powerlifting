@@ -13,6 +13,7 @@ axum = { version = "0.8.9", features = ["json"] }
 hex = "0.4.3"
 jsonschema = "0.61.1"
 mimalloc = "0.1.52"
+pl-otel = { path = "../otel-rs" }
 polars = { version = "=0.53.0", default-features = false, features = ["lazy", "new_streaming", "parquet", "csv", "dtype-categorical", "strings", "temporal"] }
 redis = { version = "1.8.1", features = ["tokio-comp", "connection-manager"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }

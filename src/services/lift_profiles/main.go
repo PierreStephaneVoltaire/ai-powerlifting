@@ -1,6 +1,7 @@
 package main
 
 import (
+	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
@@ -68,7 +69,7 @@ func run() error {
 			"muscle_group_estimate":          service.ExerciseEstimate(defs, programs, true),
 		},
 	}
-	server := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: serve.New(&serve.API{Service: svc, Domain: contract.Domain}), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: plotel.WrapHandler(serve.New(&serve.API{Service: svc, Domain: contract.Domain}), "pl-lift-profiles", slog.Default()), ReadHeaderTimeout: 10 * time.Second}
 	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	errorsCh := make(chan error, 1)
@@ -86,7 +87,12 @@ func run() error {
 }
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	_, shutdownOTel, otelErr := plotel.Setup(context.Background(), "pl-lift-profiles", slog.LevelInfo)
+	if otelErr != nil {
+		slog.Error("otel setup", "error", otelErr)
+		os.Exit(1)
+	}
+	defer func() { _ = shutdownOTel(context.Background()) }()
 	if err := run(); err != nil {
 		slog.Error("service stopped", "error", err)
 		os.Exit(1)

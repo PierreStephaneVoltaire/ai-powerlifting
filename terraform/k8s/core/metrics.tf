@@ -63,6 +63,10 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:9090']
 
+  - job_name: 'otel-collector'
+    static_configs:
+      - targets: ['otel-collector.${kubernetes_namespace_v1.monitoring.metadata[0].name}.svc.cluster.local:8889']
+
   - job_name: 'nginx-gateway'
     kubernetes_sd_configs:
       - role: pod

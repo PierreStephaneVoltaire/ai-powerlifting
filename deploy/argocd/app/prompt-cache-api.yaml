@@ -41,6 +41,12 @@ spec:
       - env:
         - name: PORT
           value: '8000'
+        - name: OTEL_SERVICE_NAME
+          value: pl-prompt-cache-api
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.monitoring.svc.cluster.local:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
         - name: VALKEY_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: PROMPT_CACHE_MCP_URL

@@ -1,6 +1,7 @@
 package main
 
 import (
+	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
@@ -26,9 +27,12 @@ const shutdownGrace = 20 * time.Second
 
 func main() {
 	cfg := config.Load()
-	var level slog.Level
-	_ = level.UnmarshalText([]byte(cfg.LogLevel))
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+	log, shutdownOTel, otelErr := plotel.Setup(context.Background(), "pl-competition", plotel.ParseLevel(cfg.LogLevel))
+	if otelErr != nil {
+		slog.Error("otel setup", "error", otelErr)
+		os.Exit(1)
+	}
+	defer func() { _ = shutdownOTel(context.Background()) }()
 	if err := run(cfg, log); err != nil {
 		log.Error("fatal", "error", err)
 		os.Exit(1)
@@ -67,7 +71,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 
-	server := &http.Server{Addr: cfg.HTTPAddr, Handler: serve.Handler(svc, log), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: cfg.HTTPAddr, Handler: plotel.WrapHandler(serve.Handler(svc, log), "pl-competition", log), ReadHeaderTimeout: 10 * time.Second}
 	failures := make(chan error, 1)
 	go func() { failures <- server.ListenAndServe() }()
 	log.Info("started", "http", cfg.HTTPAddr)

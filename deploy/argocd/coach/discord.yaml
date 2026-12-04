@@ -44,6 +44,12 @@ spec:
       - env:
         - name: ASSISTANT_URL
           value: http://pl-assistant.powerlifting.svc.cluster.local:8000
+        - name: OTEL_SERVICE_NAME
+          value: pl-coach-discord
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.monitoring.svc.cluster.local:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
         - name: POWERLIFTING_WAKE_URL
           value: http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/__wake
         - name: DISCORD_OPERATOR_ID

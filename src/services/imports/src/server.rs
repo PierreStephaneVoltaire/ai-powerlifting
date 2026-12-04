@@ -647,6 +647,7 @@ pub fn router(service: Arc<Service>) -> Router {
         .route("/executions/{id}", post(resume))
         .route("/mcp", post(mcp))
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
+        .layer(axum::middleware::from_fn(pl_otel::http_middleware))
         .with_state(service)
 }
 async fn health() -> Json<Value> {

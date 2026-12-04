@@ -1,6 +1,7 @@
 package main
 
 import (
+	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
@@ -33,7 +34,12 @@ func env(key, fallback string) string {
 	return fallback
 }
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log, shutdownOTel, otelErr := plotel.Setup(context.Background(), "pl-templates", slog.LevelInfo)
+	if otelErr != nil {
+		slog.Error("otel setup", "error", otelErr)
+		os.Exit(1)
+	}
+	defer func() { _ = shutdownOTel(context.Background()) }()
 	registry, err := contract.Load()
 	if err != nil {
 		log.Error("load operations", "error", err)
@@ -59,7 +65,7 @@ func main() {
 	}
 	backend := store.Repository{Client: dynamodb.NewFromConfig(cfg), Table: env("IF_TEMPLATES_TABLE_NAME", "if-health-templates"), HealthTable: env("IF_HEALTH_TABLE_NAME", "if-health"), GlossaryTable: glossaryTable, SessionsTable: env("IF_SESSIONS_TABLE_NAME", "if-sessions")}
 	svc := &service.Service{Domain: domain.Client{URLTemplate: env("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}:8000")}, Sources: backend, Registry: registry, Access: auth.NewAccess(strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/")), Library: library.Library{Backend: backend, Partition: env("IF_TEMPLATES_LIBRARY_PK", "template_library")}, Claims: backend, Coach: coach.HTTP{URL: env("IF_API_URL", "http://pl-assistant:8000"), Client: &http.Client{Timeout: 40 * time.Second}}, Executions: execution.New(cache.Prompts{Versions: cache.Versions{Client: cacheClient}, URL: env("PROMPT_CACHE_URL", "http://pl-prompt-cache-api:8000")})}
-	server := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: serve.Handler(svc, log), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: plotel.WrapHandler(serve.Handler(svc, log), "pl-templates", log), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	failures := make(chan error, 1)

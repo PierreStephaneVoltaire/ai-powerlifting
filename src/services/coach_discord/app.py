@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 from services.runtime.mesh import BACKEND_ACCOUNT, caller, is_account
+from services.runtime.otel import configure_otel
 
 from .assistant_client import AssistantClient
 from .gateway import Gateway, Relay
@@ -60,6 +61,7 @@ def create_app(store: RegistrationStore | None = None, assistant: AssistantClien
         await state["gateway"].close()
 
     app = FastAPI(title="Powerlifting assistant Discord relay", lifespan=lifespan)
+    configure_otel(app, "pl-coach-discord")
 
     def authorized(x_pl_source_principal: str = Header(default="")) -> None:
         if not is_account(caller(x_pl_source_principal), BACKEND_ACCOUNT):

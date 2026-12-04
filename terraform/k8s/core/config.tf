@@ -35,5 +35,7 @@ resource "kubernetes_config_map_v1" "app" {
     MEDIA_SIGNING_KEY_PAIR_ID              = nonsensitive(data.aws_ssm_parameter.media_signing_key_pair_id.value)
     MEDIA_VIDEO_URL_TTL_HOURS              = "72"
     VALKEY_URL                             = "redis://pl-valkey.${var.namespace}.svc.cluster.local:6379"
+    OTEL_EXPORTER_OTLP_ENDPOINT            = "http://otel-collector.${kubernetes_namespace_v1.monitoring.metadata[0].name}.svc.cluster.local:4318"
+    OTEL_EXPORTER_OTLP_PROTOCOL            = "http/protobuf"
   }
 }
