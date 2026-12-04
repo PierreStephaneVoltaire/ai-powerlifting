@@ -2,7 +2,9 @@ name: Build & Push Powerlifting Images
 
 on:
   push:
-    branches: ['**']
+    branches:
+      - master
+      - 'feature/**'
     paths:
       - "src/backend/**"
       - "src/frontend/**"
@@ -16,6 +18,7 @@ on:
       - "src/package-lock.json"
       - "src/tsconfig.json"
       - "scripts/image_tag.py"
+      - "scripts/ci_matrix.py"
       - "scripts/migrate_identity_pointers.py"
       - "scripts/verify_workload_identity.py"
       - "scripts/k3s-workload-identity*"
@@ -37,6 +40,10 @@ on:
         description: Build only frontend
         required: false
         default: "false"
+      services:
+        description: Comma-separated service image names to build (optional)
+        required: false
+        default: ""
       apply_terraform:
         description: Run terraform apply (workflow_dispatch only)
         required: false
@@ -66,6 +73,7 @@ jobs:
       backend: ${{ steps.result.outputs.backend }}
       frontend: ${{ steps.result.outputs.frontend }}
       services: ${{ steps.result.outputs.services }}
+      service_matrix: ${{ steps.result.outputs.service_matrix }}
       terraform: ${{ steps.result.outputs.terraform }}
       kubernetes: ${{ steps.result.outputs.kubernetes }}
       image_tag: ${{ steps.release.outputs.image_tag }}
@@ -118,29 +126,22 @@ jobs:
 
       - id: result
         shell: bash
+        env:
+          CHANGED: ${{ steps.filter.outputs.changes }}
+          EVENT_NAME: ${{ github.event_name }}
+          BACKEND_ONLY: ${{ inputs.backend_only }}
+          FRONTEND_ONLY: ${{ inputs.frontend_only }}
+          APPLY_TERRAFORM: ${{ inputs.apply_terraform }}
+          SERVICES_INPUT: ${{ inputs.services }}
         run: |
-          {
-            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-              echo "frontend=true"
-              if [ "${{ inputs.frontend_only }}" = "true" ] && [ "${{ inputs.backend_only }}" != "true" ] && [ "${{ inputs.apply_terraform }}" != "true" ]; then
-                echo "backend=false"
-                echo "services=false"
-                echo "terraform=false"
-                echo "kubernetes=false"
-              else
-                echo "backend=true"
-                echo "services=true"
-                echo "terraform=true"
-                echo "kubernetes=true"
-              fi
-            else
-              echo "backend=${{ steps.filter.outputs.backend }}"
-              echo "frontend=${{ steps.filter.outputs.frontend }}"
-              echo "services=${{ steps.filter.outputs.services }}"
-              echo "terraform=${{ steps.filter.outputs.terraform }}"
-              echo "kubernetes=${{ steps.filter.outputs.kubernetes }}"
-            fi
-          } >> "$GITHUB_OUTPUT"
+          python3 scripts/ci_matrix.py deploy \
+            --event "$EVENT_NAME" \
+            --changed "${CHANGED:-[]}" \
+            --backend-only "${BACKEND_ONLY:-false}" \
+            --frontend-only "${FRONTEND_ONLY:-false}" \
+            --apply-terraform "${APPLY_TERRAFORM:-false}" \
+            --services "${SERVICES_INPUT:-}" \
+            --github-output "$GITHUB_OUTPUT"
 
   build-backend:
     needs: [changes, terraform-apply]
@@ -179,6 +180,7 @@ jobs:
             powerlifting-backend.pkr.hcl
 
   build-services:
+    name: Build ${{ matrix.service.image || 'services' }}
     needs: [changes, terraform-apply]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: ubuntu-latest
@@ -188,52 +190,9 @@ jobs:
         && needs.terraform-apply.result != 'failure' && needs.terraform-apply.result != 'cancelled'
         && (needs.changes.outputs.live_release != 'true' || needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - image: powerlifting-services
-            repository: powerlifting-fns
-          - image: powerlifting-analytics
-            repository: powerlifting-analytics
-          - image: powerlifting-rankings
-            repository: powerlifting-rankings
-          - image: powerlifting-analytics-ai
-            repository: powerlifting-analytics-ai
-          - image: powerlifting-prompt-cache-api
-            repository: powerlifting-prompt-cache-api
-          - image: powerlifting-analytics-export
-            repository: powerlifting-analytics-export
-          - image: powerlifting-sessions
-            repository: powerlifting-sessions
-          - image: powerlifting-program
-            repository: powerlifting-program
-          - image: powerlifting-performance
-            repository: powerlifting-performance
-          - image: powerlifting-federation
-            repository: powerlifting-federation
-          - image: powerlifting-goals
-            repository: powerlifting-goals
-          - image: powerlifting-export
-            repository: powerlifting-export
-          - image: powerlifting-imports
-            repository: powerlifting-imports
-          - image: powerlifting-templates
-            repository: powerlifting-templates
-          - image: powerlifting-lift-profiles
-            repository: powerlifting-lift-profiles
-          - image: powerlifting-weight-log
-            repository: powerlifting-weight-log
-          - image: powerlifting-calculations
-            repository: powerlifting-calculations
-          - image: powerlifting-competition
-            repository: powerlifting-competition
-          - image: powerlifting-profile
-            repository: powerlifting-profile
-          - image: powerlifting-glossary
-            repository: powerlifting-glossary
-          - image: powerlifting-coach-discord
-            repository: powerlifting-coach-discord
-          - image: powerlifting-assistant
-            repository: powerlifting-assistant
+        service: ${{ fromJSON(needs.changes.outputs.service_matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -253,14 +212,14 @@ jobs:
           version: 1.13.x
 
       - working-directory: docker
-        run: packer init ${{ matrix.image }}.pkr.hcl
+        run: packer init ${{ matrix.service.image }}.pkr.hcl
 
       - working-directory: docker
         run: |
           packer build -color=false \
-            -var "image_repository=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO_PREFIX }}-${{ matrix.repository }}" \
+            -var "image_repository=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO_PREFIX }}-${{ matrix.service.repository }}" \
             -var "image_tag=${{ needs.changes.outputs.image_tag }}" \
-            ${{ matrix.image }}.pkr.hcl
+            ${{ matrix.service.image }}.pkr.hcl
 
   build-frontend:
     needs: [changes, terraform-apply]

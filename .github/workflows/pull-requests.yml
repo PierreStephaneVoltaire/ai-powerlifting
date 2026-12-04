@@ -10,14 +10,18 @@ on:
       - 'src/lambda/**'
       - 'docker/**'
       - 'terraform/**'
+      - 'deploy/argocd/**'
       - 'src/package.json'
       - 'src/package-lock.json'
       - 'src/tsconfig.json'
       - 'scripts/image_tag.py'
+      - 'scripts/ci_matrix.py'
+      - 'scripts/test_ci_matrix.py'
       - 'scripts/migrate_identity_pointers.py'
       - 'scripts/verify_workload_identity.py'
       - 'scripts/verify_network_canary.py'
       - 'scripts/test_verify_*.py'
+      - 'scripts/test_keda_scaling.py'
       - 'src/test-dependency-updates.mjs'
       - '.github/workflows/**'
       - '.github/image-filters.yml'
@@ -32,10 +36,14 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       images: ${{ steps.images.outputs.matrix }}
+      shared_go: ${{ steps.images.outputs.shared_go }}
       image_tag: ${{ steps.images.outputs.tag }}
+      backend_tests: ${{ steps.images.outputs.backend_tests }}
+      frontend_tests: ${{ steps.images.outputs.frontend_tests }}
       terraform: ${{ steps.filter.outputs.terraform }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
       node: ${{ steps.filter.outputs.node }}
+      ci: ${{ steps.filter.outputs.ci }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -44,54 +52,66 @@ jobs:
           filters: .github/image-filters.yml
       - id: images
         env:
-          BACKEND: ${{ steps.filter.outputs.backend }}
-          FRONTEND: ${{ steps.filter.outputs.frontend }}
-          SERVICES: ${{ steps.filter.outputs.services }}
+          CHANGED: ${{ steps.filter.outputs.changes }}
           BRANCH: ${{ github.head_ref }}
         run: |
-          images=()
-          if [ "$BACKEND" = true ]; then images+=(powerlifting-backend); fi
-          if [ "$FRONTEND" = true ]; then images+=(powerlifting-frontend); fi
-          if [ "$SERVICES" = true ]; then images+=(powerlifting-services powerlifting-analytics powerlifting-rankings powerlifting-analytics-ai powerlifting-prompt-cache-api powerlifting-analytics-export powerlifting-sessions powerlifting-program powerlifting-performance powerlifting-federation powerlifting-goals powerlifting-export powerlifting-imports powerlifting-templates powerlifting-lift-profiles powerlifting-weight-log powerlifting-calculations powerlifting-competition powerlifting-profile powerlifting-glossary powerlifting-coach-discord powerlifting-assistant); fi
-          matrix="$(printf '%s\n' "${images[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')"
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "tag=$(python3 scripts/image_tag.py "$BRANCH")" >> "$GITHUB_OUTPUT"
+          python3 scripts/ci_matrix.py pr \
+            --changed "${CHANGED:-[]}" \
+            --branch "$BRANCH" \
+            --github-output "$GITHUB_OUTPUT"
 
   images:
+    name: Test & build ${{ matrix.target.image || 'images' }}
     needs: changes
     if: ${{ needs.changes.outputs.images != '[]' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        image: ${{ fromJSON(needs.changes.outputs.images) }}
+        target: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        if: ${{ contains(fromJSON('["powerlifting-analytics","powerlifting-imports","powerlifting-rankings"]'), matrix.image) }}
+        if: ${{ matrix.target.kind == 'rust' }}
       - name: Test Rust service
-        if: ${{ contains(fromJSON('["powerlifting-analytics","powerlifting-imports","powerlifting-rankings"]'), matrix.image) }}
+        if: ${{ matrix.target.kind == 'rust' }}
         env:
-          IMAGE: ${{ matrix.image }}
+          DIRECTORY: ${{ matrix.target.directory }}
           CARGO_PROFILE_TEST_DEBUG: '0'
           CARGO_INCREMENTAL: '0'
-        run: cd "src/services/${IMAGE#powerlifting-}" && cargo test --locked
+        run: cd "$DIRECTORY" && cargo test --locked
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        if: ${{ contains(fromJSON('["powerlifting-calculations","powerlifting-weight-log","powerlifting-goals","powerlifting-export","powerlifting-templates","powerlifting-lift-profiles","powerlifting-federation","powerlifting-performance","powerlifting-assistant"]'), matrix.image) }}
+        if: ${{ matrix.target.kind == 'go' }}
         with:
           go-version: '1.26'
-      - name: Test service
-        if: ${{ contains(fromJSON('["powerlifting-calculations","powerlifting-weight-log","powerlifting-goals","powerlifting-export","powerlifting-templates","powerlifting-lift-profiles","powerlifting-federation","powerlifting-performance","powerlifting-assistant"]'), matrix.image) }}
+      - name: Test Go service
+        if: ${{ matrix.target.kind == 'go' }}
         env:
-          IMAGE: ${{ matrix.image }}
+          DIRECTORY: ${{ matrix.target.directory }}
+        run: cd "$DIRECTORY" && go test ./...
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: ${{ matrix.target.kind == 'python' }}
+        with:
+          python-version: '3.12'
+      - name: Test Python service
+        if: ${{ matrix.target.kind == 'python' }}
+        env:
+          IMAGE: ${{ matrix.target.image }}
+          PYTHONPATH: src
+          AWS_DEFAULT_REGION: ca-central-1
         run: |
-          if [ "$IMAGE" = powerlifting-weight-log ]; then directory=weight_log; elif [ "$IMAGE" = powerlifting-lift-profiles ]; then directory=lift_profiles; else directory="${IMAGE#powerlifting-}"; fi
-          cd "src/services/$directory"
-          go test ./...
+          if [ "$IMAGE" = powerlifting-services ]; then
+            python -m pip install -q pytest -r src/services/runtime/requirements.txt
+            pytest src/services/runtime/tests src/services/videos/tests
+          elif [ "$IMAGE" = powerlifting-coach-discord ]; then
+            python -m pip install -q pytest -r src/services/coach_discord/requirements.txt
+            pytest src/services/coach_discord/tests
+          fi
 
       - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3
         with:
@@ -99,12 +119,31 @@ jobs:
       - working-directory: docker
         env:
           PACKER_GITHUB_API_TOKEN: ${{ github.token }}
-        run: packer init "${{ matrix.image }}.pkr.hcl"
+        run: packer init "${{ matrix.target.image }}.pkr.hcl"
       - working-directory: docker
         env:
-          IMAGE: ${{ matrix.image }}
+          IMAGE: ${{ matrix.target.image }}
           IMAGE_TAG: ${{ needs.changes.outputs.image_tag }}
         run: packer build -color=false -except=publish -var="image_repository=nolift-ci/$IMAGE" -var="image_tag=$IMAGE_TAG" "$IMAGE.pkr.hcl"
+
+  shared-go:
+    name: Test ${{ matrix.directory || 'shared Go' }}
+    needs: changes
+    if: ${{ needs.changes.outputs.shared_go != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: ${{ fromJSON(needs.changes.outputs.shared_go) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26'
+      - working-directory: ${{ matrix.directory }}
+        run: go test ./...
 
   node:
     needs: changes
@@ -123,10 +162,30 @@ jobs:
         run: npm ci
       - working-directory: src
         run: npm run build
-      - working-directory: src
+      - name: Test backend
+        if: ${{ needs.changes.outputs.backend_tests == 'true' }}
+        working-directory: src/backend
+        run: node --import tsx --test $(find src -name '*.test.ts' ! -path '*/__tests__/onboarding.test.ts' | sort)
+      - name: Test frontend server
+        if: ${{ needs.changes.outputs.frontend_tests == 'true' }}
+        working-directory: src
         run: npm run test:server --workspace=frontend
       - working-directory: src
         run: node --test test-dependency-updates.mjs
+
+  ci:
+    needs: changes
+    if: ${{ needs.changes.outputs.ci == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q PyYAML==6.0.3
+      - run: python3 -m unittest scripts/test_ci_matrix.py
 
   terraform:
     needs: changes
