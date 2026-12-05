@@ -125,7 +125,8 @@ fn inol_applies_leverage_once_and_suppresses_low_stimulus_under_strain() {
     let squat = result.lifts.get(Lift::Squat).unwrap();
     assert!((squat.adjusted - squat.raw * 1.25).abs() <= 0.02);
     let bounds = result.thresholds.get(Lift::Squat).unwrap();
-    assert_eq!(bounds.low, 2.02);
+    assert_eq!(bounds.low, 1.4);
+    assert!(squat.adjusted < bounds.low);
     assert_eq!(bounds.high, 4.43);
     assert_eq!(
         result.personal_ceiling_status.get(Lift::Squat),

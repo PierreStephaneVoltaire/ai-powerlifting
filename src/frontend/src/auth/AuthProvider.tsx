@@ -64,7 +64,11 @@ function remember(state: AuthState) {
 }
 async function getMe(athlete?: string) {
   const response = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store', headers: athlete ? { 'X-Selected-Athlete-Pk': athlete } : {} })
-  if (!response.ok) throw new Error('Could not verify your access')
+  if (!response.ok) {
+    const body = await response.text().catch(() => '')
+    console.error('[API GET /api/auth/me]', { status: response.status, body })
+    throw new Error(body || `Could not verify your access (${response.status})`)
+  }
   return response.json()
 }
 

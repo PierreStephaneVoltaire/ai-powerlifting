@@ -93,4 +93,18 @@ mod tests {
         );
         assert_eq!(result["sessions"][0]["exercises"][2]["load_value"], 100);
     }
+
+    #[test]
+    fn template_preserves_rpe_caps_with_absolute_and_percentage_loads() {
+        let parsed = json!({"program_name":"Example", "phases":[{"target_rpe_min":7,"target_rpe_max":8}], "sessions":[{"exercises":[
+            {"name":"Bench","sets":3,"reps":3,"load_type":"absolute","load_value":232.5,"rpe_target":8},
+            {"name":"Squat","sets":3,"reps":3,"load_type":"percentage","load_value":0.8,"rpe_target":7.5}
+        ]}]});
+        let result = payload(&parsed, &json!({}), None);
+        assert_eq!(result["sessions"][0]["exercises"][0]["load_value"], 232.5);
+        assert_eq!(result["sessions"][0]["exercises"][0]["rpe_target"], 8);
+        assert_eq!(result["sessions"][0]["exercises"][1]["load_value"], 0.8);
+        assert_eq!(result["sessions"][0]["exercises"][1]["rpe_target"], 7.5);
+        assert_eq!(result["phases"][0]["target_rpe_max"], 8);
+    }
 }

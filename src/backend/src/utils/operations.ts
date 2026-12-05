@@ -52,10 +52,28 @@ export async function callOperationAs(name: string, payload: Record<string, unkn
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { detail?: { code?: string; message?: string; current_revision?: number; current_record?: unknown } }
-    const detail = typeof body.detail === 'object' ? body.detail : {}
-    const error = new AppError(detail.message || `Operation ${name} failed`, response.status, detail.code)
-    Object.assign(error, { current_revision: detail.current_revision, current_record: detail.current_record })
+    const rawText = await response.text().catch(() => '')
+    let body: Record<string, unknown> = {}
+    try {
+      const parsed = rawText ? JSON.parse(rawText) : {}
+      if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>
+    } catch {}
+    const detail = body.detail
+    const detailObj = detail && typeof detail === 'object' ? detail as { code?: string; message?: string; current_revision?: number; current_record?: unknown } : {}
+    const message =
+      (typeof detailObj.message === 'string' && detailObj.message) ||
+      (typeof detail === 'string' && detail) ||
+      (typeof body.error === 'string' && body.error) ||
+      (typeof body.message === 'string' && body.message) ||
+      rawText ||
+      `Operation ${name} failed (${response.status})`
+    const error = new AppError(message, response.status, detailObj.code, {
+      operation: name,
+      domain: operation.domain,
+      upstreamStatus: response.status,
+      upstreamBody: Object.keys(body).length > 0 ? body : rawText || undefined,
+    })
+    Object.assign(error, { current_revision: detailObj.current_revision, current_record: detailObj.current_record })
     throw error
   }
   return response.json()

@@ -412,9 +412,7 @@ mechanics coefficient.
 | Sweet spot | at least lower threshold | at most upper threshold |
 | Overreach | - | above personal per-lift upper threshold |
 
-Personal lower and upper thresholds are derived separately for squat, bench,
-and deadlift from reported volume tolerance and recoverable weekly frequency,
-then adjusted by phase. Hristov's generic reference ranges remain visible:
+Hristov's generic reference ranges are
 squat `1.6–3.5`, bench `2.0–5.0`, deadlift `1.0–2.5`. Empirical personal
 ceilings require at least 12 adjacent lift-week outcomes, three recovery
 observations below the ceiling, and three observations in a higher 0.5-INOL bin
@@ -422,10 +420,15 @@ with at least 60% strain. Otherwise `personal_ceiling_status` is
 `insufficient_evidence`. Low-stimulus volume alerts are suppressed when that
 lift already has strain signals.
 
-Base personal bounds default to the lift's generic range, multiplied by the
-volume-tolerance factor (`low` 0.85, `moderate` 1.00, `high` 1.15) and the
-recoverable-frequency factor (1 day 0.90, 2 days 1.00, 3–4 days 1.10, 5+ days
-1.20). Legacy explicit per-lift thresholds seed the personal bounds when present.
+Base personal floors default to 1.4 for squat, 1.5 for bench, and 0.9 for
+deadlift. An explicit per-lift lower threshold replaces that default. Base
+ceilings default to the generic upper bounds above, and an explicit per-lift
+upper threshold replaces its corresponding default. Volume tolerance
+(`low` 0.85, `moderate` 1.00, `high` 1.15) and recoverable weekly frequency
+(1 day 0.90, 2 days 1.00, 3–4 days 1.10, 5+ days 1.20) scale the upper bound.
+The result is clamped to at least the lower bound. A qualifying empirical
+ceiling replaces the scaled upper bound. The phase multiplier then scales both
+bounds.
 
 ### What's different
 

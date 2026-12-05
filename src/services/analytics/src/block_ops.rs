@@ -153,7 +153,9 @@ impl Engine {
             if saved.is_none() && cache_only {
                 saved = self.cache.read::<Bundle>(athlete, &latest_key).await;
             }
-            if let Some(mut saved) = saved {
+            if let Some(mut saved) = saved.filter(|saved| {
+                cache_only || saved.schema_version == crate::windows::CACHE_SCHEMA_VERSION
+            }) {
                 saved.block.label = entry.label.clone();
                 saved.block.is_current = entry.is_current;
                 saved.cached = true;

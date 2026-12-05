@@ -287,4 +287,12 @@ impl Source for DynamoSource {
     fn glossary<'a>(&'a self, athlete: &'a str) -> Fetching<'a> {
         Box::pin(self.effective_glossary(athlete))
     }
+
+    fn competition_entries<'a>(&'a self, athlete: &'a str) -> Fetching<'a> {
+        Box::pin(async move {
+            self.competitions(athlete, &Window::default())
+                .await
+                .map(Value::Array)
+        })
+    }
 }

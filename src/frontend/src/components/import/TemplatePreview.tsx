@@ -42,6 +42,7 @@ export const TemplatePreview: React.FC<Props> = ({ data }) => {
                           {ex.load_type === 'rpe' ? ` @ RPE ${ex.load_value || ex.rpe_target || '?'}` :
                            ex.load_type === 'percentage' ? ` (${((ex.load_value || 0) * 100).toFixed(0)}%)` :
                            ex.load_type === 'absolute' && ex.load_value ? ` ${ex.load_value}kg` : ''}
+                          {ex.load_type !== 'rpe' && ex.rpe_target != null && ` @ RPE ≤${ex.rpe_target}`}
                         </Text>
                       </Group>
                     ))}

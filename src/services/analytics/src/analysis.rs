@@ -6,7 +6,7 @@ use crate::calc::progression::{progression_rate, rpe_drift};
 use crate::calc::projection::multiplier_suggestions;
 use crate::engine::{Engine, access_sex, to_value, with_default_sex};
 use crate::error::Error;
-use crate::model::{Lift, Maxes, ProgramData, Session};
+use crate::model::{Competition, Lift, Maxes, ProgramData, Session};
 use crate::sections::{self, Params};
 use crate::source::Window;
 use crate::util::{num_of, parse_date};
@@ -80,10 +80,23 @@ impl Engine {
     pub async fn weekly_analysis(&self, arguments: Map<String, Value>) -> Result<Value, Error> {
         let args: SectionArgs = args::parse(arguments)?;
         let params = Self::params(&args);
-        let loaded = self
+        let mut loaded = self
             .supplied_or_loaded(&args.pk, args.program, args.sessions, Scope::Everything)
             .await?;
-        sections::compute_all(self.env(&loaded), &loaded.program, &params).map(Value::Object)
+        if args.use_saved_competition_targets {
+            let entries = self.source.competition_entries(&args.pk).await?;
+            let Value::Array(entries) = entries else {
+                return Err(Error::Internal(
+                    "Invalid saved competition entries".to_owned(),
+                ));
+            };
+            loaded.program.competitions = assemble::normalize_entries(entries)
+                .into_iter()
+                .map(Competition::from_value)
+                .collect();
+        }
+        sections::compute_with_evaluation(self.env(&loaded), &loaded.program, &params, None)
+            .map(Value::Object)
     }
 
     fn reference(&self, first: Option<&str>, second: Option<&str>) -> chrono::NaiveDate {

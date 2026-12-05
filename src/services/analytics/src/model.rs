@@ -324,7 +324,10 @@ pub struct Competition {
 impl Competition {
     pub fn from_value(raw: Value) -> Self {
         let map = raw.as_object().cloned().unwrap_or_default();
-        let date_text = text(&map, "date");
+        let mut date_text = text(&map, "date");
+        if date_text.is_empty() {
+            date_text = text(&map, "start_date");
+        }
         Self {
             date: parse_date(&date_text),
             date_text,
@@ -466,7 +469,7 @@ pub struct Glossary {
     count: usize,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct LiftTransfer {
     pub squat: f64,
     pub bench: f64,
@@ -515,13 +518,16 @@ impl LiftTransfer {
 }
 
 pub const NARROW_TRANSFER: f64 = 0.9;
+pub const EVALUATION_VARIATION_TRANSFER: f64 = 0.5;
 
 #[derive(Debug)]
 pub struct GlossaryEntry {
     pub profile: Option<[f64; 4]>,
     pub e1rm: Option<f64>,
     pub category: String,
+    pub equipment: String,
     pub fatigue_category: String,
+    pub fatigue_profile_source: String,
     pub archived: bool,
     pub primary_muscles: Vec<String>,
     pub secondary_muscles: Vec<String>,
@@ -588,6 +594,28 @@ impl Glossary {
             .filter(|(_, value)| *value >= NARROW_TRANSFER)
             .map(|(lift, _)| lift)
     }
+
+    pub fn evaluation_lift(&self, key: &str) -> Option<(Lift, f64)> {
+        let transfer = self.transfer(key);
+        let strength = transfer.max();
+        if strength >= EVALUATION_VARIATION_TRANSFER {
+            return Lift::ALL
+                .into_iter()
+                .find(|lift| transfer.get(*lift) == strength)
+                .map(|lift| (lift, strength));
+        }
+        let entry = self.entry(key)?;
+        if entry.lift_transfer.is_some() && entry.lift_transfer_source != "rule" {
+            return None;
+        }
+        if key.split_whitespace().any(|word| word == "spoto") {
+            return Some((Lift::Bench, 0.85));
+        }
+        if key.contains("rack pull") {
+            return Some((Lift::Deadlift, 0.75));
+        }
+        Lift::from_name(&entry.category).map(|lift| (lift, 0.85))
+    }
 }
 
 fn string_list(map: &Map<String, Value>, key: &str) -> Vec<String> {
@@ -634,7 +662,9 @@ impl GlossaryEntry {
             profile,
             e1rm: e1rm.filter(|value| *value > 0.0),
             category,
+            equipment: text(map, "equipment"),
             fatigue_category: text(map, "fatigue_category"),
+            fatigue_profile_source: text(map, "fatigue_profile_source"),
             archived: truthy_of(map.get("archived")),
             primary_muscles: string_list(map, "primary_muscles"),
             secondary_muscles: string_list(map, "secondary_muscles"),

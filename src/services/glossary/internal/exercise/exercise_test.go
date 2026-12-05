@@ -81,8 +81,12 @@ func TestRuleLiftTransfer(t *testing.T) {
 		text  string
 	}{
 		{Item{"name": "Back Squat"}, "squat", 1, "Rule competition: squat 1.0"},
-		{Item{"name": "Close-Grip Bench Press"}, "bench", 0.85, "Rule close_grip_bench: bench 0.85"},
+		{Item{"name": "Close-Grip Bench Press"}, "bench", 0.85, "Rule close_or_wide_grip_bench: bench 0.85"},
+		{Item{"name": "Wide-Grip Bench Press"}, "bench", 0.85, "Rule close_or_wide_grip_bench: bench 0.85"},
+		{Item{"name": "Spoto Press"}, "bench", 0.85, "Rule spoto_press: bench 0.85"},
 		{Item{"name": "Paused Deadlift"}, "deadlift", 0.9, "Rule paused_variant: deadlift 0.9"},
+		{Item{"name": "Halting Deadlift"}, "deadlift", 0.8, "Rule halting_deadlift: deadlift 0.8"},
+		{Item{"name": "Rack Pull"}, "deadlift", 0.75, "Rule rack_pull: deadlift 0.75"},
 		{Item{"name": "Romanian Deadlift"}, "deadlift", 0.6, "Rule hinge: deadlift 0.6"},
 		{Item{"name": "Leg Curl", "primary_muscles": []any{"hamstrings"}}, "deadlift", 0.15, "Rule isolation: muscle-based default capped at 0.15"},
 	}

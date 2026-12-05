@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -13,6 +14,11 @@ import (
 	"powerlifting/liftprofiles/internal/apperr"
 	"powerlifting/liftprofiles/internal/execution"
 	"powerlifting/liftprofiles/internal/profile"
+)
+
+const (
+	maxTransactionConflictAttempts = 4
+	baseTransactionRetryDelay      = 25 * time.Millisecond
 )
 
 type ProgramDB interface {
@@ -29,6 +35,7 @@ type Programs struct {
 	Table       string
 	Definitions profile.Definitions
 	Now         func() time.Time
+	Sleep       func(context.Context, time.Duration) error
 	Bump        func(context.Context, string)
 }
 
@@ -119,20 +126,68 @@ func (p Programs) Update(ctx context.Context, args map[string]any, _ execution.I
 	if !ok {
 		return nil, apperr.Uncertain("Program update unavailable")
 	}
-	_, err = writer.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{
+	input := &dynamodb.TransactWriteItemsInput{TransactItems: []types.TransactWriteItem{
 		{ConditionCheck: &types.ConditionCheck{TableName: aws.String(p.Table), Key: programKey(athlete, "program#current"), ConditionExpression: aws.String("ref_sk = :selected"), ExpressionAttributeValues: map[string]types.AttributeValue{":selected": &types.AttributeValueMemberS{Value: sk}}}},
 		{Update: &types.Update{TableName: aws.String(p.Table), Key: programKey(athlete, sk), UpdateExpression: aws.String(update), ConditionExpression: aws.String(condition), ExpressionAttributeNames: names, ExpressionAttributeValues: values}},
-	}})
-	var conflict *types.ConditionalCheckFailedException
-	var canceled *types.TransactionCanceledException
-	if errors.As(err, &conflict) || errors.As(err, &canceled) && len(canceled.CancellationReasons) > 0 && (aws.ToString(canceled.CancellationReasons[0].Code) == "ConditionalCheckFailed" || len(canceled.CancellationReasons) > 1 && aws.ToString(canceled.CancellationReasons[1].Code) == "ConditionalCheckFailed") {
-		return nil, apperr.Conflict("Program changed; retry the update")
+	}}
+	sleep := p.Sleep
+	if sleep == nil {
+		sleep = sleepContext
 	}
-	if err != nil {
-		return nil, err
+	for attempt := 0; attempt < maxTransactionConflictAttempts; attempt++ {
+		_, err = writer.TransactWriteItems(ctx, input)
+		if err == nil {
+			break
+		}
+		if isConditionalConflict(err) {
+			return nil, apperr.Conflict("Program changed; retry the update")
+		}
+		if !hasCancellationReason(err, "TransactionConflict") {
+			return nil, err
+		}
+		if attempt == maxTransactionConflictAttempts-1 {
+			return nil, apperr.Conflict("Program is busy; retry the update")
+		}
+		if waitErr := sleep(ctx, transactionRetryDelay(attempt)); waitErr != nil {
+			return nil, waitErr
+		}
 	}
 	if p.Bump != nil {
 		p.Bump(ctx, athlete)
 	}
 	return map[string]any{"success": true, "lift_profiles": profiles, "sk": sk, "updated_at": stamp}, nil
+}
+
+func isConditionalConflict(err error) bool {
+	var conflict *types.ConditionalCheckFailedException
+	return errors.As(err, &conflict) || hasCancellationReason(err, "ConditionalCheckFailed")
+}
+
+func hasCancellationReason(err error, code string) bool {
+	var canceled *types.TransactionCanceledException
+	if !errors.As(err, &canceled) {
+		return false
+	}
+	for _, reason := range canceled.CancellationReasons {
+		if aws.ToString(reason.Code) == code {
+			return true
+		}
+	}
+	return false
+}
+
+func transactionRetryDelay(attempt int) time.Duration {
+	base := baseTransactionRetryDelay << attempt
+	return base + time.Duration(rand.Int64N(int64(base)))
+}
+
+func sleepContext(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

@@ -87,4 +87,8 @@ impl Source for FixtureSource {
     fn glossary<'a>(&'a self, _athlete: &'a str) -> Fetching<'a> {
         Box::pin(async move { self.read("glossary.json") })
     }
+
+    fn competition_entries<'a>(&'a self, _athlete: &'a str) -> Fetching<'a> {
+        Box::pin(async move { self.list("competitions.json").map(Value::Array) })
+    }
 }

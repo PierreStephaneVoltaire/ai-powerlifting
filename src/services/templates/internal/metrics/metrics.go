@@ -196,8 +196,25 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 			}
 			category := text(entry["category"])
 			variation := ""
-			if liftKey == "" && (category == "squat" || category == "bench" || category == "deadlift") {
-				variation = category
+			variationWeight := 0.0
+			if liftKey == "" {
+				transfer, _ := entry["lift_transfer"].(map[string]any)
+				for _, key := range []string{"squat", "bench", "deadlift"} {
+					if weight := number(transfer[key]); weight >= 0.50 && weight > variationWeight {
+						variation, variationWeight = key, weight
+					}
+				}
+				if entry != nil && variation == "" && (transfer == nil || transfer["source"] == "rule") {
+					key := " " + normalize(name) + " "
+					switch {
+					case strings.Contains(key, " spoto "):
+						variation, variationWeight = "bench", 0.85
+					case strings.Contains(key, "rack pull"):
+						variation, variationWeight = "deadlift", 0.75
+					case category == "squat" || category == "bench" || category == "deadlift":
+						variation, variationWeight = category, 0.85
+					}
+				}
 			}
 			canonical := text(entry["name"])
 			if canonical == "" {
@@ -223,6 +240,9 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 					}
 				}
 				e1rm = number(candidate)
+				if e1rm == 0 && variation != "" {
+					e1rm = number(maxes[variation]) * variationWeight
+				}
 			}
 			kg := float64(0)
 			source := ""
@@ -264,20 +284,25 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 			if !profilesKnown[strings.ToLower(strings.TrimSpace(canonical))] {
 				missing[name] = true
 			}
-			if mode != "timed" && kg != 0 && reps > 0 {
+			if mode != "timed" {
+				if kg <= 0 || reps <= 0 {
+					unavailable[name] = true
+				}
 				var rpe any
 				if mode == "rpe" || mode == "user_selected" {
 					rpe = value
 				}
-				planned = append(planned, map[string]any{"name": canonical, "kg": round(kg, 100), "reps": int(reps), "sets": sets, "rpe": rpe})
-				if liftKey != "" {
+				plannedExercise := map[string]any{"name": canonical, "kg": round(kg, 100), "reps": int(reps), "sets": sets, "rpe": rpe}
+				if mode == "absolute" || mode == "percentage" {
+					plannedExercise["rpe_target"] = ex["rpe_target"]
+				}
+				planned = append(planned, plannedExercise)
+				if liftKey != "" && kg > 0 && reps > 0 {
 					if top[week] == nil {
 						top[week] = map[string]float64{}
 					}
 					top[week][liftKey] = math.Max(kg, top[week][liftKey])
 				}
-			} else if mode != "timed" {
-				unavailable[name] = true
 			}
 			summary := summaries[name]
 			if summary == nil {
@@ -294,6 +319,13 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 				}
 				summary = &exerciseSummary{entry: map[string]any{"glossary_match": entry["name"], "fatigue_profile": entry["fatigue_profile"], "role": role, "lift": targetValue}, modes: map[string]bool{}, sources: map[string]bool{}, minWeek: week, maxWeek: week}
 				summaries[name] = summary
+			}
+			for _, field := range []string{"category", "equipment", "primary_muscles", "secondary_muscles", "tertiary_muscles", "fatigue_profile", "fatigue_profile_source", "lift_transfer"} {
+				summary.entry[field] = entry[field]
+			}
+			summary.entry["parent_lift"], summary.entry["specificity_weight"] = variation, variationWeight
+			if liftKey != "" {
+				summary.entry["parent_lift"], summary.entry["specificity_weight"] = liftKey, 1.0
 			}
 			summary.modes[mode] = true
 			if source != "" {
@@ -344,10 +376,10 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 	return program, summary, nil
 }
 
-func Result(program, summary map[string]any, analyze func(map[string]any) (map[string]any, error)) map[string]any {
+func Result(program, summary map[string]any, analyze func(map[string]any) (map[string]any, error)) (map[string]any, error) {
 	sessions, _ := program["sessions"].([]any)
 	if len(sessions) == 0 {
-		return map[string]any{"weeks": 0}
+		return map[string]any{"weeks": 0}, nil
 	}
 	weeks := 0
 	end := ""
@@ -358,16 +390,16 @@ func Result(program, summary map[string]any, analyze func(map[string]any) (map[s
 		}
 	}
 	report, err := analyze(map[string]any{"program": program, "sessions": sessions, "week_start": 1, "week_end": weeks, "ref_date": end, "block": "", "current_maxes": program["current_maxes"]})
-	if err != nil || report == nil {
-		report = map[string]any{}
+	if err != nil {
+		return nil, err
 	}
 	for _, key := range []string{"week", "window_start", "window_end", "selected_session_context", "compliance", "estimated_dots", "estimated_dots_reason", "projections", "projection_reason", "projection_calibration", "readiness_score", "attempt_selection", "specificity_target_competition", "taper_quality", "peaking_timeline", "sessions_analyzed"} {
 		delete(report, key)
 	}
 	return map[string]any{"weeks": weeks, "analysis": report, "template": summary, "notes": []string{
 		"analysis is the app's weekly analysis report computed on this template alone, as if every planned session were completed as written. No logged training is included.",
-		"Planned kg comes from the prescription, or the percent or RPE table applied to the current max (competition lifts) or the glossary e1RM (other exercises).",
-		"missing_from_glossary exercises fall back to the app's default fatigue profile; load_not_computable exercises have no kg and are excluded from load-based metrics.",
+		"Planned kg comes from the prescription, the current competition max, or a glossary e1RM or transfer-adjusted parent max for variations. Percentage and RPE prescriptions use those maxima.",
+		"missing_from_glossary exercises fall back to the app's default fatigue profile. load_not_computable exercises lack a load or rep count and are excluded from load-based metrics.",
 		"Unloaded resistance work defaults to RPE 8. Weekly muscle sets count primary muscles at 1, secondary at 0.5 and tertiary at 0.25 per prescribed set. Cardio minutes are recorded separately.",
-	}}
+	}}, nil
 }

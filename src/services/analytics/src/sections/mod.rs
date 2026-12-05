@@ -11,6 +11,7 @@ use crate::scope::BlockScope;
 use crate::util::parse_date;
 
 pub mod alerts;
+mod evaluation;
 pub mod fatigue_readiness;
 pub mod overview;
 pub mod peaking;
@@ -211,7 +212,8 @@ impl<'a> Context<'a> {
         let from_competitions = e1rm::from_competitions(&competitions, end);
         let mut from_sessions = e1rm::from_sessions(&full_history, 42, end);
         if from_sessions.is_empty()
-            && let Some(latest_completed) = completed.iter().filter_map(|session| session.date).max()
+            && let Some(latest_completed) =
+                completed.iter().filter_map(|session| session.date).max()
         {
             from_sessions = e1rm::from_sessions(&full_history, 42, latest_completed);
         }
@@ -296,6 +298,21 @@ pub fn compute_all(
         }
     }
     Ok(merged)
+}
+
+pub fn compute_with_evaluation(
+    env: Env<'_>,
+    program: &ProgramData,
+    params: &Params,
+    planned_sessions: Option<&[&Session]>,
+) -> Result<serde_json::Map<String, Value>, Error> {
+    let mut report = compute_all(env, program, params)?;
+    let context = Context::build(env, program, params)?;
+    report.insert(
+        "evaluation".to_owned(),
+        evaluation::build(&context, planned_sessions.unwrap_or(&context.sessions)),
+    );
+    Ok(report)
 }
 
 #[cfg(test)]

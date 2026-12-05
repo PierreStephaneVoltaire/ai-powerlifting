@@ -5,18 +5,18 @@ use crate::model::{Lift, Maxes};
 use crate::util::round;
 
 #[derive(Debug, Clone, Copy, Default)]
-struct Counts {
+pub(crate) struct Counts {
     heavy: i64,
     moderate: i64,
     light: i64,
 }
 
 impl Counts {
-    fn total(self) -> i64 {
+    pub(crate) fn total(self) -> i64 {
         self.heavy + self.moderate + self.light
     }
 
-    fn add(&mut self, intensity: f64, sets: i64) {
+    pub(crate) fn add(&mut self, intensity: f64, sets: i64) {
         if intensity > 0.85 {
             self.heavy += sets;
         } else if intensity >= 0.70 {
@@ -40,7 +40,7 @@ pub struct Buckets {
     pub light: Bucket,
 }
 
-fn buckets(counts: Counts, total: i64) -> Buckets {
+pub(crate) fn buckets(counts: Counts, total: i64) -> Buckets {
     let bucket = |count: i64| Bucket {
         count,
         pct: round(count as f64 / total as f64 * 100.0, 1),
