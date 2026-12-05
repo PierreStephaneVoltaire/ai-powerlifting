@@ -179,7 +179,7 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
           <EvaluationPanel
             sk={resolvedTemplateSk ?? ''}
             evaluation={template.meta.ai_evaluation ?? null}
-            programContext={template.meta.program_context ?? ''}
+            programContext={template.meta.ai_evaluation_context ?? template.meta.program_context ?? ''}
             onRefresh={onRefresh}
             readOnly={readOnly}
           />

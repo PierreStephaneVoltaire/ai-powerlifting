@@ -70,6 +70,18 @@ func (noPromptCache) Remember(context.Context, string, string, cache.Request, ma
 
 type memory struct{ items map[string]map[string]any }
 
+type memoryEvaluations map[string]map[string]any
+
+func (m memoryEvaluations) Get(_ context.Context, athlete, template string) (map[string]any, bool, error) {
+	saved, ok := m[athlete+"/"+template]
+	return saved, ok, nil
+}
+
+func (m memoryEvaluations) Put(_ context.Context, athlete, template string, saved map[string]any) error {
+	m[athlete+"/"+template] = saved
+	return nil
+}
+
 func (m *memory) Get(_ context.Context, pk, sk string) (map[string]any, error) {
 	return m.items[pk+"/"+sk], nil
 }
@@ -238,7 +250,8 @@ func TestEvaluationChallengeAndResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := &memory{items: map[string]map[string]any{"template_library/template#1": {"pk": "template_library", "sk": "template#1", "meta": map[string]any{"name": "Test", "author_pk": "alice", "published": false}, "sessions": []any{}}}}
-	svc := &service.Service{Registry: registry, Access: allowAccess{}, Domain: fakeDomain{}, Sources: fakeSources{}, Executions: execution.New(noPromptCache{}), Library: library.Library{Backend: db}}
+	evaluations := memoryEvaluations{}
+	svc := &service.Service{Registry: registry, Access: allowAccess{}, Domain: fakeDomain{}, Sources: fakeSources{}, Executions: execution.New(noPromptCache{}), Library: library.Library{Backend: db}, Evaluations: evaluations}
 	handler := Handler(svc, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	request := func(path, body, person string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(body))
@@ -275,7 +288,7 @@ func TestEvaluationChallengeAndResume(t *testing.T) {
 	if err := json.Unmarshal(done.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result["status"] != "succeeded" || db.items["template_library/template#1"]["meta"].(map[string]any)["program_context"] != "meet" {
+	if result["status"] != "succeeded" || db.items["template_library/template#1"]["meta"].(map[string]any)["program_context"] != nil || evaluations["alice/template#1"]["context"] != "meet" {
 		t.Fatalf("result %#v, db %#v", result, db.items)
 	}
 }

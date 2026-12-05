@@ -42,6 +42,7 @@ locals {
     "pl-analytics"             = ["powerlifting-data-2b0f699b"]
     "pl-analytics-ai"          = ["powerlifting-data-2b0f699b"]
     "pl-analytics-export"      = ["powerlifting-data-2b0f699b"]
+    "pl-templates"             = ["powerlifting-data-2b0f699b"]
     "pl-rankings"              = ["powerlifting-data-2b0f699b"]
     "pl-coach"                 = ["powerlifting-data-2b0f699b"]
     "pl-assistant"             = ["powerlifting-data-2b0f699b"]
@@ -71,6 +72,7 @@ locals {
     "pl-analytics"             = ["GetObject", "PutObject"]
     "pl-analytics-ai"          = ["GetObject", "PutObject"]
     "pl-analytics-export"      = ["GetObject", "PutObject"]
+    "pl-templates"             = ["GetObject", "PutObject"]
     "pl-rankings"              = ["GetObject", "PutObject"]
     "pl-coach"                 = ["GetObject"]
     "pl-assistant"             = ["GetObject"]
@@ -82,6 +84,7 @@ locals {
     "pl-analytics"             = "analysis/*"
     "pl-analytics-ai"          = "analysis-reports/*"
     "pl-analytics-export"      = "lifetime/*"
+    "pl-templates"             = "template-evaluations/*"
     "pl-rankings"              = "datasets/openpowerlifting-*"
     "pl-coach"                 = "lifetime/*/latest.md"
     "pl-assistant"             = "lifetime/*/latest.md"

@@ -442,7 +442,7 @@
     "internal_only": true
   },
   "template_evaluate": {
-    "permission": "templates:write"
+    "permission": "templates:read"
   },
   "template_get": {
     "permission": "templates:read"

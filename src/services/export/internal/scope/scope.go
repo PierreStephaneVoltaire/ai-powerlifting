@@ -14,7 +14,7 @@ const (
 
 var RecordFields = []string{"diet_notes", "supplements", "supplement_phases", "competitions"}
 
-var scopedLists = []string{"phases", "sessions", "diet_notes", "supplements", "supplement_phases", "competitions"}
+var scopedLists = []string{"phases", "sessions", "diet_notes", "supplements", "supplement_phases"}
 
 var dateFields = []string{"date", "start_date", "meet_date", "competition_date", "entry_date"}
 

@@ -9,7 +9,7 @@ import (
 	"powerlifting/templates/internal/metrics"
 )
 
-func (s *Service) report(ctx context.Context, sk string, args map[string]any, caller auth.Caller, owners []string) (map[string]any, error) {
+func (s *Service) report(ctx context.Context, sk string, args map[string]any, caller auth.Caller, owners []string, includeEvaluation bool) (map[string]any, error) {
 	template, err := s.Library.Get(ctx, sk, owners)
 	if err != nil {
 		return nil, err
@@ -47,5 +47,16 @@ func (s *Service) report(ctx context.Context, sk string, args map[string]any, ca
 	}
 	meta, _ := template["meta"].(map[string]any)
 	context := value(meta["program_context"])
-	return map[string]any{"sk": sk, "name": meta["name"], "program_context": context, "evaluation": meta["ai_evaluation"], "metrics": computed}, nil
+	var saved map[string]any
+	if includeEvaluation && s.Evaluations != nil {
+		var found bool
+		saved, found, err = s.Evaluations.Get(ctx, caller.Person, sk)
+		if err != nil {
+			return nil, apperr.Upstream("Evaluation storage unavailable")
+		}
+		if !found {
+			saved = nil
+		}
+	}
+	return map[string]any{"sk": sk, "name": meta["name"], "program_context": context, "evaluation": saved["evaluation"], "metrics": computed}, nil
 }

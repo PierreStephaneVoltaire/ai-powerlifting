@@ -159,6 +159,16 @@ func extraTables(program, weekly map[string]any, export Context, sessions []map[
 	if len(weeklyRows) == 0 {
 		weeklyRows = append(weeklyRows, []any{"Status", missing})
 	}
+	rankingRows := [][]any{}
+	for _, scope := range []string{"global", "national", "regional"} {
+		card, _ := export.Ranking[scope].(map[string]any)
+		if len(card) > 0 {
+			rankingRows = append(rankingRows, []any{scope, card["squat"], card["bench"], card["deadlift"], card["total"], card["top10_mean_total"]})
+		}
+	}
+	if len(rankingRows) == 0 {
+		rankingRows = append(rankingRows, []any{"—", "Ranking percentile unavailable"})
+	}
 	return []report.Table{
 		goalTable(meta, maps(program["goals"]), maps(program["competitions"]), sex, export.Federations),
 		federationTable(export.Federations),
@@ -169,6 +179,7 @@ func extraTables(program, weekly map[string]any, export Context, sessions []map[
 		{Title: "Exercise Glossary", Headers: []string{"ID", "Name", "Category", "Fatigue Category", "Primary Muscles", "Secondary Muscles", "Tertiary Muscles", "Equipment", "Description", "How To Perform", "Why Do It", "Video URL", "Fatigue Axial", "Fatigue Neural", "Fatigue Peripheral", "Fatigue Systemic", "Fatigue Source", "Fatigue Reasoning", "E1RM Value", "E1RM Method", "E1RM Basis", "E1RM Confidence", "E1RM Updated At", "Archived"}, Rows: glossaryRows},
 		{Title: "Weekly Analysis", Headers: []string{"Field", "Value"}, Rows: weeklyRows},
 		{Title: "Per-Lift Metrics", Headers: []string{"Lift", "Progression (kg/wk)", "Fit Quality", "Kendall τ", "Volume Change %", "Intensity Change %", "Failed Sets", "RPE Trend"}, Rows: liftRows},
+		{Title: "Ranking Percentile", Headers: []string{"Scope", "Squat Percentile", "Bench Percentile", "Deadlift Percentile", "Total Percentile", "Top 10 Mean Total"}, Rows: rankingRows},
 		correlationTable(export.Correlation, missing),
 		evaluationTable(export.Evaluation, missing),
 	}

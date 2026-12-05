@@ -1,19 +1,20 @@
 package main
 
 import (
-	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	plotel "powerlifting/otel"
 	"strings"
 	"syscall"
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/redis/go-redis/v9"
 	"powerlifting/templates/internal/auth"
 	"powerlifting/templates/internal/cache"
@@ -63,8 +64,13 @@ func main() {
 		log.Error("missing glossary table")
 		os.Exit(1)
 	}
+	evaluationBucket := os.Getenv("POWERLIFTING_S3_BUCKET")
+	if evaluationBucket == "" {
+		log.Error("missing evaluation bucket")
+		os.Exit(1)
+	}
 	backend := store.Repository{Client: dynamodb.NewFromConfig(cfg), Table: env("IF_TEMPLATES_TABLE_NAME", "if-health-templates"), HealthTable: env("IF_HEALTH_TABLE_NAME", "if-health"), GlossaryTable: glossaryTable, SessionsTable: env("IF_SESSIONS_TABLE_NAME", "if-sessions")}
-	svc := &service.Service{Domain: domain.Client{URLTemplate: env("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}:8000")}, Sources: backend, Registry: registry, Access: auth.NewAccess(strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/")), Library: library.Library{Backend: backend, Partition: env("IF_TEMPLATES_LIBRARY_PK", "template_library")}, Claims: backend, Coach: coach.HTTP{URL: env("IF_API_URL", "http://pl-assistant:8000"), Client: &http.Client{Timeout: 40 * time.Second}}, Executions: execution.New(cache.Prompts{Versions: cache.Versions{Client: cacheClient}, URL: env("PROMPT_CACHE_URL", "http://pl-prompt-cache-api:8000")})}
+	svc := &service.Service{Domain: domain.Client{URLTemplate: env("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}:8000")}, Sources: backend, Registry: registry, Access: auth.NewAccess(strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/")), Library: library.Library{Backend: backend, Partition: env("IF_TEMPLATES_LIBRARY_PK", "template_library")}, Evaluations: store.EvaluationObjects{Client: s3.NewFromConfig(cfg), Bucket: evaluationBucket}, Claims: backend, Coach: coach.HTTP{URL: env("IF_API_URL", "http://pl-assistant:8000"), Client: &http.Client{Timeout: 40 * time.Second}}, Executions: execution.New(cache.Prompts{Versions: cache.Versions{Client: cacheClient}, URL: env("PROMPT_CACHE_URL", "http://pl-prompt-cache-api:8000")})}
 	server := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: plotel.WrapHandler(serve.Handler(svc, log), "pl-templates", log), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

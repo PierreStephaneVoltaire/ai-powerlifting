@@ -81,7 +81,7 @@ func (l Loader) Load(ctx context.Context, athlete, block, start, end string, acc
 		sessions = append(sessions, session)
 	}
 	program["sessions"] = sessions
-	entries, err := l.Reader.Competitions(ctx, athlete, start, end)
+	entries, err := l.Reader.Competitions(ctx, athlete, "", "")
 	if err != nil {
 		return nil, err
 	}

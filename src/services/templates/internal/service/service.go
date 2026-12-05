@@ -28,20 +28,25 @@ type Domain interface {
 type ClaimVerifier interface {
 	VerifyClaim(context.Context, library.ImportClaim) (bool, error)
 }
+type EvaluationStore interface {
+	Get(context.Context, string, string) (map[string]any, bool, error)
+	Put(context.Context, string, string, map[string]any) error
+}
 type Sources interface {
 	ProgramContext(context.Context, string) (map[string]any, error)
 	Program(context.Context, string) (map[string]any, error)
 	Glossary(context.Context, string) ([]map[string]any, error)
 }
 type Service struct {
-	Domain     Domain
-	Sources    Sources
-	Coach      coach.Client
-	Executions *execution.Manager
-	Claims     ClaimVerifier
-	Registry   *contract.Registry
-	Access     Accessor
-	Library    library.Library
+	Domain      Domain
+	Sources     Sources
+	Coach       coach.Client
+	Executions  *execution.Manager
+	Claims      ClaimVerifier
+	Registry    *contract.Registry
+	Access      Accessor
+	Library     library.Library
+	Evaluations EvaluationStore
 }
 
 func value(v any) string { s, _ := v.(string); return s }
@@ -126,7 +131,22 @@ func (s *Service) call(ctx context.Context, name string, args map[string]any, ca
 		if err != nil {
 			return nil, err
 		}
+		item, err = payload.Clone(item)
+		if err != nil {
+			return nil, err
+		}
 		meta, _ := item["meta"].(map[string]any)
+		delete(meta, "ai_evaluation")
+		if s.Evaluations != nil {
+			saved, found, err := s.Evaluations.Get(ctx, caller.Person, sk)
+			if err != nil {
+				return nil, err
+			}
+			if found {
+				meta["ai_evaluation"] = saved["evaluation"]
+				meta["ai_evaluation_context"] = saved["context"]
+			}
+		}
 		author := value(meta["author_pk"])
 		item["is_owner"] = author != "" && slices.Contains(owners, author)
 		return item, nil
@@ -265,7 +285,7 @@ func (s *Service) call(ctx context.Context, name string, args map[string]any, ca
 		}
 		return map[string]any{"status": "updated", "sk": sk}, nil
 	case "template_report":
-		return s.report(ctx, sk, args, caller, owners)
+		return s.report(ctx, sk, args, caller, owners, true)
 	case "template_patch":
 		template, err := s.Library.Get(ctx, sk, owners)
 		if err != nil {

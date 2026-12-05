@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"slices"
 
 	"powerlifting/templates/internal/apperr"
 	"powerlifting/templates/internal/auth"
@@ -15,7 +14,7 @@ import (
 	"powerlifting/templates/internal/domain"
 	"powerlifting/templates/internal/evaluation"
 	"powerlifting/templates/internal/execution"
-	"powerlifting/templates/internal/library"
+	"powerlifting/templates/internal/payload"
 )
 
 type Accepted map[string]any
@@ -53,11 +52,13 @@ func (s *Service) evaluate(ctx context.Context, args map[string]any, caller auth
 	if err != nil {
 		return nil, err
 	}
-	meta, _ := template["meta"].(map[string]any)
-	if author := value(meta["author_pk"]); author == "" || !slices.Contains(owners, author) {
-		return nil, library.ErrForbidden
+	template, err = payload.Clone(template)
+	if err != nil {
+		return nil, err
 	}
-	report, err := s.report(ctx, sk, args, caller, owners)
+	meta, _ := template["meta"].(map[string]any)
+	delete(meta, "ai_evaluation")
+	report, err := s.report(ctx, sk, args, caller, owners, false)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +100,10 @@ func (s *Service) evaluate(ctx context.Context, args map[string]any, caller auth
 		if err = operation.ValidateResult(result); err != nil {
 			return nil, apperr.InvalidResult()
 		}
-		if err = s.Library.SetEvaluation(ctx, sk, owners, result, selected); err != nil {
+		if s.Evaluations == nil {
+			return nil, apperr.Upstream("Evaluation storage unavailable")
+		}
+		if err = s.Evaluations.Put(ctx, caller.Person, sk, map[string]any{"evaluation": result, "context": selected}); err != nil {
 			return nil, err
 		}
 		return result, nil

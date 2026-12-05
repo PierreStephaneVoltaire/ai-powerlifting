@@ -145,6 +145,10 @@ _Estimated 1RM uses the RPE table. IPF GL uses Classic Powerlifting for full SBD
 
 {{define "analysis"}}## Analysis
 
+{{if .Ranking}}### Ranking Percentile
+
+{{.Ranking}}
+{{end}}
 {{if .Weekly}}{{template "weekly" .Weekly}}
 {{end}}{{if .Details}}{{.Details}}{{end}}{{if .Dots}}{{template "dots" .Dots}}
 {{end}}{{if .Weight}}{{template "weighttrend" .Weight}}

@@ -27,6 +27,7 @@ export function findRouteRule(method: HttpMethod, path: string, query: Record<st
   if (!scope) return null
   let access: Access = ['GET', 'HEAD', 'OPTIONS'].includes(method) ? 'read' : 'write'
   if (segments[1] === 'templates' && segments[3] === 'apply') access = 'read'
+  if (segments[1] === 'templates' && segments[3] === 'evaluate') access = 'read'
   const report = /\/(program-evaluation|correlation|ai-analysis|ai)$/.test(path)
   if (report) access = (query.cacheOnly === 'true' || query.cache_only === 'true' || (path.endsWith('/ai-analysis') && query.refresh === 'false')) && query.refresh !== 'true' ? 'read' : 'write'
   if (isReadOnlyPost(method, path)) access = 'read'

@@ -246,6 +246,7 @@ func (s Library) create(ctx context.Context, input map[string]any, actor, author
 		delete(meta, "published_at")
 	}
 	meta["author_pk"] = actor
+	delete(meta, "ai_evaluation")
 	if author == "" {
 		author = actor
 	}
@@ -289,6 +290,7 @@ func (s Library) Update(ctx context.Context, sk string, input map[string]any, ow
 			delete(meta, key)
 		}
 	}
+	delete(meta, "ai_evaluation")
 	if _, ok := meta["created_at"]; !ok {
 		meta["created_at"] = s.now()
 	}
@@ -332,23 +334,6 @@ func (s Library) SetStatus(ctx context.Context, sk string, owners []string, fiel
 	return s.write(ctx, item)
 }
 
-func (s Library) SetEvaluation(ctx context.Context, sk string, owners []string, evaluation map[string]any, context string) error {
-	item, err := s.Get(ctx, sk, owners)
-	if err != nil {
-		return err
-	}
-	if !owns(item, owners) {
-		return ErrForbidden
-	}
-	meta, ok := item["meta"].(map[string]any)
-	if !ok {
-		meta = map[string]any{}
-		item["meta"] = meta
-	}
-	meta["ai_evaluation"], meta["program_context"], meta["updated_at"] = evaluation, context, s.now()
-	return s.write(ctx, item)
-}
-
 func (s Library) Delete(ctx context.Context, sk string, owners []string) error {
 	item, err := s.Backend.Get(ctx, s.partition(), sk)
 	if err != nil {
@@ -389,6 +374,7 @@ func (s Library) Copy(ctx context.Context, sk, name, actor, author string, owner
 	}
 	meta["author"] = author
 	delete(meta, "published_at")
+	delete(meta, "ai_evaluation")
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return "", err

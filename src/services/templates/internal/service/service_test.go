@@ -89,3 +89,19 @@ func TestCreateBlankPreparesMetadataAndUsesAuthor(t *testing.T) {
 		t.Fatalf("template: %#v", backend.item)
 	}
 }
+
+func TestTemplateGetDoesNotReturnSharedEvaluation(t *testing.T) {
+	item := map[string]any{"sk": "template#1", "meta": map[string]any{"author_pk": "author", "ai_evaluation": map[string]any{"summary": "private"}}}
+	s := &Service{Library: library.Library{Backend: &templateBackend{item: item}}}
+	result, err := s.call(context.Background(), "template_get", map[string]any{"sk": "template#1"}, auth.Caller{Person: "viewer"}, []string{"viewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := result.(map[string]any)["meta"].(map[string]any)
+	if _, exists := got["ai_evaluation"]; exists {
+		t.Fatalf("shared evaluation leaked: %#v", got)
+	}
+	if _, exists := item["meta"].(map[string]any)["ai_evaluation"]; !exists {
+		t.Fatal("template storage was mutated")
+	}
+}

@@ -663,6 +663,7 @@ export interface TemplateMeta {
   derived_from_template_sk?: string
   derived_from_program_sk?: string
   ai_evaluation?: AiTemplateEvaluation
+  ai_evaluation_context?: string
   program_context?: string
 }
 

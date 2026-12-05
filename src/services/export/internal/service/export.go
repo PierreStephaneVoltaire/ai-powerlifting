@@ -190,14 +190,14 @@ func (s *Service) history(ctx context.Context, args, access map[string]any, call
 	switch format {
 	case "markdown":
 		extension = "md"
-		text, err := markdown.Render(markdown.Input{Program: program, Weekly: weekly, PK: athlete, Sex: strings.ToLower(values.Str2(meta["sex"])), Today: s.Now().UTC(), WeightLog: context.WeightLog, MaxHistory: context.MaxHistory, Federations: context.Federations, Correlation: context.Correlation, Evaluation: context.Evaluation})
+		text, err := markdown.Render(markdown.Input{Program: program, Weekly: weekly, PK: athlete, Sex: strings.ToLower(values.Str2(meta["sex"])), Today: s.Now().UTC(), WeightLog: context.WeightLog, MaxHistory: context.MaxHistory, Federations: context.Federations, Correlation: context.Correlation, Evaluation: context.Evaluation, Ranking: context.Ranking})
 		if err != nil {
 			return nil, err
 		}
 		content = []byte(text)
 	case "pdf":
 		extension = "pdf"
-		text, err := markdown.Render(markdown.Input{Program: program, Weekly: weekly, PK: athlete, Sex: strings.ToLower(values.Str2(meta["sex"])), Today: s.Now().UTC(), WeightLog: context.WeightLog, MaxHistory: context.MaxHistory, Federations: context.Federations, Correlation: context.Correlation, Evaluation: context.Evaluation})
+		text, err := markdown.Render(markdown.Input{Program: program, Weekly: weekly, PK: athlete, Sex: strings.ToLower(values.Str2(meta["sex"])), Today: s.Now().UTC(), WeightLog: context.WeightLog, MaxHistory: context.MaxHistory, Federations: context.Federations, Correlation: context.Correlation, Evaluation: context.Evaluation, Ranking: context.Ranking})
 		if err != nil {
 			return nil, err
 		}

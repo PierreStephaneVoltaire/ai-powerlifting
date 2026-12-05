@@ -30,6 +30,7 @@ type weightTrendView struct {
 type analysisView struct {
 	Details string
 	AI      string
+	Ranking string
 	Weekly  *weeklyView
 	Dots    *dotsView
 	Weight  *weightTrendView
@@ -38,7 +39,7 @@ type analysisView struct {
 func (d sectionData) analysisSection() any {
 	weekly := d.weekly
 	hasTrends := len(d.sessions) > 0
-	if len(weekly) == 0 && !hasTrends && len(d.dietNotes) == 0 && len(d.correlation) == 0 && len(d.evaluation) == 0 {
+	if len(weekly) == 0 && !hasTrends && len(d.dietNotes) == 0 && len(d.correlation) == 0 && len(d.evaluation) == 0 && len(d.ranking) == 0 {
 		return nil
 	}
 	view := analysisView{}
@@ -46,6 +47,16 @@ func (d sectionData) analysisSection() any {
 		view.Details += "### " + item.Title + "\n\n" + table(item.Headers, item.Rows) + "\n\n"
 	}
 	view.AI = strings.TrimSpace(aiReports(d.correlation, d.evaluation))
+	rows := [][]any{}
+	for _, scope := range []string{"global", "national", "regional"} {
+		card := asMap(d.ranking[scope])
+		if len(card) > 0 {
+			rows = append(rows, []any{scope, card["squat"], card["bench"], card["deadlift"], card["total"]})
+		}
+	}
+	if len(rows) > 0 {
+		view.Ranking = table([]string{"Scope", "Squat Percentile", "Bench Percentile", "Deadlift Percentile", "Total Percentile"}, rows)
+	}
 	if len(weekly) > 0 {
 		view.Weekly = buildWeekly(weekly, d.liftOrder)
 	}

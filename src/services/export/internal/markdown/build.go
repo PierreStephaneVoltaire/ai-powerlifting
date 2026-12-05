@@ -21,6 +21,7 @@ type Input struct {
 	Federations M
 	Correlation M
 	Evaluation  M
+	Ranking     M
 	PK          string
 	Sex         string
 	Today       time.Time
@@ -106,7 +107,7 @@ func Render(in Input) (string, error) {
 	prepared := prepareSessions(maps(program["sessions"]), in.WeightLog, meta, phases)
 
 	data := sectionData{
-		meta: meta, phases: phases, sessions: prepared, rawSessions: sessionsRaw, correlation: in.Correlation, evaluation: in.Evaluation, goals: goals, competitions: competitions, dietNotes: dietNotes,
+		meta: meta, phases: phases, sessions: prepared, rawSessions: sessionsRaw, correlation: in.Correlation, evaluation: in.Evaluation, ranking: in.Ranking, goals: goals, competitions: competitions, dietNotes: dietNotes,
 		supplements: supplements, supplementPhases: supplementPhases, liftProfiles: liftProfiles, currentMaxes: currentMaxes,
 		weightLog: in.WeightLog, maxHistory: in.MaxHistory, federations: in.Federations, weekly: in.Weekly, liftOrder: in.LiftOrder, sex: sex,
 	}
@@ -166,6 +167,7 @@ type sectionData struct {
 	rawSessions      []M
 	correlation      M
 	evaluation       M
+	ranking          M
 	goals            []M
 	competitions     []M
 	dietNotes        []M

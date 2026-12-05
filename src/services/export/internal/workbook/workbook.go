@@ -128,6 +128,7 @@ type Context struct {
 	Glossary    []map[string]any
 	Correlation map[string]any
 	Evaluation  map[string]any
+	Ranking     map[string]any
 }
 
 func truncate(value string) string {
@@ -413,6 +414,7 @@ func Render(program, weekly map[string]any, options ...Context) ([]byte, error) 
 	flattenRows("analysis", "weekly", weekly, &raw)
 	flattenRows("analysis", "correlation", export.Correlation, &raw)
 	flattenRows("analysis", "program_evaluation", export.Evaluation, &raw)
+	flattenRows("analysis", "ranking_percentile", export.Ranking, &raw)
 	flattenRows("weight_log", "", export.WeightLog, &raw)
 	flattenRows("max_history", "", export.MaxHistory, &raw)
 	flattenRows("federation_library", "", export.Federations, &raw)

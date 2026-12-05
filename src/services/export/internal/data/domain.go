@@ -50,11 +50,25 @@ func (d DomainClient) Call(ctx context.Context, domain, operation string, caller
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s returned HTTP %d", domain, response.StatusCode)
 	}
-	var result map[string]any
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 64<<20))
-	decoder.UseNumber()
-	if err := decoder.Decode(&result); err != nil {
+	body, err = io.ReadAll(io.LimitReader(response.Body, 64<<20))
+	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	var raw json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, err
+	}
+	var result map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&result); err == nil {
+		return result, nil
+	}
+	var list []any
+	decoder = json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&list); err != nil {
+		return nil, err
+	}
+	return map[string]any{"items": list}, nil
 }

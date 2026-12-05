@@ -43,6 +43,8 @@ spec:
           value: http://pl-assistant.powerlifting.svc.cluster.local:8000
         - name: IF_SUPPLEMENTS_TABLE_NAME
           value: if-supplements
+        - name: POWERLIFTING_S3_BUCKET
+          value: nolift:private:dataset_bucket
         - name: PL_JOB_TOKEN_PUBLIC_KEY
           value: nolift:private:job_token_public_key
         - name: PL_SERVICE_URL_TEMPLATE
