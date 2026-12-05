@@ -322,10 +322,12 @@ the portal's data stores and approved parameter prefixes. The legacy
 `powerlifting-pods` static IAM identity is retired and no longer managed by
 Terraform.
 
-Provisioning Custom Analytics Frames requires scoped access to its DynamoDB
-table and Lambda function in both the backend role policy and its permissions
-boundary. Batch backtests also require scoped access to the configured EMR
-application, execution role, and S3 prefixes.
+The AWS DynamoDB stack defines `if-powerlifting-custom-frames` for saved frame
+definitions and backtest job records. The CI access stack scopes `GetItem`,
+`PutItem`, and `Query` on this table to the backend role and grants the same
+actions in its permissions boundary. Preview requires separate Lambda access.
+Batch backtests also require scoped access to the configured EMR application,
+execution role, and S3 prefixes.
 
 ### Secrets and edge controls
 
