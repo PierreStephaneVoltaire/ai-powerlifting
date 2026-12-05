@@ -22,13 +22,21 @@ class ScalingConfigurationTests(unittest.TestCase):
         self.assertEqual(set(role["rules"][0]["verbs"]), {"get", "list", "watch"})
         deployment = next(item for item in gate if item["kind"] == "Deployment")
         waits = deployment["spec"]["template"]["spec"]["initContainers"]
+        status_waits = {item["name"]: item["args"] for item in waits if item["name"].startswith("wait-status-")}
+        self.assertEqual(status_waits["wait-status-2"][2], "--for=jsonpath={.status.availableReplicas}")
+        self.assertNotIn("wait-status-4", status_waits)
         for name in protected:
             desired = next(item for item in documents(APP / f"{name.removeprefix('pl-')}.yaml") if item["kind"] == "Deployment")["spec"]["replicas"]
             spec = scaled[name]["spec"]
             self.assertEqual((spec["minReplicaCount"], spec["maxReplicaCount"]), (desired, desired))
             self.assertEqual((spec["idleReplicaCount"], spec["cooldownPeriod"]), (0, 3600))
             self.assertTrue(any(f"--for=jsonpath={{.spec.replicas}}={desired}" in item["args"] and f"deployment/{name}" in item["args"] for item in waits))
-            self.assertTrue(any(f"--for=jsonpath={{.status.availableReplicas}}={desired}" in item["args"] and f"deployment/{name}" in item["args"] for item in waits))
+            if name == "pl-assistant":
+                self.assertFalse(any(f"deployment/{name}" in args for args in status_waits.values()))
+            elif desired == 1:
+                self.assertTrue(any(f"--for=jsonpath={{.status.availableReplicas}}=1" in args and f"deployment/{name}" in args for args in status_waits.values()))
+            else:
+                self.assertTrue(any(args[2] == "--for=jsonpath={.status.availableReplicas}" and f"deployment/{name}" in args for args in status_waits.values()))
             self.assertEqual({item["type"] for item in spec["triggers"]}, {"external-push", "postgresql"})
 
     def test_website_and_discord_wake_the_same_gate(self):
