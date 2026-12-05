@@ -260,6 +260,39 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pl-assistant-secret-reader
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  resourceNames:
+  - assistant-postgres-connection
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pl-assistant-secret-reader
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pl-assistant-secret-reader
+subjects:
+- kind: ServiceAccount
+  name: pl-assistant
+  namespace: powerlifting
+---
 apiVersion: dapr.io/v1alpha1
 auth:
   secretStore: kubernetes

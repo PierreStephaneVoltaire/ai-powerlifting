@@ -10,6 +10,7 @@ OUTPUT RULES:
 - Do not invent exercises, phases, or sessions not present in the source.
 - Exercise notes are reserved for the lifter. Copy them only from an explicit Notes column, preserving its text exactly. Otherwise return an empty string. Do not add prescription labels, technique guesses, import names, or load-selection guidance.
 - For template lifting exercises with prescribed sets and reps or AMRAP and no load, use RPE 8. Preserve explicit loads and RPE. Use rep_mode "amrap" with null reps for AMRAP sets.
+- When a fixed kg or percentage load also has an explicit RPE ceiling, preserve both values, for example load_type "absolute", load_value 232.5, rpe_target 8. Keep percentage loads as decimals and preserve phase target_rpe_min and target_rpe_max.
 - Put the numeric quantity per set in reps and its unit in rep_unit ("reps", "seconds" or "minutes"). For example, 15 min on an air bike is sets 1, reps 15, rep_unit "minutes". Four 30-second bouts at RPE 7 are sets 4, reps 30, rep_unit "seconds", load_type "rpe", rpe_target 7 and load_value 7. Preserve explicit timed loads or exertion targets. Use load_type "duration" when time alone is prescribed. Budget credits are separate from the bout count.
 - If another field is genuinely absent, use null — do not guess.
 - Weeks must be relative integers (1, 2, 3...) for templates.

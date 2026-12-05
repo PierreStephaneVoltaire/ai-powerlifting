@@ -156,7 +156,7 @@ fn session_order(a: &Value, b: &Value) -> Ordering {
     key(a).cmp(&key(b))
 }
 
-fn normalize_entries(entries: Vec<Value>) -> Vec<Value> {
+pub(crate) fn normalize_entries(entries: Vec<Value>) -> Vec<Value> {
     let mut normalized: Vec<Value> = entries
         .into_iter()
         .filter_map(|entry| {

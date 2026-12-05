@@ -66,8 +66,13 @@ pub fn stimulus_coefficient(profiles: &[LiftProfile], lift: Lift) -> Coefficient
         )
 }
 
-fn thresholds(profiles: &[LiftProfile], lift: Lift) -> Bounds {
+pub(crate) fn thresholds(profiles: &[LiftProfile], lift: Lift) -> Bounds {
     let mut bounds = reference_bounds(lift);
+    bounds.low = match lift {
+        Lift::Squat => 1.4,
+        Lift::Bench => 1.5,
+        Lift::Deadlift => 0.9,
+    };
     if let Some(profile) = profile_for(profiles, lift) {
         let tolerance = match profile.volume_tolerance.as_str() {
             "low" => 0.85,
@@ -80,10 +85,7 @@ fn thresholds(profiles: &[LiftProfile], lift: Lift) -> Bounds {
             "5_plus" => 1.20,
             _ => 1.0,
         };
-        bounds.low = round(
-            profile.inol_low_threshold.unwrap_or(bounds.low).max(0.0) * tolerance * frequency,
-            2,
-        );
+        bounds.low = round(profile.inol_low_threshold.unwrap_or(bounds.low).max(0.0), 2);
         bounds.high = round(
             profile.inol_high_threshold.unwrap_or(bounds.high) * tolerance * frequency,
             2,
@@ -129,7 +131,7 @@ fn uncertainty(selected_weeks: i64) -> (f64, f64) {
     }
 }
 
-fn set_inol(kg: f64, max: f64, reps: i64, sets: f64) -> f64 {
+pub(crate) fn set_inol(kg: f64, max: f64, reps: i64, sets: f64) -> f64 {
     let intensity = (kg / max).min(INTENSITY_CEILING);
     let denominator = ((1.0 - intensity).powi(2) + EPSILON.powi(2)).sqrt();
     reps as f64 * sets / (100.0 * denominator)

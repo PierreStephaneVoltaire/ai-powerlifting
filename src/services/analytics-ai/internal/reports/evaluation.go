@@ -46,6 +46,20 @@ func evaluate(ctx context.Context, env Env, blockKey string) (map[string]any, er
 		return nil, err
 	}
 	sessions := blockSessions(snapshot.Sessions, entry)
+	if entry.Current {
+		block := asString(entry.Raw["block"])
+		for _, item := range snapshot.Sessions {
+			session := item.AsMap()
+			sessionBlock := asString(session["block"])
+			if sessionBlock == "" {
+				sessionBlock = "current"
+			}
+			if sessionBlock == block && asString(session["date"]) > entry.End && !Completed(session) &&
+				asString(session["status"]) != "skipped" && len(asList(session["planned_exercises"])) > 0 {
+				sessions = append(sessions, session)
+			}
+		}
+	}
 	weeks := completedWeeks(sessions)
 	report := map[string]any{"cached": false, "generated_at": env.timestamp(), "window_start": entry.Start, "weeks": max(1, len(weeks))}
 	if !Sufficient(len(weeks)) {
@@ -111,10 +125,14 @@ func sessionSummary(session map[string]any) map[string]any {
 		}
 	}
 	var exercises []any
-	for _, raw := range asList(session["exercises"]) {
+	rows := asList(session["exercises"])
+	if planned := asList(session["planned_exercises"]); !Completed(session) && len(planned) > 0 {
+		rows = planned
+	}
+	for _, raw := range rows {
 		exercise := asMap(raw)
 		line := map[string]any{}
-		for _, key := range []string{"name", "sets", "reps", "kg", "rpe", "load_type", "notes"} {
+		for _, key := range []string{"name", "sets", "reps", "kg", "rpe", "rpe_target", "load_type", "load_source", "set_plan", "notes"} {
 			if value, present := exercise[key]; present && value != nil && value != "" {
 				line[key] = value
 			}

@@ -74,7 +74,14 @@ func (d Repository) ProgramContext(ctx context.Context, athlete string) (map[str
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"current_maxes": program["current_maxes"], "lift_profiles": program["lift_profiles"]}, nil
+	source, _ := program["meta"].(map[string]any)
+	targets := map[string]any{}
+	for _, key := range []string{"target_squat_kg", "target_bench_kg", "target_dl_kg", "target_total_kg", "manual_maxes"} {
+		if value, ok := source[key]; ok {
+			targets[key] = value
+		}
+	}
+	return map[string]any{"current_maxes": program["current_maxes"], "lift_profiles": program["lift_profiles"], "meta": targets}, nil
 }
 
 func (d Repository) Program(ctx context.Context, athlete string) (map[string]any, error) {

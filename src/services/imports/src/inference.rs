@@ -30,8 +30,8 @@ pub fn challenge(
         "tools": [{"type":"function","function":{
             "name":"report_parse_result", "description":"Report the structured parse result of a training program",
             "parameters":{"type":"object","properties":{
-                "program_name":{"type":["string","null"]}, "phases":{"type":"array","items":{"type":"object"}},
-                "sessions":{"type":"array","items":{"type":"object"}}, "warnings":{"type":"array","items":{"type":"object"}},
+                "program_name":{"type":["string","null"]}, "phases":{"type":"array","items":{"type":"object","properties":{"target_rpe_min":{"type":["number","null"]},"target_rpe_max":{"type":["number","null"]}}}},
+                "sessions":{"type":"array","items":{"type":"object","properties":{"exercises":{"type":"array","items":{"type":"object","properties":{"load_type":{"type":"string","enum":["rpe","percentage","absolute","duration","unresolvable"]},"load_value":{"type":["number","null"]},"rpe_target":{"type":["number","null"]}}}}}}}, "warnings":{"type":"array","items":{"type":"object"}},
                 "new_exercises":{"type":"array","items":{"type":"object"}}, "parse_notes":{"type":"string"}
             }, "required":["program_name","phases","sessions","warnings","parse_notes"]}
         }}],

@@ -39,6 +39,7 @@ export const SessionGrid: React.FC<Props> = ({ template }) => {
                             {ex.load_type === 'rpe' && ex.rpe_target != null && ` @ RPE ${ex.rpe_target}`}
                             {ex.load_type === 'percentage' && ex.load_value != null && ` (${(ex.load_value * 100).toFixed(0)}%)`}
                             {ex.load_type === 'absolute' && ex.load_value != null ? ` ${ex.load_value}kg` : ''}
+                            {ex.load_type !== 'rpe' && ex.rpe_target != null && ` @ RPE ≤${ex.rpe_target}`}
                           </Text>
                         </Stack>
                         {ex.load_type && <LoadTypeBadge source={ex.load_type} />}

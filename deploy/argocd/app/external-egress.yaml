@@ -1,0 +1,528 @@
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: authentik
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: authentik
+spec:
+  hosts:
+  - nolift:private:auth_domain
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: authentik-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: authentik
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: authentik
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
+        - cluster.local/ns/powerlifting/sa/oauth2-proxy
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: discord-api
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: discord-api
+spec:
+  hosts:
+  - discord.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: discord-api-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: discord-api
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: discord-api
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+        - cluster.local/ns/powerlifting/sa/pl-profile
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: discord-cdn
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: discord-cdn
+spec:
+  hosts:
+  - cdn.discordapp.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: discord-cdn-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: discord-cdn
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: discord-cdn
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+        - cluster.local/ns/powerlifting/sa/pl-profile
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: openrouter
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: openrouter
+spec:
+  hosts:
+  - openrouter.ai
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: openrouter-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: openrouter
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: openrouter
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
+        - cluster.local/ns/powerlifting/sa/reference-litellm
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: openai-api
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: openai-api
+spec:
+  hosts:
+  - api.openai.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: openai-api-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: openai-api
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: openai-api
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-prompt-cache-api
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-sts
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-sts
+spec:
+  hosts:
+  - sts.nolift:private:region.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-sts-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-sts
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-sts
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-dynamodb
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-dynamodb
+spec:
+  hosts:
+  - dynamodb.nolift:private:region.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-dynamodb-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-dynamodb
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-dynamodb
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-analytics
+        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+        - cluster.local/ns/powerlifting/sa/pl-competition
+        - cluster.local/ns/powerlifting/sa/pl-export
+        - cluster.local/ns/powerlifting/sa/pl-federation
+        - cluster.local/ns/powerlifting/sa/pl-glossary
+        - cluster.local/ns/powerlifting/sa/pl-goals
+        - cluster.local/ns/powerlifting/sa/pl-imports
+        - cluster.local/ns/powerlifting/sa/pl-lift-profiles
+        - cluster.local/ns/powerlifting/sa/pl-performance
+        - cluster.local/ns/powerlifting/sa/pl-profile
+        - cluster.local/ns/powerlifting/sa/pl-program
+        - cluster.local/ns/powerlifting/sa/pl-sessions
+        - cluster.local/ns/powerlifting/sa/pl-templates
+        - cluster.local/ns/powerlifting/sa/pl-videos
+        - cluster.local/ns/powerlifting/sa/pl-weight-log
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-ssm
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-ssm
+spec:
+  hosts:
+  - ssm.nolift:private:region.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-ssm-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-ssm
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-ssm
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-ecr
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-ecr
+spec:
+  hosts:
+  - api.ecr.nolift:private:region.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-ecr-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-ecr
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-ecr
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/ecr-refresher
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-dataset
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-dataset
+spec:
+  hosts:
+  - nolift:private:dataset_bucket.s3.nolift:private:region.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-dataset-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-dataset
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-dataset
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-analytics
+        - cluster.local/ns/powerlifting/sa/pl-analytics-ai
+        - cluster.local/ns/powerlifting/sa/pl-analytics-export
+        - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-rankings
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-videos
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-videos
+spec:
+  hosts:
+  - powerlifting-session-videos.s3.nolift:private:region.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-videos-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-videos
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-videos
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-profile
+        - cluster.local/ns/powerlifting/sa/pl-videos
+        - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-reference
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-reference
+spec:
+  hosts:
+  - nolift:private:reference_bucket.s3.nolift:private:region.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-reference-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-reference
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-reference
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/pl-assistant

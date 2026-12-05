@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -59,23 +60,55 @@ func TestProgramUsesFallbackForEmptyEstimate(t *testing.T) {
 	}
 }
 
+func TestProgramProjectsVariationsAndPreservesRPECaps(t *testing.T) {
+	template := map[string]any{"sessions": []any{map[string]any{"week_number": 1, "day_of_week": "Saturday", "exercises": []any{map[string]any{"name": "Spoto Press", "sets": 3, "reps": 5, "load_type": "percentage", "load_value": .8, "rpe_target": 8}}}}}
+	glossary := []map[string]any{{"name": "Spoto Press", "category": "variation", "lift_transfer": map[string]any{"bench": .15, "source": "rule"}, "primary_muscles": []any{"chest"}}}
+	program, summary, err := Program(template, glossary, map[string]any{"bench": 120}, nil, time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := program["sessions"].([]any)[0].(map[string]any)["exercises"].([]any)[0].(map[string]any)
+	if ex["kg"] != 81.6 || ex["rpe_target"] != float64(8) {
+		t.Fatalf("projected exercise: %#v", ex)
+	}
+	if ex["rpe"] != nil {
+		t.Fatalf("fixed-load cap is not observed exertion: %#v", ex)
+	}
+	workload := summary["weekly_prescriptions"].(map[string]any)["1"].(map[string]any)
+	if workload["muscle_sets"].(map[string]any)["chest"] != float64(3) {
+		t.Fatalf("workload: %#v", workload)
+	}
+	if summary["exercises"].(map[string]any)["Spoto Press"].(map[string]any)["lift_transfer"] == nil {
+		t.Fatal("transfer metadata missing")
+	}
+}
+
 func TestResultFiltersLoggedOnlyAnalysis(t *testing.T) {
 	program := map[string]any{"sessions": []any{map[string]any{"week_number": 2, "date": "2026-12-05"}}, "current_maxes": map[string]any{"squat": 185}}
 	called := false
-	result := Result(program, map[string]any{}, func(args map[string]any) (map[string]any, error) {
+	result, err := Result(program, map[string]any{}, func(args map[string]any) (map[string]any, error) {
 		called = true
 		if args["week_end"] != 2 || args["ref_date"] != "2026-12-05" || args["block"] != "" {
 			t.Fatalf("arguments: %#v", args)
 		}
 		return map[string]any{"current_maxes": map[string]any{"squat": 185}, "compliance": map[string]any{}, "readiness_score": 1}, nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	analysis := result["analysis"].(map[string]any)
 	if !called || result["weeks"] != 2 || analysis["current_maxes"] == nil || analysis["compliance"] != nil || analysis["readiness_score"] != nil {
 		t.Fatalf("result: %#v", result)
 	}
 	called = false
-	result = Result(map[string]any{"sessions": []any{}}, nil, func(map[string]any) (map[string]any, error) { called = true; return nil, nil })
-	if called || result["weeks"] != 0 {
-		t.Fatalf("empty result: %#v", result)
+	result, err = Result(map[string]any{"sessions": []any{}}, nil, func(map[string]any) (map[string]any, error) { called = true; return nil, nil })
+	if err != nil || called || result["weeks"] != 0 {
+		t.Fatalf("empty result: %#v, %v", result, err)
+	}
+	analyticsError := errors.New("weekly_analysis failed")
+	if _, err := Result(program, nil, func(map[string]any) (map[string]any, error) {
+		return nil, analyticsError
+	}); !errors.Is(err, analyticsError) {
+		t.Fatalf("analytics error was lost: %v", err)
 	}
 }

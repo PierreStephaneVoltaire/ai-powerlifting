@@ -6,3 +6,101 @@ metadata:
   namespace: powerlifting
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: litellm-keys
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app: litellm-keys
+        istio.io/dataplane-mode: ambient
+      annotations:
+        nolift.io/registration-checksum: nolift:private:litellm_keys_checksum
+    spec:
+      serviceAccountName: pl-litellm-keys
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: register
+        image: public.ecr.aws/aws-cli/aws-cli:2.37.0
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 65532
+          runAsGroup: 65532
+          seccompProfile:
+            type: RuntimeDefault
+        command:
+        - /bin/sh
+        - -c
+        args:
+        - |
+          set -eu
+          base=http://litellm.powerlifting.svc.cluster.local:4000
+          attempt=0
+          until [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/health/liveliness")" = "200" ]; do
+            attempt=$((attempt + 1))
+            if [ "$attempt" -ge 120 ]; then echo "litellm not reachable" >&2; exit 1; fi
+            sleep 5
+          done
+          register() {
+            consumer="$1"; key="$2"; models="$3"; servers="$4"
+            status=$(curl -s -o /dev/null -w '%{http_code}' -G "$base/key/info" --data-urlencode "key=$key" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
+            if [ "$status" = "200" ]; then
+              body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" '{key: $key, key_alias: $alias, models: $models, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
+              status=$(curl -s -o /tmp/response -w '%{http_code}' "$base/key/update" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
+              if [ "$status" = "200" ]; then echo "$consumer key updated"; return 0; fi
+              cat /tmp/response >&2
+              return 1
+            fi
+            body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" '{key: $key, key_alias: $alias, models: $models, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
+            status=$(curl -s -o /tmp/response -w '%{http_code}' "$base/key/generate" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
+            if [ "$status" = "200" ]; then echo "$consumer key registered"; return 0; fi
+            if grep -qi "already exists\|already in use\|duplicate" /tmp/response; then echo "$consumer key already exists"; return 0; fi
+            cat /tmp/response >&2
+            return 1
+          }
+          register assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background"]' "$LITELLM_ASSISTANT_MCP_SERVERS"
+        env:
+        - name: LITELLM_MASTER_KEY
+          valueFrom:
+            secretKeyRef:
+              name: litellm-keys
+              key: LITELLM_MASTER_KEY
+        - name: KEY_ASSISTANT
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-assistant
+              key: LITELLM_API_KEY
+        - name: LITELLM_ASSISTANT_MCP_SERVERS
+          value: nolift:private:mcp_aliases_json
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

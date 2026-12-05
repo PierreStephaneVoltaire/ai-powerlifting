@@ -13,6 +13,14 @@ resource "helm_release" "argocd" {
     applicationSet = { replicas = 0 }
     configs = {
       params = { "server.insecure" = true }
+      repositories = {
+        nginx-charts = {
+          name      = "nginx-charts"
+          url       = "ghcr.io/nginx/charts"
+          type      = "helm"
+          enableOCI = "true"
+        }
+      }
       cm = {
         url                                  = "https://${var.argocd_domain}"
         "timeout.reconciliation"             = "0s"

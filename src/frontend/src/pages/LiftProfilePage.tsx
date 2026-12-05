@@ -90,6 +90,7 @@ export default function LiftProfilePage() {
 
   const [estimating, setEstimating] = useState(false)
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [barWeight, setBarWeight] = useState('20')
   const [barUnit, setBarUnit] = useState<'kg' | 'lb'>('kg')
   const [uploadingAngle, setUploadingAngle] = useState<LiftProfileVideoAngle | null>(null)
@@ -161,6 +162,7 @@ export default function LiftProfilePage() {
       await updateLiftProfiles(mergeProfiles(program?.lift_profiles, next))
       pushToast({ message: `${FORM_ANGLE_LABELS[angle]} recording is processing`, type: 'success' })
     } catch (error) {
+      console.error('Form video upload failed', error)
       pushToast({ message: 'Form video upload failed; retry the file', type: 'error' })
     } finally {
       setUploadingAngle(null)
@@ -185,6 +187,7 @@ export default function LiftProfilePage() {
       }))
       pushToast({ message: 'Stimulus coefficient applied', type: 'success' })
     } catch (error) {
+      console.error('AI stimulus estimate failed', error)
       pushToast({ message: error instanceof Error ? error.message : 'AI stimulus estimate failed', type: 'error' })
     } finally {
       setEstimating(false)
@@ -192,15 +195,18 @@ export default function LiftProfilePage() {
   }
 
   const save = async () => {
-    if (!draft) return
+    if (!draft || savingRef.current) return
+    savingRef.current = true
     setSaving(true)
     try {
       await updateLiftProfiles(mergeProfiles(program?.lift_profiles, draft))
       pushToast({ message: 'Lift profile saved', type: 'success' })
       navigate('/')
     } catch (error) {
+      console.error('Failed to save lift profile', error)
       pushToast({ message: 'Failed to save lift profile', type: 'error' })
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }

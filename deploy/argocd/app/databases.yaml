@@ -1,0 +1,44 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: assistant-postgres
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.4-standard-trixie
+  primaryUpdateStrategy: unsupervised
+  storage:
+    storageClass: postgres-local-path
+    size: 2Gi
+  bootstrap:
+    initdb:
+      database: assistant
+      owner: assistant
+      secret:
+        name: assistant-postgres-app
+      postInitApplicationSQL:
+      - CREATE EXTENSION IF NOT EXISTS vector
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: litellm-postgres
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  instances: 1
+  primaryUpdateStrategy: unsupervised
+  storage:
+    storageClass: postgres-local-path
+    size: 1Gi
+  bootstrap:
+    initdb:
+      database: litellm
+      owner: litellm
+      secret:
+        name: litellm-postgres-app

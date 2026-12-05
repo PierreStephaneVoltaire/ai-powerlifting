@@ -32,10 +32,19 @@ func (s *Service) report(ctx context.Context, sk string, args map[string]any, ca
 	if err != nil {
 		return nil, apperr.Validation(err.Error())
 	}
-	computed := metrics.Result(projected, summary, func(input map[string]any) (map[string]any, error) {
+	projectedMeta := projected["meta"].(map[string]any)
+	targets, _ := program["meta"].(map[string]any)
+	for key, target := range targets {
+		projectedMeta[key] = target
+	}
+	computed, err := metrics.Result(projected, summary, func(input map[string]any) (map[string]any, error) {
 		input["pk"] = pk
+		input["use_saved_competition_targets"] = true
 		return s.Domain.Call(ctx, "analytics", "weekly_analysis", input, caller)
 	})
+	if err != nil {
+		return nil, apperr.Upstream(err.Error())
+	}
 	meta, _ := template["meta"].(map[string]any)
 	context := value(meta["program_context"])
 	return map[string]any{"sk": sk, "name": meta["name"], "program_context": context, "evaluation": meta["ai_evaluation"], "metrics": computed}, nil

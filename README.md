@@ -238,8 +238,9 @@ What tech I'm using and where it fits:
 - **AI & Durable Workflows** — `pl-assistant` in **Go** on **Dapr Workflows**
   backed by **CNPG Postgres + pgvector**, calling models and MCP tools through
   **LiteLLM**.
-- **Data & AWS** — **DynamoDB** for training records, **S3 + CloudFront** for
-  videos/reports/datasets, **AWS Lambdas** (Rust for custom formula previews,
+- **Data & AWS** — **DynamoDB** for training records and saved Custom Analytics
+  Frames, **S3 + CloudFront** for videos/reports/datasets, **AWS Lambdas**
+  (Rust for custom formula previews,
   Python/FFmpeg for video thumbnails and directory sync), and **EMR Serverless
   (Apache Spark)** for batch backtests.
 - **Infra & Delivery** — **Packer** for all container images, **Terraform**

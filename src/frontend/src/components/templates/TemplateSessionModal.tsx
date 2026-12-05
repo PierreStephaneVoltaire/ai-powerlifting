@@ -222,21 +222,21 @@ export function TemplateSessionModal({ session, glossary, onSave, onClose, disab
                   value={ex.load_type}
                   onChange={(v) => {
                     const mode = (v as TemplateExercise['load_type']) ?? 'rpe'
-                    const target = mode === 'rpe' ? ex.rpe_target ?? 8 : null
-                    updateExercise(i, { load_type: mode, rpe_target: target, load_value: target })
+                    const target = mode === 'rpe' ? ex.rpe_target ?? 8 : ex.rpe_target ?? null
+                    updateExercise(i, { load_type: mode, rpe_target: target, load_value: mode === 'rpe' ? target : mode === ex.load_type ? ex.load_value : null })
                   }}
                   data={prescriptionMode(ex) === 'minutes' || prescriptionMode(ex) === 'seconds' ? [...LOAD_TYPE_OPTIONS, { value: 'duration', label: 'Duration' }] : LOAD_TYPE_OPTIONS}
                   allowDeselect={false}
                   disabled={disabled}
                 />
-                {ex.load_type === 'rpe' && (
+                {(ex.load_type === 'rpe' || ex.load_type === 'absolute' || ex.load_type === 'percentage') && (
                   <TextInput
                     type="number"
-                    label="RPE Target"
+                    label={ex.load_type === 'rpe' ? 'RPE Target' : 'RPE Cap'}
                     value={ex.rpe_target ?? ''}
                     onChange={(e) => {
                       const rpe = e.currentTarget.value === '' ? null : Number(e.currentTarget.value)
-                      updateExercise(i, { rpe_target: rpe, load_value: rpe })
+                      updateExercise(i, { rpe_target: rpe, ...(ex.load_type === 'rpe' ? { load_value: rpe } : {}) })
                     }}
                     step={0.5}
                     disabled={disabled}

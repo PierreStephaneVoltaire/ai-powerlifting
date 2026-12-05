@@ -1,6 +1,14 @@
 import axios, { CanceledError } from 'axios'
 import { requestAthlete, requestPartition } from './context'
-import { isQueueableMutation, markMutationBlocked, prepareMutation, removeMutation } from './drafts'
+import {
+  acquireMutation,
+  isNonRetryableMutationStatus,
+  isQueueableMutation,
+  markMutationBlocked,
+  markMutationFailure,
+  releaseMutationLease,
+  removeMutation,
+} from './drafts'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -12,17 +20,33 @@ declare module 'axios' {
     powerliftingViewAthlete?: string
     powerliftingPartition?: string
     powerliftingMutationId?: string
+    powerliftingLeaseToken?: string
     powerliftingReplay?: boolean
   }
 }
 
 export class OfflineQueuedError extends Error {
   readonly mutationId: string
-  constructor(mutationId: string) { super('Saved locally; it will synchronize after reauthorization'); this.name = 'OfflineQueuedError'; this.mutationId = mutationId }
+  constructor(mutationId: string) {
+    super('Saved locally; it will synchronize after reauthorization')
+    this.name = 'OfflineQueuedError'
+    this.mutationId = mutationId
+  }
+}
+
+function isOnline(): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.onLine !== 'boolean') return true
+  return navigator.onLine
+}
+
+function dispatchAccessChanged(): void {
+  if (typeof window !== 'undefined' && typeof Event !== 'undefined') {
+    window.dispatchEvent(new Event('powerlifting-access-changed'))
+  }
 }
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: import.meta.env?.VITE_API_BASE_URL || '/api',
   withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 })
@@ -42,11 +66,16 @@ api.interceptors.request.use(async config => {
   const url = config.url || ''
   if (!isQueueableMutation(method, url, config.data)) return config
   const body = config.data as Record<string, unknown>
-  const mutation = await prepareMutation({ method, url, data: body }, partition)
-  if (partition !== requestPartition()) throw new CanceledError('The change remains saved for the original Person and Athlete')
+  const online = isOnline()
+  const { mutation, leaseToken } = await acquireMutation({ method, url, data: body }, partition, { claim: online })
+  if (partition !== requestPartition()) {
+    if (leaseToken) await releaseMutationLease(mutation.id, leaseToken).catch(() => {})
+    throw new CanceledError('The change remains saved for the original Person and Athlete')
+  }
   config.powerliftingMutationId = mutation.id
+  config.powerliftingLeaseToken = leaseToken
   if (mutation.status === 'blocked') throw new CanceledError('This change needs access reauthorization before retrying')
-  if (!navigator.onLine) throw new OfflineQueuedError(mutation.id)
+  if (!online) throw new OfflineQueuedError(mutation.id)
   return config
 })
 
@@ -56,10 +85,35 @@ api.interceptors.response.use(async response => {
   if (response.config.powerliftingPartition !== requestPartition()) throw new CanceledError('The Person or Athlete context changed')
   return response
 }, async error => {
+  const method = (error.config?.method || 'GET').toUpperCase()
+  const url = error.config?.url || ''
+  const status = error.response?.status
+  const responseData = error.response?.data
+  console.error(`[API ${method} ${url}]`, {
+    status,
+    error: responseData?.error ?? error.message,
+    code: responseData?.code ?? error.code,
+    details: responseData?.details,
+    response: responseData,
+  }, error)
   const mutationId = error.config?.powerliftingMutationId
-  if (mutationId && error.response?.status === 409) await removeMutation(mutationId).catch(() => {})
-  if (mutationId && [401, 403].includes(error.response?.status)) void markMutationBlocked(mutationId).catch(() => {})
-  if (!error.config?.powerliftingViewAthlete && error.config?.powerliftingPartition === requestPartition() && [401, 403].includes(error.response?.status)) window.dispatchEvent(new Event('powerlifting-access-changed'))
+  const leaseToken = error.config?.powerliftingLeaseToken
+  if (mutationId) {
+    if (isNonRetryableMutationStatus(status)) {
+      await removeMutation(mutationId).catch(() => {})
+    } else if (status === 401 || status === 403) {
+      await markMutationBlocked(mutationId, leaseToken).catch(() => {})
+    } else if (leaseToken) {
+      await markMutationFailure(
+        mutationId,
+        error instanceof Error ? error.message : 'Could not synchronize this change',
+        leaseToken,
+      ).catch(() => {})
+    }
+  }
+  if (!error.config?.powerliftingViewAthlete && error.config?.powerliftingPartition === requestPartition() && [401, 403].includes(status)) {
+    dispatchAccessChanged()
+  }
   return Promise.reject(error)
 })
 

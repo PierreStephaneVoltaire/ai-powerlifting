@@ -322,10 +322,12 @@ the portal's data stores and approved parameter prefixes. The legacy
 `powerlifting-pods` static IAM identity is retired and no longer managed by
 Terraform.
 
-Provisioning Custom Analytics Frames requires scoped access to its DynamoDB
-table and Lambda function in both the backend role policy and its permissions
-boundary. Batch backtests also require scoped access to the configured EMR
-application, execution role, and S3 prefixes.
+The AWS DynamoDB stack defines `if-powerlifting-custom-frames` for saved frame
+definitions and backtest job records. The CI access stack scopes `GetItem`,
+`PutItem`, and `Query` on this table to the backend role and grants the same
+actions in its permissions boundary. Preview requires separate Lambda access.
+Batch backtests also require scoped access to the configured EMR application,
+execution role, and S3 prefixes.
 
 ### Secrets and edge controls
 
@@ -351,18 +353,31 @@ used by the UI. Cloudflare handles edge rate limiting.
 
 ### Workload delivery
 
-Each Argo Application reads one manifest directory on the release branch.
-Owner releases from `feature/*` use GitHub's `stage` environment and publish
-`latest` to ECR. A release from `master` selects the golden branch again.
-The in-cluster runner scans those files for ECR names, private values and workload
-identity markers. Terraform owns the resulting Kustomize patches. Image Updater
-owns the digest overrides and reads the refreshed ECR pull secret. The pinned
-updater can overwrite concurrent Application changes, so the runner pauses it
-for the Argo Terraform apply. Kustomize preserves the repository and digest
-when the updater adds a redundant `:latest` tag. This keeps sibling pod
-templates stable when one service gets a new digest. Authentik
-grants console access through the `argocd-admins` group. The release environment
-supplies `ARGOCD_DOMAIN`. Kubernetes tfvars are fetched from the SSM SecureString
+Terraform retains only core cluster services (the Istio Ambient mesh in
+`terraform/k8s/mesh`, Argo CD + Image Updater in `terraform/k8s/argocd`, the
+GitHub Actions runner scale set in `terraform/k8s/core` + `terraform/k8s/perms`,
+and Authentik with its CNPG PostgreSQL database in `terraform/k8s/core`),
+namespaces, Secrets, ConfigMaps, PVCs, StorageClass, and external API
+configuration (AWS, Authentik, Tailscale). Every other Kubernetes resource —
+application workloads, app CNPG PostgreSQL clusters (`assistant-postgres`,
+`litellm-postgres`), ServiceAccounts, RBAC, NetworkPolicies, Istio policies,
+Gateway resources, Gateway API CRDs, Dapr, KEDA + HTTP Add-on, NGINX Gateway
+Fabric, monitoring workloads, and worker node utilities — lives in
+`deploy/argocd/` and is reconciled by Argo CD with Terraform override injection.
+
+Each Argo Application reads one manifest directory or Helm chart + Git values
+file on the release branch. Owner releases from `feature/*` use GitHub's `stage`
+environment and publish `latest` to ECR. A release from `master` selects the
+golden branch again. The in-cluster runner scans those files for ECR names,
+private values and workload identity markers. Terraform owns the resulting
+Kustomize patches and Helm override values. Image Updater owns the digest
+overrides and reads the refreshed ECR pull secret. The pinned updater can
+overwrite concurrent Application changes, so the runner pauses it for the Argo
+Terraform apply. Kustomize preserves the repository and digest when the updater
+adds a redundant `:latest` tag. This keeps sibling pod templates stable when one
+service gets a new digest. Authentik grants console access through the
+`argocd-admins` group. The release environment supplies `ARGOCD_DOMAIN`.
+Kubernetes tfvars are fetched from the SSM SecureString
 `/powerlifting/terraform/k8s-tfvars`; they contain the matching `argocd_domain`
 and the Authentik usernames in `argocd_admins`.
 

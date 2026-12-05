@@ -166,6 +166,10 @@
           "type": "object",
           "description": "Squat, bench and deadlift maxes that replace the estimated ones (method becomes provided)."
         },
+        "use_saved_competition_targets": {
+          "type": "boolean",
+          "description": "Use the athlete's saved competition targets in the weekly evaluation evidence."
+        },
         "projection_date": {
           "type": "string",
           "description": "Adds overview.requested_projection for a meet on this date."

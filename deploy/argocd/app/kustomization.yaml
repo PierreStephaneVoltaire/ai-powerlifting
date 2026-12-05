@@ -7,7 +7,10 @@ resources:
 - assistant.yaml
 - calculations.yaml
 - competition.yaml
+- databases.yaml
+- ecr-refresher.yaml
 - export.yaml
+- external-egress.yaml
 - federation.yaml
 - glossary.yaml
 - goals.yaml
@@ -29,6 +32,7 @@ resources:
 - prompt-cache.yaml
 - rankings.yaml
 - reference-litellm.yaml
+- service-accounts.yaml
 - sessions.yaml
 - templates.yaml
 - valkey.yaml

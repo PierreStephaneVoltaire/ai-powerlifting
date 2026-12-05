@@ -44,7 +44,9 @@ export async function pollJobResult<T = unknown>(jobId: string, options: { inter
       continue
     }
     if (job.status !== 'succeeded') {
-      throw new Error(errorMessage(job.error, `Job ${job.status}`))
+      const message = errorMessage(job.error, `Job ${job.status}`)
+      console.error(`[Job ${jobId} ${job.status}]`, { jobId, status: job.status, error: job.error, job })
+      throw new Error(message)
     }
     const content = job.result?.content
     if (typeof content === 'string') {

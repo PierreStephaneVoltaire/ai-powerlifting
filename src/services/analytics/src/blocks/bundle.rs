@@ -111,7 +111,22 @@ pub fn compute(workspace: &Workspace<'_>, env: Env<'_>, raw: &BlockEntry) -> Res
         week_end: Some(entry.week_end),
         ..Params::default()
     };
-    let weekly = Value::Object(sections::compute_all(env, &program, &params)?);
+    let plan = entry.is_current.then(|| {
+        workspace
+            .sessions_of(&entry.block)
+            .into_iter()
+            .filter(|session| {
+                !session.date_text.is_empty() && session.date_text >= entry.start_date
+            })
+            .filter(|session| session.status.as_deref() != Some("skipped"))
+            .collect::<Vec<_>>()
+    });
+    let weekly = Value::Object(sections::compute_with_evaluation(
+        env,
+        &program,
+        &params,
+        plan.as_deref(),
+    )?);
     let now = timestamp();
     let historical = historical(workspace, &entry, &weekly);
     Ok(Bundle {

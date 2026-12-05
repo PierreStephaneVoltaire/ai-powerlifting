@@ -10,12 +10,12 @@ HOW THE ANALYSIS PAGE METRICS ARE CALCULATED
   plus sqrt(load), systemic adds a modest absolute-load and intensity term.
 - Fatigue index: Window-aware composite score derived from failure_stress, acute_spike_stress, rpe_stress, chronic_load_stress, overload_streak, intensity_density_stress, and monotony_stress.
   Values >= 0.65 indicate Very High risk. >= 0.45 indicate High risk.
-- INOL: reps / (100 × sqrt((1 - min(intensity ratio, 0.995))^2 + 0.02^2)) aggregated per lift per week,
-  then multiplied by the lift profile stimulus coefficient. Defaults are per-lift, with optional overrides.
+- INOL: reps / (100 × sqrt((1 - min(intensity ratio, 0.995))^2 + 0.02^2)) weighted by exercise transfer and aggregated per lift per week,
+  then multiplied by the lift profile stimulus coefficient. Use supplied definitions for calculation and bounds.
 - ACWR: daily EWMA acute workload divided by daily EWMA chronic workload, with a weighted composite
   and phase-aware planned-overreach labeling.
 - Relative intensity distribution: sets bucketed by load ratio vs estimated 1RM.
-- Specificity ratio: SBD sets divided by total sets, plus a broader version that includes same-category work.
+- Specificity ratio: use the supplied formula definitions and calculated narrow and broad values.
 - Readiness score: weighted composite of fatigue, RPE drift, subjective wellness, short-term performance trend, and bodyweight deviation.
 - DOTS: 500 × total / polynomial(bodyweight) using the sex-specific coefficients.
 - Attempt selection: projected comp max × attempt percentages, rounded to the nearest 2.5 kg.

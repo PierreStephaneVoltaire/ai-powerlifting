@@ -42,6 +42,16 @@ resource "aws_iam_policy" "workload_boundary" {
       },
       {
         Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem"]
+        Resource = "arn:aws:dynamodb:${var.region}:${local.account}:table/if-powerlifting-custom-frames"
+        Condition = {
+          ArnEquals = {
+            "aws:PrincipalArn" = "arn:aws:iam::${local.account}:role/nolift-powerlifting-app-backend"
+          }
+        }
+      },
+      {
+        Effect   = "Allow"
         Action   = ["s3:ListBucket", "s3:ListBucketVersions", "s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
         Resource = flatten([for bucket in local.workload_buckets : ["arn:aws:s3:::${bucket}", "arn:aws:s3:::${bucket}/*"]])
       },
@@ -156,5 +166,18 @@ resource "aws_iam_role_policy" "workload_identity" {
         Resource = aws_iam_policy.workload_boundary.arn
       },
     ]
+  })
+}
+
+resource "aws_iam_role_policy" "custom_frames_backend" {
+  name = "nolift-custom-frames-access"
+  role = "nolift-powerlifting-app-backend"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["dynamodb:GetItem", "dynamodb:Query", "dynamodb:PutItem"]
+      Resource = "arn:aws:dynamodb:${var.region}:${local.account}:table/if-powerlifting-custom-frames"
+    }]
   })
 }

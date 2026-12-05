@@ -1,0 +1,13 @@
+nginxGateway:
+  replicas: 1
+  gatewayClassName: powerlifting
+  gatewayControllerName: gateway.nginx.org/powerlifting-controller
+  watchNamespaces:
+    - powerlifting
+    - argocd
+    - keda
+  snippets:
+    enable: true
+nginx:
+  service:
+    type: ClusterIP

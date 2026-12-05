@@ -41,6 +41,8 @@ pub struct SectionArgs {
     pub sessions: Option<Value>,
     #[schema(value_type = Option<Object>)]
     pub current_maxes: Option<Value>,
+    #[serde(default)]
+    pub use_saved_competition_targets: bool,
     pub projection_date: Option<String>,
 }
 

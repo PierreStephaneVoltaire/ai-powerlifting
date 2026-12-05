@@ -21,7 +21,7 @@ func (c *contextClient) GetItem(_ context.Context, input *dynamodb.GetItemInput,
 	if sk == "program#current" {
 		return &dynamodb.GetItemOutput{Item: item(map[string]any{"ref_sk": "program#v001"})}, nil
 	}
-	return &dynamodb.GetItemOutput{Item: item(map[string]any{"current_maxes": map[string]any{"squat": 200}, "lift_profiles": []any{}})}, nil
+	return &dynamodb.GetItemOutput{Item: item(map[string]any{"current_maxes": map[string]any{"squat": 200}, "lift_profiles": []any{}, "meta": map[string]any{"target_squat_kg": 206, "program_start": "2026-11-01"}})}, nil
 }
 func (c *contextClient) Query(_ context.Context, input *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
 	partition := input.ExpressionAttributeValues[":pk"].(*types.AttributeValueMemberS).Value
@@ -44,6 +44,9 @@ func TestContextUsesAthleteOverlayAndFiltersHiddenExercises(t *testing.T) {
 	program, err := repo.ProgramContext(context.Background(), "athlete")
 	if err != nil || program["current_maxes"].(map[string]any)["squat"] != float64(200) {
 		t.Fatalf("program: %#v, %v", program, err)
+	}
+	if goals := program["meta"].(map[string]any); goals["target_squat_kg"] != float64(206) || goals["program_start"] != nil {
+		t.Fatalf("goals: %#v", goals)
 	}
 	exercises, err := repo.Glossary(context.Background(), "athlete")
 	if err != nil || len(exercises) != 1 || exercises[0]["name"] != "My Squat" || len(client.requested) != 2 || client.requested[1] != "ATHLETE#athlete" {
