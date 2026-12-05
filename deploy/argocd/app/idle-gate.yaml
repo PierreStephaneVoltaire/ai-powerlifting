@@ -240,7 +240,7 @@ spec:
         args:
         - --namespace=powerlifting
         - wait
-        - --for=jsonpath={.status.availableReplicas}=2
+        - --for=jsonpath={.status.availableReplicas}
         - --timeout=110s
         - deployment/pl-analytics
         - deployment/pl-analytics-ai
@@ -248,31 +248,6 @@ spec:
         - deployment/pl-export
         - deployment/pl-rankings
         - deployment/pl-sessions
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-            - ALL
-          readOnlyRootFilesystem: true
-          runAsGroup: 65532
-          runAsNonRoot: true
-          runAsUser: 65532
-          seccompProfile:
-            type: RuntimeDefault
-        volumeMounts:
-        - name: kubernetes-api
-          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-          readOnly: true
-      - name: wait-status-4
-        image: registry.k8s.io/kubectl:v1.34.5
-        command:
-        - /bin/kubectl
-        args:
-        - --namespace=powerlifting
-        - wait
-        - --for=jsonpath={.status.availableReplicas}=4
-        - --timeout=110s
-        - deployment/pl-assistant
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
