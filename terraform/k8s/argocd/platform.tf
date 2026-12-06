@@ -20,14 +20,12 @@ locals {
       values_override = {}
       ignore_differences = [
         {
-          group        = ""
           kind         = "Secret"
           name         = "dapr-trust-bundle"
           namespace    = "dapr-system"
           jsonPointers = ["/data"]
         },
         {
-          group        = ""
           kind         = "ConfigMap"
           name         = "dapr-trust-bundle"
           namespace    = "dapr-system"
