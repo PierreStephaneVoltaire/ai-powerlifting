@@ -1,0 +1,51 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
+import * as SplashScreen from 'expo-splash-screen'
+import { useEffect } from 'react'
+import { useColorScheme } from 'react-native'
+import { SessionProvider, useSession } from '@/session/session'
+import { useThemeColors } from '@/theme/colors'
+
+SplashScreen.preventAutoHideAsync()
+
+function RootNavigator() {
+  const { status } = useSession()
+  const scheme = useColorScheme()
+  const colors = useThemeColors()
+
+  useEffect(() => {
+    if (status !== 'restoring') SplashScreen.hideAsync()
+  }, [status])
+
+  if (status === 'restoring') return null
+
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme
+  const theme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.accent,
+      background: colors.bgBase,
+      card: colors.bgSurface,
+      text: colors.textPrimary,
+      secondaryText: colors.textSecondary,
+      border: colors.borderSubtle,
+      notification: colors.destructive,
+    },
+  }
+
+  return (
+    <ThemeProvider value={theme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false }} />
+    </ThemeProvider>
+  )
+}
+
+export default function RootLayout() {
+  return (
+    <SessionProvider>
+      <RootNavigator />
+    </SessionProvider>
+  )
+}
