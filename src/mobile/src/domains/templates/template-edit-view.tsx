@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router'
 import { StyleSheet, Text, View } from 'react-native'
-import { firstParam } from '@/views/route-params'
+import { firstParam } from '@/lib/route-params'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 

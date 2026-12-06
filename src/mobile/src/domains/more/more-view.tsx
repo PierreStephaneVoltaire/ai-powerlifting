@@ -2,7 +2,7 @@ import { Link } from 'expo-router'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { routePermission } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
-import { useSession } from '@/domains/auth/session'
+import { useSession } from '@/domains/auth'
 import { useThemeColors, type ThemeColors } from '@/theme/colors'
 
 const DESTINATIONS = [

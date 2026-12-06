@@ -2,6 +2,35 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## Source layout
+
+`src/` is domain-first. Route files live in `src/app/` (Expo Router's
+file-system surface) and are the only composition root; everything else is
+grouped by domain or shared layer:
+
+```
+src/
+├── app/          expo-router routes only — never import non-route code from here
+├── domains/      one folder per domain, owning its whole vertical slice:
+│                 about, auth (session provider + login), biometrics, landing,
+│                 more, profiles (views + state + API client), sessions, templates
+├── components/   cross-domain / app-shell UI (the access-gating family)
+├── api/          transport primitives only (env, http, media) — domain clients
+│                 live in their domain
+├── lib/          framework-agnostic helpers
+├── i18n/         strings
+└── theme/        colors
+```
+
+Import rules (enforced by `no-restricted-imports` in `eslint.config.js`):
+
+- Domains import each other only through the owning domain's public entry
+  (`@/domains/<domain>` barrel), never a deep path.
+- `api/` and `lib/` never depend on `domains/`. `components/` may consume the
+  shared auth barrel (the gating family needs `useSession`) but nothing else.
+- Only `app/` imports from anywhere; non-route code never imports `@/app/**`.
+- New domain code goes to `src/domains/<domain>/` — never into a flat bucket.
+
 ## Get started
 
 1. Install dependencies
