@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { SupplementsView } from '@/domains/supplements'
 
 export default function SupplementsScreen() {
   return (
     <AccessGate path="/supplements">
-      <GatedPlaceholder />
+      <SupplementsView />
     </AccessGate>
   )
 }

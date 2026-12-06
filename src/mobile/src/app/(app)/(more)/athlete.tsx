@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { AthleteDetailsView } from '@/domains/profile'
 
 export default function AthleteScreen() {
   return (
     <AccessGate path="/athlete">
-      <GatedPlaceholder />
+      <AthleteDetailsView />
     </AccessGate>
   )
 }

@@ -17,6 +17,7 @@ export interface SessionExerciseCardProps {
   onStatusChange: (exerciseIndex: number, setIndex: number, status: SetStatus) => void
   onRequestReasons: (exerciseIndex: number, setIndex: number) => void
   onHistoryPress?: () => void
+  onAutoRegulatePress?: () => void
 }
 
 function formatTarget(exercise: Exercise): string {
@@ -36,6 +37,7 @@ export function SessionExerciseCard({
   onStatusChange,
   onRequestReasons,
   onHistoryPress,
+  onAutoRegulatePress,
 }: SessionExerciseCardProps) {
   const colors = useThemeColors()
   const setData = normalizeSetData(exercise)
@@ -52,6 +54,16 @@ export function SessionExerciseCard({
           <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={2}>
             {exercise.name}
           </Text>
+          {onAutoRegulatePress ? (
+            <Pressable
+              accessibilityRole="button"
+              testID={`exercise-auto-regulate-${exerciseIndex}`}
+              onPress={onAutoRegulatePress}
+              style={({ pressed }) => [styles.regulateButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
+            >
+              <Text style={[styles.regulateButtonText, { color: colors.accent }]}>{t('sessions.autoRegulationAction')}</Text>
+            </Pressable>
+          ) : null}
           {onHistoryPress ? (
             <Pressable
               accessibilityRole="button"
@@ -165,6 +177,16 @@ const styles = StyleSheet.create({
     minHeight: 28,
     justifyContent: 'center',
     paddingHorizontal: 2,
+  },
+  regulateButton: {
+    minHeight: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  regulateButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   historyButtonText: {
     fontSize: 12,

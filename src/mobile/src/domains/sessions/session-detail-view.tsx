@@ -1,4 +1,4 @@
-import type { ExerciseSetData, FailedSetReason, Session, SessionWellness, SetStatus } from '@powerlifting/types'
+import type { Exercise, ExerciseSetData, FailedSetReason, Session, SessionWellness, SetStatus } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -35,6 +35,8 @@ import { offlinePartition, queueSessionMutation } from './offline-sync'
 import { SessionToolkitModal } from './session-toolkit-modal'
 import { ExerciseHistoryView } from './exercise-history-view'
 import { SessionMediaView } from './session-media-view'
+import { AutoRegulationView } from './auto-regulation-view'
+import { SessionNotesHelperView } from './session-notes-helper-view'
 import type { RpeTable } from './toolkit-calcs'
 
 type LoadStatus = 'loading' | 'ready' | 'not-found' | 'error'
@@ -78,6 +80,8 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const [toolkitOpen, setToolkitOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [historyExerciseName, setHistoryExerciseName] = useState<string | null>(null)
+  const [autoRegulationIndex, setAutoRegulationIndex] = useState<number | null>(null)
+  const [notesHelperOpen, setNotesHelperOpen] = useState(false)
   const [e1rmRpeTable, setE1rmRpeTable] = useState<RpeTable>('rts')
 
   const hasChanges = useMemo(() => {
@@ -240,6 +244,25 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       return { ...previous, exercises }
     })
   }, [])
+
+  const handleApplyAutoRegulation = useCallback((proposedExercises: Exercise[], reasoningNote: string) => {
+    setLocalSession(previous => {
+      if (!previous) return previous
+      const exercises = proposedExercises.map((proposed, index) => {
+        if (index !== autoRegulationIndex) return previous.exercises[index] ?? proposed
+        const note = reasoningNote.trim()
+        const notes = [previous.exercises[index]?.notes ?? '', note].filter(Boolean).join('\n')
+        return { ...proposed, notes }
+      })
+      return { ...previous, exercises }
+    })
+    setDrafts({})
+    setAutoRegulationIndex(null)
+  }, [autoRegulationIndex])
+
+  const handleInsertNotesDraft = useCallback((notes: string) => {
+    handleDraftChange('session:session_notes', notes)
+  }, [handleDraftChange])
 
   const handleRequestReasons = useCallback((exerciseIndex: number, setIndex: number) => {
     setReasonTarget({ exerciseIndex, setIndex })
@@ -491,11 +514,17 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
               onStatusChange={updateSetStatus}
               onRequestReasons={handleRequestReasons}
               onHistoryPress={() => setHistoryExerciseName(exercise.name)}
+              onAutoRegulatePress={!readOnly ? () => setAutoRegulationIndex(exerciseIndex) : undefined}
             />
           ))
         )}
 
-        <SessionSummaryCard disabled={readOnly} draftFor={draftFor} onDraftChange={handleDraftChange} />
+        <SessionSummaryCard
+          disabled={readOnly}
+          draftFor={draftFor}
+          onDraftChange={handleDraftChange}
+          onNotesHelperPress={!readOnly ? () => setNotesHelperOpen(true) : undefined}
+        />
 
         <SessionMediaView
           sessionDate={localSession.date}
@@ -552,6 +581,24 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
           initialReasons={reasonInitial}
           onSave={handleReasonsSave}
           onCancel={handleCancelReasons}
+        />
+      ) : null}
+      {autoRegulationIndex !== null && localSession.exercises[autoRegulationIndex] ? (
+        <AutoRegulationView
+          session={localSession}
+          sessionIndex={sessionIndex}
+          exerciseIndex={autoRegulationIndex}
+          onClose={() => setAutoRegulationIndex(null)}
+          onApply={handleApplyAutoRegulation}
+        />
+      ) : null}
+      {notesHelperOpen ? (
+        <SessionNotesHelperView
+          session={localSession}
+          sessionIndex={sessionIndex}
+          currentNotes={localSession.session_notes ?? ''}
+          onClose={() => setNotesHelperOpen(false)}
+          onInsert={handleInsertNotesDraft}
         />
       ) : null}
     </View>

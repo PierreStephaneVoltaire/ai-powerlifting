@@ -1,5 +1,10 @@
-import { Redirect } from 'expo-router'
+import { AccessGate } from '@/components/access-gate'
+import { MaxesView } from '@/domains/analysis'
 
-export default function MaxesRedirectScreen() {
-  return <Redirect href="/analysis?type=maxes" />
+export default function MaxesScreen() {
+  return (
+    <AccessGate path="/maxes">
+      <MaxesView />
+    </AccessGate>
+  )
 }

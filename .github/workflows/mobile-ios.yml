@@ -1,6 +1,14 @@
 name: Mobile iOS
 
 on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'src/mobile/**'
+      - 'src/dependencies/types/**'
+      - '.github/workflows/mobile-ios.yml'
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       signing_mode:
@@ -112,7 +120,13 @@ jobs:
             echo '::error::no .xcworkspace produced by expo prebuild + pod install'
             exit 1
           fi
-          scheme=$(xcodebuild -list -workspace "$workspace" -json 2>/dev/null | python3 -c 'import json,sys; schemes=json.load(sys.stdin)["workspace"]["schemes"]; print(schemes[0] if schemes else "")')
+          project=$(find . -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          if [ -n "$project" ]; then
+            scheme=$(xcodebuild -list -project "$project" -json 2>/dev/null | python3 -c 'import json,sys; schemes=json.load(sys.stdin)["project"]["schemes"]; print(schemes[0] if schemes else "")')
+          else
+            ws_name=$(basename "$workspace" .xcworkspace)
+            scheme=$(xcodebuild -list -workspace "$workspace" -json 2>/dev/null | python3 -c 'import json,sys; ws=sys.argv[1]; schemes=json.load(sys.stdin)["workspace"]["schemes"]; print(ws if ws in schemes else (schemes[0] if schemes else ""))' "$ws_name")
+          fi
           if [ -z "$scheme" ]; then
             echo '::error::could not resolve an Xcode scheme'
             exit 1
@@ -138,7 +152,8 @@ jobs:
             archive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=''
+            CODE_SIGN_IDENTITY='' \
+            DEVELOPMENT_TEAM=''
 
       - name: Package unsigned IPA
         if: env.SIGNING_MODE == 'unsigned'
@@ -219,7 +234,8 @@ jobs:
           fi
           echo "IPA=$IPA"
 
-          APP="$(unzip -l "$IPA" | grep -oE 'Payload/[^/]+\.app' | head -n 1)"
+          unzip -Z1 "$IPA" > "$RUNNER_TEMP/ipa-entries.txt"
+          APP="$(grep -oE '^Payload/[^/]+\.app' "$RUNNER_TEMP/ipa-entries.txt" | head -n 1 || true)"
           if [ -z "$APP" ]; then
             echo '::error::IPA has no .app payload'
             exit 1
@@ -235,14 +251,14 @@ jobs:
           fi
           echo "bundle identifier: $bundle_id"
 
-          if unzip -l "$IPA" | grep -qE 'Assets\.car|Frameworks/.*\.dylib'; then
+          if grep -qE 'Assets\.car|Frameworks/.*\.dylib' "$RUNNER_TEMP/ipa-entries.txt"; then
             echo 'native payload: present'
           else
             echo '::error::IPA is missing the native app payload'
             exit 1
           fi
 
-          if unzip -l "$IPA" | grep -q 'main.jsbundle'; then
+          if grep -q 'main\.jsbundle' "$RUNNER_TEMP/ipa-entries.txt"; then
             echo 'embedded JS bundle: present'
           else
             echo '::error::IPA is missing the embedded JS bundle (main.jsbundle)'

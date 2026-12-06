@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { OwnProfileView } from '@/domains/profile'
 
 export default function ProfileScreen() {
   return (
     <AccessGate path="/profile">
-      <GatedPlaceholder />
+      <OwnProfileView />
     </AccessGate>
   )
 }

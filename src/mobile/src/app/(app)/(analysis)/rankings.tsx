@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { RankingsView } from '@/domains/analysis'
 
 export default function RankingsScreen() {
   return (
     <AccessGate path="/rankings">
-      <GatedPlaceholder />
+      <RankingsView />
     </AccessGate>
   )
 }

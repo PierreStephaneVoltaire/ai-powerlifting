@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { AnalysisView } from '@/domains/analysis'
 
 export default function AnalysisScreen() {
   return (
     <AccessGate path="/analysis">
-      <GatedPlaceholder />
+      <AnalysisView />
     </AccessGate>
   )
 }

@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { PlateToolView } from '@/domains/tools/plate-tool-view'
 
 export default function PlateCalculatorScreen() {
   return (
     <AccessGate path="/tools/plate">
-      <GatedPlaceholder />
+      <PlateToolView />
     </AccessGate>
   )
 }

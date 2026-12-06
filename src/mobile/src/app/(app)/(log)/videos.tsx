@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { VideosView } from '@/domains/videos'
 
 export default function VideosScreen() {
   return (
     <AccessGate path="/videos">
-      <GatedPlaceholder />
+      <VideosView />
     </AccessGate>
   )
 }

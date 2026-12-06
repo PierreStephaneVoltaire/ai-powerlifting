@@ -20,6 +20,7 @@ const TITLES: Record<string, StringKey> = {
   'designer/templates/[sk]/edit': 'nav.designer',
   'designer/template': 'nav.designer',
   'designer/template/edit': 'nav.designer',
+  exports: 'more.exports',
   tools: 'nav.tools',
   'tools/plate': 'nav.tools',
   'tools/dots': 'nav.tools',

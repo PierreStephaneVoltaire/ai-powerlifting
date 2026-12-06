@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { LiftProfilesView } from '@/domains/lift-profiles'
 
 export default function LiftProfileScreen() {
   return (
     <AccessGate path="/lift-profiles/[lift]">
-      <GatedPlaceholder />
+      <LiftProfilesView />
     </AccessGate>
   )
 }

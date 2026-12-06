@@ -12,6 +12,8 @@ const DESTINATIONS = [
   { path: '/tools', label: 'more.tools', testID: 'tools' },
   { path: '/profile', label: 'more.profile', testID: 'profile' },
   { path: '/assistant', label: 'more.assistant', testID: 'assistant' },
+  { path: '/videos', label: 'more.videos', testID: 'videos' },
+  { path: '/exports', label: 'more.exports', testID: 'exports' },
   { path: '/settings', label: 'more.settings', testID: 'settings' },
   { path: '/profiles', label: 'more.search', testID: 'search' },
   { path: '/designer/competitions', label: 'more.competitions', testID: 'competitions' },

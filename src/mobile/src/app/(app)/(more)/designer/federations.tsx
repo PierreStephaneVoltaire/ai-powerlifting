@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { FederationsView } from '@/domains/federations'
 
 export default function DesignerFederationsScreen() {
   return (
     <AccessGate path="/designer/federations">
-      <GatedPlaceholder />
+      <FederationsView />
     </AccessGate>
   )
 }

@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { GoalsView } from '@/domains/goals'
 
 export default function DesignerGoalsScreen() {
   return (
     <AccessGate path="/designer/goals">
-      <GatedPlaceholder />
+      <GoalsView />
     </AccessGate>
   )
 }
