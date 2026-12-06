@@ -87,6 +87,10 @@ jobs:
         working-directory: src/mobile
         run: npx expo prebuild --platform ios --no-install
 
+      - name: Install CocoaPods dependencies
+        working-directory: src/mobile/ios
+        run: pod install
+
       - name: Resolve workspace and scheme
         id: xcode
         working-directory: src/mobile/ios
@@ -205,7 +209,7 @@ jobs:
           IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
           NAME="nolift-preview-ios-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M).ipa"
           cp "$IPA" "$RUNNER_TEMP/$NAME"
-          (cd "$RUNNER_TEMP" && sha256sum "$NAME" > "$NAME.sha256")
+          (cd "$RUNNER_TEMP" && shasum -a 256 "$NAME" > "$NAME.sha256")
           git rev-parse HEAD > "$RUNNER_TEMP/SOURCE_REVISION"
           {
             echo '### Mobile preview IPA (ad-hoc)'

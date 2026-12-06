@@ -14,8 +14,8 @@ import {
 } from '@expo/ui'
 import { Platform, useColorScheme } from 'react-native'
 import { selectable, weight } from '@expo/ui/jetpack-compose/modifiers'
-import { accessibilityAddTraits } from '@expo/ui/swift-ui/modifiers'
 import type { UniversalStyle } from '@expo/ui'
+import { selectedTraits } from './selected-trait'
 import { t } from '@/i18n/strings'
 import {
   DEFAULT_SEARCH_FILTERS,
@@ -74,7 +74,7 @@ function ToggleRow({ label, testID, selected, onToggle }: ToggleRowProps) {
   const onPress = isAndroid ? undefined : onToggle
   const modifiers = Platform.select({
     android: [selectable(selected, onToggle, 'checkbox')],
-    ios: selected ? [accessibilityAddTraits(['isSelected'])] : undefined,
+    ios: selectedTraits(selected),
     default: undefined,
   })
 
