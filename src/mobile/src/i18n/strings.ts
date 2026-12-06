@@ -129,6 +129,33 @@ const en = {
     filterVideosByLift: 'Filter videos by lift',
     all: 'All',
     exercise: 'Exercise',
+    sessions: 'Sessions',
+    analysis: 'Analysis',
+    sessionsUnavailable: 'This Athlete has not shared their Sessions.',
+    analysisUnavailable: 'This Athlete has not shared their Analysis.',
+    noSessions: 'No sessions to show.',
+    past: 'Past',
+    upcoming: 'Upcoming',
+    week: 'Week',
+    exercises: 'exercises',
+    prescription: 'Prescription',
+    rpe: 'RPE',
+    bodyweightLabel: 'Bodyweight',
+    noExercises: 'No exercises recorded.',
+    weekly: 'Weekly',
+    fatigueIndex: 'Fatigue index',
+    compliance: 'Compliance',
+    sessionsAnalyzed: 'Sessions analyzed',
+    totalVolume: 'Total volume',
+    acwr: 'ACWR',
+    progression: 'Progression',
+    volumeChange: 'Volume change',
+    intensityChange: 'Intensity change',
+    failedSets: 'Failed sets',
+    statusPlanned: 'Planned',
+    statusCompleted: 'Completed',
+    statusLogged: 'Logged',
+    statusSkipped: 'Skipped',
   },
   about: {
     title: 'About the Peaking Portal',
@@ -277,6 +304,33 @@ const fr: Record<StringKey, string> = {
   'publicProfile.filterVideosByLift': 'Filtrer les vidéos par lever',
   'publicProfile.all': 'Tous',
   'publicProfile.exercise': 'Exercice',
+  'publicProfile.sessions': 'Séances',
+  'publicProfile.analysis': 'Analyse',
+  'publicProfile.sessionsUnavailable': "Cet Athlète n'a pas partagé ses Séances.",
+  'publicProfile.analysisUnavailable': "Cet Athlète n'a pas partagé son Analyse.",
+  'publicProfile.noSessions': 'Aucune séance à afficher.',
+  'publicProfile.past': 'Passées',
+  'publicProfile.upcoming': 'À venir',
+  'publicProfile.week': 'Semaine',
+  'publicProfile.exercises': 'exercices',
+  'publicProfile.prescription': 'Prescription',
+  'publicProfile.rpe': 'RPE',
+  'publicProfile.bodyweightLabel': 'Poids de corps',
+  'publicProfile.noExercises': 'Aucun exercice enregistré.',
+  'publicProfile.weekly': 'Hebdomadaire',
+  'publicProfile.fatigueIndex': 'Indice de fatigue',
+  'publicProfile.compliance': 'Conformité',
+  'publicProfile.sessionsAnalyzed': 'Séances analysées',
+  'publicProfile.totalVolume': 'Volume total',
+  'publicProfile.acwr': 'ACWR',
+  'publicProfile.progression': 'Progression',
+  'publicProfile.volumeChange': 'Variation de volume',
+  'publicProfile.intensityChange': "Variation d'intensité",
+  'publicProfile.failedSets': 'Séries échouées',
+  'publicProfile.statusPlanned': 'Prévu',
+  'publicProfile.statusCompleted': 'Terminé',
+  'publicProfile.statusLogged': 'Enregistré',
+  'publicProfile.statusSkipped': 'Ignoré',
   'about.title': 'À propos du portail de préparation',
   'about.description':
     "Présentation de la méthodologie de préparation au powerlifting de NoLift, des formules mathématiques (e1RM, INOL, EWMA ACWR, Banister FFM, calibration PRR, forme, DOTS, IPF GL), des limites, de la feuille de route et de l'inventaire complet des données collectées.",
@@ -297,6 +351,10 @@ const fr: Record<StringKey, string> = {
 }
 
 function lookup(source: unknown, path: string): string | undefined {
+  if (typeof source !== 'object' || source === null) return undefined
+  const record = source as Record<string, unknown>
+  const flat = record[path]
+  if (typeof flat === 'string') return flat
   let current: unknown = source
   for (const part of path.split('.')) {
     if (typeof current !== 'object' || current === null || !(part in current)) return undefined

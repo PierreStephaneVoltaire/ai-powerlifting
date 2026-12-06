@@ -25,7 +25,6 @@ on:
       - 'src/test-dependency-updates.mjs'
       - '.github/workflows/build-images.yml'
       - '.github/workflows/pull-requests.yml'
-      - '.github/workflows/mobile-apk.yml'
       - '.github/image-filters.yml'
       - '!**/*.md'
 

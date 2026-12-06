@@ -219,6 +219,7 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
             placeholder={t('profiles.searchPlaceholder')}
             placeholderTextColor={colors.textMuted}
             returnKeyType="search"
+            submitBehavior="submit"
             accessibilityLabel={t('profiles.searchPlaceholder')}
             style={{
               flex: 1,
@@ -232,6 +233,23 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
               fontSize: 15,
             }}
           />
+          <Pressable
+            onPress={submitQuery}
+            accessibilityRole="button"
+            accessibilityLabel={t('nav.search')}
+            style={({ pressed }) => ({
+              minHeight: 44,
+              justifyContent: 'center',
+              paddingHorizontal: 14,
+              borderRadius: 10,
+              backgroundColor: colors.accent,
+              opacity: pressed ? 0.85 : 1,
+            })}
+          >
+            <Text style={{ color: colors.onAccent, fontWeight: '700', fontSize: 14 }}>
+              {t('nav.search')}
+            </Text>
+          </Pressable>
           <Pressable
             onPress={() => setSheetOpen(true)}
             accessibilityRole="button"
@@ -342,7 +360,7 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
         onRetryOptions={retryOptions}
         onApply={filters => {
           setSheetOpen(false)
-          setApplied(filters)
+          setApplied({ ...filters, query: queryInput.trim() })
         }}
         onClose={() => setSheetOpen(false)}
       />

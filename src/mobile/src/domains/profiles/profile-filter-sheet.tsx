@@ -1,8 +1,22 @@
 import { useState } from 'react'
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+  BottomSheet,
+  Button,
+  Column,
+  Host,
+  List,
+  ListItem,
+  Picker,
+  Row,
+  ScrollView,
+  Spacer,
+  Text,
+} from '@expo/ui'
+import { Platform, useColorScheme } from 'react-native'
+import { selectable, weight } from '@expo/ui/jetpack-compose/modifiers'
+import { accessibilityAddTraits } from '@expo/ui/swift-ui/modifiers'
+import type { UniversalStyle } from '@expo/ui'
 import { t } from '@/i18n/strings'
-import { useThemeColors, type ThemeColors } from '@/theme/colors'
 import {
   DEFAULT_SEARCH_FILTERS,
   type ProfileSearchFilters,
@@ -29,160 +43,54 @@ interface ProfileFilterSheetProps {
   onClose: () => void
 }
 
-interface SegmentOption<T extends string> {
-  value: T
-  label: string
-}
-
-function SegmentedRow<T extends string>({
-  options,
-  value,
-  onSelect,
-  colors,
-}: {
-  options: readonly SegmentOption<T>[]
-  value: T
-  onSelect: (value: T) => void
-  colors: ThemeColors
-}) {
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: colors.borderSubtle,
-        backgroundColor: colors.bgElevated,
-        padding: 3,
-        gap: 3,
-      }}
-    >
-      {options.map(option => {
-        const selected = option.value === value
-        return (
-          <Pressable
-            key={option.value}
-            onPress={() => onSelect(option.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected }}
-            style={{
-              flex: 1,
-              minHeight: 40,
-              borderRadius: 8,
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingHorizontal: 8,
-              backgroundColor: selected ? colors.accentBlueDim : 'transparent',
-            }}
-          >
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: 13,
-                fontWeight: '600',
-                color: selected ? colors.accent : colors.textSecondary,
-              }}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
-
-function OptionRow({
-  label,
-  selected,
-  onPress,
-  colors,
-}: {
-  label: string
-  selected: boolean
-  onPress: () => void
-  colors: ThemeColors
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ checked: selected }}
-      accessibilityLabel={label}
-      style={({ pressed }) => ({
-        minHeight: 44,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        borderRadius: 10,
-        backgroundColor: pressed ? colors.bgElevated : 'transparent',
-      })}
-    >
-      <Text
-        numberOfLines={2}
-        style={{
-          flex: 1,
-          fontSize: 14,
-          color: selected ? colors.textPrimary : colors.textSecondary,
-          fontWeight: selected ? '600' : '400',
-        }}
-      >
-        {label}
-      </Text>
-      {selected ? (
-        <Text style={{ color: colors.accent, fontSize: 15, fontWeight: '700' }}>{'\u2713'}</Text>
-      ) : null}
-    </Pressable>
-  )
-}
-
-function SectionLabel({ label, colors }: { label: string; colors: ThemeColors }) {
-  return (
-    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase' }}>
-      {label}
-    </Text>
-  )
-}
-
-function OptionsMessage({
-  kind,
-  colors,
-  onRetry,
-}: {
-  kind: 'loading' | 'error' | 'empty'
-  colors: ThemeColors
-  onRetry: () => void
-}) {
+function OptionsMessage({ kind, onRetry }: { kind: 'loading' | 'error' | 'empty'; onRetry: () => void }) {
   if (kind === 'loading') {
     return (
-      <Text style={{ color: colors.textMuted, fontSize: 13, paddingVertical: 8 }}>{t('common.loading')}</Text>
+      <Text textStyle={{ fontSize: 13, color: '#94a3b8' }}>{t('common.loading')}</Text>
     )
   }
   if (kind === 'empty') {
     return (
-      <Text style={{ color: colors.textMuted, fontSize: 13, paddingVertical: 8 }}>{t('profiles.noResults')}</Text>
+      <Text textStyle={{ fontSize: 13, color: '#94a3b8' }}>{t('profiles.noResults')}</Text>
     )
   }
   return (
-    <View style={{ gap: 8, paddingVertical: 4 }}>
-      <Text style={{ color: colors.destructive, fontSize: 13 }}>{t('common.error')}</Text>
-      <Pressable
-        onPress={onRetry}
-        accessibilityRole="button"
-        style={{
-          alignSelf: 'flex-start',
-          minHeight: 44,
-          justifyContent: 'center',
-          paddingHorizontal: 12,
-          borderRadius: 10,
-          backgroundColor: colors.bgElevated,
-        }}
-      >
-        <Text style={{ color: colors.accent, fontWeight: '600' }}>{t('common.retry')}</Text>
-      </Pressable>
-    </View>
+    <Row spacing={8} alignment='center'>
+      <Text textStyle={{ fontSize: 13, color: '#ef4444' }}>{t('common.error')}</Text>
+      <Button label={t('common.retry')} variant='text' onPress={onRetry} />
+    </Row>
+  )
+}
+
+interface ToggleRowProps {
+  label: string
+  testID: string
+  selected: boolean
+  onToggle: () => void
+}
+
+function ToggleRow({ label, testID, selected, onToggle }: ToggleRowProps) {
+  const isAndroid = Platform.OS === 'android'
+  const onPress = isAndroid ? undefined : onToggle
+  const modifiers = Platform.select({
+    android: [selectable(selected, onToggle, 'checkbox')],
+    ios: selected ? [accessibilityAddTraits(['isSelected'])] : undefined,
+    default: undefined,
+  })
+
+  return (
+    <ListItem
+      onPress={onPress}
+      testID={testID}
+      modifiers={modifiers}
+      trailing={
+        selected ? (
+          <Text textStyle={{ fontSize: 16, fontWeight: '700', color: '#208AEF' }}>{'\u2713'}</Text>
+        ) : undefined
+      }
+    >
+      {label}
+    </ListItem>
   )
 }
 
@@ -197,8 +105,7 @@ export function ProfileFilterSheet({
   onApply,
   onClose,
 }: ProfileFilterSheetProps) {
-  const colors = useThemeColors()
-  const insets = useSafeAreaInsets()
+  const colorScheme = useColorScheme()
   const [draft, setDraft] = useState<ProfileSearchFilters>(initialFilters)
 
   const toggleValue = (key: 'tags' | 'federations', value: string) => {
@@ -223,158 +130,114 @@ export function ProfileFilterSheet({
   const optionsKind = optionsLoading ? 'loading' : optionsError ? 'error' : 'ready'
 
   return (
-    <Modal visible={open} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)' }}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-          onPress={onClose}
-        />
-        <View
-          style={{
-            backgroundColor: colors.bgSurface,
-            borderTopLeftRadius: 16,
-            borderTopRightRadius: 16,
-            maxHeight: '85%',
-            paddingBottom: insets.bottom + 12,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingHorizontal: 16,
-              paddingVertical: 8,
-              borderBottomWidth: 1,
-              borderBottomColor: colors.borderSubtle,
-            }}
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet
+        isPresented={open}
+        onDismiss={onClose}
+        snapPoints={['half', 'full']}
+        contentPadding={0}
+        testID='profile-filter-sheet'
+      >
+        <Column spacing={0}>
+          <Row alignment='center' spacing={8} style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+            <Text textStyle={{ fontSize: 16, fontWeight: '700' }}>{t('profiles.filters')}</Text>
+            <Spacer flexible />
+            <Button label={t('common.close')} variant='text' onPress={onClose} />
+          </Row>
+
+          <ScrollView
+            testID='filter-options-scroll'
+            style={Platform.OS === 'web' ? ({ flex: 1 } as UniversalStyle) : undefined}
+            modifiers={Platform.OS === 'android' ? [weight(1)] : undefined}
           >
-            <Text style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary }}>
-              {t('profiles.filters')}
-            </Text>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              hitSlop={8}
-              style={{ minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' }}
-            >
-              <Text style={{ color: colors.accent, fontSize: 14, fontWeight: '600' }}>{t('common.close')}</Text>
-            </Pressable>
-          </View>
+            <Column spacing={16} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+              <Column spacing={6}>
+                <Text textStyle={{ fontSize: 12, fontWeight: '700', color: '#94a3b8' }}>{t('profiles.role')}</Text>
+                <Picker<RoleSegmentValue>
+                  selectedValue={draft.role ?? 'any'}
+                  onValueChange={setRole}
+                  accessibilityLabel={t('profiles.role')}
+                  testID='filter-role'
+                >
+                  <Picker.Item label={t('profiles.roleAny')} value='any' />
+                  <Picker.Item label={t('profiles.roleAthlete')} value='athlete' />
+                  <Picker.Item label={t('profiles.roleCoach')} value='coach' />
+                </Picker>
+              </Column>
 
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16 }}>
-            <View style={{ gap: 6 }}>
-              <SectionLabel label={t('profiles.role')} colors={colors} />
-              <SegmentedRow<RoleSegmentValue>
-                colors={colors}
-                value={draft.role ?? 'any'}
-                onSelect={setRole}
-                options={[
-                  { value: 'any', label: t('profiles.roleAny') },
-                  { value: 'athlete', label: t('profiles.roleAthlete') },
-                  { value: 'coach', label: t('profiles.roleCoach') },
-                ]}
-              />
-            </View>
+              <Column spacing={6}>
+                <Text textStyle={{ fontSize: 12, fontWeight: '700', color: '#94a3b8' }}>{t('profiles.matchTags')}</Text>
+                <Picker<TagModeFilter>
+                  selectedValue={draft.tagMode}
+                  onValueChange={setTagMode}
+                  accessibilityLabel={t('profiles.matchTags')}
+                  testID='filter-tag-mode'
+                >
+                  <Picker.Item label={t('profiles.tagModeAnd')} value='and' />
+                  <Picker.Item label={t('profiles.tagModeOr')} value='or' />
+                </Picker>
+              </Column>
 
-            <View style={{ gap: 6 }}>
-              <SectionLabel label={t('profiles.matchTags')} colors={colors} />
-              <SegmentedRow<TagModeFilter>
-                colors={colors}
-                value={draft.tagMode}
-                onSelect={setTagMode}
-                options={[
-                  { value: 'and', label: t('profiles.tagModeAnd') },
-                  { value: 'or', label: t('profiles.tagModeOr') },
-                ]}
-              />
-            </View>
+              <Column spacing={6}>
+                <Text textStyle={{ fontSize: 12, fontWeight: '700', color: '#94a3b8' }}>{t('profiles.tags')}</Text>
+                {optionsKind !== 'ready' ? (
+                  <OptionsMessage kind={optionsKind} onRetry={onRetryOptions} />
+                ) : tagOptions.length === 0 ? (
+                  <OptionsMessage kind='empty' onRetry={onRetryOptions} />
+                ) : (
+                  <List testID='filter-tags'>
+                    {tagOptions.map(tag => (
+                      <ToggleRow
+                        key={tag}
+                        label={tag}
+                        testID={`filter-tag-${tag}`}
+                        selected={draft.tags.includes(tag)}
+                        onToggle={() => toggleValue('tags', tag)}
+                      />
+                    ))}
+                  </List>
+                )}
+              </Column>
 
-            <View style={{ gap: 6 }}>
-              <SectionLabel label={t('profiles.tags')} colors={colors} />
-              {optionsKind === 'ready' && tagOptions.length === 0 ? (
-                <OptionsMessage kind="empty" colors={colors} onRetry={onRetryOptions} />
-              ) : null}
-              {optionsKind !== 'ready' ? (
-                <OptionsMessage kind={optionsKind} colors={colors} onRetry={onRetryOptions} />
-              ) : null}
-              {optionsKind === 'ready'
-                ? tagOptions.map(tag => (
-                    <OptionRow
-                      key={tag}
-                      label={tag}
-                      selected={draft.tags.includes(tag)}
-                      onPress={() => toggleValue('tags', tag)}
-                      colors={colors}
-                    />
-                  ))
-                : null}
-            </View>
-
-            <View style={{ gap: 6 }}>
-              <SectionLabel label={t('profiles.federation')} colors={colors} />
-              {optionsKind !== 'ready' ? (
-                <OptionsMessage kind={optionsKind} colors={colors} onRetry={onRetryOptions} />
-              ) : federationOptions.length === 0 ? (
-                <OptionsMessage kind="empty" colors={colors} onRetry={onRetryOptions} />
-              ) : (
-                federationOptions.map(option => (
-                  <OptionRow
-                    key={option.value}
-                    label={option.label}
-                    selected={draft.federations.includes(option.value)}
-                    onPress={() => toggleValue('federations', option.value)}
-                    colors={colors}
-                  />
-                ))
-              )}
-            </View>
+              <Column spacing={6}>
+                <Text textStyle={{ fontSize: 12, fontWeight: '700', color: '#94a3b8' }}>{t('profiles.federation')}</Text>
+                {optionsKind !== 'ready' ? (
+                  <OptionsMessage kind={optionsKind} onRetry={onRetryOptions} />
+                ) : federationOptions.length === 0 ? (
+                  <OptionsMessage kind='empty' onRetry={onRetryOptions} />
+                ) : (
+                  <List testID='filter-federations'>
+                    {federationOptions.map(option => (
+                      <ToggleRow
+                        key={option.value}
+                        label={option.label}
+                        testID={`filter-federation-${option.value}`}
+                        selected={draft.federations.includes(option.value)}
+                        onToggle={() => toggleValue('federations', option.value)}
+                      />
+                    ))}
+                  </List>
+                )}
+              </Column>
+            </Column>
           </ScrollView>
-          <View
-            style={{
-              flexDirection: 'row',
-              gap: 10,
-              paddingHorizontal: 16,
-              paddingTop: 12,
-              borderTopWidth: 1,
-              borderTopColor: colors.borderSubtle,
-            }}
-          >
-            <Pressable
-              onPress={() => onApply(DEFAULT_SEARCH_FILTERS)}
-              accessibilityRole="button"
-              style={({ pressed }) => ({
-                flex: 1,
-                minHeight: 48,
-                borderRadius: 12,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: colors.bgElevated,
-                opacity: pressed ? 0.85 : 1,
-              })}
-            >
-              <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{t('profiles.clear')}</Text>
-            </Pressable>
-            <Pressable
+
+          <Row spacing={10} style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 }}>
+            <Button
+              label={t('profiles.clear')}
+              variant='outlined'
+              onPress={() => onApply({ ...DEFAULT_SEARCH_FILTERS, query: draft.query })}
+              testID='filter-clear'
+            />
+            <Button
+              label={t('profiles.apply')}
+              variant='filled'
               onPress={() => onApply(draft)}
-              accessibilityRole="button"
-              style={({ pressed }) => ({
-                flex: 1,
-                minHeight: 48,
-                borderRadius: 12,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: colors.accent,
-                opacity: pressed ? 0.85 : 1,
-              })}
-            >
-              <Text style={{ color: colors.onAccent, fontWeight: '700' }}>{t('profiles.apply')}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
+              testID='filter-apply'
+            />
+          </Row>
+        </Column>
+      </BottomSheet>
+    </Host>
   )
 }

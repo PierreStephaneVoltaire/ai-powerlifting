@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View, type TextStyle, type ViewStyle } from 'react-native'
 import { ApiError } from '@/api/http'
 import { fetchProfile, type PublicProfile } from '@/domains/profiles/profiles'
+import { ProfileTrainingView, type ProfileTrainingTab } from './profile-training-view'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors, type ThemeColors } from '@/theme/colors'
 import { ProfileAvatar, TagPill, VisibilityPill, federationSummaryLine } from './profile-card'
@@ -81,6 +82,7 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
   const [profile, setProfile] = useState<PublicProfile | null>(null)
   const [status, setStatus] = useState<PublicProfileStatus>('loading')
   const [attempt, setAttempt] = useState(0)
+  const [section, setSection] = useState<'profile' | ProfileTrainingTab>('profile')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -172,6 +174,67 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
     textTransform: 'uppercase',
   }
 
+  const sessionsPublic = profile.sessions_public === true
+  const analysisAvailable = sessionsPublic && profile.public_training_summary_enabled
+  const sectionAvailable = (value: 'profile' | ProfileTrainingTab): boolean =>
+    value === 'profile' || (value === 'sessions' ? sessionsPublic : analysisAvailable)
+
+  const sectionTabs: { value: 'profile' | ProfileTrainingTab; label: string }[] = [
+    { value: 'profile', label: t('nav.profile') },
+    { value: 'sessions', label: t('publicProfile.sessions') },
+    { value: 'analysis', label: t('publicProfile.analysis') },
+  ]
+
+  const sectionSwitcher = (
+    <View
+      style={{
+        flexDirection: 'row',
+        gap: 4,
+        padding: 4,
+        borderRadius: 12,
+        backgroundColor: colors.bgElevated,
+      }}
+      testID='profile-sections'
+    >
+      {sectionTabs.map(tab => {
+        const active = section === tab.value
+        const enabled = sectionAvailable(tab.value)
+        return (
+          <Pressable
+            key={tab.value}
+            onPress={() => {
+              if (enabled) setSection(tab.value)
+            }}
+            disabled={!enabled}
+            accessibilityRole='tab'
+            accessibilityState={{ selected: active, disabled: !enabled }}
+            testID={`profile-section-${tab.value}`}
+            style={{
+              flex: 1,
+              minHeight: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 9,
+              backgroundColor: active ? colors.bgSurface : 'transparent',
+              opacity: enabled ? 1 : 0.4,
+            }}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 13,
+                fontWeight: '600',
+                color: active ? colors.textPrimary : colors.textSecondary,
+              }}
+            >
+              {tab.label}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bgBase }}
@@ -213,7 +276,18 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
         ) : null}
       </View>
 
-      {showSummary && summary ? (
+      {sectionSwitcher}
+
+      {section !== 'profile' ? (
+        <ProfileTrainingView
+          athlete={profile.athlete_pk}
+          tab={section}
+          analysisAvailable={analysisAvailable}
+          colors={colors}
+        />
+      ) : null}
+
+      {section === 'profile' && showSummary && summary ? (
         <View style={cardStyle}>
           <Text style={sectionStyle}>{t('publicProfile.publicSummary')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -257,7 +331,7 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
         </View>
       ) : null}
 
-      {videos.length > 0 ? (
+      {section === 'profile' && videos.length > 0 ? (
         <View style={cardStyle}>
           <Text style={sectionStyle}>{t('publicProfile.videos')}</Text>
           {videos.map((item, index) => (

@@ -1,10 +1,12 @@
 import { Link } from 'expo-router'
 import { Pressable, ScrollView, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 
 export function LandingView() {
   const colors = useThemeColors()
+  const insets = useSafeAreaInsets()
   const features = [
     { title: t('landing.featureMeetTitle'), body: t('landing.featureMeetBody') },
     { title: t('landing.featureLogTitle'), body: t('landing.featureLogBody') },
@@ -15,8 +17,8 @@ export function LandingView() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bgBase }}
-      contentContainerStyle={{ padding: 16, gap: 24, paddingBottom: 48 }}
-      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 48, gap: 24 }}
+      contentInsetAdjustmentBehavior="never"
     >
       <View style={{ gap: 12 }}>
         <Text style={{ color: colors.textPrimary, fontSize: 32, fontWeight: '800', lineHeight: 38 }}>
@@ -84,6 +86,22 @@ export function LandingView() {
             </Pressable>
           </Link>
         </View>
+        <Link href="/about" asChild>
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={8}
+            style={({ pressed }) => ({
+              alignSelf: 'center',
+              minHeight: 44,
+              justifyContent: 'center',
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600' }}>
+              {t('nav.about')}
+            </Text>
+          </Pressable>
+        </Link>
       </View>
 
       <View style={{ height: 1, backgroundColor: colors.borderSubtle }} />
