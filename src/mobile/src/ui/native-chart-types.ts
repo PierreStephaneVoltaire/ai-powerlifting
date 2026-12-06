@@ -22,6 +22,7 @@ export interface NativeChartProps {
   title?: string
   testID?: string
   showLegend?: boolean
+  showGrid?: boolean
   innerRadius?: number
   pointStyle?: 'circle' | 'square' | 'diamond'
 }
