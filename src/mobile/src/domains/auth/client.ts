@@ -1,6 +1,7 @@
 import { apiOrigin } from '@/api/env'
 import { ApiError } from '@/api/http'
 import { getAccessToken, refreshAccessToken, clearTokens } from './token-store'
+import { getSelectedAthlete } from '@/domains/entry/selection'
 
 const NATIVE_API_PREFIX = '/mobile-api'
 
@@ -12,6 +13,10 @@ function nativeUrl(path: string): string {
 async function performFetch(path: string, init: RequestInit, accessToken: string | null): Promise<Response> {
   const headers = new Headers(init.headers)
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  if (!headers.has('X-Selected-Athlete-Pk')) {
+    const selected = getSelectedAthlete()
+    if (selected) headers.set('X-Selected-Athlete-Pk', selected)
+  }
   return fetch(nativeUrl(path), { ...init, headers })
 }
 

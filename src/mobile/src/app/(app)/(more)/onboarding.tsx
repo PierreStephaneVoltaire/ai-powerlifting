@@ -1,11 +1,16 @@
 import { SignInPrompt } from '@/components/sign-in-prompt'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
 import { useSession } from '@/domains/auth/session'
+import { EntryGate } from '@/domains/entry/entry-gate'
+import { OnboardingStatusView } from '@/domains/entry/onboarding-status-view'
 
 export default function OnboardingScreen() {
   const { status } = useSession()
 
   if (status !== 'signed-in') return <SignInPrompt />
 
-  return <GatedPlaceholder />
+  return (
+    <EntryGate allowIncompleteOnboarding>
+      <OnboardingStatusView />
+    </EntryGate>
+  )
 }

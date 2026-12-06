@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen'
 import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 import { SessionProvider, useSession } from '@/domains/auth/session'
+import { EntryProvider } from '@/domains/entry'
 import { useThemeColors } from '@/theme/colors'
 
 SplashScreen.preventAutoHideAsync()
@@ -37,7 +38,9 @@ function RootNavigator() {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }} />
+      <EntryProvider>
+        <Stack screenOptions={{ headerShown: false }} />
+      </EntryProvider>
     </ThemeProvider>
   )
 }
