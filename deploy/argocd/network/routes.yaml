@@ -105,6 +105,11 @@ spec:
         path:
           type: ReplacePrefixMatch
           replacePrefixMatch: /api
+    - extensionRef:
+        group: gateway.nginx.org
+        kind: SnippetsFilter
+        name: native-api-headers
+      type: ExtensionRef
     matches:
     - path:
         type: PathPrefix
@@ -165,6 +170,27 @@ spec:
       add_header Referrer-Policy "strict-origin-when-cross-origin" always;
       add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
       add_header Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https://nolift:private:auth_domain; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com nolift:private:csp_media_origin; media-src 'self' blob: nolift:private:csp_media_origin; connect-src 'self' nolift:private:csp_media_origin; worker-src 'self' blob:" always;
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: native-api-headers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  snippets:
+  - context: http.server.location
+    value: |
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-PL-Source-Principal "";
+      proxy_set_header X-Internal-Api-Token "";
+      proxy_read_timeout 300s;
+      client_max_body_size 500M;
+      add_header X-Frame-Options "SAMEORIGIN" always;
+      add_header X-Content-Type-Options "nosniff" always;
+      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 ---
 apiVersion: gateway.nginx.org/v1alpha1
 kind: SnippetsFilter

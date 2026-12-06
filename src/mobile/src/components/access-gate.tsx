@@ -5,6 +5,7 @@ import { AccessNotice } from '@/components/access-notice'
 import { GateButton } from '@/components/gate-button'
 import { t } from '@/i18n/strings'
 import { useSession } from '@/domains/auth'
+import { useEntry } from '@/domains/entry'
 
 export interface AccessGateProps {
   path?: string
@@ -13,10 +14,11 @@ export interface AccessGateProps {
 
 export function AccessGate({ path, children }: AccessGateProps) {
   const { status, user, signIn } = useSession()
+  const { access } = useEntry()
   const pathname = usePathname()
   const target = path ?? pathname
   const permission = routePermission(target)
-  const permissions = user?.permissions ?? []
+  const permissions = access?.permissions ?? user?.permissions ?? []
   const signedIn = status === 'signed-in'
   const authorized = signedIn && (permission === null || permissions.includes(permission))
 

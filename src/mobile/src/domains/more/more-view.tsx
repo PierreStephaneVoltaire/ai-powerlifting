@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native'
 import { routePermission } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
 import { useSession } from '@/domains/auth'
+import { useEntry } from '@/domains/entry'
 
 const DESTINATIONS = [
   { path: '/designer', label: 'more.designer', testID: 'designer' },
@@ -37,8 +38,9 @@ function isDestinationVisible(path: string, signedIn: boolean, permissions: stri
 export function MoreView() {
   const colorScheme = useColorScheme()
   const { status, user, signIn } = useSession()
+  const { access } = useEntry()
   const signedIn = status === 'signed-in'
-  const permissions = user?.permissions ?? []
+  const permissions = access?.permissions ?? user?.permissions ?? []
 
   const rows: MoreRow[] = []
   if (!signedIn) {

@@ -1,10 +1,10 @@
-import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { EntryGate } from '@/domains/entry/entry-gate'
+import { RosterView } from '@/domains/entry/roster-view'
 
 export default function RosterScreen() {
   return (
-    <AccessGate path="/roster">
-      <GatedPlaceholder />
-    </AccessGate>
+    <EntryGate>
+      <RosterView />
+    </EntryGate>
   )
 }

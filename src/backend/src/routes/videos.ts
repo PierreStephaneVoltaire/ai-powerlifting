@@ -7,7 +7,7 @@ import { isVideoSort } from '../utils/videoSort'
 import { MAX_VIDEO_BYTES } from '../utils/videoMultipart'
 import { videoMimeTypes, videoUploadsRouter } from './videoUploads'
 import { serveStoredMedia } from '../utils/serveMedia'
-import { isPublicMediaKey, mediaCdnConfig, publicMediaUrl, signedMediaUrl } from '../utils/mediaCdn'
+import { isPublicMediaKey, mediaCdnConfig, publicMediaUrl, signedMediaUrl, signedUrlExpiry } from '../utils/mediaCdn'
 import type { LiftProfileVideoAngle, VideoSort } from '@powerlifting/types'
 import { restoreOperationScope } from '../utils/operationScope'
 
@@ -83,6 +83,30 @@ async function serveMedia(req: import('express').Request, res: import('express')
     next(err)
   }
 }
+
+videosRouter.get(/^\/media-url\/(.+)$/, async (req, res, next) => {
+  try {
+    const key = req.params[0]
+    if (!key || key.includes('..')) return res.status(400).json({ data: null, error: 'Invalid media key' })
+    const cdn = mediaCdnConfig()
+    if (cdn && isPublicMediaKey(key)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400')
+      return res.json({ data: { url: publicMediaUrl(cdn, key), expiresAt: null, cacheSeconds: 86400 }, error: null })
+    }
+    const resolved = await videoController.resolveMedia(req.mapped_pk!, key)
+    if (cdn) {
+      const expiresAt = signedUrlExpiry(cdn.videoTtlSeconds, Date.now())
+      res.setHeader('Cache-Control', 'private, max-age=3600')
+      return res.json({ data: { url: signedMediaUrl(cdn, resolved), expiresAt, cacheSeconds: 3600 }, error: null })
+    }
+    const baseUrl = (req.get('x-forwarded-proto') || req.protocol) + '://' + req.get('host')
+    res.setHeader('Cache-Control', 'private, no-store')
+    const encodedKey = resolved.split('/').map(encodeURIComponent).join('/')
+    res.json({ data: { url: `${baseUrl}/api/videos/media/${encodedKey}`, expiresAt: null, cacheSeconds: 0 }, error: null })
+  } catch (err) {
+    next(err)
+  }
+})
 
 videosRouter.get(/^\/media\/(.+)$/, serveMedia)
 videosRouter.head(/^\/media\/(.+)$/, serveMedia)
