@@ -173,6 +173,48 @@ spec:
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry
 metadata:
+  name: sheridan
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: sheridan
+spec:
+  hosts:
+  - litellm.fast.sheridanc.on.ca
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: sheridan-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: sheridan
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: sheridan
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
   name: openai-api
   namespace: powerlifting
   labels:
