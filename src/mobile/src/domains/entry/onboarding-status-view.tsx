@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { AppIcon } from '@/ui/app-icon'
 import type { OnboardingStatus, Role } from '@powerlifting/types'
 
 function stepLabel(step: OnboardingStatus['next_step']): string {
@@ -52,9 +53,12 @@ export function OnboardingStatusView({ testID = 'onboarding-status-view' }: Onbo
         <View style={styles.checklist}>
           {checklist.map((item, index) => (
             <View key={index} style={styles.checkRow}>
-              <Text style={[styles.checkMark, { color: item.done ? colors.accent : colors.textMuted }]}>
-                {item.done ? '✓' : '○'}
-              </Text>
+              <AppIcon
+                ios={item.done ? 'checkmark.circle.fill' : 'circle'}
+                android={item.done ? 'check_circle' : 'radio_button_unchecked'}
+                size={18}
+                color={item.done ? colors.accent : colors.textMuted}
+              />
               <Text style={[styles.checkLabel, { color: item.done ? colors.textPrimary : colors.textSecondary }]}>
                 {item.label}
               </Text>
@@ -101,11 +105,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  checkMark: {
-    fontSize: 16,
-    width: 20,
-    textAlign: 'center',
   },
   checkLabel: {
     fontSize: 15,

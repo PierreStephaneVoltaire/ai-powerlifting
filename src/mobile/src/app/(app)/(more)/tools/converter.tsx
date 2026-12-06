@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { ConverterToolView } from '@/domains/tools/converter-tool-view'
 
 export default function UnitConverterScreen() {
   return (
     <AccessGate path="/tools/converter">
-      <GatedPlaceholder />
+      <ConverterToolView />
     </AccessGate>
   )
 }

@@ -1,22 +1,28 @@
 import type { Program, Session } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { router } from 'expo-router'
+import { Link, router, Stack } from 'expo-router'
 import {
   ActivityIndicator,
+  Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useColorScheme,
   View,
 } from 'react-native'
-import { Host, Picker } from '@expo/ui'
-import { t } from '@/i18n/strings'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
+import { DateTimePicker } from '@expo/ui/community/datetime-picker'
+import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
-import { createSession, fetchProgram } from './api'
+import { AppIcon } from '@/ui/app-icon'
+import { SurfaceCard } from '@/ui/surface-card'
+import { createSession, deleteSession, fetchProgram, rescheduleSession } from './api'
 import { phaseColor } from './phases'
 import {
   availableBlocks,
@@ -27,9 +33,16 @@ import {
   monthStartOf,
   weekStartDayName,
 } from './agenda-model'
-import { dayName, isoToday, parseIsoDate } from './dates'
+import { dayName, formatIsoDate, isoToday, parseIsoDate } from './dates'
 
 export type SessionsView = 'Agenda' | 'Compact' | 'Month'
+
+const VIEW_OPTIONS: SessionsView[] = ['Agenda', 'Compact', 'Month']
+
+const TOOLBAR_PLUS_ICON =
+  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'plus'
+const TOOLBAR_MENU_ICON =
+  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'line.3.horizontal.decrease.circle'
 
 function countUniqueExercises(session: Session): number {
   const entries = session.exercises.length > 0 ? session.exercises : session.planned_exercises ?? []
@@ -56,65 +69,99 @@ function sessionRouteFor(session: Session, sessions: Session[]): string {
   return `/session/${encodeURIComponent(session.date)}/${index >= 0 ? index : 0}`
 }
 
-interface RowProps {
+interface SessionRowProps {
   session: Session
   color: string
   sessions: Session[]
   dense?: boolean
+  onRequestReschedule: (session: Session) => void
+  onRequestDelete: (session: Session, sessions: Session[]) => void
 }
 
-function SessionRow({ session, color, sessions, dense = false }: RowProps) {
+function SessionRow({ session, color, sessions, dense = false, onRequestReschedule, onRequestDelete }: SessionRowProps) {
   const colors = useThemeColors()
   const names = exerciseNames(session)
-  const preview = names.slice(0, dense ? 2 : 3).join(', ') || 'Rest Day'
+  const preview = names.slice(0, dense ? 2 : 3).join(', ') || t('sessions.restDay')
+  const href = sessionRouteFor(session, sessions)
   return (
-    <Pressable
-      accessibilityRole="button"
-      testID={`session-row-${session.id ?? session.date}`}
-      onPress={() => router.push(sessionRouteFor(session, sessions))}
-      style={({ pressed }) => [
-        styles.row,
-        dense && styles.rowDense,
-        {
-          backgroundColor: colors.bgSurface,
-          borderColor: colors.borderSubtle,
-          borderLeftColor: color,
-          opacity: pressed ? 0.85 : session.completed ? 1 : 0.9,
-        },
-      ]}
-    >
-      <View style={styles.rowDate}>
-        <Text style={[styles.rowDay, { color: colors.textPrimary }, tabularNums]}>
-          {dayName(session.date).slice(0, 3)}
-        </Text>
-        <Text style={[styles.rowDateSub, { color: colors.textSecondary }, tabularNums]}>
-          {formatDayMonth(session.date)}
-        </Text>
-      </View>
-      <View style={styles.rowMain}>
-        <Text style={[styles.rowTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-          {session.phase?.name || 'Session'}
-        </Text>
-        <Text style={[styles.preview, { color: colors.textSecondary }]} numberOfLines={1}>
-          {preview}
-        </Text>
-      </View>
-      <View style={styles.rowMeta}>
-        <Text style={[styles.metaText, { color: colors.textMuted }, tabularNums]}>
-          {`${countUniqueExercises(session)} ${t('sessions.exercises')}`}
-        </Text>
-        {session.session_rpe !== null ? (
-          <Text style={[styles.metaText, { color: colors.textMuted }, tabularNums]}>
-            {`RPE ${session.session_rpe}`}
+    <Link href={href} asChild testID={`session-row-${session.id ?? session.date}`}>
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.row,
+          dense && styles.rowDense,
+          { backgroundColor: colors.bgSurface, opacity: pressed ? 0.85 : session.completed ? 1 : 0.92 },
+        ]}
+      >
+        <View style={[styles.rowBar, { backgroundColor: color }]} />
+        <View style={styles.rowDate}>
+          <Text style={[styles.rowDay, { color: colors.textSecondary }, tabularNums]}>
+            {dayName(session.date).slice(0, 3).toUpperCase()}
           </Text>
-        ) : null}
-      </View>
-      {session.completed ? (
-        <View style={[styles.doneBadge, { backgroundColor: colors.accentBlueDim }]}>
-          <Text style={[styles.doneText, { color: colors.accent }]}>✓</Text>
+          <Text style={[styles.rowDateSub, { color: colors.textMuted }, tabularNums]}>
+            {formatDayMonth(session.date)}
+          </Text>
         </View>
-      ) : null}
-    </Pressable>
+        <View style={styles.rowMain}>
+          <Text style={[styles.rowTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+            {session.phase?.name || t('sessions.fallbackName')}
+          </Text>
+          <Text style={[styles.preview, { color: colors.textSecondary }]} numberOfLines={1}>
+            {preview}
+          </Text>
+        </View>
+        <View style={styles.rowMeta}>
+          <View style={[styles.countPill, { backgroundColor: colors.bgElevated }]}>
+            <Text style={[styles.metaText, { color: colors.textSecondary }, tabularNums]}>
+              {`${countUniqueExercises(session)} ${t('sessions.exercises')}`}
+            </Text>
+          </View>
+          {session.session_rpe !== null ? (
+            <View style={[styles.countPill, { backgroundColor: colors.bgElevated }]}>
+              <Text style={[styles.metaText, { color: colors.textSecondary }, tabularNums]}>
+                {`RPE ${session.session_rpe}`}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {session.completed ? (
+          <AppIcon ios="checkmark.circle.fill" android="check_circle" size={22} color={colors.statusCompleted} />
+        ) : null}
+        <Link.Preview style={styles.previewCard}>
+          <View style={styles.previewBody}>
+            <Text style={[styles.previewPhase, { color: colors.textPrimary }]} numberOfLines={1}>
+              {`${session.phase?.name || t('sessions.fallbackName')} · ${formatDayMonth(session.date)}`}
+            </Text>
+            <Text style={[styles.previewDetail, { color: colors.textSecondary }]} numberOfLines={3}>
+              {`${t('sessions.week')} ${session.week_number} · ${preview}`}
+            </Text>
+            <Text
+              style={[
+                styles.previewDetail,
+                { color: session.completed ? colors.statusCompleted : colors.textMuted },
+              ]}
+            >
+              {session.completed ? t('sessions.statusCompleted') : t('sessions.statusPlanned')}
+            </Text>
+          </View>
+        </Link.Preview>
+        <Link.Menu title={t('sessions.rowActions')}>
+          <Link.MenuAction icon="arrow.up.right.square" onPress={() => { router.push(href) }}>
+            {t('sessions.rowOpen')}
+          </Link.MenuAction>
+          <Link.MenuAction icon="calendar.badge.clock" onPress={() => { onRequestReschedule(session) }}>
+            {t('sessions.rowReschedule')}
+          </Link.MenuAction>
+          <Link.MenuAction
+            icon="trash"
+            destructive
+            onPress={() => { onRequestDelete(session, sessions) }}
+          >
+            {t('common.delete')}
+          </Link.MenuAction>
+        </Link.Menu>
+      </Pressable>
+    </Link>
   )
 }
 
@@ -124,15 +171,17 @@ interface WeekGroupProps {
   program: Program
   expanded: boolean
   onToggle: () => void
+  onRequestReschedule: (session: Session) => void
+  onRequestDelete: (session: Session, sessions: Session[]) => void
 }
 
-function CompactWeekGroup({ week, sessions, program, expanded, onToggle }: WeekGroupProps) {
+function CompactWeekGroup({ week, sessions, program, expanded, onToggle, onRequestReschedule, onRequestDelete }: WeekGroupProps) {
   const colors = useThemeColors()
   const first = sessions[0]
   const completedCount = sessions.filter(session => session.completed).length
   const color = first?.phase ? phaseColor(first.phase, program.phases) : '#94a3b8'
   return (
-    <View style={[styles.weekCard, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+    <SurfaceCard style={styles.weekCard}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -140,7 +189,12 @@ function CompactWeekGroup({ week, sessions, program, expanded, onToggle }: WeekG
         onPress={onToggle}
         style={styles.weekHeader}
       >
-        <Text style={{ color: colors.textMuted, fontSize: 12 }}>{expanded ? '▾' : '▸'}</Text>
+        <AppIcon
+          ios={expanded ? 'chevron.down' : 'chevron.right'}
+          android={expanded ? 'expand_more' : 'chevron_right'}
+          size={13}
+          color={colors.textMuted}
+        />
         <View style={[styles.weekDot, { backgroundColor: color }]} />
         <Text style={[styles.weekTitle, { color: colors.textPrimary }, tabularNums]}>
           {`${t('sessions.week')} ${week}`}
@@ -150,7 +204,7 @@ function CompactWeekGroup({ week, sessions, program, expanded, onToggle }: WeekG
             {first.phase.name}
           </Text>
         ) : null}
-        <View style={{ flex: 1 }} />
+        <View style={styles.weekSpacer} />
         <Text style={[styles.weekCount, { color: colors.textSecondary }, tabularNums]}>
           {`${completedCount}/${sessions.length}`}
         </Text>
@@ -164,11 +218,13 @@ function CompactWeekGroup({ week, sessions, program, expanded, onToggle }: WeekG
               color={session.phase ? phaseColor(session.phase, program.phases) : '#94a3b8'}
               sessions={sessions}
               dense
+              onRequestReschedule={onRequestReschedule}
+              onRequestDelete={onRequestDelete}
             />
           ))}
         </View>
       ) : null}
-    </View>
+    </SurfaceCard>
   )
 }
 
@@ -217,10 +273,10 @@ function MonthGridView({ monthStart, sessionsByDate, program, selectedDate, onOp
                   styles.monthCell,
                   {
                     backgroundColor: inMonth ? colors.bgSurface : colors.bgBase,
-                    borderColor: colors.borderSubtle,
+                    borderColor: selectedDate === date ? colors.accent : colors.borderSubtle,
                     opacity: inMonth ? 1 : 0.45,
                   },
-                  selectedDate === date && { borderColor: colors.accent, borderWidth: 1.5 },
+                  selectedDate === date && { borderWidth: 1.5 },
                 ]}
               >
                 <Text style={[styles.monthDayNumber, { color: inMonth ? colors.textPrimary : colors.textMuted }, tabularNums]}>
@@ -249,6 +305,67 @@ function MonthGridView({ monthStart, sessionsByDate, program, selectedDate, onOp
   )
 }
 
+interface DateSheetProps {
+  open: boolean
+  titleKey: StringKey
+  newDate: string
+  creating: boolean
+  createError: string | null
+  confirmLabelKey: StringKey
+  onChangeDate: (value: string) => void
+  onClose: () => void
+  onConfirm: () => void
+  confirmTestId: string
+}
+
+function DateSheet({
+  open,
+  titleKey,
+  newDate,
+  creating,
+  createError,
+  confirmLabelKey,
+  onChangeDate,
+  onClose,
+  onConfirm,
+  confirmTestId,
+}: DateSheetProps) {
+  const colors = useThemeColors()
+  const pickerValue = isValidIsoDate(newDate) ? parseIsoDate(newDate) : parseIsoDate(isoToday())
+  return (
+      <BottomSheet index={open ? 0 : -1} snapPoints={['55%']} onClose={onClose} testID={`sessions-${confirmTestId}-sheet`}>
+        <View style={[styles.sheetColumn, { gap: 14 }]}>
+          <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t(titleKey)}</Text>
+          <Text style={[styles.sheetLabel, { color: colors.textMuted }]}>{t('sessions.addSessionDate')}</Text>
+          <DateTimePicker
+            value={pickerValue}
+            mode="date"
+            onValueChange={(_event, date) => {
+              onChangeDate(formatIsoDate(date))
+            }}
+            testID={`sessions-${confirmTestId}-date`}
+          />
+          <Text style={[styles.sheetDateValue, { color: colors.accent }, tabularNums]}>{newDate}</Text>
+          {createError ? (
+            <Text style={[styles.sheetError, { color: colors.destructive }]}>{createError}</Text>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={styles.sheetAction}>
+              <Pressable accessibilityRole="button" testID={`sessions-${confirmTestId}-cancel`} disabled={creating} onPress={onClose} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}>
+                <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.sheetAction}>
+              <Pressable accessibilityRole="button" testID={confirmTestId} disabled={creating} onPress={onConfirm} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: creating ? 0.5 : pressed ? 0.8 : 1 }]}>
+                <Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{creating ? t('sessions.saving') : t(confirmLabelKey)}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </BottomSheet>
+  )
+}
+
 export interface SessionsViewContainerProps {
   testID?: string
 }
@@ -268,6 +385,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
   const [newDate, setNewDate] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [rescheduleTarget, setRescheduleTarget] = useState<Session | null>(null)
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -325,6 +443,62 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
       setCreating(false)
     }
   }, [creating, newDate])
+
+  const requestReschedule = useCallback((session: Session) => {
+    setRescheduleTarget(session)
+    setNewDate(session.date)
+    setCreateError(null)
+  }, [])
+
+  const closeReschedule = useCallback(() => {
+    setRescheduleTarget(null)
+  }, [])
+
+  const handleRescheduleSave = useCallback(async () => {
+    const target = rescheduleTarget
+    if (!target || !program || creating) return
+    if (!isValidIsoDate(newDate)) {
+      setCreateError(t('sessions.invalidDate'))
+      return
+    }
+    if (newDate === target.date) {
+      setRescheduleTarget(null)
+      return
+    }
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const index = program.sessions.indexOf(target)
+      await rescheduleSession(target.date, index, newDate, dayName(newDate), target.id)
+      const refreshed = await fetchProgram()
+      setProgram(refreshed)
+      setRescheduleTarget(null)
+    } catch {
+      setCreateError(t('sessions.rescheduleFailed'))
+    } finally {
+      setCreating(false)
+    }
+  }, [creating, newDate, program, rescheduleTarget])
+
+  const requestDeleteSession = useCallback((session: Session, sessions: Session[]) => {
+    Alert.alert(t('sessions.deleteSessionTitle'), t('sessions.deleteSessionMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.yesDelete'),
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deleteSession(session.date, sessions.indexOf(session), session.id)
+              reload()
+            } catch {
+              Alert.alert(t('sessions.deleteFailed'))
+            }
+          })()
+        },
+      },
+    ])
+  }, [reload])
 
   const blocks = useMemo(() => availableBlocks(program), [program])
   const effectiveBlock = blocks.includes(block) ? block : (blocks[0] ?? 'current')
@@ -407,7 +581,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
     return (
       <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
         <ReadOnlyBanner />
-        <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+        <SurfaceCard style={styles.card}>
           <Text style={{ color: colors.textSecondary, fontSize: 14 }}>{t('sessions.agendaError')}</Text>
           <Pressable
             accessibilityRole="button"
@@ -417,62 +591,62 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           >
             <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 14 }}>{t('common.retry')}</Text>
           </Pressable>
-        </View>
+        </SurfaceCard>
       </View>
     )
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <ReadOnlyBanner />
-      <View style={[styles.toolbar, { borderBottomColor: colors.borderSubtle }]}>
-        <View style={styles.viewSwitcher}>
-          {(['Agenda', 'Compact', 'Month'] as SessionsView[]).map(option => {
-            const active = view === option
-            return (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                testID={`sessions-view-${option.toLowerCase()}`}
-                onPress={() => setView(option)}
-                style={({ pressed }) => [
-                  styles.viewSegment,
-                  {
-                    backgroundColor: active ? colors.accent : colors.bgElevated,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}
-              >
-                <Text style={{ color: active ? colors.onAccent : colors.textSecondary, fontSize: 13, fontWeight: '600' }}>
-                  {option}
-                </Text>
-              </Pressable>
-            )
-          })}
-        </View>
-        {blocks.length > 1 ? (
-          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-            <Picker<string>
-              selectedValue={effectiveBlock}
-              onValueChange={setBlock}
-              accessibilityLabel={t('sessions.block')}
-              testID="sessions-block-picker"
-            >
-              {blocks.map(value => (
-                <Picker.Item key={value} label={value} value={value} />
-              ))}
-            </Picker>
-          </Host>
+    <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
+      <Stack.Screen
+        options={{
+          headerTransparent: true,
+          headerLargeTitleEnabled: true,
+          headerShadowVisible: false,
+          headerLargeTitleShadowVisible: false,
+        }}
+      />
+      <Stack.Toolbar placement="right">
+        {!readOnly ? (
+          <Stack.Toolbar.Button
+            icon={TOOLBAR_PLUS_ICON}
+            accessibilityLabel={t('sessions.addSession')}
+            onPress={openAddSession}
+          />
         ) : null}
+        {blocks.length > 1 ? (
+          <Stack.Toolbar.Menu icon={TOOLBAR_MENU_ICON} accessibilityLabel={t('sessions.block')} title={t('sessions.block')}>
+            <Stack.Toolbar.Menu inline title={t('sessions.block')}>
+              {blocks.map(value => (
+                <Stack.Toolbar.MenuAction key={value} isOn={value === effectiveBlock} onPress={() => setBlock(value)}>
+                  {value}
+                </Stack.Toolbar.MenuAction>
+              ))}
+            </Stack.Toolbar.Menu>
+          </Stack.Toolbar.Menu>
+        ) : null}
+      </Stack.Toolbar>
+      <View style={styles.headerBlock}>
+        <ReadOnlyBanner />
+        <View style={styles.viewSwitcherWrap}>
+          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+            <SegmentedControl
+              values={VIEW_OPTIONS}
+              selectedIndex={VIEW_OPTIONS.indexOf(view)}
+              onValueChange={value => setView(value as SessionsView)}
+              accessibilityLabel={t('sessions.viewLabel')}
+              testID="sessions-view-switcher"
+            />
+          </Host>
+        </View>
       </View>
 
       {sessions.length === 0 ? (
-        <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+        <SurfaceCard style={[styles.card, styles.scrollHeaderInset]}>
           <Text style={{ color: colors.textSecondary, fontSize: 14 }}>{t('sessions.agendaEmpty')}</Text>
-        </View>
+        </SurfaceCard>
       ) : view === 'Agenda' ? (
-        <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={[styles.list, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
           {Array.from(weeks.entries()).map(([week, weekSessions]) => (
             <View key={week} style={styles.weekGroup}>
               <Text style={[styles.weekHeading, { color: colors.textSecondary }, tabularNums]}>
@@ -484,13 +658,15 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
                   session={session}
                   color={session.phase ? phaseColor(session.phase, program.phases) : '#94a3b8'}
                   sessions={sessions}
+                  onRequestReschedule={requestReschedule}
+                  onRequestDelete={requestDeleteSession}
                 />
               ))}
             </View>
           ))}
         </ScrollView>
       ) : view === 'Compact' ? (
-        <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={[styles.list, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
           {Array.from(weeks.entries()).map(([week, weekSessions]) => (
             <CompactWeekGroup
               key={week}
@@ -499,30 +675,34 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
               program={program}
               expanded={expandedWeeks.has(week)}
               onToggle={() => toggleWeek(week)}
+              onRequestReschedule={requestReschedule}
+              onRequestDelete={requestDeleteSession}
             />
           ))}
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={styles.monthContainer} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={[styles.monthContainer, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
           <View style={styles.monthNav}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t('sessions.previousMonth')}
               testID="month-prev"
               onPress={() => shiftMonth(-1)}
-              style={({ pressed }) => [styles.monthNavButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.monthNavButton, { backgroundColor: colors.bgSurface, opacity: pressed ? 0.85 : 1 }]}
             >
-              <Text style={{ color: colors.accent, fontSize: 16, fontWeight: '700' }}>‹</Text>
+              <AppIcon ios="chevron.left" android="chevron_left" size={16} color={colors.accent} />
             </Pressable>
             <Text style={[styles.monthLabel, { color: colors.textPrimary }, tabularNums]}>
               {parseIsoDate(monthStart).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
             </Text>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t('sessions.nextMonth')}
               testID="month-next"
               onPress={() => shiftMonth(1)}
-              style={({ pressed }) => [styles.monthNavButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.monthNavButton, { backgroundColor: colors.bgSurface, opacity: pressed ? 0.85 : 1 }]}
             >
-              <Text style={{ color: colors.accent, fontSize: 16, fontWeight: '700' }}>›</Text>
+              <AppIcon ios="chevron.right" android="chevron_right" size={16} color={colors.accent} />
             </Pressable>
           </View>
           <MonthGridView
@@ -535,7 +715,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           {selectedSessions.length > 1 ? (
             <View style={styles.monthSessions}>
               <Text style={[styles.weekHeading, { color: colors.textSecondary }, tabularNums]}>
-                {`${dayName(selectedDate ?? '').slice(0, 3)} · ${formatDayMonth(selectedDate ?? '')}`}
+                {`${dayName(selectedDate ?? '').slice(0, 3).toUpperCase()} · ${formatDayMonth(selectedDate ?? '')}`}
               </Text>
               {selectedSessions.map(session => (
                 <SessionRow
@@ -544,76 +724,38 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
                   color={session.phase ? phaseColor(session.phase, program.phases) : '#94a3b8'}
                   sessions={program.sessions}
                   dense
+                  onRequestReschedule={requestReschedule}
+                  onRequestDelete={requestDeleteSession}
                 />
               ))}
             </View>
           ) : null}
         </ScrollView>
       )}
-      {!readOnly ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('sessions.addSession')}
-          testID="sessions-add-session-fab"
-          onPress={openAddSession}
-          style={({ pressed }) => [
-            styles.fab,
-            { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.onAccent, fontSize: 24, fontWeight: '700', lineHeight: 28 }}>+</Text>
-        </Pressable>
-      ) : null}
-      {addOpen ? (
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>{t('sessions.addSessionTitle')}</Text>
-            <Text style={[styles.modalLabel, { color: colors.textMuted }]}>{t('sessions.addSessionDate')}</Text>
-            <TextInput
-              accessibilityLabel={t('sessions.addSessionDate')}
-              testID="sessions-add-session-date"
-              value={newDate}
-              onChangeText={setNewDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={[styles.modalInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-            />
-            {createError ? (
-              <Text style={{ color: colors.destructive, fontSize: 13 }}>{createError}</Text>
-            ) : null}
-            <View style={styles.modalActions}>
-              <Pressable
-                accessibilityRole="button"
-                testID="sessions-add-session-cancel"
-                disabled={creating}
-                onPress={closeAddSession}
-                style={({ pressed }) => [
-                  styles.modalButton,
-                  { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 },
-                ]}
-              >
-                <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600' }}>{t('common.cancel')}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                testID="sessions-add-session-create"
-                disabled={creating}
-                onPress={() => { void handleCreateSession() }}
-                style={({ pressed }) => [
-                  styles.modalButton,
-                  { backgroundColor: colors.accent, opacity: creating ? 0.5 : pressed ? 0.85 : 1 },
-                ]}
-              >
-                <Text style={{ color: colors.onAccent, fontSize: 14, fontWeight: '700' }}>
-                  {creating ? t('sessions.saving') : t('sessions.addSession')}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      ) : null}
+      <DateSheet
+        open={addOpen}
+        titleKey="sessions.addSessionTitle"
+        newDate={newDate}
+        creating={creating}
+        createError={createError}
+        confirmLabelKey="sessions.addSession"
+        onChangeDate={setNewDate}
+        onClose={closeAddSession}
+        onConfirm={() => { void handleCreateSession() }}
+        confirmTestId="sessions-add-session-create"
+      />
+      <DateSheet
+        open={rescheduleTarget !== null}
+        titleKey="sessions.rescheduleTitle"
+        newDate={newDate}
+        creating={creating}
+        createError={createError}
+        confirmLabelKey="sessions.rowReschedule"
+        onChangeDate={setNewDate}
+        onClose={closeReschedule}
+        onConfirm={() => { void handleRescheduleSave() }}
+        confirmTestId="sessions-reschedule-create"
+      />
     </View>
   )
 }
@@ -622,36 +764,23 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  viewSwitcherWrap: {
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  viewSwitcher: {
-    flexDirection: 'row',
-    gap: 6,
-    flex: 1,
-  },
-  viewSegment: {
-    minHeight: 34,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    borderRadius: 10,
   },
   list: {
     padding: 16,
     gap: 20,
-    paddingBottom: 32,
+    paddingBottom: 48,
+  },
+  headerBlock: {
+    paddingTop: 104,
+  },
+  scrollHeaderInset: {
+    paddingTop: 88,
   },
   card: {
     margin: 16,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
     gap: 12,
   },
   retry: {
@@ -659,6 +788,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 12,
+    borderCurve: 'continuous',
   },
   weekGroup: {
     gap: 10,
@@ -670,9 +800,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   weekCard: {
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
+    padding: 0,
   },
   weekHeader: {
     flexDirection: 'row',
@@ -695,6 +823,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     flexShrink: 1,
   },
+  weekSpacer: {
+    flex: 1,
+  },
   weekCount: {
     fontSize: 12,
   },
@@ -708,14 +839,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     minHeight: 64,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderLeftWidth: 3,
+    borderRadius: 16,
+    borderCurve: 'continuous',
     paddingHorizontal: 12,
     paddingVertical: 10,
+    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)',
   },
   rowDense: {
     minHeight: 56,
+  },
+  rowBar: {
+    width: 4,
+    alignSelf: 'stretch',
+    borderRadius: 2,
   },
   rowDate: {
     width: 56,
@@ -723,7 +859,8 @@ const styles = StyleSheet.create({
   },
   rowDay: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   rowDateSub: {
     fontSize: 11,
@@ -734,33 +871,44 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rowTitle: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
   },
   preview: {
     fontSize: 12,
   },
   rowMeta: {
-    gap: 2,
+    gap: 4,
     alignItems: 'flex-end',
+  },
+  countPill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
   metaText: {
     fontSize: 11,
+    fontWeight: '600',
   },
-  doneBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    justifyContent: 'center',
-    alignItems: 'center',
+  previewCard: {
+    width: 300,
   },
-  doneText: {
-    fontSize: 12,
+  previewBody: {
+    gap: 6,
+    padding: 4,
+  },
+  previewPhase: {
+    fontSize: 16,
     fontWeight: '700',
+  },
+  previewDetail: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   monthContainer: {
     padding: 16,
     gap: 12,
+    paddingBottom: 48,
   },
   monthNav: {
     flexDirection: 'row',
@@ -772,6 +920,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
+    borderCurve: 'continuous',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -805,6 +954,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 56,
     borderRadius: 10,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     padding: 5,
     gap: 3,
@@ -822,58 +972,30 @@ const styles = StyleSheet.create({
   monthMore: {
     fontSize: 9,
   },
-  fab: {
-    position: 'absolute',
-    right: 18,
-    bottom: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
+  sheetColumn: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
   },
-  modalBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  modalCard: {
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-    gap: 10,
-  },
-  modalTitle: {
+  sheetTitle: {
     fontSize: 17,
     fontWeight: '700',
   },
-  modalLabel: {
-    fontSize: 11,
+  sheetLabel: {
+    fontSize: 12,
     fontWeight: '700',
-    textTransform: 'uppercase',
     letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
-  modalInput: {
-    minHeight: 46,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    fontSize: 15,
+  sheetDateValue: {
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'center',
   },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
+  sheetError: {
+    fontSize: 13,
+    fontWeight: '600',
   },
-  modalButton: {
+  sheetAction: {
     flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
 })

@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { PercentToolView } from '@/domains/tools/percent-tool-view'
 
 export default function PercentTableScreen() {
   return (
     <AccessGate path="/tools/percent">
-      <GatedPlaceholder />
+      <PercentToolView />
     </AccessGate>
   )
 }

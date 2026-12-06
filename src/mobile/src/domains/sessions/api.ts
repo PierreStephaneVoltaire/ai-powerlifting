@@ -131,6 +131,54 @@ export async function replaceSession(
   })
 }
 
+export type AutoRegulationMode = 'change_exercise' | 'change_weight'
+
+export interface AutoRegulationConversationEntry {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AutoRegulationResponse {
+  status: 'needs_more_info' | 'denied' | 'ready'
+  message: string
+  follow_up_questions: string[]
+  proposed_exercises: Exercise[] | null
+  diff: string[]
+  reasoning: string
+  reasoning_note: string
+}
+
+export async function requestAutoRegulation(
+  date: string,
+  index: number,
+  data: {
+    session: Session
+    exerciseIndex: number
+    mode: AutoRegulationMode
+    toggles: Record<string, boolean>
+    userMessage: string
+    conversation: AutoRegulationConversationEntry[]
+  },
+): Promise<AutoRegulationResponse> {
+  return nativeFetch<AutoRegulationResponse>(`/sessions/current/${encodeURIComponent(date)}/${index}/autoregulation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+}
+
+export async function draftSessionNotes(
+  date: string,
+  index: number,
+  data: { session: Session; answers: Record<string, string> },
+): Promise<{ notes: string }> {
+  return nativeFetch<{ notes: string }>(`/sessions/current/${encodeURIComponent(date)}/${index}/notes/draft`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+}
+
 export async function fetchExerciseHistory(
   exercise: string,
   excludeSessionId?: string,

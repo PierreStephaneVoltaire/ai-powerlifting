@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { InboxView } from '@/domains/settings'
 
 export default function InboxScreen() {
   return (
     <AccessGate path="/inbox">
-      <GatedPlaceholder />
+      <InboxView />
     </AccessGate>
   )
 }

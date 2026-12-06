@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { WeightToolView } from '@/domains/tools/weight-tool-view'
 
 export default function WeightTrackerScreen() {
   return (
     <AccessGate path="/tools/weight">
-      <GatedPlaceholder />
+      <WeightToolView />
     </AccessGate>
   )
 }

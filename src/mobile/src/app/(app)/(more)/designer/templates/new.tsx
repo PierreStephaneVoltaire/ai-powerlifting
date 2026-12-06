@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { TemplateCreateView } from '@/domains/templates/template-create-view'
 
 export default function TemplateCreateScreen() {
   return (
     <AccessGate path="/designer/templates/new">
-      <GatedPlaceholder />
+      <TemplateCreateView />
     </AccessGate>
   )
 }

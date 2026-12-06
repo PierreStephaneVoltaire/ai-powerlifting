@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { NotesView } from '@/domains/notes'
 
 export default function NotesScreen() {
   return (
     <AccessGate path="/notes">
-      <GatedPlaceholder />
+      <NotesView />
     </AccessGate>
   )
 }

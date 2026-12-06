@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { DesignerView } from '@/domains/designer'
 
 export default function DesignerScreen() {
   return (
     <AccessGate path="/designer">
-      <GatedPlaceholder />
+      <DesignerView />
     </AccessGate>
   )
 }

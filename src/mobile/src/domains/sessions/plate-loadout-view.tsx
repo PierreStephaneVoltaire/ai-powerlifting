@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { closestLbLoadout, getPlateLoadout, kgToLb, lbToKg, parseWeightInput } from './toolkit-calcs'
@@ -81,18 +81,12 @@ export function PlateLoadoutView({ visible, onClose, initialTargetKg }: PlateLoa
     unit === 'lb' ? String(kgToLb(kg)) : String(Math.round(kg * 10) / 10)
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-          style={styles.backdropPress}
-          onPress={onClose}
-        />
-        <View
-          testID="plate-loadout-sheet"
-          style={[styles.sheet, { backgroundColor: colors.bgSurface }]}
-        >
+      <BottomSheet
+        index={visible ? 0 : -1}
+        snapPoints={['85%']}
+        onClose={onClose}
+      >
+        <View testID="plate-loadout-sheet">
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>
               {t('sessions.toolkitTitle')}
@@ -240,30 +234,11 @@ export function PlateLoadoutView({ visible, onClose, initialTargetKg }: PlateLoa
             )}
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 14,
-    maxHeight: '85%',
-  },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',

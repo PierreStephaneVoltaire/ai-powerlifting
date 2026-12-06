@@ -1,324 +1,334 @@
-import { useCallback, useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { Slider as CommunitySlider } from '@expo/ui/community/slider'
+import type { AndroidSymbol } from 'expo-symbols'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
-import { useThemeColors, tabularNums } from '@/theme/colors'
+import { tabularNums, useThemeColors } from '@/theme/colors'
+import { AppIcon } from '@/ui/app-icon'
+import { GlassSurface } from '@/ui/glass-surface'
 import {
   addRestSeconds,
   formatRestMs,
+  getRestTimerState,
   pauseRestTimer,
   resetRestTimer,
   resumeRestTimer,
   startRestTimer,
   useRestTimer,
+  type RestTimerStatus,
 } from './rest-timer'
 
 export const DEFAULT_REST_SECONDS = 120
 export const REST_TIMER_STEP_SECONDS = 15
-const REST_TIMER_MIN_SECONDS = 15
-const REST_TIMER_MAX_SECONDS = 600
+export const REST_TIMER_MIN_SECONDS = 15
+export const REST_TIMER_MAX_SECONDS = 600
 
-export function RestTimerBar({ testID = 'rest-timer-bar' }: { testID?: string }) {
-  const colors = useThemeColors()
-  const timer = useRestTimer()
-  const [configOpen, setConfigOpen] = useState(false)
-  const [draftSeconds, setDraftSeconds] = useState(DEFAULT_REST_SECONDS)
+const REST_PRESETS_SECONDS = [60, 120, 180, 300]
 
-  const { status, totalSeconds, remainingMs } = timer
+export function toggleRestPlayback(): void {
+  const { status, totalSeconds } = getRestTimerState()
+  if (status === 'running') {
+    pauseRestTimer()
+    return
+  }
+  if (status === 'paused') {
+    resumeRestTimer()
+    return
+  }
+  if (status === 'finished') {
+    startRestTimer(totalSeconds >= REST_TIMER_MIN_SECONDS ? totalSeconds : DEFAULT_REST_SECONDS)
+  }
+}
 
-  const openConfig = useCallback(() => {
-    setDraftSeconds(totalSeconds >= REST_TIMER_MIN_SECONDS ? totalSeconds : DEFAULT_REST_SECONDS)
-    setConfigOpen(true)
-  }, [totalSeconds])
-
-  const closeConfig = useCallback(() => {
-    setConfigOpen(false)
-  }, [])
-
-  const decrementDraft = useCallback(() => {
-    setDraftSeconds(previous => Math.max(REST_TIMER_MIN_SECONDS, previous - REST_TIMER_STEP_SECONDS))
-  }, [])
-
-  const incrementDraft = useCallback(() => {
-    setDraftSeconds(previous => Math.min(REST_TIMER_MAX_SECONDS, previous + REST_TIMER_STEP_SECONDS))
-  }, [])
-
-  const confirmConfig = useCallback(() => {
-    startRestTimer(draftSeconds)
-    setConfigOpen(false)
-  }, [draftSeconds])
-
-  const togglePlay = useCallback(() => {
-    if (status === 'running') {
-      pauseRestTimer()
-      return
-    }
-    if (status === 'paused') {
-      resumeRestTimer()
-      return
-    }
-    if (status === 'finished') {
-      startRestTimer(totalSeconds >= REST_TIMER_MIN_SECONDS ? totalSeconds : DEFAULT_REST_SECONDS)
-    }
-  }, [status, totalSeconds])
-
-  const subtractStep = useCallback(() => {
-    addRestSeconds(-REST_TIMER_STEP_SECONDS)
-  }, [])
-
-  const addStep = useCallback(() => {
-    addRestSeconds(REST_TIMER_STEP_SECONDS)
-  }, [])
-
-  const dismiss = useCallback(() => {
-    resetRestTimer()
-  }, [])
-
+function restTimerProgress(remainingMs: number, totalSeconds: number): number {
   const totalMs = totalSeconds * 1000
+  if (totalMs <= 0) return 0
   const elapsedMs = Math.max(0, totalMs - remainingMs)
-  const progress = totalMs > 0 ? Math.min(1, Math.max(0, elapsedMs / totalMs)) : 0
-  const progressColor = status === 'finished' ? colors.accent : status === 'paused' ? colors.textMuted : colors.accent
-  const statusLabel =
-    status === 'finished'
-      ? t('restTimer.finished')
-      : status === 'paused'
-        ? t('restTimer.paused')
-        : t('restTimer.resting')
-  const playAria =
-    status === 'finished'
-      ? t('restTimer.restartAria')
-      : status === 'running'
-        ? t('restTimer.pauseAria')
-        : t('restTimer.resumeAria')
+  return Math.min(1, Math.max(0, elapsedMs / totalMs))
+}
 
+function restPlaybackIosIcon(status: RestTimerStatus): 'pause.fill' | 'play.fill' | 'arrow.counterclockwise' {
+  if (status === 'running') return 'pause.fill'
+  if (status === 'paused') return 'play.fill'
+  return 'arrow.counterclockwise'
+}
+
+function restPlaybackAndroidIcon(status: RestTimerStatus): AndroidSymbol {
+  if (status === 'running') return 'pause'
+  if (status === 'paused') return 'play_arrow'
+  return 'replay'
+}
+
+function restPlaybackAria(status: RestTimerStatus): string {
+  if (status === 'finished') return t('restTimer.restartAria')
+  if (status === 'running') return t('restTimer.pauseAria')
+  return t('restTimer.resumeAria')
+}
+
+interface RestBarControlsProps {
+  status: RestTimerStatus
+  remainingMs: number
+  totalSeconds: number
+  onOpenConfig: () => void
+}
+
+function RestBarControls({ status, remainingMs, totalSeconds, onOpenConfig }: RestBarControlsProps) {
+  const colors = useThemeColors()
+  const progress = restTimerProgress(remainingMs, totalSeconds)
   return (
     <>
-      {status === 'idle' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('restTimer.startAria')}
-          testID="rest-timer-start"
-          onPress={openConfig}
-          style={({ pressed }) => [
-            styles.trigger,
-            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <View style={[styles.triggerDot, { backgroundColor: colors.accent }]} />
-          <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600' }}>
-            {t('restTimer.start')}
-          </Text>
-          <Text style={[styles.triggerValue, { color: colors.textSecondary }, tabularNums]}>
-            {formatRestMs(DEFAULT_REST_SECONDS * 1000)}
-          </Text>
-        </Pressable>
-      ) : (
-        <View
-          testID={testID}
-          style={[styles.bar, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('restTimer.configureAria')}
-            testID="rest-timer-config"
-            onPress={openConfig}
-            style={({ pressed }) => [styles.mainArea, { opacity: pressed ? 0.85 : 1 }]}
-          >
-            <View style={styles.textColumn}>
-              <View style={styles.textRow}>
-                <Text style={[styles.statusLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {statusLabel}
-                </Text>
-                <Text style={[styles.timeText, { color: progressColor }, tabularNums]} numberOfLines={1}>
-                  {formatRestMs(remainingMs)}
-                </Text>
-              </View>
-              <View style={[styles.track, { backgroundColor: colors.bgElevated }]}>
-                <View
-                  style={[
-                    styles.fill,
-                    { backgroundColor: progressColor, width: `${progress * 100}%` },
-                  ]}
-                />
-              </View>
-              <Text style={[styles.statusMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
-                {status === 'finished' ? t('restTimer.dismissHint') : `${formatRestMs(totalMs)} · ${t('restTimer.total')}`}
-              </Text>
-            </View>
-          </Pressable>
-
-          <View style={styles.controls}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('restTimer.minusAria')}
-              testID="rest-timer-minus"
-              onPress={subtractStep}
-              style={({ pressed }) => [
-                styles.controlButton,
-                { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>−</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={playAria}
-              testID="rest-timer-play"
-              onPress={togglePlay}
-              style={({ pressed }) => [
-                styles.playButton,
-                { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-              ]}
-            >
-              <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>
-                {status === 'finished' ? '↺' : status === 'running' ? '❚❚' : '▶'}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('restTimer.plusAria')}
-              testID="rest-timer-plus"
-              onPress={addStep}
-              style={({ pressed }) => [
-                styles.controlButton,
-                { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>+</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={status === 'finished' ? t('restTimer.dismissAria') : t('restTimer.resetAria')}
-              testID="rest-timer-reset"
-              onPress={dismiss}
-              style={({ pressed }) => [
-                styles.controlButton,
-                { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <Text style={{ color: colors.destructive, fontSize: 15, fontWeight: '700' }}>✕</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      <Modal
-        visible={configOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={closeConfig}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('restTimer.configureAria')}
+        testID="rest-timer-config"
+        onPress={onOpenConfig}
+        style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.7 : 1 }]}
       >
-        <View style={styles.dialogBackdrop}>
-          <View style={[styles.dialogCard, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.dialogTitle, { color: colors.textPrimary }]}>{t('restTimer.dialogTitle')}</Text>
-            <View style={styles.dialogRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('restTimer.minusAria')}
-                onPress={decrementDraft}
-                style={({ pressed }) => [
-                  styles.dialogButton,
-                  { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '700' }}>−</Text>
-              </Pressable>
-              <View style={[styles.dialogValue, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle }]}>
-                <Text style={[styles.dialogValueText, { color: colors.textPrimary }, tabularNums]}>
-                  {formatRestMs(draftSeconds * 1000)}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('restTimer.plusAria')}
-                onPress={incrementDraft}
-                style={({ pressed }) => [
-                  styles.dialogButton,
-                  { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '700' }}>+</Text>
-              </Pressable>
-            </View>
-            <View style={styles.dialogActions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={closeConfig}
-                style={({ pressed }) => [styles.dialogAction, { opacity: pressed ? 0.7 : 1 }]}
-              >
-                <Text style={{ color: colors.textSecondary, fontSize: 15, fontWeight: '600' }}>{t('common.cancel')}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                testID="rest-timer-config-confirm"
-                onPress={confirmConfig}
-                style={({ pressed }) => [
-                  styles.dialogActionPrimary,
-                  { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-                ]}
-              >
-                <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>{t('restTimer.start')}</Text>
-              </Pressable>
-            </View>
-          </View>
+        <AppIcon ios="timer" android="timer" size={18} color={colors.textPrimary} />
+      </Pressable>
+      <View style={styles.barCenter}>
+        <Text style={[styles.barTime, { color: colors.textPrimary }, tabularNums]} numberOfLines={1}>
+          {status === 'finished' ? t('restTimer.finished') : formatRestMs(remainingMs)}
+        </Text>
+        <View style={[styles.track, { backgroundColor: colors.bgElevated }]}>
+          <View
+            style={[
+              styles.fill,
+              {
+                backgroundColor: status === 'paused' ? colors.textMuted : colors.accent,
+                width: `${progress * 100}%`,
+              },
+            ]}
+          />
         </View>
-      </Modal>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('restTimer.minusAria')}
+        testID="rest-timer-minus"
+        onPress={() => addRestSeconds(-REST_TIMER_STEP_SECONDS)}
+        style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.7 : 1 }]}
+      >
+        <AppIcon ios="minus.circle" android="remove_circle_outline" size={20} color={colors.textPrimary} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={restPlaybackAria(status)}
+        testID="rest-timer-play"
+        onPress={toggleRestPlayback}
+        style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.7 : 1 }]}
+      >
+        <AppIcon
+          ios={restPlaybackIosIcon(status)}
+          android={restPlaybackAndroidIcon(status)}
+          size={22}
+          color={colors.accent}
+        />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('restTimer.plusAria')}
+        testID="rest-timer-plus"
+        onPress={() => addRestSeconds(REST_TIMER_STEP_SECONDS)}
+        style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.7 : 1 }]}
+      >
+        <AppIcon ios="plus.circle" android="add_circle_outline" size={20} color={colors.textPrimary} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={status === 'finished' ? t('restTimer.dismissAria') : t('restTimer.resetAria')}
+        testID="rest-timer-reset"
+        onPress={resetRestTimer}
+        style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.7 : 1 }]}
+      >
+        <AppIcon ios="xmark.circle" android="close" size={20} color={colors.destructive} />
+      </Pressable>
     </>
   )
 }
 
+export function RestTimerFloatingBar({ testID = 'rest-timer-floating' }: { testID?: string }) {
+  const timer = useRestTimer()
+  const [configOpen, setConfigOpen] = useState(false)
+
+  const { status, totalSeconds, remainingMs } = timer
+  if (status === 'idle') return null
+
+  return (
+    <View pointerEvents="box-none" style={styles.floatingWrap}>
+      <GlassSurface variant="clear" interactive style={styles.floatingBar}>
+        <View testID={testID} style={styles.barRow}>
+          <RestBarControls
+            status={status}
+            remainingMs={remainingMs}
+            totalSeconds={totalSeconds}
+            onOpenConfig={() => setConfigOpen(true)}
+          />
+        </View>
+      </GlassSurface>
+      <RestTimerConfigurator open={configOpen} onDismiss={() => setConfigOpen(false)} />
+    </View>
+  )
+}
+
+export function RestTimerAccessory({
+  placement,
+  testID = 'rest-timer-accessory',
+}: {
+  placement: 'regular' | 'inline'
+  testID?: string
+}) {
+  const colors = useThemeColors()
+  const timer = useRestTimer()
+  const [configOpen, setConfigOpen] = useState(false)
+
+  const { status, totalSeconds, remainingMs } = timer
+  if (status === 'idle') return null
+
+  if (placement === 'inline') {
+    return (
+      <View testID={testID} style={styles.inlineRow}>
+        <AppIcon ios="timer" android="timer" size={16} color={colors.textSecondary} />
+        <Text style={[styles.inlineTime, { color: colors.textPrimary }, tabularNums]} numberOfLines={1}>
+          {status === 'finished' ? '0:00' : formatRestMs(remainingMs)}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={restPlaybackAria(status)}
+          testID="rest-timer-inline-play"
+          onPress={toggleRestPlayback}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+        >
+          <AppIcon
+            ios={restPlaybackIosIcon(status)}
+            android={restPlaybackAndroidIcon(status)}
+            size={18}
+            color={colors.accent}
+          />
+        </Pressable>
+        <RestTimerConfigurator open={configOpen} onDismiss={() => setConfigOpen(false)} />
+      </View>
+    )
+  }
+
+  return (
+    <View testID={testID} style={styles.accessoryRow}>
+      <RestBarControls
+        status={status}
+        remainingMs={remainingMs}
+        totalSeconds={totalSeconds}
+        onOpenConfig={() => setConfigOpen(true)}
+      />
+      <RestTimerConfigurator open={configOpen} onDismiss={() => setConfigOpen(false)} />
+    </View>
+  )
+}
+
+export function RestTimerConfigurator({ open, onDismiss }: { open: boolean; onDismiss: () => void }) {
+  const colors = useThemeColors()
+  const [draftSeconds, setDraftSeconds] = useState(() => {
+    const { status, totalSeconds } = getRestTimerState()
+    if (status !== 'idle' && totalSeconds >= REST_TIMER_MIN_SECONDS) return totalSeconds
+    return DEFAULT_REST_SECONDS
+  })
+
+  return (
+      <BottomSheet index={open ? 0 : -1} snapPoints={['60%']} onClose={onDismiss} testID="rest-timer-config-sheet">
+        <View style={[styles.sheetColumn, { gap: 14 }]}>
+          <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('restTimer.dialogTitle')}</Text>
+          <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.quickPresets')}</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {REST_PRESETS_SECONDS.map((seconds) => (
+              <View key={seconds} style={styles.presetWrap}>
+                <Pressable accessibilityRole="button" testID={`rest-timer-preset-${seconds}`} onPress={() => setDraftSeconds(seconds)} style={({ pressed }) => [{ minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: draftSeconds === seconds ? colors.accent : colors.borderSubtle, backgroundColor: draftSeconds === seconds ? colors.accent : 'transparent', opacity: pressed ? 0.7 : 1 }]}><Text style={[tabularNums, { color: draftSeconds === seconds ? colors.onAccent : colors.textPrimary, fontWeight: '600' }]}>{formatRestMs(seconds * 1000)}</Text></Pressable>
+              </View>
+            ))}
+          </View>
+          <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.customDuration')}</Text>
+          <Text style={[styles.sheetValue, { color: colors.textPrimary }, tabularNums]}>
+            {formatRestMs(draftSeconds * 1000)}
+          </Text>
+          <CommunitySlider
+            value={draftSeconds}
+            minimumValue={REST_TIMER_MIN_SECONDS}
+            maximumValue={REST_TIMER_MAX_SECONDS}
+            step={REST_TIMER_STEP_SECONDS}
+            minimumTrackTintColor={colors.accent}
+            onValueChange={(value) => setDraftSeconds(Math.round(value))}
+            accessibilityLabel={t('restTimer.customDuration')}
+            testID="rest-timer-duration-slider"
+          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={styles.sheetAction}>
+              <Pressable accessibilityRole="button" testID="rest-timer-config-cancel" onPress={onDismiss} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}><Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text></Pressable>
+            </View>
+            <View style={styles.sheetAction}>
+              <Pressable accessibilityRole="button" testID="rest-timer-config-confirm" onPress={() => { startRestTimer(draftSeconds); onDismiss() }} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 }]}><Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{t('restTimer.start')}</Text></Pressable>
+            </View>
+          </View>
+        </View>
+      </BottomSheet>
+  )
+}
+
+export function RestTimerBar({ testID = 'rest-timer-bar' }: { testID?: string }) {
+  const timer = useRestTimer()
+  const [configOpen, setConfigOpen] = useState(false)
+  const colors = useThemeColors()
+
+  if (timer.status === 'idle') {
+    return (
+      <View style={styles.idleWrap}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('restTimer.startAria')}
+          testID="rest-timer-start"
+          onPress={() => setConfigOpen(true)}
+          style={({ pressed }) => [
+            styles.idleTrigger,
+            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
+          ]}
+        >
+          <AppIcon ios="timer" android="timer" size={16} color={colors.accent} />
+          <Text style={[styles.idleText, { color: colors.textPrimary }]}>{t('restTimer.start')}</Text>
+          <Text style={[styles.idleValue, { color: colors.textSecondary }, tabularNums]}>
+            {formatRestMs(DEFAULT_REST_SECONDS * 1000)}
+          </Text>
+        </Pressable>
+        <RestTimerConfigurator open={configOpen} onDismiss={() => setConfigOpen(false)} />
+      </View>
+    )
+  }
+
+  return <RestTimerFloatingBar testID={testID} />
+}
+
 const styles = StyleSheet.create({
-  trigger: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
+  floatingWrap: {
+    paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  floatingBar: {
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  barRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
   },
-  triggerDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  triggerValue: {
-    marginLeft: 'auto',
-    fontSize: 13,
-  },
-  bar: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  mainArea: {
+  barCenter: {
     flex: 1,
     minWidth: 0,
+    gap: 4,
+    paddingHorizontal: 4,
   },
-  textColumn: {
-    gap: 5,
-  },
-  textRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  statusLabel: {
-    flexShrink: 1,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  timeText: {
+  barTime: {
     fontSize: 15,
     fontWeight: '700',
+    textAlign: 'center',
   },
   track: {
     height: 4,
@@ -329,88 +339,76 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 2,
   },
-  statusMeta: {
-    fontSize: 11,
+  iconButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  controls: {
+  inlineRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
-  controlButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+  inlineTime: {
+    fontSize: 14,
+    fontWeight: '700',
+    minWidth: 40,
+  },
+  accessoryRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
-  playButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
+  sheetColumn: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
   },
-  dialogBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(9, 11, 16, 0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  dialogCard: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 18,
-    gap: 16,
-  },
-  dialogTitle: {
+  sheetTitle: {
     fontSize: 17,
+    fontWeight: '700',
+  },
+  sheetLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  sheetValue: {
+    fontSize: 28,
     fontWeight: '700',
     textAlign: 'center',
   },
-  dialogRow: {
+  presetWrap: {
+    flex: 1,
+  },
+  sheetAction: {
+    flex: 1,
+  },
+  idleWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  idleTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-  },
-  dialogButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dialogValue: {
-    minWidth: 120,
-    borderRadius: 14,
+    gap: 8,
+    borderRadius: 12,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 14,
-    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  dialogValueText: {
-    fontSize: 30,
-    fontWeight: '700',
+  idleText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
-  dialogActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  dialogAction: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dialogActionPrimary: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  idleValue: {
+    marginLeft: 'auto',
+    fontSize: 13,
   },
 })

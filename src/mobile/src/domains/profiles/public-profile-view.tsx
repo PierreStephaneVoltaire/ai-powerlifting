@@ -1,6 +1,8 @@
 import { ROLE_LABELS } from '@powerlifting/types'
+import { Host } from '@expo/ui'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, View, type TextStyle, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, useColorScheme, View, type TextStyle, type ViewStyle } from 'react-native'
 import { ApiError } from '@/api/http'
 import { fetchProfile, type PublicProfile } from '@/domains/profiles/profiles'
 import { ProfileTrainingView, type ProfileTrainingTab } from './profile-training-view'
@@ -79,6 +81,7 @@ const CENTERED_STYLE: ViewStyle = {
 
 export function PublicProfileView({ nickname, onTitleChange }: PublicProfileViewProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [profile, setProfile] = useState<PublicProfile | null>(null)
   const [status, setStatus] = useState<PublicProfileStatus>('loading')
   const [attempt, setAttempt] = useState(0)
@@ -186,53 +189,19 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
   ]
 
   const sectionSwitcher = (
-    <View
-      style={{
-        flexDirection: 'row',
-        gap: 4,
-        padding: 4,
-        borderRadius: 12,
-        backgroundColor: colors.bgElevated,
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+    <SegmentedControl
+      values={sectionTabs.map(tab => tab.label)}
+      selectedIndex={sectionTabs.findIndex(tab => tab.value === section)}
+      tintColor={colors.accent}
+      appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+      onValueChange={value => {
+        const next = sectionTabs.find(tab => tab.label === value)
+        if (next && sectionAvailable(next.value)) setSection(next.value)
       }}
       testID='profile-sections'
-    >
-      {sectionTabs.map(tab => {
-        const active = section === tab.value
-        const enabled = sectionAvailable(tab.value)
-        return (
-          <Pressable
-            key={tab.value}
-            onPress={() => {
-              if (enabled) setSection(tab.value)
-            }}
-            disabled={!enabled}
-            accessibilityRole='tab'
-            accessibilityState={{ selected: active, disabled: !enabled }}
-            testID={`profile-section-${tab.value}`}
-            style={{
-              flex: 1,
-              minHeight: 36,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 9,
-              backgroundColor: active ? colors.bgSurface : 'transparent',
-              opacity: enabled ? 1 : 0.4,
-            }}
-          >
-            <Text
-              numberOfLines={1}
-              style={{
-                fontSize: 13,
-                fontWeight: '600',
-                color: active ? colors.textPrimary : colors.textSecondary,
-              }}
-            >
-              {tab.label}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
+    />
+    </Host>
   )
 
   return (

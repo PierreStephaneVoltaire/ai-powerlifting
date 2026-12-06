@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { SettingsView } from '@/domains/settings'
 
 export default function SettingsScreen() {
   return (
     <AccessGate path="/settings">
-      <GatedPlaceholder />
+      <SettingsView />
     </AccessGate>
   )
 }

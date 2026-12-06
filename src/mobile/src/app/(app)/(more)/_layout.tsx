@@ -20,6 +20,7 @@ const TITLES: Record<string, StringKey> = {
   'designer/templates/[sk]/edit': 'nav.designer',
   'designer/template': 'nav.designer',
   'designer/template/edit': 'nav.designer',
+  exports: 'more.exports',
   tools: 'nav.tools',
   'tools/plate': 'nav.tools',
   'tools/dots': 'nav.tools',
@@ -38,7 +39,17 @@ const TITLES: Record<string, StringKey> = {
 
 export default function MoreLayout() {
   return (
-    <Stack>
+    <Stack
+      screenOptions={{
+        headerTransparent: true,
+        headerLargeTitleEnabled: true,
+        headerShadowVisible: false,
+        headerLargeTitleShadowVisible: false,
+        headerLargeStyle: { backgroundColor: 'transparent' },
+        headerBlurEffect: 'none',
+        headerBackButtonDisplayMode: 'minimal',
+      }}
+    >
       {Object.entries(TITLES).map(([name, key]) => (
         <Stack.Screen key={name} name={name} options={{ title: t(key) }} />
       ))}

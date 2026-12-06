@@ -1,10 +1,11 @@
+import { Stack } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
   Text,
-  TextInput,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -33,6 +34,9 @@ export interface ProfileSearchViewProps {
   signedIn?: boolean
 }
 
+const FILTERS_TOOLBAR_ICON =
+  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'line.3.horizontal.decrease.circle'
+
 function toSearchInput(filters: ProfileSearchFilters): ProfileSearchInput {
   return {
     query: filters.query || undefined,
@@ -49,7 +53,6 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
   const [applied, setApplied] = useState<ProfileSearchFilters>(() =>
     restored ? filtersFromSnapshot(restored) : DEFAULT_SEARCH_FILTERS,
   )
-  const [queryInput, setQueryInput] = useState(applied.query)
   const [results, setResults] = useState<PublicProfile[]>(() => restored?.profiles ?? [])
   const [nextCursor, setNextCursor] = useState<string | null>(() => restored?.nextCursor ?? null)
   const [loading, setLoading] = useState(false)
@@ -162,9 +165,17 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
     writeProfileSearchSnapshot({ ...snapshotDataRef.current, scrollOffset: offset })
   }, [])
 
-  const submitQuery = useCallback(() => {
-    setApplied(previous => ({ ...previous, query: queryInput.trim() }))
-  }, [queryInput])
+  const handleSearchBarChange = useCallback(
+    (event: { nativeEvent: { text: string } }) => {
+      const trimmed = event.nativeEvent.text.trim()
+      setApplied(previous => ({ ...previous, query: trimmed }))
+    },
+    [],
+  )
+
+  const handleSearchCancel = useCallback(() => {
+    setApplied(previous => ({ ...previous, query: '' }))
+  }, [])
 
   const activeFilterCount =
     (applied.role ? 1 : 0) + applied.tags.length + applied.federations.length + (applied.tagMode !== 'and' ? 1 : 0)
@@ -175,11 +186,12 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
     <Pressable
       onPress={() => void runSearch(applied, true)}
       disabled={loading || loadingMore}
-      accessibilityRole="button"
+      accessibilityRole='button'
       accessibilityState={{ disabled: loading || loadingMore }}
       style={({ pressed }) => ({
         minHeight: 48,
         borderRadius: 12,
+        borderCurve: 'continuous',
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: colors.bgSurface,
@@ -199,95 +211,6 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgBase }}>
-      <View
-        style={{
-          padding: 16,
-          gap: 12,
-          backgroundColor: colors.bgSurface,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.borderSubtle,
-        }}
-      >
-        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-          {signedIn ? t('profiles.heading') : t('profiles.description')}
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TextInput
-            value={queryInput}
-            onChangeText={setQueryInput}
-            onSubmitEditing={submitQuery}
-            placeholder={t('profiles.searchPlaceholder')}
-            placeholderTextColor={colors.textMuted}
-            returnKeyType="search"
-            submitBehavior="submit"
-            accessibilityLabel={t('profiles.searchPlaceholder')}
-            style={{
-              flex: 1,
-              minHeight: 44,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderColor: colors.borderSubtle,
-              backgroundColor: colors.bgBase,
-              paddingHorizontal: 12,
-              color: colors.textPrimary,
-              fontSize: 15,
-            }}
-          />
-          <Pressable
-            onPress={submitQuery}
-            accessibilityRole="button"
-            accessibilityLabel={t('nav.search')}
-            style={({ pressed }) => ({
-              minHeight: 44,
-              justifyContent: 'center',
-              paddingHorizontal: 14,
-              borderRadius: 10,
-              backgroundColor: colors.accent,
-              opacity: pressed ? 0.85 : 1,
-            })}
-          >
-            <Text style={{ color: colors.onAccent, fontWeight: '700', fontSize: 14 }}>
-              {t('nav.search')}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setSheetOpen(true)}
-            accessibilityRole="button"
-            style={({ pressed }) => ({
-              minHeight: 44,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              paddingHorizontal: 12,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderColor: colors.borderSubtle,
-              backgroundColor: colors.bgElevated,
-              opacity: pressed ? 0.85 : 1,
-            })}
-          >
-            <Text style={{ color: colors.textPrimary, fontWeight: '600', fontSize: 14 }}>
-              {t('profiles.filters')}
-            </Text>
-            {activeFilterCount > 0 ? (
-              <View
-                style={{
-                  minWidth: 20,
-                  height: 20,
-                  borderRadius: 10,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: colors.accent,
-                  paddingHorizontal: 4,
-                }}
-              >
-                <Text style={{ color: colors.onAccent, fontSize: 11, fontWeight: '700' }}>{activeFilterCount}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        </View>
-      </View>
-
       {error ? (
         <View
           style={{
@@ -299,6 +222,7 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
             marginBottom: 0,
             padding: 12,
             borderRadius: 12,
+            borderCurve: 'continuous',
             backgroundColor: colors.bgSurface,
             borderWidth: 1,
             borderColor: colors.destructive,
@@ -307,7 +231,7 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
           <Text style={{ flex: 1, color: colors.destructive, fontSize: 13 }}>{t('common.error')}</Text>
           <Pressable
             onPress={() => void runSearch(applied)}
-            accessibilityRole="button"
+            accessibilityRole='button'
             hitSlop={8}
             style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}
           >
@@ -315,7 +239,6 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
           </Pressable>
         </View>
       ) : null}
-
       <View style={{ flex: 1 }}>
         {showLoading ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
@@ -340,14 +263,32 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
             contentContainerStyle={{ padding: 16, gap: 12 }}
             onScroll={handleScroll}
             scrollEventThrottle={16}
-            keyboardDismissMode="on-drag"
-            keyboardShouldPersistTaps="handled"
-            contentInsetAdjustmentBehavior="automatic"
+            keyboardDismissMode='on-drag'
+            keyboardShouldPersistTaps='handled'
+            contentInsetAdjustmentBehavior='automatic'
             ListFooterComponent={showMoreButton ?? undefined}
             ListFooterComponentStyle={{ paddingBottom: 32 }}
           />
         )}
       </View>
+
+      <Stack.Screen.Title>{signedIn ? t('profiles.heading') : t('nav.search')}</Stack.Screen.Title>
+      <Stack.SearchBar
+        placeholder={t('profiles.searchPlaceholder')}
+        onChangeText={handleSearchBarChange}
+        onSearchButtonPress={handleSearchBarChange}
+        onCancelButtonPress={handleSearchCancel}
+      />
+      <Stack.Toolbar placement='right'>
+        <Stack.Toolbar.Button
+          icon={FILTERS_TOOLBAR_ICON}
+          accessibilityLabel={t('profiles.filters')}
+          selected={sheetOpen}
+          onPress={() => setSheetOpen(true)}
+        >
+          {activeFilterCount > 0 ? <Stack.Toolbar.Badge>{String(activeFilterCount)}</Stack.Toolbar.Badge> : null}
+        </Stack.Toolbar.Button>
+      </Stack.Toolbar>
 
       <ProfileFilterSheet
         key={sheetOpen ? 'open' : 'closed'}
@@ -360,7 +301,7 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
         onRetryOptions={retryOptions}
         onApply={filters => {
           setSheetOpen(false)
-          setApplied({ ...filters, query: queryInput.trim() })
+          setApplied({ ...filters, query: applied.query })
         }}
         onClose={() => setSheetOpen(false)}
       />

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 
@@ -6,9 +6,10 @@ export interface SessionSummaryCardProps {
   disabled: boolean
   draftFor: (key: string) => string
   onDraftChange: (key: string, text: string) => void
+  onNotesHelperPress?: () => void
 }
 
-export function SessionSummaryCard({ disabled, draftFor, onDraftChange }: SessionSummaryCardProps) {
+export function SessionSummaryCard({ disabled, draftFor, onDraftChange, onNotesHelperPress }: SessionSummaryCardProps) {
   const colors = useThemeColors()
 
   return (
@@ -48,7 +49,20 @@ export function SessionSummaryCard({ disabled, draftFor, onDraftChange }: Sessio
         </View>
       </View>
       <View style={styles.notesField}>
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('sessions.sessionNotes')}</Text>
+        <View style={styles.notesHeader}>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('sessions.sessionNotes')}</Text>
+          {onNotesHelperPress ? (
+            <Pressable
+              accessibilityRole="button"
+              testID="session-notes-helper-open"
+              disabled={disabled}
+              onPress={onNotesHelperPress}
+              style={({ pressed }) => [styles.notesHelperButton, { opacity: disabled ? 0.5 : pressed ? 0.85 : 1 }]}
+            >
+              <Text style={[styles.notesHelperText, { color: colors.accent }]}>{t('sessions.notesHelper')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <TextInput
           value={draftFor('session:session_notes')}
           onChangeText={text => onDraftChange('session:session_notes', text)}
@@ -100,6 +114,21 @@ const styles = StyleSheet.create({
   },
   notesField: {
     gap: 4,
+  },
+  notesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  notesHelperButton: {
+    minHeight: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  notesHelperText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   notesInput: {
     minHeight: 88,

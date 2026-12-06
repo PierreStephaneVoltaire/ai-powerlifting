@@ -1,6 +1,7 @@
 import type { Exercise } from '@powerlifting/types'
 import { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { normalizeSetData } from './api'
@@ -57,15 +58,14 @@ export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'r
 
   return (
     <>
-      <Modal visible={visible && phase === 'choose'} animationType="slide" transparent onRequestClose={closeAll}>
-        <View style={styles.backdrop}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('common.close')}
-            style={styles.backdropPress}
-            onPress={closeAll}
-          />
-          <View testID="toolkit-chooser" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+        <BottomSheet
+          index={visible && phase === 'choose' ? 0 : -1}
+          snapPoints={['85%']}
+          onClose={() => {
+            if (phase === 'choose') closeAll()
+          }}
+        >
+          <View testID="toolkit-chooser">
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                 {t('sessions.toolkit')}
@@ -134,8 +134,7 @@ export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'r
               )}
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+        </BottomSheet>
 
       <PlateLoadoutView
         key={`plates-${exerciseIndex}`}
@@ -157,24 +156,6 @@ export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'r
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 14,
-    maxHeight: '85%',
-  },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',

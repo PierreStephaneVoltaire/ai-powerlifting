@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { GlossaryView } from '@/domains/glossary'
 
 export default function DesignerGlossaryScreen() {
   return (
     <AccessGate path="/designer/glossary">
-      <GatedPlaceholder />
+      <GlossaryView />
     </AccessGate>
   )
 }

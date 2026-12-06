@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { buildPercentRows, buildRpeRows, kgToLb, parseWeightInput, type RpeTable } from './toolkit-calcs'
@@ -52,18 +52,12 @@ export function PercentRpeView({ visible, onClose, e1rmKg, reps, table = 'rts' }
     showLb ? `${formatKg(kg)} kg · ${formatLb(kg)} lb` : `${formatKg(kg)} kg`
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-          style={styles.backdropPress}
-          onPress={onClose}
-        />
-        <View
-          testID="percent-rpe-sheet"
-          style={[styles.sheet, { backgroundColor: colors.bgSurface }]}
-        >
+      <BottomSheet
+        index={visible ? 0 : -1}
+        snapPoints={['85%']}
+        onClose={onClose}
+      >
+        <View testID="percent-rpe-sheet">
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>
               {t('sessions.toolkitPercentRpe')}
@@ -215,30 +209,11 @@ export function PercentRpeView({ visible, onClose, e1rmKg, reps, table = 'rts' }
             )}
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 14,
-    maxHeight: '85%',
-  },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
