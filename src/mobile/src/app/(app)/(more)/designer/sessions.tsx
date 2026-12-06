@@ -1,5 +1,5 @@
-import { AccessGate } from '@/views/access-gate'
-import { GatedPlaceholder } from '@/views/gated-placeholder'
+import { AccessGate } from '@/components/access-gate'
+import { GatedPlaceholder } from '@/components/gated-placeholder'
 
 export default function DesignerSessionsScreen() {
   return (

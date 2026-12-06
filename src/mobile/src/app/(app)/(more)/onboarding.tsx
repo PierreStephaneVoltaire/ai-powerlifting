@@ -1,5 +1,5 @@
-import { SignInPrompt } from '@/views/sign-in-prompt'
-import { GatedPlaceholder } from '@/views/gated-placeholder'
+import { SignInPrompt } from '@/components/sign-in-prompt'
+import { GatedPlaceholder } from '@/components/gated-placeholder'
 import { useSession } from '@/domains/auth/session'
 
 export default function OnboardingScreen() {

@@ -1,4 +1,4 @@
-import { AccessGate } from '@/views/access-gate'
+import { AccessGate } from '@/components/access-gate'
 import { TemplateEditView } from '@/views/template-edit-view'
 
 export default function TemplateEditScreen() {
