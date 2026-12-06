@@ -1,4 +1,4 @@
-import type { ImportPending, ImportType, MergeStrategy } from '@powerlifting/types'
+import type { ExerciseCategory, ImportPending, ImportType, MergeStrategy } from '@powerlifting/types'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { router } from 'expo-router'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -17,7 +17,7 @@ const CLASSIFICATIONS: readonly ImportType[] = ['template', 'session_import']
 
 interface AutoAddDraft {
   name: string
-  category: string
+  category: ExerciseCategory
   confirmed: boolean
 }
 
@@ -541,7 +541,7 @@ export function ImportWizardView({ importId: initialImportId }: { importId?: str
                       <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={1}>
                         {sessionLabel(session, sessionIndex)}
                       </Text>
-                      {(session.exercises ?? []).slice(0, 5).map((exercise: { name?: string; sets?: number; reps?: number | null }, exerciseIndex: number) => (
+                      {((session.exercises ?? []) as { name?: string; sets?: number; reps?: number | null }[]).slice(0, 5).map((exercise, exerciseIndex: number) => (
                         <Text
                           key={`${week.week}-${sessionIndex}-${exerciseIndex}`}
                           style={[styles.helper, { color: colors.textMuted }]}

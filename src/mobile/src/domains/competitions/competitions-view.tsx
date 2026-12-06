@@ -93,13 +93,6 @@ export function CompetitionsView() {
     }
   }, [drafts, clearDraft])
 
-  const stateOptions = useMemo(() => {
-    const states = Array.from(new Set(
-      competitions.map((item) => item.venue_state).filter((value): value is string => Boolean(value)),
-    )).sort()
-    return [{ value: ALL_STATES, label: t('competitions.allStates') }, ...states.map((value) => ({ value, label: value }))]
-  }, [competitions])
-
   const completeCompetition = useCallback(async (masterId: string, bodyWeightKg: number, report: PostMeetReport) => {
     const results = deriveResultsFromReport(report)
     await completeUserCompetition(masterId, results, bodyWeightKg, report)

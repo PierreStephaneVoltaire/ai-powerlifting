@@ -1,6 +1,6 @@
 import type { Template } from '@powerlifting/types'
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'

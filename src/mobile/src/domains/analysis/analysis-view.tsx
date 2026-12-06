@@ -106,8 +106,6 @@ export function AnalysisView() {
   const [regenerating, setRegenerating] = useState(false)
   const [aiState, setAiState] = useState<AiReportState>(EMPTY_AI_STATE)
   const pollTimers = useRef<Map<AnalysisSectionKey, ReturnType<typeof setTimeout>>>(new Map())
-  const windowRef = useRef(effectiveWindow)
-  windowRef.current = effectiveWindow
 
   const weekStartDay = weekStartForBlock(program, 'current')
   const asOfDate = useMemo(() => new Date().toISOString().slice(0, 10), [])
@@ -121,6 +119,8 @@ export function AnalysisView() {
     () => (cachedWindow ? { ...analysisWindow, ...cachedWindow, key: analysisKey, label: analysisWindow.label } : analysisWindow),
     [analysisKey, analysisWindow, cachedWindow],
   )
+  const windowRef = useRef(effectiveWindow)
+  windowRef.current = effectiveWindow
 
   const data = useMemo<WeeklyAnalysis | null>(() => {
     const hasPayload = DETERMINISTIC_SECTIONS.some((section) => Boolean(sectionPayloads[section]))

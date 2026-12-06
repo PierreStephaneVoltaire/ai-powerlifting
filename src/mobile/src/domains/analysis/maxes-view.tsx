@@ -16,7 +16,8 @@ import { fetchGlossary, fetchMaxesCurrent, fetchProgram, updateTargetMaxes } fro
 import { categorizeExercise, executedSets, normalizeExerciseName, type LiftCategory } from './volume'
 import { DASH, formatDateLabel, formatKg, formatNumber } from './format'
 import { Badge, Body, Card, CardTitle, Chip, DataRow, LinkButton, Muted, Row } from './ui'
-import type { GlossaryExerciseEntry, MaxesCurrentResponse } from './types'
+import type { GlossaryExerciseEntry } from './api'
+import type { MaxesCurrentResponse } from './types'
 
 interface ExerciseMax {
   key: string

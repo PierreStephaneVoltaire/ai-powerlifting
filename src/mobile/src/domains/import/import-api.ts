@@ -1,6 +1,7 @@
 import type { ConflictResolution, GlossaryExercise, ImportPending, ImportType, MergeStrategy } from '@powerlifting/types'
 import { ApiError } from '@/api/http'
-import { getAccessToken, getSelectedAthlete, nativeApiUrl, nativeFetch } from '@/domains/auth'
+import { getAccessToken, nativeApiUrl, nativeFetch } from '@/domains/auth'
+import { getSelectedAthlete } from '@/domains/entry'
 
 export interface ImportUploadResult {
   import_id: string

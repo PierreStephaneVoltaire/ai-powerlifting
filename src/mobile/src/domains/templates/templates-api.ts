@@ -9,7 +9,8 @@ import type {
   WeekStartDay,
 } from '@powerlifting/types'
 import { ApiError } from '@/api/http'
-import { getAccessToken, getSelectedAthlete, nativeApiUrl, nativeFetch } from '@/domains/auth'
+import { getAccessToken, nativeApiUrl, nativeFetch } from '@/domains/auth'
+import { getSelectedAthlete } from '@/domains/entry'
 
 const JOB_TERMINAL_STATUSES: readonly TemplateImportJob['status'][] = ['succeeded', 'failed', 'cancelled', 'uncertain']
 

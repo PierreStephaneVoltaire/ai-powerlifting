@@ -1,7 +1,7 @@
 import type { BlockTransitionInput, Program, TrainingBlock, WeekStartDay } from '@powerlifting/types'
 import { useMemo, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { t } from '@/i18n/strings'
+import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { transitionBlock } from './api'
 import { activeBlockId, blockIdOf, isoToday, isValidIsoDate, weekStartDayName, weekStartDays, weekStartForBlock } from './dates'
@@ -17,7 +17,7 @@ const ACTION_KEY = {
   start_next: 'designer.blocks.startNext',
 } as const satisfies Record<BlockTransitionInput['action'], string>
 
-const LIFT_LABEL: Record<Lift, string> = {
+const LIFT_LABEL: Record<Lift, StringKey> = {
   squat: 'designer.blocks.squatMax',
   bench: 'designer.blocks.benchMax',
   deadlift: 'designer.blocks.deadliftMax',
@@ -75,8 +75,8 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
     })
   }
 
-  function previewRows(candidate: TransitionForm): Array<{ key: string; value: string }> {
-    const rows: Array<{ key: string; value: string }> = []
+  function previewRows(candidate: TransitionForm): { key: string; value: string }[] {
+    const rows: { key: string; value: string }[] = []
     const blockName = blocks.find(block => blockIdOf(block) === candidate.blockId)?.name || fallbackName
     rows.push({ key: t('designer.blocks.previewBlock'), value: blockName })
     if (candidate.action === 'rename') {

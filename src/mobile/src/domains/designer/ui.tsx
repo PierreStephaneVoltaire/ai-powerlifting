@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Pressable, type PressableProps, type StyleProp, type TextInput, type TextInputProps, type TextStyle, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Pressable, type PressableProps, type StyleProp, TextInput, type TextInputProps, type TextStyle, StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { tabularNums, useThemeColors, type ThemeColors } from '@/theme/colors'
 
 export function useIsDarkScheme(): boolean {

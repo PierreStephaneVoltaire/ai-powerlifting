@@ -566,7 +566,7 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           accessibilityRole="button"
           accessibilityLabel={t('dashboard.exportsMenu')}
           testID="dashboard-exports-menu"
-          onPress={() => router.push('/more')}
+          onPress={() => router.push('/exports')}
           style={({ pressed }) => [styles.menuButton, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 }]}
         >
           <Text style={[styles.menuButtonText, { color: colors.accent }]}>{t('dashboard.exportsMenu')}</Text>

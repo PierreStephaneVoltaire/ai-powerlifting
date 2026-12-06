@@ -63,6 +63,7 @@ const STAT_LABELS: Record<string, StringKey> = {
   Dots: 'rankings.dots',
 }
 
+
 const PERCENTILE_SCOPES: { key: 'global' | 'national' | 'regional'; labelKey: StringKey }[] = [
   { key: 'global', labelKey: 'rankings.global' },
   { key: 'national', labelKey: 'rankings.national' },
@@ -170,7 +171,7 @@ function PercentileScopeCard({
   sampleSize,
   hasLifts,
 }: {
-  scope: StringKey
+  scope: string
   card: RankingPercentileCard | null
   sampleSize: number | null
   hasLifts: boolean
@@ -191,7 +192,7 @@ function PercentileScopeCard({
           if (beaten == null && mean == null) return null
           return (
             <View key={String(liftKey)} style={styles.percentileRow}>
-              <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{t(labelKey as 'rankings.squat')}</Text>
+              <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{t(labelKey)}</Text>
               <Text style={[styles.valueText, { color: colors.textPrimary }, tabularNums]}>
                 {beaten != null ? formatNumber(beaten, 1) : DASH}
               </Text>
@@ -249,7 +250,7 @@ export function RankingsView() {
   const bodyweight = parseInput(inputs.bodyweight)
   const derivedTotal = squat != null && bench != null && deadlift != null ? squat + bench + deadlift : null
   const derivedDots = derivedTotal != null && bodyweight != null
-    ? calculateDots(derivedTotal, bodyweight, sexCode)
+    ? calculateDots(derivedTotal, bodyweight, sexCode === 'M' ? 'male' : 'female')
     : null
 
   const hasLifts = squat != null || bench != null || deadlift != null

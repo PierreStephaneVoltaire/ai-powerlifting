@@ -1,4 +1,5 @@
 import type { Program, Session, WeekStartDay } from '@powerlifting/types'
+import type { StringKey } from '@/i18n/strings'
 import type { AnalysisWindow, AnalysisWindowKey } from './types'
 
 function parseIsoDate(dateStr: string): Date {
