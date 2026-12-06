@@ -154,7 +154,6 @@ resource "authentik_application" "mobile" {
   name               = "NoLift Mobile"
   slug               = "nolift-mobile"
   protocol_provider  = authentik_provider_oauth2.mobile.id
-  meta_launch_url    = "training.nolift.mobile:/"
   meta_description   = "NoLift native mobile portal"
   policy_engine_mode = "any"
 }
