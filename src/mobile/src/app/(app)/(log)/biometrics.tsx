@@ -1,5 +1,5 @@
-import { AccessGate } from '@/features/access-gate/access-gate'
-import { BiometricsView } from '@/features/screens/biometrics-view'
+import { AccessGate } from '@/views/access-gate'
+import { BiometricsView } from '@/views/biometrics-view'
 
 export default function BiometricsScreen() {
   return (

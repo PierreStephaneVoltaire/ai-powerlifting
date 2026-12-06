@@ -1,5 +1,5 @@
-import { AccessNotice } from '@/features/access-gate/access-notice'
-import { GateButton } from '@/features/access-gate/gate-button'
+import { AccessNotice } from '@/views/access-notice'
+import { GateButton } from '@/views/gate-button'
 import { t } from '@/i18n/strings'
 import { useSession } from '@/session/session'
 

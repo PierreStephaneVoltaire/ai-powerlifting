@@ -1,5 +1,5 @@
-import { AccessGate } from '@/features/access-gate/access-gate'
-import { SessionDetailView } from '@/features/screens/session-detail-view'
+import { AccessGate } from '@/views/access-gate'
+import { SessionDetailView } from '@/views/session-detail-view'
 
 export default function SessionDetailScreen() {
   return (

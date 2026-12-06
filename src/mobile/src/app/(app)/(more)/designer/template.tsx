@@ -1,5 +1,5 @@
-import { AccessGate } from '@/features/access-gate/access-gate'
-import { TemplateDetailView } from '@/features/screens/template-detail-view'
+import { AccessGate } from '@/views/access-gate'
+import { TemplateDetailView } from '@/views/template-detail-view'
 
 export default function LegacyTemplateDetailScreen() {
   return (

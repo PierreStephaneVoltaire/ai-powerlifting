@@ -1,5 +1,5 @@
-import { AccessGate } from '@/features/access-gate/access-gate'
-import { GatedPlaceholder } from '@/features/screens/gated-placeholder'
+import { AccessGate } from '@/views/access-gate'
+import { GatedPlaceholder } from '@/views/gated-placeholder'
 
 export default function DesignerCompetitionsScreen() {
   return (

@@ -1,4 +1,4 @@
-import { MoreView } from '@/features/more/more-view'
+import { MoreView } from '@/views/more-view'
 
 export default function MoreScreen() {
   return <MoreView />

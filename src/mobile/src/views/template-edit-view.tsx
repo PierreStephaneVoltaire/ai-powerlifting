@@ -1,26 +1,22 @@
 import { useLocalSearchParams } from 'expo-router'
 import { StyleSheet, Text, View } from 'react-native'
-import { firstParam } from '@/features/screens/route-params'
+import { firstParam } from '@/views/route-params'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 
-export function SessionDetailView() {
+export function TemplateEditView() {
   const colors = useThemeColors()
   const params = useLocalSearchParams()
-  const date = firstParam(params.date)
-  const index = firstParam(params.index)
+  const sk = firstParam(params.sk)
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
       <View
-        testID="session-detail-view"
+        testID="template-edit-view"
         style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
       >
-        {date ? (
-          <Text style={[styles.context, { color: colors.textPrimary }, tabularNums]}>{date}</Text>
-        ) : null}
-        {index ? (
-          <Text style={[styles.contextMuted, { color: colors.textSecondary }, tabularNums]}>{index}</Text>
+        {sk ? (
+          <Text style={[styles.context, { color: colors.textPrimary }, tabularNums]}>{sk}</Text>
         ) : null}
         <Text style={[styles.empty, { color: colors.textSecondary }]}>{t('common.empty')}</Text>
       </View>
@@ -43,10 +39,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     lineHeight: 22,
-  },
-  contextMuted: {
-    fontSize: 15,
-    lineHeight: 21,
   },
   empty: {
     fontSize: 15,
