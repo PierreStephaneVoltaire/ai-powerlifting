@@ -1,6 +1,8 @@
 import type { BlockTransitionInput, Program, TrainingBlock, WeekStartDay } from '@powerlifting/types'
 import { useMemo, useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { transitionBlock } from './api'
@@ -39,6 +41,7 @@ interface TransitionForm {
 
 export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [form, setForm] = useState<TransitionForm | null>(null)
   const [preview, setPreview] = useState<TransitionForm | null>(null)
   const [pending, setPending] = useState(false)
@@ -203,20 +206,19 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
         ))}
       </View>
 
-      <Modal
-        visible={form !== null && preview === null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
-          if (!pending) {
-            setForm(null)
-            setPreview(null)
-          }
-        }}
-      >
-        <View style={styles.backdrop}>
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <BottomSheet
+          index={form !== null && preview === null ? 0 : -1}
+          snapPoints={['85%']}
+          onClose={() => {
+            if (!pending) {
+              setForm(null)
+              setPreview(null)
+            }
+          }}
+        >
           {form ? (
-            <View testID="block-transition-form" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+            <View testID="block-transition-form" style={styles.sheet}>
               <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t(ACTION_KEY[form.action])}</Text>
               <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
                 {form.action === 'rename' && blocks.length > 0 ? (
@@ -339,20 +341,19 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
               </View>
             </View>
           ) : null}
-        </View>
-      </Modal>
+        </BottomSheet>
+      </Host>
 
-      <Modal
-        visible={preview !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (!pending) setPreview(null)
-        }}
-      >
-        <View style={styles.backdrop}>
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <BottomSheet
+          index={preview !== null ? 0 : -1}
+          snapPoints={['60%']}
+          onClose={() => {
+            if (!pending) setPreview(null)
+          }}
+        >
           {preview ? (
-            <View testID="block-transition-preview" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+            <View testID="block-transition-preview" style={styles.sheet}>
               <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('designer.blocks.previewTitle')}</Text>
               <View style={styles.previewList}>
                 {previewRows(preview).map(row => (
@@ -388,8 +389,8 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
               </View>
             </View>
           ) : null}
-        </View>
-      </Modal>
+        </BottomSheet>
+      </Host>
     </DesignerCard>
   )
 }
@@ -432,17 +433,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
   sheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
     gap: 12,
-    maxHeight: '85%',
   },
   sheetTitle: {
     fontSize: 17,

@@ -1,11 +1,14 @@
 import type { ApplyTemplatePreview, ApplyTemplateTarget } from './templates-api'
 import { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import * as Crypto from 'expo-crypto'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { applyTemplate, confirmApplyTemplate } from './templates-api'
-import { ActionButton, Badge, Banner, NumericField, SCREEN_RADIUS, SectionHeading, cardStyle } from './templates-ui'
+import { ActionButton, Badge, Banner, NumericField, SectionHeading, cardStyle } from './templates-ui'
 import { WEEK_START_DAYS, isValidIsoDate } from './templates-model'
 const TARGETS: readonly ApplyTemplateTarget[] = ['new_block', 'append', 'replace_incomplete']
 
@@ -32,6 +35,7 @@ export function ApplyTemplateSheet({
   onApplied: () => void
 }) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [target, setTarget] = useState<ApplyTemplateTarget>('new_block')
   const [startDate, setStartDate] = useState('')
   const [weekStartDay, setWeekStartDay] = useState<string>('Monday')
@@ -117,48 +121,27 @@ export function ApplyTemplateSheet({
   }
 
   return (
-    <Modal visible={open} animationType="slide" transparent onRequestClose={close}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common.cancel')} style={styles.backdropPress} onPress={close} />
-        <View style={[styles.sheet, { backgroundColor: colors.bgSurface }]} testID="template-apply-sheet">
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['90%']} onClose={close}>
+        <View testID="template-apply-sheet">
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
             <SectionHeading title={t('templates.applyTitle')} testID="template-apply-heading" />
             {error ? <Banner message={error} testID="template-apply-error" /> : null}
 
             <View style={styles.fieldGroup}>
               <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('templates.applyWhere')}</Text>
-              <View style={styles.chipRow}>
-                {TARGETS.map(option => {
-                  const active = target === option
-                  return (
-                    <Pressable
-                      key={option}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      testID={`template-apply-target-${option}`}
-                      onPress={() => setTarget(option)}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          backgroundColor: active ? colors.accent : colors.bgElevated,
-                          borderColor: colors.borderSubtle,
-                          opacity: pressed ? 0.85 : 1,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: active ? colors.onAccent : colors.textSecondary,
-                          fontSize: 13,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {targetLabel(option)}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
+              <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+                <SegmentedControl
+                  testID="template-apply-target"
+                  values={TARGETS.map(option => targetLabel(option))}
+                  selectedIndex={Math.max(0, TARGETS.indexOf(target))}
+                  tintColor={colors.accent}
+                  onChange={event => {
+                    const option = TARGETS[event.nativeEvent.selectedSegmentIndex]
+                    if (option) setTarget(option)
+                  }}
+                />
+              </Host>
             </View>
 
             <NumericField
@@ -288,30 +271,15 @@ export function ApplyTemplateSheet({
             </View>
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
   sheet: {
-    borderTopLeftRadius: SCREEN_RADIUS,
-    borderTopRightRadius: SCREEN_RADIUS,
-    padding: 16,
+    paddingHorizontal: 16,
     paddingBottom: 32,
-    maxHeight: '90%',
   },
   sheetBody: {
     gap: 14,

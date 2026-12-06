@@ -107,7 +107,7 @@ export function AthleteDetailsView({ testID = 'athlete-details-view' }: AthleteD
   const estimated = context.estimated_maxes ?? {}
 
   return (
-    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content}>
+    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       {viewingOther ? (
         <FormCard testID="athlete-details-context">
           <StatusPill label={t('athleteDetails.delegatedView')} tone="accent" />

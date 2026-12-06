@@ -15,7 +15,17 @@ const TITLES: Record<string, StringKey> = {
 
 export default function LogLayout() {
   return (
-    <Stack>
+    <Stack
+      screenOptions={{
+        headerTransparent: true,
+        headerLargeTitleEnabled: true,
+        headerShadowVisible: false,
+        headerLargeTitleShadowVisible: false,
+        headerLargeStyle: { backgroundColor: 'transparent' },
+        headerBlurEffect: 'none',
+        headerBackButtonDisplayMode: 'minimal',
+      }}
+    >
       {Object.entries(TITLES).map(([name, key]) => (
         <Stack.Screen key={name} name={name} options={{ title: t(key) }} />
       ))}

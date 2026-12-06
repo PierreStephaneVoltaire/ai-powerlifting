@@ -262,6 +262,7 @@ export function FederationsView() {
           }}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="on-drag"
         />
       )}

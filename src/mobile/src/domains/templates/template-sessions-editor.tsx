@@ -1,10 +1,12 @@
 import type { TemplateExercise, TemplateSession } from '@powerlifting/types'
 import { useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import * as Crypto from 'expo-crypto'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
-import { ActionButton, Badge, FieldLabel, NumericField, SCREEN_RADIUS, SectionHeading, cardStyle } from './templates-ui'
+import { ActionButton, Badge, FieldLabel, NumericField, SectionHeading, cardStyle } from './templates-ui'
 import { clampRpe, parseNumberInput, templateDayIndex } from './templates-model'
 
 const DAY_OPTIONS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
@@ -78,6 +80,7 @@ export function TemplateSessionsEditor({
   disabled?: boolean
 }) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [form, setForm] = useState<SessionForm | null>(null)
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
 
@@ -208,15 +211,9 @@ export function TemplateSessionsEditor({
         })
       )}
 
-      <Modal visible={form != null} animationType="slide" transparent onRequestClose={close}>
-        <View style={styles.modalBackdrop}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('common.cancel')}
-            style={styles.modalBackdropPress}
-            onPress={close}
-          />
-          <View style={[styles.modalSheet, { backgroundColor: colors.bgSurface }]} testID="template-session-modal">
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <BottomSheet index={form != null ? 0 : -1} snapPoints={['88%']} onClose={close}>
+          <View style={styles.modalSheet} testID="template-session-modal">
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
               {editingSessionId ? t('templates.editSession') : t('templates.addSessionTitle')}
             </Text>
@@ -326,8 +323,8 @@ export function TemplateSessionsEditor({
               />
             </View>
           </View>
-        </View>
-      </Modal>
+        </BottomSheet>
+      </Host>
     </View>
   )
 }
@@ -494,25 +491,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalBackdropPress: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
   modalSheet: {
-    borderTopLeftRadius: SCREEN_RADIUS,
-    borderTopRightRadius: SCREEN_RADIUS,
-    padding: 16,
+    paddingHorizontal: 16,
     paddingBottom: 24,
     gap: 12,
-    maxHeight: '88%',
   },
   modalTitle: {
     fontSize: 18,

@@ -6,11 +6,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
+  useColorScheme,
 } from 'react-native'
+import { Host, Switch } from '@expo/ui'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
@@ -48,6 +49,7 @@ export interface NotesViewProps {
 
 export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const { readOnly: entryReadOnly, selectedAthlete, access } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [notes, setNotes] = useState<BlockNote[]>([])
@@ -221,7 +223,7 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
       <ReadOnlyBanner />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <View style={styles.headerBlock}>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>{t('notes.title')}</Text>
           <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{t('notes.subtitle')}</Text>
@@ -261,12 +263,13 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
                   <Text style={[styles.privateTitle, { color: colors.textPrimary }]}>{t('notes.privateLabel')}</Text>
                   <Text style={[styles.privateHint, { color: colors.textSecondary }]}>{t('notes.privateHint')}</Text>
                 </View>
-                <Switch
-                  testID="notes-new-private"
-                  value={newPrivate}
-                  onValueChange={setNewPrivate}
-                  trackColor={{ true: colors.accent }}
-                />
+                <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+                  <Switch
+                    testID="notes-new-private"
+                    value={newPrivate}
+                    onValueChange={setNewPrivate}
+                  />
+                </Host>
               </View>
             ) : null}
             <Pressable
@@ -403,13 +406,14 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
                             <Text style={[styles.privateTitle, { color: colors.textPrimary }]}>{t('notes.privateLabel')}</Text>
                             <Text style={[styles.privateHint, { color: colors.textSecondary }]}>{t('notes.privateHint')}</Text>
                           </View>
-                          <Switch
-                            testID="notes-edit-private"
-                            value={editPrivate}
-                            onValueChange={setEditPrivate}
-                            disabled={readOnly}
-                            trackColor={{ true: colors.accent }}
-                          />
+                          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+                            <Switch
+                              testID="notes-edit-private"
+                              value={editPrivate}
+                              onValueChange={setEditPrivate}
+                              disabled={readOnly}
+                            />
+                          </Host>
                         </View>
                       ) : null}
                       <Pressable

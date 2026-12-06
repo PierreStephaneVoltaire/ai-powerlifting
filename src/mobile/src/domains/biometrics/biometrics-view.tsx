@@ -9,8 +9,10 @@ import {
   Text,
   TextInput,
   View,
+  useColorScheme,
 } from 'react-native'
 import { Host, Picker } from '@expo/ui'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
@@ -95,6 +97,7 @@ export interface BiometricsViewProps {
 
 export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const { readOnly: entryReadOnly, selectedAthlete } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [notes, setNotes] = useState<DietNote[]>([])
@@ -288,7 +291,7 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
         ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <View testID="biometrics-weight" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t('biometrics.weightTitle')}</Text>
           <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('biometrics.weightSubtitle')}</Text>
@@ -528,7 +531,7 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
                             editable={!readOnly}
                             style={[styles.input, styles.waterInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }, tabularNums]}
                           />
-                          <Host matchContents>
+                          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                             <Picker<'litres' | 'cups'>
                               selectedValue={draft.water_unit}
                               onValueChange={(value) => { updateDraft(note.date, { water_unit: value }) }}
@@ -544,44 +547,16 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
                       </View>
                       <View style={styles.metricCell}>
                         <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('biometrics.consistency')}</Text>
-                        <View style={styles.segmentRow}>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: draft.consistent === true }}
-                            testID={`biometrics-entry-consistent-${note.date}`}  
-                            disabled={readOnly}
-                            onPress={() => { updateDraft(note.date, { consistent: true }) }}
-                            style={({ pressed }) => [
-                              styles.segment,
-                              {
-                                backgroundColor: draft.consistent === true ? colors.accent : colors.bgElevated,
-                                opacity: pressed ? 0.85 : 1,
-                              },
-                            ]}
-                          >
-                            <Text style={{ color: draft.consistent === true ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                              {t('biometrics.consistent')}
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: draft.consistent === false }}
-                            testID={`biometrics-entry-onoff-${note.date}`}      
-                            disabled={readOnly}
-                            onPress={() => { updateDraft(note.date, { consistent: false }) }}
-                            style={({ pressed }) => [
-                              styles.segment,
-                              {
-                                backgroundColor: draft.consistent === false ? colors.accent : colors.bgElevated,
-                                opacity: pressed ? 0.85 : 1,
-                              },
-                            ]}
-                          >
-                            <Text style={{ color: draft.consistent === false ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                              {t('biometrics.onOff')}
-                            </Text>
-                          </Pressable>
-                        </View>
+                        <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+                          <SegmentedControl
+                            testID={`biometrics-entry-consistency-${note.date}`}
+                            enabled={!readOnly}
+                            values={[t('biometrics.consistent'), t('biometrics.onOff')]}
+                            selectedIndex={draft.consistent === false ? 1 : 0}
+                            tintColor={colors.accent}
+                            onChange={() => { updateDraft(note.date, { consistent: draft.consistent !== true }) }}
+                          />
+                        </Host>
                       </View>
                     </View>
 
@@ -786,17 +761,5 @@ const styles = StyleSheet.create({
   },
   waterInput: {
     flex: 1,
-  },
-  segmentRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  segment: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 6,
   },
 })

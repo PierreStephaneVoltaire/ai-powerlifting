@@ -1,0 +1,500 @@
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { t, type StringKey } from '@/i18n/strings'
+import { tabularNums, useThemeColors } from '@/theme/colors'
+import { AppIcon } from '@/ui/app-icon'
+import { SurfaceCard } from '@/ui/surface-card'
+import { LiftPill } from '@/ui/lift-pill'
+import { formatSignedRate, formatWeight, type BigThreeLift } from './model'
+import type { AthleteGoal, Phase } from '@powerlifting/types'
+import type { WeeklyAnalysisPayload } from './api'
+
+export interface SectionHeaderProps {
+  title: string
+  onEdit?: () => void
+  meta?: string
+}
+
+export function SectionHeader({ title, onEdit, meta }: SectionHeaderProps) {
+  const colors = useThemeColors()
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{title}</Text>
+      {meta ? (
+        <Text style={[styles.sectionMeta, { color: colors.textMuted }, tabularNums]} numberOfLines={1}>
+          {meta}
+        </Text>
+      ) : null}
+      {onEdit ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('common.edit')}
+          testID={`dashboard-section-edit-${title}`}
+          onPress={onEdit}
+          style={({ pressed }) => [styles.editButton, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <AppIcon ios="slider.horizontal.3" android="edit" size={13} color={colors.accent} />
+          <Text style={[styles.editText, { color: colors.accent }]}>{t('common.edit')}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+export interface GoalsSectionProps {
+  goals: AthleteGoal[]
+}
+
+export function GoalsSection({ goals }: GoalsSectionProps) {
+  const colors = useThemeColors()
+  if (goals.length === 0) return null
+  return (
+    <SurfaceCard testID="dashboard-goals">
+      <SectionHeader title={t('dashboard.goals')} />
+      {goals.map((goal) => (
+        <View key={goal.id} testID={`dashboard-goal-${goal.id}`} style={styles.rowBetween}>
+          <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>
+            {goal.title}
+          </Text>
+          <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+            {goal.priority}
+            {goal.target_date ? ` · ${goal.target_date}` : ''}
+          </Text>
+        </View>
+      ))}
+    </SurfaceCard>
+  )
+}
+
+export interface BodyweightSectionProps {
+  latestWeightKg: number
+  weightClassKg: number
+  entries: { date: string; kg: number }[]
+  onEdit: () => void
+  editable: boolean
+}
+
+export function BodyweightSection({ latestWeightKg, weightClassKg, entries, onEdit, editable }: BodyweightSectionProps) {
+  const colors = useThemeColors()
+  const classProgress = weightClassKg > 0 ? Math.min(100, (latestWeightKg / weightClassKg) * 100) : 0
+  const recent = [...entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
+  return (
+    <SurfaceCard testID="dashboard-bodyweight">
+      <SectionHeader title={t('dashboard.bodyweight')} onEdit={editable ? onEdit : undefined} />
+      <Text style={[styles.bigNumber, { color: colors.textPrimary }, tabularNums]}>
+        {`${formatWeight(latestWeightKg)} kg`}
+      </Text>
+      <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>
+        {`${t('dashboard.weightClass')} ${weightClassKg > 0 ? weightClassKg : '--'} kg`}
+      </Text>
+      <View style={[styles.track, { backgroundColor: colors.bgElevated }]}>
+        <View style={[styles.fill, { width: `${classProgress}%`, backgroundColor: colors.accent }]} />
+      </View>
+      <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]}>
+        {`${Math.round(classProgress)}% ${t('dashboard.toClassLimit')}`}
+      </Text>
+      {recent.length > 0 ? (
+        <View style={styles.subBlock}>
+          <Text style={[styles.subLabel, { color: colors.textSecondary }]}>{t('dashboard.recentEntries')}</Text>
+          {recent.map((entry) => (
+            <View key={entry.date} style={styles.rowBetween}>
+              <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{entry.date}</Text>
+              <Text style={[styles.body, { color: colors.textPrimary }, tabularNums]}>{formatWeight(entry.kg)}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </SurfaceCard>
+  )
+}
+
+export interface MeasurementsSectionProps {
+  heightCm: number | null
+  wingspanCm: number | null
+  legLengthCm: number | null
+  bodyFatRange: string | null
+  rpeTable: 'rts' | 'helms'
+  onEdit: () => void
+  onRpeTableChange: (value: 'rts' | 'helms') => void
+  editable: boolean
+  rpeSaving: boolean
+}
+
+const BODY_FAT_LABEL_KEYS: Record<string, 'dashboard.bodyFat.under_10' | 'dashboard.bodyFat.10_15' | 'dashboard.bodyFat.15_20' | 'dashboard.bodyFat.20_25' | 'dashboard.bodyFat.25_30' | 'dashboard.bodyFat.over_30'> = {
+  under_10: 'dashboard.bodyFat.under_10',
+  '10_15': 'dashboard.bodyFat.10_15',
+  '15_20': 'dashboard.bodyFat.15_20',
+  '20_25': 'dashboard.bodyFat.20_25',
+  '25_30': 'dashboard.bodyFat.25_30',
+  over_30: 'dashboard.bodyFat.over_30',
+}
+
+export function MeasurementsSection({
+  heightCm,
+  wingspanCm,
+  legLengthCm,
+  bodyFatRange,
+  rpeTable,
+  onEdit,
+  onRpeTableChange,
+  editable,
+  rpeSaving,
+}: MeasurementsSectionProps) {
+  const colors = useThemeColors()
+  const rows: { label: string; value: string }[] = [
+    { label: t('dashboard.height'), value: heightCm != null ? `${heightCm} cm` : '--' },
+    { label: t('dashboard.wingspan'), value: wingspanCm != null ? `${wingspanCm} cm` : '--' },
+    { label: t('dashboard.legLength'), value: legLengthCm != null ? `${legLengthCm} cm` : '--' },
+    { label: t('dashboard.bodyFatLabel'), value: bodyFatRange && bodyFatRange in BODY_FAT_LABEL_KEYS ? t(BODY_FAT_LABEL_KEYS[bodyFatRange]) : '--' },
+  ]
+  return (
+    <SurfaceCard testID="dashboard-measurements">
+      <SectionHeader title={t('dashboard.anthropometrics')} onEdit={editable ? onEdit : undefined} />
+      <View style={styles.measurementGrid}>
+        {rows.map((row) => (
+          <View key={row.label} style={styles.measurementCell}>
+            <Text style={[styles.meta, { color: colors.textMuted }]}>{row.label}</Text>
+            <Text style={[styles.measurementValue, { color: colors.textPrimary }, tabularNums]}>{row.value}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={styles.subBlock}>
+        <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.rpeChart')}</Text>
+        <View style={styles.chipRow}>
+          {(['rts', 'helms'] as const).map((option) => {
+            const selected = rpeTable === option
+            return (
+              <Pressable
+                key={option}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                disabled={!editable || rpeSaving}
+                testID={`dashboard-rpe-table-${option}`}
+                onPress={() => onRpeTableChange(option)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  { backgroundColor: selected ? colors.accent : colors.bgElevated, opacity: pressed ? 0.85 : 1 },
+                ]}
+              >
+                <Text style={{ color: selected ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                  {option.toUpperCase()}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
+    </SurfaceCard>
+  )
+}
+
+export interface WellnessSectionProps {
+  overallAverage: number | null
+  metricAverages: Record<string, number | null>
+  metricLabelKeys: Record<string, StringKey>
+}
+
+export function WellnessSection({ overallAverage, metricAverages, metricLabelKeys }: WellnessSectionProps) {
+  const colors = useThemeColors()
+  return (
+    <SurfaceCard testID="dashboard-wellness">
+      <SectionHeader title={t('dashboard.wellness')} meta={overallAverage !== null ? `${overallAverage.toFixed(1)} / 5` : undefined} />
+      {overallAverage !== null ? (
+        <View style={styles.wellnessGrid}>
+          {Object.entries(metricAverages).map(([key, average]) => (
+            <View key={key} style={styles.wellnessCell}>
+              <Text style={[styles.meta, { color: colors.textMuted }]}>{t(metricLabelKeys[key])}</Text>
+              <Text style={[styles.wellnessValue, { color: colors.textPrimary }, tabularNums]}>
+                {average != null ? average.toFixed(1) : '--'}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={[styles.body, { color: colors.textSecondary }]}>{t('sessions.wellnessNone')}</Text>
+      )}
+    </SurfaceCard>
+  )
+}
+
+export interface LiftBreakdownSectionProps {
+  payload: WeeklyAnalysisPayload | null
+  analysisFailed: boolean
+  fallbackMaxes: Record<BigThreeLift, number>
+}
+
+export function LiftBreakdownSection({ payload, analysisFailed, fallbackMaxes }: LiftBreakdownSectionProps) {
+  const colors = useThemeColors()
+  return (
+    <SurfaceCard testID="dashboard-lift-breakdown">
+      <SectionHeader title={t('dashboard.liftBreakdown')} />
+      {(['squat', 'bench', 'deadlift'] as const).map((lift) => {
+        const entry = payload?.lifts?.[lift]
+        const rate = typeof entry?.progression_rate_kg_per_week === 'number' ? entry.progression_rate_kg_per_week : null
+        const strength = typeof payload?.current_maxes?.[lift] === 'number' ? (payload?.current_maxes?.[lift] as number) : fallbackMaxes[lift]
+        return (
+          <View key={lift} testID={`dashboard-breakdown-${lift}`} style={styles.rowBetween}>
+            <LiftPill lift={lift} compact />
+            <Text style={[styles.body, { color: colors.textSecondary }, tabularNums]}>{formatWeight(strength)}</Text>
+            <Text
+              style={[
+                styles.meta,
+                { color: rate !== null && rate > 0 ? colors.statusCompleted : colors.textMuted },
+                tabularNums,
+              ]}
+            >
+              {formatSignedRate(rate)}
+            </Text>
+          </View>
+        )
+      })}
+      {analysisFailed ? <Text style={[styles.body, { color: colors.destructive }]}>{t('dashboard.analysisUnavailable')}</Text> : null}
+    </SurfaceCard>
+  )
+}
+
+export interface MuscleWorkloadSectionProps {
+  entries: { name: string; sets: number }[]
+}
+
+export function MuscleWorkloadSection({ entries }: MuscleWorkloadSectionProps) {
+  const colors = useThemeColors()
+  if (entries.length === 0) return null
+  const maxSets = entries[0]?.sets ?? 1
+  return (
+    <SurfaceCard testID="dashboard-muscle-workload">
+      <SectionHeader title={t('dashboard.muscleWorkload')} />
+      {entries.map((entry) => (
+        <View key={entry.name} testID={`dashboard-muscle-${entry.name}`} style={styles.muscleRow}>
+          <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>
+            {entry.name.replace(/_/g, ' ')}
+          </Text>
+          <View style={[styles.muscleTrack, { backgroundColor: colors.bgElevated }]}>
+            <View
+              style={[
+                styles.fill,
+                { width: `${Math.min(100, (entry.sets / Math.max(1, maxSets)) * 100)}%`, backgroundColor: colors.accent },
+              ]}
+            />
+          </View>
+          <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{`${entry.sets}/wk`}</Text>
+        </View>
+      ))}
+    </SurfaceCard>
+  )
+}
+
+export interface PhasesSectionProps {
+  phases: Phase[]
+  currentWeek: number
+  phaseStateFor: (phase: Phase) => 'completed' | 'current' | 'upcoming'
+}
+
+export function PhasesSection({ phases, currentWeek, phaseStateFor }: PhasesSectionProps) {
+  const colors = useThemeColors()
+  const [open, setOpen] = useState(false)
+  if (phases.length === 0) {
+    return (
+      <SurfaceCard testID="dashboard-phases">
+        <SectionHeader title={t('dashboard.phases')} meta={`${t('dashboard.week')} ${currentWeek}`} />
+        <Text style={[styles.body, { color: colors.textSecondary }]}>{t('dashboard.noPhases')}</Text>
+      </SurfaceCard>
+    )
+  }
+  const visible = open ? phases : phases.filter((phase) => phaseStateFor(phase) === 'current')
+  const shown = visible.length > 0 ? visible : phases.slice(0, 1)
+  return (
+    <SurfaceCard testID="dashboard-phases">
+      <SectionHeader title={t('dashboard.phases')} meta={`${t('dashboard.week')} ${currentWeek}`} />
+      {shown.map((phase) => {
+        const state = phaseStateFor(phase)
+        return (
+          <View key={`${phase.name}-${phase.start_week}`} testID={`dashboard-phase-${state}`} style={styles.phaseRow}>
+            <View
+              style={[
+                styles.phaseDot,
+                { backgroundColor: state === 'current' ? colors.accent : colors.textMuted },
+              ]}
+            />
+            <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{`W${phase.start_week}-${phase.end_week}`}</Text>
+            <Text
+              style={[styles.body, { color: state === 'current' ? colors.textPrimary : colors.textSecondary }]}
+              numberOfLines={1}
+            >
+              {phase.name}
+            </Text>
+          </View>
+        )
+      })}
+      <Pressable
+        accessibilityRole="button"
+        testID="dashboard-phases-toggle"
+        onPress={() => setOpen((previous) => !previous)}
+        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      >
+        <Text style={[styles.meta, { color: colors.accent, fontWeight: '700' }]}>
+          {open ? t('common.close') : t('common.showMore')}
+        </Text>
+      </Pressable>
+    </SurfaceCard>
+  )
+}
+
+export interface ProfileSectionProps {
+  displayName: string
+  federation: string
+  weightClassKg: number
+  practicingFor: string | null
+  bio: string | null
+}
+
+export function ProfileSection({ displayName, federation, weightClassKg, practicingFor, bio }: ProfileSectionProps) {
+  const colors = useThemeColors()
+  return (
+    <SurfaceCard testID="dashboard-profile">
+      <SectionHeader title={t('dashboard.profile')} />
+      <Text style={[styles.strong, { color: colors.textPrimary }]} numberOfLines={1}>
+        {displayName}
+      </Text>
+      <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>
+        {`${federation}${weightClassKg > 0 ? ` · ${weightClassKg} kg` : ''}${practicingFor ? ` · ${practicingFor}` : ''}`}
+      </Text>
+      {bio ? (
+        <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>
+          {bio}
+        </Text>
+      ) : null}
+    </SurfaceCard>
+  )
+}
+
+const styles = StyleSheet.create({
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionLabel: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  sectionMeta: {
+    marginLeft: 'auto',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  editButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  editText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 3,
+  },
+  body: {
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  meta: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  strong: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  bigNumber: {
+    fontSize: 30,
+    fontWeight: '800',
+  },
+  subBlock: {
+    gap: 6,
+    marginTop: 6,
+  },
+  subLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  track: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  fill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  measurementGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
+  measurementCell: {
+    minWidth: 96,
+    gap: 2,
+  },
+  measurementValue: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  chip: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  wellnessGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  wellnessCell: {
+    minWidth: 88,
+    gap: 2,
+  },
+  wellnessValue: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  muscleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 3,
+  },
+  muscleTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  phaseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 3,
+  },
+  phaseDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+})

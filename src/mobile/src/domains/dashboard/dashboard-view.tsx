@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { router } from 'expo-router'
-import type { AthleteGoal, Phase, Program, Session, WellnessScore, WeightEntry } from '@powerlifting/types'
+import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Stack, router } from 'expo-router'
+import type { AthleteGoal, Program, WeightEntry } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
-import { tabularNums, useThemeColors } from '@/theme/colors'
+import { useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
+import { runExport } from '@/domains/exports'
+import type { ExportFormat } from '@/domains/exports'
 import {
   fetchAnalysisManifest,
   fetchAnalysisSection,
   fetchDashboardProfile,
-  fetchDashboardSettings,
   fetchGoals,
   fetchProgram,
-  fetchRankingPercentile,
   fetchWeightLog,
   queueAnalysisSections,
   updateBodyWeight,
@@ -23,19 +23,16 @@ import {
 } from './api'
 import type { AnalysisSectionStatus, DashboardProfile, WeeklyAnalysisPayload } from './api'
 import {
-  LIFT_COLORS,
-  LIFT_ORDER,
-  type BigThreeLift,
   activeBlockId,
   blockLabel,
+  blockProgressForWeek,
   blockWeekStartDay,
+  bodyweightTrend,
   computeBlockMaxes,
+  computeLiftE1rms,
   currentPhaseName,
   daysUntil,
   findNextWorkout,
-  formatDayMonth,
-  formatSignedRate,
-  formatWeight,
   latestWeightKg,
   parseOptionalWeight,
   parseWeightDraft,
@@ -44,18 +41,45 @@ import {
   plannedExercises,
   resolveTrainingWeek,
   sessionBlock,
-  sessionTitle,
   today,
 } from './model'
+import type { BigThreeLift } from './model'
+import { ActiveHero } from './active-hero'
+import { BigThreeCards, KpiStrip } from './big-three-cards'
+import {
+  BodyweightSection,
+  GoalsSection,
+  LiftBreakdownSection,
+  MuscleWorkloadSection,
+  MeasurementsSection,
+  PhasesSection,
+  ProfileSection,
+  WellnessSection,
+} from './dashboard-sections'
+import { MaxesEditSheet, MeasurementsEditSheet, WeightEditSheet } from './edit-sheets'
 
 const DASHBOARD_ANALYSIS_WINDOW = 'block'
 const DASHBOARD_ANALYSIS_SECTIONS = ['overview', 'fatigue_readiness', 'workload'] as const
 const MAX_VISIBLE_EXERCISES = 3
 const POLL_DELAY_MS = 2000
 const MAX_POLL_ATTEMPTS = 3
-const BODY_FAT_OPTIONS = ['under_10', '10_15', '15_20', '20_25', '25_30', 'over_30'] as const
-const LEG_LANDMARK_OPTIONS = ['inseam', 'trochanterion'] as const
-const RPE_TABLE_OPTIONS = ['rts', 'helms'] as const
+
+const IPF_GL_COEFFICIENTS = {
+  classic_powerlifting: {
+    male: { a: 1199.72839, b: 1025.18162, c: 0.00921 },
+    female: { a: 610.32796, b: 1045.59282, c: 0.03048 },
+  },
+} as const
+
+const DOTS_COEFFICIENTS = {
+  male: { a: -307.75076, b: 24.0900756, c: -0.1918759221, d: 0.0007391293, e: -1.093e-06 },
+  female: { a: -57.96288, b: 13.6175032, c: -0.1126655495, d: 0.0005158568, e: -1.0706e-06 },
+} as const
+
+type SectionKey = (typeof DASHBOARD_ANALYSIS_SECTIONS)[number]
+type SectionPayloads = Partial<Record<SectionKey, WeeklyAnalysisPayload>>
+type FatigueStateKey = 'dashboard.fatigue.veryHigh' | 'dashboard.fatigue.high' | 'dashboard.fatigue.moderate' | 'dashboard.fatigue.low'
+
 const WELLNESS_METRICS = [
   { key: 'sleep', labelKey: 'sessions.wellnessSleep' as const as StringKey },
   { key: 'soreness', labelKey: 'sessions.wellnessSoreness' as const as StringKey },
@@ -64,53 +88,24 @@ const WELLNESS_METRICS = [
   { key: 'energy', labelKey: 'sessions.wellnessEnergy' as const as StringKey },
 ] as const
 
-type SectionKey = (typeof DASHBOARD_ANALYSIS_SECTIONS)[number]
-type SectionPayloads = Partial<Record<SectionKey, WeeklyAnalysisPayload>>
 type WellnessKey = (typeof WELLNESS_METRICS)[number]['key']
-type FatigueStateKey = 'dashboard.fatigue.veryHigh' | 'dashboard.fatigue.high' | 'dashboard.fatigue.moderate' | 'dashboard.fatigue.low'
-
-const LIFT_LABEL_KEYS: Record<BigThreeLift, StringKey> = {
-  squat: 'dashboard.lift.squat',
-  bench: 'dashboard.lift.bench',
-  deadlift: 'dashboard.lift.deadlift',
-}
-
-const LANDMARK_LABEL_KEYS: Record<'inseam' | 'trochanterion', StringKey> = {
-  inseam: 'dashboard.legLandmark.inseam',
-  trochanterion: 'dashboard.legLandmark.trochanterion',
-}
-
-const BODY_FAT_LABEL_KEYS: Record<(typeof BODY_FAT_OPTIONS)[number], StringKey> = {
-  under_10: 'dashboard.bodyFat.under_10',
-  '10_15': 'dashboard.bodyFat.10_15',
-  '15_20': 'dashboard.bodyFat.15_20',
-  '20_25': 'dashboard.bodyFat.20_25',
-  '25_30': 'dashboard.bodyFat.25_30',
-  over_30: 'dashboard.bodyFat.over_30',
-}
-
-const PHASE_STATE_LABEL_KEYS: Record<'completed' | 'current' | 'upcoming', StringKey> = {
-  completed: 'dashboard.phaseState.completed',
-  current: 'dashboard.phaseState.current',
-  upcoming: 'dashboard.phaseState.upcoming',
-}
 
 interface WellnessSummary {
   overallAverage: number | null
   metricAverages: Record<WellnessKey, number | null>
 }
 
-function wellnessAverage(session: Session): number | null {
+function wellnessAverage(session: Program['sessions'][number]): number | null {
   const wellness = session.wellness
   if (!wellness) return null
   const values = WELLNESS_METRICS
     .map(({ key }) => wellness[key])
-    .filter((value): value is WellnessScore => typeof value === 'number')
+    .filter((value): value is 1 | 2 | 3 | 4 | 5 => typeof value === 'number')
   if (values.length === 0) return null
   return values.reduce((sum, value) => sum + value, 0) / values.length
 }
 
-function buildWellnessSummary(sessions: Session[], todayStr: string): WellnessSummary {
+function buildWellnessSummary(sessions: Program['sessions'], todayStr: string): WellnessSummary {
   const metricTotals: Record<WellnessKey, { total: number; count: number }> = {
     sleep: { total: 0, count: 0 },
     soreness: { total: 0, count: 0 },
@@ -165,10 +160,27 @@ function mergeSectionPayloads(payloads: SectionPayloads): WeeklyAnalysisPayload 
   return Object.assign({}, ...entries)
 }
 
-function topPercent(beaten: number | null | undefined): number | null {
-  if (typeof beaten !== 'number') return null
-  return Math.max(1, Math.round((100 - beaten) / 10) * 10)
+function calculateDots(totalKg: number, bodyweightKg: number, sex: 'male' | 'female'): number | null {
+  if (!Number.isFinite(totalKg) || totalKg <= 0 || !Number.isFinite(bodyweightKg) || bodyweightKg <= 0) return null
+  const c = DOTS_COEFFICIENTS[sex]
+  const denominator = c.a + c.b * bodyweightKg + c.c * bodyweightKg ** 2 + c.d * bodyweightKg ** 3 + c.e * bodyweightKg ** 4
+  if (Math.abs(denominator) < 1e-12) return null
+  return Number(((500 * totalKg) / denominator).toFixed(2))
 }
+
+function calculateIpfGl(resultKg: number, bodyweightKg: number, sex: 'male' | 'female'): number | null {
+  if (!Number.isFinite(resultKg) || resultKg <= 0 || !Number.isFinite(bodyweightKg) || bodyweightKg <= 0) return null
+  const coeff = IPF_GL_COEFFICIENTS.classic_powerlifting[sex]
+  const denominator = coeff.a - coeff.b * Math.exp(-coeff.c * bodyweightKg)
+  if (Math.abs(denominator) < 1e-12) return null
+  return Number(((resultKg * 100) / denominator).toFixed(2))
+}
+
+const EXPORT_FORMATS: { format: ExportFormat; labelKey: StringKey }[] = [
+  { format: 'xlsx', labelKey: 'exports.format.xlsx' },
+  { format: 'markdown', labelKey: 'exports.format.markdown' },
+  { format: 'pdf', labelKey: 'exports.format.pdf' },
+]
 
 export interface DashboardViewProps {
   testID?: string
@@ -176,26 +188,24 @@ export interface DashboardViewProps {
 
 export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps) {
   const colors = useThemeColors()
-  const { readOnly, refresh: refreshEntry, selectedAthlete, access, activeRole, roster } = useEntry()
+  const { readOnly, refresh: refreshEntry, selectedAthlete, access, activeRole, roster, selectAthlete } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [programLoading, setProgramLoading] = useState(true)
   const [programError, setProgramError] = useState(false)
   const [weightLog, setWeightLog] = useState<WeightEntry[]>([])
   const [profile, setProfile] = useState<DashboardProfile | null>(null)
   const [goals, setGoals] = useState<AthleteGoal[]>([])
-  const [rankingCountry, setRankingCountry] = useState<string | null>(null)
-  const [rankingRegion, setRankingRegion] = useState<string | null>(null)
-  const [ranking, setRanking] = useState<RankingPayload | null>(null)
-  const [rankingLoading, setRankingLoading] = useState(false)
   const [sectionPayloads, setSectionPayloads] = useState<SectionPayloads>({})
   const [analysisFailed, setAnalysisFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const [exportBusy, setExportBusy] = useState<ExportFormat | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
 
   const [editingMaxes, setEditingMaxes] = useState(false)
   const [editingWeight, setEditingWeight] = useState(false)
   const [editingMeasurements, setEditingMeasurements] = useState(false)
-  const [maxDrafts, setMaxDrafts] = useState<Record<string, string>>({ squat: '', bench: '', deadlift: '' })
+  const [maxDrafts, setMaxDrafts] = useState<Record<BigThreeLift, string>>({ squat: '', bench: '', deadlift: '' })
   const [weightDraft, setWeightDraft] = useState('')
   const [heightDraft, setHeightDraft] = useState('')
   const [wingspanDraft, setWingspanDraft] = useState('')
@@ -229,25 +239,9 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
         if (active) setProgramLoading(false)
       }
     })()
-    return () => { active = false }
-  }, [selectedAthlete, reloadKey])
-
-  useEffect(() => {
-    let active = true
-    void (async () => {
-      try {
-        const settings = await fetchDashboardSettings()
-        if (!active) return
-        setRankingCountry(settings.ranking_country ?? null)
-        setRankingRegion(settings.ranking_region ?? null)
-      } catch {
-        if (active) {
-          setRankingCountry(null)
-          setRankingRegion(null)
-        }
-      }
-    })()
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [selectedAthlete, reloadKey])
 
   const todayStr = useMemo(() => today(), [])
@@ -263,6 +257,11 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   )
 
   const maxes = useMemo(() => computeBlockMaxes(blockSessions), [blockSessions])
+
+  const e1rms = useMemo(
+    () => computeLiftE1rms(blockSessions, blockId, program?.meta.e1rm_rpe_table ?? 'rts'),
+    [blockSessions, blockId, program?.meta.e1rm_rpe_table],
+  )
 
   const nextWorkout = useMemo(
     () => (program ? findNextWorkout(blockSessions, todayStr) : null),
@@ -291,9 +290,16 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     [program, weightLog],
   )
 
+  const weightTrend = useMemo(() => bodyweightTrend(weightLog), [weightLog])
+
   const wellness = useMemo(() => buildWellnessSummary(program?.sessions ?? [], todayStr), [program, todayStr])
 
   const analysisPayload = useMemo(() => mergeSectionPayloads(sectionPayloads), [sectionPayloads])
+
+  const blockProgress = useMemo(
+    () => (program ? blockProgressForWeek(program.sessions, blockId, currentWeek) : null),
+    [program, blockId, currentWeek],
+  )
 
   useEffect(() => {
     let active = true
@@ -334,35 +340,10 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
         if (active) setAnalysisFailed(true)
       }
     })()
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [program, todayStr])
-
-  useEffect(() => {
-    let active = true
-    void (async () => {
-      if (!program) return
-      const bodyweight = program.meta.current_body_weight_kg
-      if (!bodyweight || bodyweight <= 0) return
-      setRankingLoading(true)
-      try {
-        const result = await fetchRankingPercentile({
-          squat_kg: maxes.squat > 0 ? maxes.squat : undefined,
-          bench_kg: maxes.bench > 0 ? maxes.bench : undefined,
-          deadlift_kg: maxes.deadlift > 0 ? maxes.deadlift : undefined,
-          bodyweight_kg: bodyweight,
-          sex_code: program.meta.sex === 'female' ? 'F' : 'M',
-          country: rankingCountry ?? undefined,
-          region: rankingRegion ?? undefined,
-        })
-        if (active) setRanking(result)
-      } catch {
-        if (active) setRanking(null)
-      } finally {
-        if (active) setRankingLoading(false)
-      }
-    })()
-    return () => { active = false }
-  }, [program, maxes, rankingCountry, rankingRegion])
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
@@ -381,6 +362,23 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     router.push(`/session/${encodeURIComponent(session.date)}/${index}`)
   }, [program, nextWorkout])
 
+  const runQuickExport = useCallback(
+    async (format: ExportFormat) => {
+      if (exportBusy) return
+      setExportBusy(format)
+      setExportError(null)
+      try {
+        const outcome = await runExport({ kind: 'program', format })
+        if (outcome.status === 'expired') setExportError(t('exports.expired'))
+      } catch {
+        setExportError(t('exports.failed'))
+      } finally {
+        setExportBusy(null)
+      }
+    },
+    [exportBusy],
+  )
+
   const startEditingMaxes = useCallback(() => {
     if (!program) return
     setMaxDrafts({
@@ -393,9 +391,9 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   }, [program])
 
   const saveMaxes = useCallback(async () => {
-    const squat = parseWeightDraft(maxDrafts.squat ?? '')
-    const bench = parseWeightDraft(maxDrafts.bench ?? '')
-    const deadlift = parseWeightDraft(maxDrafts.deadlift ?? '')
+    const squat = parseWeightDraft(maxDrafts.squat)
+    const bench = parseWeightDraft(maxDrafts.bench)
+    const deadlift = parseWeightDraft(maxDrafts.deadlift)
     if (squat === null || bench === null || deadlift === null) {
       setSaveError(t('dashboard.invalidValue'))
       return
@@ -481,8 +479,7 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     }
   }, [heightDraft, wingspanDraft, legLengthDraft, legLandmark, bodyFat])
 
-  const saveRpeTable = useCallback(async (value: string) => {
-    if (value !== 'rts' && value !== 'helms') return
+  const saveRpeTable = useCallback(async (value: 'rts' | 'helms') => {
     setRpeSaving(true)
     setSaveError(null)
     try {
@@ -496,8 +493,8 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   }, [])
 
   const delegateName = access?.athlete_display_name ?? null
-  const rosterSummary = roster.map((athlete) => athlete.display_name).join(', ')
-  const isCoachOrHandler = activeRole === 'coach' || activeRole === 'handler'
+  const isDelegateView = Boolean(selectedAthlete && selectedAthlete !== access?.own_athlete_pk)
+  const showQuickSwitch = isCoachOrHandler(activeRole) && isDelegateView
 
   if (programLoading) {
     return (
@@ -512,12 +509,15 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     return (
       <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
         <ReadOnlyBanner />
-        <View style={[styles.card, styles.center, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+        <View style={[styles.card, styles.center, { backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.body, { color: colors.textSecondary }]}>{t('sessions.agendaError')}</Text>
           <Pressable
             accessibilityRole="button"
             testID="dashboard-retry"
-            onPress={() => { void refreshEntry(); setReloadKey((key) => key + 1) }}
+            onPress={() => {
+              void refreshEntry()
+              setReloadKey((key) => key + 1)
+            }}
             style={({ pressed }) => [styles.retryButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
           >
             <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 14 }}>{t('common.retry')}</Text>
@@ -527,18 +527,16 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     )
   }
 
-  const targetTotal = program.meta.target_total_kg > 0
-    ? program.meta.target_total_kg
-    : program.meta.target_squat_kg + program.meta.target_bench_kg + program.meta.target_dl_kg
-  const actualTotal = maxes.squat + maxes.bench + maxes.deadlift
-  const weightClassProgress = program.meta.weight_class_kg > 0
-    ? Math.min(100, (latestWeight / program.meta.weight_class_kg) * 100)
-    : 0
   const nextSession = nextWorkout?.session ?? null
   const nextExercises = nextSession ? plannedExercises(nextSession) : []
-  const visibleExercises = nextExercises.slice(0, MAX_VISIBLE_EXERCISES)
+  const visibleExercises = nextExercises
+    .slice(0, MAX_VISIBLE_EXERCISES)
+    .map((exercise) => ({ name: exercise.name, sets: exercise.sets, reps: exercise.reps, kg: exercise.kg }))
   const remainingExercises = nextExercises.length - visibleExercises.length
   const nextDaysUntil = nextSession ? daysUntil(nextSession.date, todayStr) : null
+  const actualTotal = maxes.squat + maxes.bench + maxes.deadlift
+  const dots = calculateDots(actualTotal, latestWeight, program.meta.sex === 'female' ? 'female' : 'male')
+  const ipfGl = calculateIpfGl(actualTotal, latestWeight, program.meta.sex === 'female' ? 'female' : 'male')
   const muscleWorkload = (() => {
     const muscles = analysisPayload?.muscle_volume?.muscles
     if (!muscles) return []
@@ -548,13 +546,51 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
       .sort((a, b) => b.sets - a.sets)
       .slice(0, 8)
   })()
-  const fatigueIndex = typeof analysisPayload?.fatigue_index === 'number' ? analysisPayload.fatigue_index : null
-  const fatigueComponents = analysisPayload?.fatigue_components ?? null
-  const currentPhase: Phase | null = blockPhases.find((phase) => phaseState(phase, currentWeek) === 'current') ?? blockPhases[0] ?? null
 
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <ReadOnlyBanner />
+      <Stack.Screen options={{ headerTransparent: true, headerLargeTitleEnabled: true, headerShadowVisible: false, headerLargeTitleShadowVisible: false }} />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          icon={Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'square.and.arrow.up'}
+          accessibilityLabel={t('dashboard.exportsMenu')}
+        >
+          {EXPORT_FORMATS.map((entry) => (
+            <Stack.Toolbar.MenuAction
+              key={entry.format}
+              icon={Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'square.and.arrow.up'}
+              onPress={() => {
+                void runQuickExport(entry.format)
+              }}
+            >
+              {t(entry.labelKey)}
+            </Stack.Toolbar.MenuAction>
+          ))}
+          <Stack.Toolbar.MenuAction onPress={() => router.push('/exports')}>
+            {t('exports.quickActions')}
+          </Stack.Toolbar.MenuAction>
+          {showQuickSwitch && delegateName ? (
+            <Stack.Toolbar.Menu inline title={t('common.quickSwitch')}>
+              {roster.map((athlete) => (
+                <Stack.Toolbar.MenuAction
+                  key={athlete.athlete_pk}
+                  onPress={() => {
+                    void selectAthlete(athlete.athlete_pk)
+                  }}
+                >
+                  {athlete.display_name}
+                </Stack.Toolbar.MenuAction>
+              ))}
+              <Stack.Toolbar.MenuAction onPress={() => router.push('/roster')}>
+                {t('nav.roster')}
+              </Stack.Toolbar.MenuAction>
+              <Stack.Toolbar.MenuAction onPress={() => { void selectAthlete(null) }}>
+                {delegateName}
+              </Stack.Toolbar.MenuAction>
+            </Stack.Toolbar.Menu>
+          ) : null}
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
       <ScrollView
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
@@ -562,620 +598,151 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           <RefreshControl refreshing={refreshing} onRefresh={() => { void onRefresh() }} tintColor={colors.accent} />
         }
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('dashboard.exportsMenu')}
-          testID="dashboard-exports-menu"
-          onPress={() => router.push('/exports')}
-          style={({ pressed }) => [styles.menuButton, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Text style={[styles.menuButtonText, { color: colors.accent }]}>{t('dashboard.exportsMenu')}</Text>
-        </Pressable>
-
-        {isCoachOrHandler ? (
-          <View testID="dashboard-context" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.rosterContext')}</Text>
-            {delegateName ? (
-              <Text style={[styles.strong, { color: colors.textPrimary }]}>{delegateName}</Text>
-            ) : null}
-            <Text style={[styles.body, { color: colors.textSecondary }]}>
-              {rosterSummary || t('dashboard.rosterEmpty')}
-            </Text>
-            <View style={styles.rowWrap}>
-              <Pressable
-                accessibilityRole="button"
-                testID="dashboard-open-roster"
-                onPress={() => router.push('/roster')}
-                style={({ pressed }) => [styles.linkButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-              >
-                <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 13 }}>{t('nav.roster')}</Text>
-              </Pressable>
-            </View>
+        <ReadOnlyBanner />
+        {exportError ? (
+          <Text style={[styles.body, { color: colors.destructive }]} testID="dashboard-export-error">
+            {exportError}
+          </Text>
+        ) : null}
+        {exportBusy ? (
+          <View style={styles.rowInline}>
+            <ActivityIndicator color={colors.accent} />
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.exportBusy')}</Text>
           </View>
         ) : null}
 
-        <View testID="dashboard-block-context" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.block')}</Text>
-          <Text style={[styles.strong, { color: colors.textPrimary }]}>{blockLabel(program.meta.blocks, blockId) ?? blockId}</Text>
-          <Text style={[styles.body, { color: colors.textSecondary }, tabularNums]}>
-            {`${t('dashboard.week')} ${currentWeek}${phaseName ? ` · ${phaseName}` : ''}`}
-          </Text>
-        </View>
+        <ActiveHero
+          blockName={blockLabel(program.meta.blocks, blockId) ?? blockId}
+          phaseName={phaseName}
+          progress={blockProgress}
+          nextSession={nextSession}
+          nextExercises={visibleExercises}
+          remainingExerciseCount={remainingExercises}
+          daysUntil={nextDaysUntil}
+          onStart={openNextWorkout}
+        />
 
-        <View testID="dashboard-next-workout" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.nextWorkout')}</Text>
-            {nextSession ? (
-              <Pressable
-                accessibilityRole="button"
-                testID="dashboard-next-workout-open"
-                onPress={openNextWorkout}
-                style={({ pressed }) => [styles.linkButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-              >
-                <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>{t('dashboard.openSession')}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          {nextSession ? (
-            <Pressable accessibilityRole="button" testID="dashboard-next-workout-card" onPress={openNextWorkout}>
-              <View style={styles.rowWrap}>
-                <Text style={[styles.strong, { color: colors.textPrimary }]}>
-                  {`${sessionTitle(nextSession)} · ${formatDayMonth(nextSession.date)}`}
-                </Text>
-                {nextDaysUntil !== null && nextDaysUntil <= 0 ? (
-                  <View style={[styles.pill, { backgroundColor: colors.accentBlueDim }]}>
-                    <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{t('dashboard.today')}</Text>
-                  </View>
-                ) : nextDaysUntil === 1 ? (
-                  <View style={[styles.pill, { backgroundColor: colors.accentBlueDim }]}>
-                    <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{t('dashboard.tomorrow')}</Text>
-                  </View>
-                ) : nextDaysUntil !== null ? (
-                  <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]}>{`${nextDaysUntil}d`}</Text>
-                ) : null}
-              </View>
-              <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>
-                {`${t('sessions.week')} ${nextSession.week_number}${nextSession.phase?.name ? ` · ${nextSession.phase.name}` : ''}`}
-              </Text>
-              {visibleExercises.map((exercise, index) => (
-                <View key={exercise.id ?? `${exercise.name}-${index}`} style={styles.exerciseRow}>
-                  <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={1}>
-                    {exercise.name}
-                  </Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>
-                    {`${exercise.sets}×${exercise.reps ?? '--'}`}
-                  </Text>
-                  {typeof exercise.kg === 'number' && exercise.kg > 0 ? (
-                    <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]}>{formatWeight(exercise.kg)}</Text>
-                  ) : null}
-                </View>
-              ))}
-              {remainingExercises > 0 ? (
-                <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>
-                  {`+${remainingExercises} ${t('sessions.exercises')}`}
-                </Text>
-              ) : null}
-            </Pressable>
-          ) : (
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{t('dashboard.noPlannedWorkouts')}</Text>
-          )}
-        </View>
+        <BigThreeCards
+          e1rms={e1rms}
+          targets={{
+            squat: program.meta.target_squat_kg,
+            bench: program.meta.target_bench_kg,
+            deadlift: program.meta.target_dl_kg,
+          }}
+          onEdit={startEditingMaxes}
+          editable={!readOnly}
+        />
 
-        <View testID="dashboard-targets" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.targets')}</Text>
-            {readOnly ? null : editingMaxes ? (
-              <View style={styles.headerActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  testID="dashboard-cancel-target-maxes"
-                  onPress={() => setEditingMaxes(false)}
-                  style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-                >
-                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{t('common.cancel')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  testID="dashboard-save-target-maxes"
-                  disabled={saving}
-                  onPress={() => { void saveMaxes() }}
-                  style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.accent, opacity: saving ? 0.5 : pressed ? 0.85 : 1 }]}
-                >
-                  <Text style={{ color: colors.onAccent, fontSize: 12, fontWeight: '700' }}>{t('common.save')}</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                testID="dashboard-edit-target-maxes"
-                onPress={startEditingMaxes}
-                style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-              >
-                <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>{t('common.edit')}</Text>
-              </Pressable>
-            )}
-          </View>
-          {LIFT_ORDER.map((lift) => {
-            const target = lift === 'squat' ? program.meta.target_squat_kg : lift === 'bench' ? program.meta.target_bench_kg : program.meta.target_dl_kg
-            const actual = maxes[lift]
-            const pct = target > 0 ? Math.min(100, (actual / target) * 100) : 0
-            return (
-              <View key={lift} testID={`dashboard-target-${lift}`} style={styles.progressRow}>
-                <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>{t(LIFT_LABEL_KEYS[lift])}</Text>
-                <View style={[styles.progressTrack, { backgroundColor: colors.bgElevated }]}>
-                  <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: LIFT_COLORS[lift] }]} />
-                </View>
-                <Text style={[styles.progressValue, { color: colors.textPrimary }, tabularNums]}>{actual > 0 ? formatWeight(actual) : '--'}</Text>
-                {editingMaxes ? (
-                  <TextInput
-                    accessibilityLabel={t(LIFT_LABEL_KEYS[lift])}
-                    testID={`dashboard-input-target-${lift}`}
-                    value={maxDrafts[lift] ?? ''}
-                    onChangeText={(value) => setMaxDrafts((previous) => ({ ...previous, [lift]: value }))}
-                    keyboardType="decimal-pad"
-                    style={[styles.draftInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-                  />
-                ) : (
-                  <Text style={[styles.progressTarget, { color: colors.textMuted }, tabularNums]}>
-                    {`↑ ${target > 0 ? formatWeight(target) : '--'}`}
-                  </Text>
-                )}
-              </View>
-            )
-          })}
-          <View style={[styles.totalRow, { borderTopColor: colors.borderSubtle }]}>
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{t('publicProfile.total')}</Text>
-            <Text style={[styles.strong, { color: colors.textPrimary }, tabularNums]}>
-              {`${actualTotal > 0 ? formatWeight(actualTotal) : '--'} / ${targetTotal > 0 ? formatWeight(targetTotal) : '--'}`}
-            </Text>
-          </View>
-          {goals.length > 0 ? (
-            <View style={styles.goalsBlock}>
-              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.goals')}</Text>
-              {goals.map((goal) => (
-                <View key={goal.id} testID={`dashboard-goal-${goal.id}`} style={styles.goalRow}>
-                  <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>{goal.title}</Text>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>
-                    {goal.priority}
-                    {goal.target_date ? ` · ${goal.target_date}` : ''}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-        </View>
+        <KpiStrip
+          fatigueIndex={typeof analysisPayload?.fatigue_index === 'number' ? analysisPayload.fatigue_index : null}
+          readinessLabel={t(fatigueStateLabel(typeof analysisPayload?.fatigue_index === 'number' ? analysisPayload.fatigue_index : null))}
+          bodyweightKg={latestWeight > 0 ? latestWeight : null}
+          trendDeltaKg={weightTrend.deltaKg}
+          trendDirection={weightTrend.direction}
+          dots={dots}
+          ipfGl={ipfGl}
+        />
 
-        <View testID="dashboard-bodyweight" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.bodyweight')}</Text>
-            {readOnly ? null : editingWeight ? (
-              <View style={styles.headerActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  testID="dashboard-cancel-body-weight"
-                  onPress={() => setEditingWeight(false)}
-                  style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-                >
-                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{t('common.cancel')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  testID="dashboard-save-body-weight"
-                  disabled={saving}
-                  onPress={() => { void saveWeight() }}
-                  style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.accent, opacity: saving ? 0.5 : pressed ? 0.85 : 1 }]}
-                >
-                  <Text style={{ color: colors.onAccent, fontSize: 12, fontWeight: '700' }}>{t('common.save')}</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                testID="dashboard-edit-body-weight"
-                onPress={startEditingWeight}
-                style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-              >
-                <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>{t('common.edit')}</Text>
-              </Pressable>
-            )}
-          </View>
-          {editingWeight ? (
-            <TextInput
-              accessibilityLabel={t('dashboard.bodyweight')}
-              testID="dashboard-input-body-weight"
-              value={weightDraft}
-              onChangeText={setWeightDraft}
-              keyboardType="decimal-pad"
-              style={[styles.draftInputLarge, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-            />
-          ) : (
-            <Text style={[styles.bigNumber, { color: colors.textPrimary }, tabularNums]}>
-              {`${formatWeight(latestWeight)} kg`}
-            </Text>
-          )}
-          <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>
-            {`${t('dashboard.weightClass')} ${program.meta.weight_class_kg > 0 ? program.meta.weight_class_kg : '--'} kg`}
-          </Text>
-          <View style={[styles.progressTrack, { backgroundColor: colors.bgElevated }]}>
-            <View style={[styles.progressFill, { width: `${weightClassProgress}%`, backgroundColor: colors.accent }]} />
-          </View>
-          <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]}>
-            {`${Math.round(weightClassProgress)}% ${t('dashboard.toClassLimit')}`}
-          </Text>
-          {weightLog.length > 0 ? (
-            <View style={styles.subBlock}>
-              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.recentEntries')}</Text>
-              {[...weightLog].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((entry) => (
-                <View key={entry.date} style={styles.goalRow}>
-                  <Text style={[styles.body, { color: colors.textSecondary }, tabularNums]}>{entry.date}</Text>
-                  <Text style={[styles.body, { color: colors.textPrimary }, tabularNums]}>{formatWeight(entry.kg)}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-        </View>
+        <GoalsSection goals={goals} />
 
-        <View testID="dashboard-measurements" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.anthropometrics')}</Text>
-            {readOnly ? null : editingMeasurements ? (
-              <View style={styles.headerActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  testID="dashboard-cancel-measurements"
-                  onPress={() => setEditingMeasurements(false)}
-                  style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-                >
-                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>{t('common.cancel')}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  testID="dashboard-save-measurements"
-                  disabled={saving}
-                  onPress={() => { void saveMeasurements() }}
-                  style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.accent, opacity: saving ? 0.5 : pressed ? 0.85 : 1 }]}
-                >
-                  <Text style={{ color: colors.onAccent, fontSize: 12, fontWeight: '700' }}>{t('common.save')}</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                testID="dashboard-edit-measurements"
-                onPress={startEditingMeasurements}
-                style={({ pressed }) => [styles.iconButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-              >
-                <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>{t('common.edit')}</Text>
-              </Pressable>
-            )}
-          </View>
-          {editingMeasurements ? (
-            <View style={styles.draftBlock}>
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.height')}</Text>
-              <TextInput
-                accessibilityLabel={t('dashboard.height')}
-                testID="dashboard-input-height"
-                value={heightDraft}
-                onChangeText={setHeightDraft}
-                keyboardType="decimal-pad"
-                style={[styles.draftInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-              />
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.wingspan')}</Text>
-              <TextInput
-                accessibilityLabel={t('dashboard.wingspan')}
-                testID="dashboard-input-wingspan"
-                value={wingspanDraft}
-                onChangeText={setWingspanDraft}
-                keyboardType="decimal-pad"
-                style={[styles.draftInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-              />
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.legLength')}</Text>
-              <TextInput
-                accessibilityLabel={t('dashboard.legLength')}
-                testID="dashboard-input-leg-length"
-                value={legLengthDraft}
-                onChangeText={setLegLengthDraft}
-                keyboardType="decimal-pad"
-                style={[styles.draftInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-              />
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.legLandmarkLabel')}</Text>
-              <View style={styles.rowWrap}>
-                {LEG_LANDMARK_OPTIONS.map((option) => (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: legLandmark === option }}
-                    testID={`dashboard-landmark-${option}`}
-                    onPress={() => setLegLandmark(legLandmark === option ? null : option)}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      { backgroundColor: legLandmark === option ? colors.accent : colors.bgElevated, opacity: pressed ? 0.85 : 1 },
-                    ]}
-                  >
-                    <Text style={{ color: legLandmark === option ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                      {t(LANDMARK_LABEL_KEYS[option])}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.bodyFatLabel')}</Text>
-              <View style={styles.rowWrap}>
-                {BODY_FAT_OPTIONS.map((option) => (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: bodyFat === option }}
-                    testID={`dashboard-body-fat-${option}`}
-                    onPress={() => setBodyFat(bodyFat === option ? null : option)}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      { backgroundColor: bodyFat === option ? colors.accent : colors.bgElevated, opacity: pressed ? 0.85 : 1 },
-                    ]}
-                  >
-                    <Text style={{ color: bodyFat === option ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                      {t(BODY_FAT_LABEL_KEYS[option])}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          ) : (
-            <View style={styles.measurementGrid}>
-              {measurementRows(program.meta).map((row) => (
-                <View key={row.labelKey} style={styles.measurementCell}>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>{t(row.labelKey)}</Text>
-                  <Text style={[styles.measurementValue, { color: colors.textPrimary }, tabularNums]}>
-                    {row.value != null && row.value !== '' ? `${row.value}${row.unit ? ` ${row.unit}` : ''}` : '--'}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          )}
-          <View style={styles.subBlock}>
-            <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.rpeChart')}</Text>
-            <View style={styles.rowWrap}>
-              {RPE_TABLE_OPTIONS.map((option) => {
-                const selected = (program.meta.e1rm_rpe_table ?? 'rts') === option
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    disabled={readOnly || rpeSaving}
-                    testID={`dashboard-rpe-table-${option}`}
-                    onPress={() => { void saveRpeTable(option) }}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      { backgroundColor: selected ? colors.accent : colors.bgElevated, opacity: pressed ? 0.85 : 1 },
-                    ]}
-                  >
-                    <Text style={{ color: selected ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                      {option.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-          </View>
-        </View>
+        <BodyweightSection
+          latestWeightKg={latestWeight}
+          weightClassKg={program.meta.weight_class_kg}
+          entries={weightLog}
+          onEdit={startEditingWeight}
+          editable={!readOnly}
+        />
+
+        <MeasurementsSection
+          heightCm={program.meta.height_cm ?? null}
+          wingspanCm={program.meta.arm_wingspan_cm ?? null}
+          legLengthCm={program.meta.leg_length_cm ?? null}
+          bodyFatRange={program.meta.body_fat_range ?? null}
+          rpeTable={program.meta.e1rm_rpe_table ?? 'rts'}
+          onEdit={startEditingMeasurements}
+          onRpeTableChange={(value) => { void saveRpeTable(value) }}
+          editable={!readOnly}
+          rpeSaving={rpeSaving}
+        />
 
         {profile ? (
-          <View testID="dashboard-profile" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.profile')}</Text>
-            <Text style={[styles.strong, { color: colors.textPrimary }]} numberOfLines={1}>{profile.display_name}</Text>
-            <Text style={[styles.body, { color: colors.textSecondary }]}>
-              {`${profile.federation ?? program.meta.federation ?? t('profiles.federationUnset')}${program.meta.weight_class_kg > 0 ? ` · ${program.meta.weight_class_kg} kg` : ''}${profile.practicing_for ? ` · ${profile.practicing_for}` : ''}`}
-            </Text>
-            {profile.bio ? (
-              <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>{profile.bio}</Text>
-            ) : null}
-          </View>
+          <ProfileSection
+            displayName={profile.display_name}
+            federation={profile.federation ?? program.meta.federation}
+            weightClassKg={program.meta.weight_class_kg}
+            practicingFor={profile.practicing_for ?? null}
+            bio={profile.bio ?? null}
+          />
         ) : null}
 
-        <View testID="dashboard-ranking" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.rankings')}</Text>
-          {rankingLoading ? (
-            <View style={styles.rowWrap}>
-              <ActivityIndicator color={colors.accent} />
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('common.loading')}</Text>
-            </View>
-          ) : ranking ? (
-            rankingRows(ranking, maxes).map((row) => (
-              <View key={row.lift} testID={`dashboard-ranking-${row.lift}`} style={styles.rankingRow}>
-                <View style={[styles.progressTrack, { backgroundColor: colors.bgElevated }]}>
-                  <View style={[styles.progressFill, { width: `${row.pct}%`, backgroundColor: LIFT_COLORS[row.lift] }]} />
-                </View>
-                <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>
-                  {`top ${row.top}% · ${t('dashboard.worldwide')}`}
-                </Text>
-              </View>
-            ))
-          ) : (
-            <Text style={[styles.body, { color: colors.textSecondary }]}>
-              {program.meta.current_body_weight_kg > 0 ? t('dashboard.rankingUnavailable') : t('dashboard.rankingNeedsWeight')}
-            </Text>
-          )}
-          {ranking?.weight_class_label ? (
-            <Text style={[styles.meta, { color: colors.textMuted }]}>{ranking.weight_class_label}</Text>
-          ) : null}
-        </View>
+        <WellnessSection
+          overallAverage={wellness.overallAverage}
+          metricAverages={wellness.metricAverages}
+          metricLabelKeys={Object.fromEntries(WELLNESS_METRICS.map(({ key, labelKey }) => [key, labelKey])) as Record<string, StringKey>}
+        />
 
-        <View testID="dashboard-wellness" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.wellness')}</Text>
-            {wellness.overallAverage !== null ? (
-              <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]}>
-                {`${wellness.overallAverage.toFixed(1)} / 5`}
-              </Text>
-            ) : null}
-          </View>
-          {wellness.overallAverage !== null ? (
-            <View style={styles.wellnessGrid}>
-              {WELLNESS_METRICS.map(({ key, labelKey }) => (
-                <View key={key} style={styles.wellnessCell}>
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>{t(labelKey)}</Text>
-                  <Text style={[styles.wellnessValue, { color: colors.textPrimary }, tabularNums]}>
-                    {wellness.metricAverages[key] != null ? (wellness.metricAverages[key] as number).toFixed(1) : '--'}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{t('sessions.wellnessNone')}</Text>
-          )}
-        </View>
+        <LiftBreakdownSection
+          payload={analysisPayload}
+          analysisFailed={analysisFailed}
+          fallbackMaxes={maxes}
+        />
 
-        <View testID="dashboard-fatigue" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.fatigueState')}</Text>
-          {analysisFailed ? (
-            <Text style={[styles.body, { color: colors.destructive }]}>{t('dashboard.analysisUnavailable')}</Text>
-          ) : analysisPayload ? (
-            <>
-              <Text style={[styles.bigNumber, { color: fatigueIndex !== null ? colors.textPrimary : colors.textMuted }, tabularNums]}>
-                {fatigueIndex !== null ? `${Math.round(fatigueIndex * 100)}%` : '--'}
-              </Text>
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                {`${t(fatigueStateLabel(fatigueIndex))}${fatigueComponents?.fatigue_context_confidence ? ` · ${fatigueComponents.fatigue_context_confidence}` : ''}`}
-              </Text>
-              <View style={styles.rowWrap}>
-                {typeof fatigueComponents?.window_mean_fi === 'number' ? (
-                  <View style={[styles.pill, { backgroundColor: colors.bgElevated }]}>
-                    <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>
-                      {`${t('dashboard.mean')} ${Math.round((fatigueComponents.window_mean_fi ?? 0) * 100)}%`}
-                    </Text>
-                  </View>
-                ) : null}
-                {typeof fatigueComponents?.window_peak_fi === 'number' ? (
-                  <View style={[styles.pill, { backgroundColor: colors.bgElevated }]}>
-                    <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }}>
-                      {`${t('dashboard.peak')} ${Math.round((fatigueComponents.window_peak_fi ?? 0) * 100)}%`}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-            </>
-          ) : (
-            <View style={styles.rowWrap}>
-              <ActivityIndicator color={colors.accent} />
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('common.loading')}</Text>
-            </View>
-          )}
-        </View>
+        <MuscleWorkloadSection entries={muscleWorkload} />
 
-        <View testID="dashboard-lift-breakdown" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.liftBreakdown')}</Text>
-          {analysisPayload ? (
-            LIFT_ORDER.map((lift) => {
-              const entry = analysisPayload.lifts?.[lift]
-              const rate = typeof entry?.progression_rate_kg_per_week === 'number' ? entry.progression_rate_kg_per_week : null
-              const endStrength = typeof analysisPayload.current_maxes?.[lift] === 'number'
-                ? (analysisPayload.current_maxes?.[lift] as number)
-                : maxes[lift]
-              return (
-                <View key={lift} testID={`dashboard-breakdown-${lift}`} style={styles.goalRow}>
-                  <Text style={[styles.body, { color: colors.textPrimary }]}>{t(LIFT_LABEL_KEYS[lift])}</Text>
-                  <Text style={[styles.body, { color: colors.textSecondary }, tabularNums]}>{formatWeight(endStrength)}</Text>
-                  <Text style={[styles.meta, { color: rate !== null && rate > 0 ? colors.statusCompleted : colors.textMuted }, tabularNums]}>
-                    {formatSignedRate(rate)}
-                  </Text>
-                </View>
-              )
-            })
-          ) : analysisFailed ? (
-            <Text style={[styles.body, { color: colors.destructive }]}>{t('dashboard.analysisUnavailable')}</Text>
-          ) : (
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{t('common.loading')}</Text>
-          )}
-        </View>
-
-        {muscleWorkload.length > 0 ? (
-          <View testID="dashboard-muscle-workload" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.muscleWorkload')}</Text>
-            {muscleWorkload.map((entry) => (
-              <View key={entry.name} testID={`dashboard-muscle-${entry.name}`} style={styles.goalRow}>
-                <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>{entry.name.replace(/_/g, ' ')}</Text>
-                <View style={[styles.progressTrack, styles.muscleTrack, { backgroundColor: colors.bgElevated }]}>
-                  <View style={[styles.progressFill, { width: `${Math.min(100, (entry.sets / Math.max(1, muscleWorkload[0]?.sets ?? entry.sets)) * 100)}%`, backgroundColor: colors.accent }]} />
-                </View>
-                <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{`${entry.sets}/wk`}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        <View testID="dashboard-phases" style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <View style={styles.cardHeader}>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>{t('dashboard.phases')}</Text>
-            <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]}>{`${t('dashboard.week')} ${currentWeek}`}</Text>
-          </View>
-          {blockPhases.length > 0 ? (
-            blockPhases.map((phase) => {
-              const state = phaseState(phase, currentWeek)
-              return (
-                <View key={`${phase.name}-${phase.start_week}`} testID={`dashboard-phase-${state}`} style={styles.phaseRow}>
-                  <View style={[styles.phaseDot, { backgroundColor: state === 'current' ? colors.accent : colors.textMuted }]} />
-                  <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{`W${phase.start_week}-${phase.end_week}`}</Text>
-                  <Text
-                    style={[styles.body, { color: state === 'current' ? colors.textPrimary : colors.textSecondary }]}
-                    numberOfLines={1}
-                  >
-                    {phase.name}
-                  </Text>
-                </View>
-              )
-            })
-          ) : (
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{t('dashboard.noPhases')}</Text>
-          )}
-          {currentPhase ? (
-            <Text style={[styles.meta, { color: colors.textMuted }]}>{t(PHASE_STATE_LABEL_KEYS[phaseState(currentPhase, currentWeek)])}</Text>
-          ) : null}
-        </View>
+        <PhasesSection
+          phases={blockPhases}
+          currentWeek={currentWeek}
+          phaseStateFor={(phase) => phaseState(phase, currentWeek)}
+        />
 
         {saveError ? (
-          <Text style={[styles.body, { color: colors.destructive }]} testID="dashboard-save-error">{saveError}</Text>
+          <Text style={[styles.body, { color: colors.destructive }]} testID="dashboard-save-error">
+            {saveError}
+          </Text>
         ) : null}
       </ScrollView>
+
+      <MaxesEditSheet
+        open={editingMaxes}
+        onDismiss={() => setEditingMaxes(false)}
+        drafts={maxDrafts}
+        onChange={(lift, value) => setMaxDrafts((previous) => ({ ...previous, [lift]: value }))}
+        onSave={() => { void saveMaxes() }}
+        saving={saving}
+        error={saveError}
+      />
+      <WeightEditSheet
+        open={editingWeight}
+        onDismiss={() => setEditingWeight(false)}
+        draft={weightDraft}
+        onChange={setWeightDraft}
+        onSave={() => { void saveWeight() }}
+        saving={saving}
+        error={saveError}
+      />
+      <MeasurementsEditSheet
+        open={editingMeasurements}
+        onDismiss={() => setEditingMeasurements(false)}
+        heightDraft={heightDraft}
+        wingspanDraft={wingspanDraft}
+        legLengthDraft={legLengthDraft}
+        legLandmark={legLandmark}
+        bodyFat={bodyFat}
+        onChangeHeight={setHeightDraft}
+        onChangeWingspan={setWingspanDraft}
+        onChangeLegLength={setLegLengthDraft}
+        onChangeLegLandmark={setLegLandmark}
+        onChangeBodyFat={setBodyFat}
+        onSave={() => { void saveMeasurements() }}
+        saving={saving}
+        error={saveError}
+      />
     </View>
   )
 }
 
-interface RankingPayload {
-  global: {
-    squat: number | null
-    bench: number | null
-    deadlift: number | null
-    top10_mean_squat: number | null
-    top10_mean_bench: number | null
-    top10_mean_deadlift: number | null
-  }
-  weight_class_label: string | null
-}
-
-interface RankingRow {
-  lift: 'squat' | 'bench' | 'deadlift'
-  top: number
-  pct: number
-}
-
-function rankingRows(ranking: RankingPayload, maxes: { squat: number; bench: number; deadlift: number }): RankingRow[] {
-  return LIFT_ORDER.flatMap((lift) => {
-    const beaten = ranking.global?.[lift] ?? null
-    const top = topPercent(beaten)
-    if (top === null) return []
-    const mean = ranking.global?.[`top10_mean_${lift}`] ?? null
-    const pct = typeof mean === 'number' && mean > 0 ? Math.min(100, (maxes[lift] / mean) * 100) : top
-    return [{ lift, top, pct }]
-  })
-}
-
-function measurementRows(meta: Program['meta']): { labelKey: StringKey; value: number | string | null | undefined; unit: string }[] {
-  return [
-    { labelKey: 'dashboard.height', value: meta.height_cm, unit: 'cm' },
-    { labelKey: 'dashboard.wingspan', value: meta.arm_wingspan_cm, unit: 'cm' },
-    { labelKey: 'dashboard.legLength', value: meta.leg_length_cm, unit: 'cm' },
-    { labelKey: 'dashboard.bodyFatLabel', value: meta.body_fat_range, unit: '' },
-  ]
+function isCoachOrHandler(role: string | null): boolean {
+  return role === 'coach' || role === 'handler'
 }
 
 const styles = StyleSheet.create({
@@ -1190,63 +757,20 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 48,
-    gap: 12,
+    gap: 14,
   },
   card: {
     borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderCurve: 'continuous',
     padding: 16,
     gap: 10,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  cardLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  iconButton: {
-    minHeight: 30,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-  },
-  menuButton: {
-    alignSelf: 'flex-end',
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  menuButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  linkButton: {
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
   },
   retryButton: {
     minHeight: 44,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 12,
-  },
-  strong: {
-    fontSize: 16,
-    fontWeight: '700',
-    lineHeight: 21,
+    paddingHorizontal: 16,
   },
   body: {
     fontSize: 14,
@@ -1256,146 +780,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
-  bigNumber: {
-    fontSize: 32,
-    fontWeight: '700',
-    lineHeight: 38,
-  },
-  rowWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  pill: {
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  exerciseRow: {
+  rowInline: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 5,
-  },
-  exerciseName: {
-    flex: 1,
-    fontSize: 13,
-    minWidth: 0,
-  },
-  progressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  progressLabel: {
-    width: 70,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  progressTrack: {
-    flex: 1,
-    height: 8,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 4,
-  },
-  progressValue: {
-    width: 56,
-    textAlign: 'right',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  progressTarget: {
-    width: 62,
-    textAlign: 'right',
-    fontSize: 11,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 10,
-  },
-  goalsBlock: {
-    gap: 6,
-  },
-  subBlock: {
-    gap: 6,
-  },
-  goalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  measurementGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  measurementCell: {
-    minWidth: 96,
-    gap: 2,
-  },
-  measurementValue: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  draftBlock: {
-    gap: 6,
-  },
-  draftInput: {
-    minHeight: 40,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    fontSize: 14,
-  },
-  draftInputLarge: {
-    minHeight: 48,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    fontSize: 20,
-    fontWeight: '600',
-  },
-  chip: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  rankingRow: {
-    gap: 4,
-  },
-  wellnessGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  wellnessCell: {
-    minWidth: 88,
-    gap: 2,
-  },
-  wellnessValue: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  muscleTrack: {
-    flex: 1,
-  },
-  phaseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  phaseDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
   },
 })

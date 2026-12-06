@@ -188,6 +188,7 @@ export function GoalsView() {
           )}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="on-drag"
           ListFooterComponent={saveFailed ? (
             <Text style={{ color: colors.destructive, fontSize: 13, textAlign: 'center' }}>

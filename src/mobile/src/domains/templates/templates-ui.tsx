@@ -214,55 +214,6 @@ export function NumericField({
   )
 }
 
-export function SegmentRow<T extends string>({
-  options,
-  selected,
-  onSelect,
-  testIDPrefix,
-}: {
-  options: readonly { value: T; label: string }[]
-  selected: T
-  onSelect: (value: T) => void
-  testIDPrefix: string
-}) {
-  const colors = useThemeColors()
-  return (
-    <View style={styles.segmentRow}>
-      {options.map(option => {
-        const active = option.value === selected
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            testID={`${testIDPrefix}-${option.value}`}
-            onPress={() => onSelect(option.value)}
-            style={({ pressed }) => [
-              styles.segment,
-              {
-                backgroundColor: active ? colors.accent : colors.bgElevated,
-                borderColor: colors.borderSubtle,
-                opacity: pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={{
-                color: active ? colors.onAccent : colors.textSecondary,
-                fontSize: 13,
-                fontWeight: '600',
-              }}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
-
 export function MetaRow({ label, value }: { label: string; value: string }) {
   const colors = useThemeColors()
   return (
@@ -356,19 +307,6 @@ const styles = StyleSheet.create({
   inputMultiline: {
     minHeight: 84,
     textAlignVertical: 'top',
-  },
-  segmentRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  segment: {
-    minHeight: 38,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   metaRow: {
     flexDirection: 'row',

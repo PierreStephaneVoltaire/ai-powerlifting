@@ -181,7 +181,7 @@ export function InboxView({ testID = 'inbox-view' }: InboxViewProps) {
   }
 
   return (
-    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content}>
+    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       <ErrorNote message={error} />
       <FormCard title={t('inbox.title')} testID="inbox-tabs">
         <SegmentedPicker<InboxTab>

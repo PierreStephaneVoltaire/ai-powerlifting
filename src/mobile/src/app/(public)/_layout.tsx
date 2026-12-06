@@ -3,7 +3,18 @@ import { t } from '@/i18n/strings'
 
 export default function PublicLayout() {
   return (
-    <Stack screenOptions={{ headerShown: true, headerBackButtonDisplayMode: 'minimal' }}>
+    <Stack
+      screenOptions={{
+        headerShown: true,
+        headerTransparent: true,
+        headerLargeTitleEnabled: true,
+        headerShadowVisible: false,
+        headerLargeTitleShadowVisible: false,
+        headerLargeStyle: { backgroundColor: 'transparent' },
+        headerBlurEffect: 'none',
+        headerBackButtonDisplayMode: 'minimal',
+      }}
+    >
       <Stack.Screen name="index" options={{ title: t('nav.home'), headerShown: false }} />
       <Stack.Screen name="profiles" options={{ title: t('nav.search') }} />
       <Stack.Screen name="profiles/[nickname]" options={{ title: t('nav.profile') }} />

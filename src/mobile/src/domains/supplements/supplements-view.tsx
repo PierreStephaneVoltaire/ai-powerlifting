@@ -9,8 +9,10 @@ import {
   Text,
   TextInput,
   View,
+  useColorScheme,
 } from 'react-native'
 import { Host, Picker } from '@expo/ui'
+import { AppIcon } from '@/ui/app-icon'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
@@ -50,6 +52,7 @@ export interface SupplementsViewProps {
 
 export function SupplementsView({ testID = 'supplements-view' }: SupplementsViewProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const { readOnly: entryReadOnly, selectedAthlete } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [phases, setPhases] = useState<SupplementPhase[]>([])
@@ -254,7 +257,7 @@ export function SupplementsView({ testID = 'supplements-view' }: SupplementsView
           <Text style={[styles.toolbarTitle, { color: colors.textPrimary }]}>{t('supplements.title')}</Text>
           <Text style={[styles.toolbarSubtitle, { color: colors.textSecondary }]}>{t('supplements.subtitle')}</Text>
         </View>
-        <Host matchContents>
+        <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
           <Picker<string>
             selectedValue={block}
             onValueChange={setBlock}
@@ -268,7 +271,7 @@ export function SupplementsView({ testID = 'supplements-view' }: SupplementsView
         </Host>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         {readOnly ? (
           <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
             <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('supplements.readOnly')}</Text>
@@ -350,14 +353,19 @@ export function SupplementsView({ testID = 'supplements-view' }: SupplementsView
                         {`${phase.items.length} ${t('supplements.items')} · ${phaseWeekLabel(phase)}`}
                       </Text>
                     </View>
-                    <Text style={{ color: colors.textMuted, fontSize: 13 }}>{isOpen ? '▾' : '▸'}</Text>
+                    <AppIcon
+                      ios={isOpen ? 'chevron.down' : 'chevron.right'}
+                      android={isOpen ? 'expand_more' : 'chevron_right'}
+                      size={16}
+                      color={colors.textMuted}
+                    />
                   </Pressable>
 
                   {isOpen ? (
                     <View style={styles.phaseBody}>
                       <View style={styles.weekRow}>
                         <Text style={[styles.weekLabel, { color: colors.textSecondary }]}>{t('supplements.startWeek')}</Text>
-                        <Host matchContents>
+                        <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                           <Picker<string>
                             selectedValue={phase.start_week != null ? String(phase.start_week) : ''}
                             onValueChange={(value) => { updatePhase(originalIndex, { start_week: value ? Number(value) : undefined }) }}
@@ -370,7 +378,7 @@ export function SupplementsView({ testID = 'supplements-view' }: SupplementsView
                           </Picker>
                         </Host>
                         <Text style={[styles.weekLabel, { color: colors.textSecondary }]}>{t('supplements.endWeek')}</Text>
-                        <Host matchContents>
+                        <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                           <Picker<string>
                             selectedValue={phase.end_week != null ? String(phase.end_week) : ''}
                             onValueChange={(value) => { updatePhase(originalIndex, { end_week: value ? Number(value) : undefined }) }}
@@ -426,7 +434,7 @@ export function SupplementsView({ testID = 'supplements-view' }: SupplementsView
                                 style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }, tabularNums]}
                               />
                               <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('supplements.doseAssessment')}</Text>
-                              <Host matchContents>
+                              <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                                 <Picker<string>
                                   selectedValue={item.dose_assessment ?? ''}
                                   onValueChange={(value) => {
@@ -445,7 +453,7 @@ export function SupplementsView({ testID = 'supplements-view' }: SupplementsView
                                 </Picker>
                               </Host>
                               <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('supplements.benefits')}</Text>
-                              <Host matchContents>
+                              <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                                 <Picker<string>
                                   selectedValue={tristateFrom(item.questionable_benefits)}
                                   onValueChange={(value) => {
@@ -461,7 +469,7 @@ export function SupplementsView({ testID = 'supplements-view' }: SupplementsView
                                 </Picker>
                               </Host>
                               <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('supplements.wada')}</Text>
-                              <Host matchContents>
+                              <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                                 <Picker<string>
                                   selectedValue={tristateFrom(item.wada_prohibited)}
                                   onValueChange={(value) => {

@@ -240,7 +240,7 @@ export function OwnProfileView({ testID = 'own-profile-view' }: OwnProfileViewPr
   }
 
   return (
-    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content}>
+    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       {readOnly ? (
         <FormCard testID="own-profile-readonly">
           <StatusPill label={t('settings.readOnlyAccess')} tone="muted" />

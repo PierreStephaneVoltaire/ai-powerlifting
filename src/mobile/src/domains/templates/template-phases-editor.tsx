@@ -1,9 +1,11 @@
 import type { TemplatePhase } from '@powerlifting/types'
 import { useState } from 'react'
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Alert, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
-import { ActionButton, NumericField, SCREEN_RADIUS, SectionHeading, cardStyle } from './templates-ui'
+import { ActionButton, NumericField, SectionHeading, cardStyle } from './templates-ui'
 import { clampRpe, parseNumberInput } from './templates-model'
 
 interface PhaseForm {
@@ -61,6 +63,7 @@ export function TemplatePhasesEditor({
   disabled?: boolean
 }) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [form, setForm] = useState<PhaseForm | null>(null)
   const [editingIndex, setEditingIndex] = useState(-1)
 
@@ -161,15 +164,9 @@ export function TemplatePhasesEditor({
         ))
       )}
 
-      <Modal visible={form != null} animationType="slide" transparent onRequestClose={close}>
-        <View style={styles.modalBackdrop}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('common.cancel')}
-            style={styles.modalBackdropPress}
-            onPress={close}
-          />
-          <View style={[styles.modalSheet, { backgroundColor: colors.bgSurface }]} testID="template-phase-modal">
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <BottomSheet index={form != null ? 0 : -1} snapPoints={['85%']} onClose={close}>
+          <View style={styles.modalSheet} testID="template-phase-modal">
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
               {editingIndex >= 0 ? t('templates.editPhase') : t('templates.addPhaseTitle')}
             </Text>
@@ -236,8 +233,8 @@ export function TemplatePhasesEditor({
               </View>
             ) : null}
           </View>
-        </View>
-      </Modal>
+        </BottomSheet>
+      </Host>
     </View>
   )
 }
@@ -281,25 +278,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalBackdropPress: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
   modalSheet: {
-    borderTopLeftRadius: SCREEN_RADIUS,
-    borderTopRightRadius: SCREEN_RADIUS,
-    padding: 16,
+    paddingHorizontal: 16,
     paddingBottom: 32,
     gap: 12,
-    maxHeight: '85%',
   },
   modalTitle: {
     fontSize: 18,

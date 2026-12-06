@@ -1,7 +1,8 @@
 import type { TemplateListEntry } from '@powerlifting/types'
 import { useCallback, useEffect, useState } from 'react'
 import { router } from 'expo-router'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host, Switch } from '@expo/ui'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { fetchTemplates } from './templates-api'
@@ -88,6 +89,7 @@ function TemplateCard({ entry }: { entry: TemplateListEntry }) {
 
 export function TemplateLibraryView() {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [entries, setEntries] = useState<TemplateListEntry[]>([])
   const [filter, setFilter] = useState<LibraryFilter>('published')
   const [showArchived, setShowArchived] = useState(false)
@@ -178,12 +180,13 @@ export function TemplateLibraryView() {
           <Text style={[styles.archiveToggleLabel, { color: colors.textSecondary }]}>
             {t('templates.showArchived')}
           </Text>
-          <Switch
-            testID="templates-archive-switch"
-            value={showArchived}
-            onValueChange={setShowArchived}
-            trackColor={{ true: colors.accent }}
-          />
+          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+            <Switch
+              testID="templates-archive-switch"
+              value={showArchived}
+              onValueChange={setShowArchived}
+            />
+          </Host>
         </View>
       </View>
 

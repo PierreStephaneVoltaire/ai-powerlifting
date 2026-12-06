@@ -181,7 +181,7 @@ export function OnboardingEditView({ testID = 'onboarding-edit-view' }: Onboardi
   }
 
   return (
-    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content}>
+    <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
       <ErrorNote message={error} />
       {notice && !error ? <StatusPill label={notice} tone="success" testID="onboarding-edit-saved" /> : null}
       {locked ? <StatusPill label={t('settings.readOnlyAccess')} tone="muted" /> : null}

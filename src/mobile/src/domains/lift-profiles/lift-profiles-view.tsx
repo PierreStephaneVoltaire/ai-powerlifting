@@ -6,7 +6,10 @@ import {
   StyleSheet,
   Text,
   View,
+  useColorScheme,
 } from 'react-native'
+import { Host } from '@expo/ui'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { router, useLocalSearchParams } from 'expo-router'
 import type { LiftProfile } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
@@ -46,6 +49,7 @@ const DISCIPLINE_KEY: Record<LiftProfileDiscipline, StringKey> = {
 
 export function LiftProfilesView() {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const { readOnly } = useEntry()
   const params = useLocalSearchParams<{ lift?: string | string[] }>()
   const paramLift = firstParam(params.lift)
@@ -202,44 +206,22 @@ export function LiftProfilesView() {
   }, [missing.length, discipline, profile, patchProfile])
 
   const segment = (
-    <View style={styles.segment}>
-      {LIFT_PROFILE_DISCIPLINES.map((item) => {
-        const active = item === discipline
-        return (
-          <Pressable
-            key={item}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            testID={`lift-profile-segment-${item}`}
-            onPress={() => {
-              if (item !== discipline) router.replace('/lift-profiles/' + item)
-            }}
-            style={({ pressed }) => [
-              styles.segmentItem,
-              {
-                backgroundColor: active ? colors.accent : colors.bgElevated,
-                borderColor: active ? colors.accent : colors.borderSubtle,
-                opacity: pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                color: active ? colors.onAccent : colors.textSecondary,
-                fontSize: 13,
-                fontWeight: '700',
-              }}
-            >
-              {t(DISCIPLINE_KEY[item])}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <SegmentedControl
+        testID="lift-profile-segment"
+        values={LIFT_PROFILE_DISCIPLINES.map((item) => t(DISCIPLINE_KEY[item]))}
+        selectedIndex={Math.max(0, LIFT_PROFILE_DISCIPLINES.indexOf(discipline))}
+        tintColor={colors.accent}
+        onChange={(event) => {
+          const item = LIFT_PROFILE_DISCIPLINES[event.nativeEvent.selectedSegmentIndex]
+          if (item && item !== discipline) router.replace('/lift-profiles/' + item)
+        }}
+      />
+    </Host>
   )
 
   return (
-    <ScrollView style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
       {segment}
       {loading ? (
         <View style={styles.centerBlock}>
@@ -432,18 +414,6 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
     paddingBottom: 32,
-  },
-  segment: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  segmentItem: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   body: {
     gap: 12,

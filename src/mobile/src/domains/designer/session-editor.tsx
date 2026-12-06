@@ -1,10 +1,13 @@
 import type { GlossaryExercise, Phase, PlannedExercise, Session } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { fetchDesignerGlossary } from './api'
 import { dayName, formatIsoDate, isValidIsoDate, weekDates } from './dates'
+import { AppIcon } from '@/ui/app-icon'
 import { DesignerBanner, DesignerButton, DesignerInput } from './ui'
 
 export interface PlannedDraft extends PlannedExercise {
@@ -86,6 +89,7 @@ export function SessionEditorModal({
   remove,
 }: SessionEditorModalProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [date, setDate] = useState(() => editing?.date ?? weekDates(weekStart)[0] ?? formatIsoDate(new Date()))
   const [exercises, setExercises] = useState<PlannedDraft[]>(() => (editing?.planned_exercises ?? []).map(toDraft))
   const [glossary, setGlossary] = useState<GlossaryExercise[]>([])
@@ -176,9 +180,9 @@ export function SessionEditorModal({
   const inferredDay = isValidIsoDate(date) ? dayName(date) : ''
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View testID="designer-session-editor" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={0} snapPoints={['92%']} onClose={onClose}>
+        <View testID="designer-session-editor" style={styles.sheet}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {editing ? t('designer.sessions.editTitle') : t('designer.sessions.planTitle')}
           </Text>
@@ -252,7 +256,7 @@ export function SessionEditorModal({
                           onPress={() => { setExercises(previous => moveItem(previous, index, -1)) }}
                           style={({ pressed }) => [styles.iconButton, { borderColor: colors.borderSubtle, opacity: index === 0 ? 0.4 : pressed ? 0.85 : 1 }]}
                         >
-                          <Text style={[styles.iconButtonText, { color: colors.textPrimary }]}>↑</Text>
+                          <AppIcon ios="chevron.up" android="arrow_upward" size={14} color={colors.textPrimary} />
                         </Pressable>
                         <Pressable
                           accessibilityRole="button"
@@ -262,7 +266,7 @@ export function SessionEditorModal({
                           onPress={() => { setExercises(previous => moveItem(previous, index, 1)) }}
                           style={({ pressed }) => [styles.iconButton, { borderColor: colors.borderSubtle, opacity: index === exercises.length - 1 ? 0.4 : pressed ? 0.85 : 1 }]}
                         >
-                          <Text style={[styles.iconButtonText, { color: colors.textPrimary }]}>↓</Text>
+                          <AppIcon ios="chevron.down" android="arrow_downward" size={14} color={colors.textPrimary} />
                         </Pressable>
                         <Pressable
                           accessibilityRole="button"
@@ -271,7 +275,7 @@ export function SessionEditorModal({
                           onPress={() => { setExercises(previous => previous.filter(item => item.key !== exercise.key)) }}
                           style={({ pressed }) => [styles.iconButton, { borderColor: colors.destructive, opacity: pressed ? 0.85 : 1 }]}
                         >
-                          <Text style={[styles.iconButtonText, { color: colors.destructive }]}>✕</Text>
+                          <AppIcon ios="xmark" android="close" size={14} color={colors.destructive} />
                         </Pressable>
                       </View>
                     </View>
@@ -405,23 +409,16 @@ export function SessionEditorModal({
             />
           </View>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
   sheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
     gap: 12,
-    maxHeight: '92%',
   },
   title: {
     fontSize: 17,
@@ -511,10 +508,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
   },
   fieldRow: {
     flexDirection: 'row',

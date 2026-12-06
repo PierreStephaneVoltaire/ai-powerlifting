@@ -1,6 +1,8 @@
 import type { Phase } from '@powerlifting/types'
 import { useState } from 'react'
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { DesignerBanner, DesignerButton, DesignerInput } from './ui'
@@ -85,6 +87,7 @@ function toPhase(state: PhaseEditorState, block: string): Phase | null {
 
 export function PhaseEditorModal({ visible, isNew, block, initial, onClose, onSave }: PhaseEditorModalProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [state, setState] = useState<PhaseEditorState>(initial ?? emptyPhaseEditor(12))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<StringKey | null>(null)
@@ -107,9 +110,9 @@ export function PhaseEditorModal({ visible, isNew, block, initial, onClose, onSa
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View testID="phase-editor" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={visible ? 0 : -1} snapPoints={['85%']} onClose={onClose}>
+        <View testID="phase-editor" style={styles.sheet}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {isNew ? t('designer.phases.addTitle') : t('designer.phases.editTitle')}
           </Text>
@@ -198,8 +201,8 @@ export function PhaseEditorModal({ visible, isNew, block, initial, onClose, onSa
             />
           </View>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
@@ -213,10 +216,11 @@ interface PhaseDeleteConfirmProps {
 
 export function PhaseDeleteConfirm({ visible, phaseName, pending, onCancel, onConfirm }: PhaseDeleteConfirmProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
-        <View testID="phase-delete-confirm" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={visible ? 0 : -1} snapPoints={['40%']} onClose={onCancel}>
+        <View testID="phase-delete-confirm" style={styles.sheet}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>{t('designer.phases.deleteTitle')}</Text>
           <Text style={[styles.message, { color: colors.textSecondary }]}>
             {t('designer.phases.deleteMessage').replace('{name}', phaseName)}
@@ -239,23 +243,16 @@ export function PhaseDeleteConfirm({ visible, phaseName, pending, onCancel, onCo
             />
           </View>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
   sheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
     gap: 12,
-    maxHeight: '85%',
   },
   title: {
     fontSize: 17,

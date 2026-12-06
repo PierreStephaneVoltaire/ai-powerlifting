@@ -157,6 +157,47 @@ export function ProfileCard({ profile }: { profile: PublicProfile }) {
         <View style={{ flexDirection: 'row' }}>
           <VisibilityPill value={profile.profile_visibility} colors={colors} />
         </View>
+        <Link.Preview style={{ width: 320, height: 220 }}>
+          <View
+            style={{
+              flex: 1,
+              gap: 8,
+              padding: 16,
+              borderRadius: 16,
+              borderCurve: 'continuous',
+              backgroundColor: colors.bgSurface,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <ProfileAvatar name={profile.display_name} avatarUrl={profile.avatar_url} size={44} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text numberOfLines={1} style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>
+                  {profile.display_name}
+                </Text>
+                <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 12 }}>
+                  @{profile.nickname}
+                </Text>
+              </View>
+            </View>
+            {profile.bio ? (
+              <Text numberOfLines={4} style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 18 }}>
+                {profile.bio}
+              </Text>
+            ) : null}
+            {showFederationLine ? (
+              <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 12 }}>
+                {`${profile.federation || t('profiles.federationUnset')} - ${profile.weight_class_kg ?? '--'} kg`}
+              </Text>
+            ) : null}
+            {profile.tags.length > 0 ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+                {profile.tags.slice(0, 6).map(tag => (
+                  <TagPill key={tag} label={tag} colors={colors} />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        </Link.Preview>
       </Pressable>
     </Link>
   )

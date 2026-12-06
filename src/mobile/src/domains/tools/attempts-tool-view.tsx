@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host, Switch } from '@expo/ui'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { parseWeightInput } from '@/domains/sessions/toolkit-calcs'
@@ -38,6 +39,7 @@ function emptyLift(): LiftForm {
 
 export function AttemptsToolView() {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [liftForms, setLiftForms] = useState<Record<LiftKey, LiftForm>>({
     squat: emptyLift(),
     bench: emptyLift(),
@@ -201,16 +203,18 @@ export function AttemptsToolView() {
                 <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
                   {t('tools.attempts.incremental')}
                 </Text>
-                <Switch
-                  value={form.incremental}
-                  onValueChange={incremental => {
-                    setLiftForms(previous => ({
-                      ...previous,
-                      [lift]: { ...previous[lift], incremental },
-                    }))
-                  }}
-                  testID={`attempts-${lift}-incremental`}
-                />
+                <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+                  <Switch
+                    value={form.incremental}
+                    onValueChange={incremental => {
+                      setLiftForms(previous => ({
+                        ...previous,
+                        [lift]: { ...previous[lift], incremental },
+                      }))
+                    }}
+                    testID={`attempts-${lift}-incremental`}
+                  />
+                </Host>
               </View>
             </View>
             <FieldLabel>{t('tools.attempts.targetMax')}</FieldLabel>

@@ -187,7 +187,7 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
         ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} refreshControl={undefined}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={undefined} contentInsetAdjustmentBehavior="automatic">
         {loading ? (
           <View style={styles.center} testID="videos-loading">
             <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('common.loading')}</Text>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { AppIcon } from '@/ui/app-icon'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { approveProposal, rejectProposal, type AssistantProposal } from './api'
@@ -104,7 +105,7 @@ export function AssistantProposalCard({ proposal, readOnly = false, onChange, on
               backgroundColor: confirmed ? colors.accent : 'transparent',
             },
           ]}>
-            {confirmed ? <Text style={{ color: colors.onAccent, fontSize: 11, fontWeight: '700' }}>✓</Text> : null}
+            {confirmed ? <AppIcon ios="checkmark" android="check" size={11} color={colors.onAccent} /> : null}
           </View>
           <Text style={[styles.confirmLabel, { color: colors.textSecondary }]}>
             {t('assistant.destructiveConfirm', { target: proposal.target_id })}

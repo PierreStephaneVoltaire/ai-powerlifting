@@ -62,7 +62,7 @@ export function TemplateCreateView() {
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <View testID="template-create-view" style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS, gap: 14 }]} >
           <SectionHeading title={t('templates.newTitle')} testID="template-create-heading" />
           {error ? <Banner message={error} testID="template-create-error" /> : null}

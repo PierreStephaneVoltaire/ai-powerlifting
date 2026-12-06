@@ -1,4 +1,5 @@
 import type { Exercise, Phase, Session } from '@powerlifting/types'
+import { estimateSetE1rm } from '@/domains/sessions/toolkit-calcs'
 import { dayName, isoToday, parseIsoDate, weekStartDayName } from '@/domains/sessions/dates'
 import { programWeekStartForAgenda } from '@/domains/sessions/agenda-model'
 
@@ -202,4 +203,95 @@ export function sessionTitle(session: Session): string {
 
 export function today(): string {
   return isoToday()
+}
+
+export interface LiftE1rm {
+  lift: BigThreeLift
+  e1rmKg: number | null
+}
+
+function liftKeyFor(name: string): BigThreeLift | null {
+  const lower = name.toLowerCase()
+  if (lower.includes('squat')) return 'squat'
+  if (lower.includes('bench')) return 'bench'
+  if (lower.includes('deadlift')) return 'deadlift'
+  return null
+}
+
+export function computeLiftE1rms(
+  sessions: Session[],
+  blockId: string,
+  rpeTable: 'rts' | 'helms' = 'rts',
+): Record<BigThreeLift, number | null> {
+  const best: Record<BigThreeLift, number | null> = { squat: null, bench: null, deadlift: null }
+  for (const session of sessions) {
+    if (!session.completed) continue
+    if (session.status === 'skipped') continue
+    if (sessionBlock(session) !== blockId) continue
+    for (const exercise of session.exercises) {
+      const lift = liftKeyFor(exercise.name)
+      if (lift === null) continue
+      const setCount = Math.max(0, Math.round(Number(exercise.sets) || 0))
+      for (let index = 0; index < setCount; index += 1) {
+        const status = exercise.set_statuses?.[index]
+        if (status !== undefined && status !== 'completed') continue
+        const setData = exercise.sets_data?.[index]
+        const kg = setData?.kg ?? (exercise.sets_data?.length ? null : exercise.kg)
+        const reps = setData?.reps ?? (exercise.sets_data?.length ? null : exercise.reps)
+        const rpe = setData?.rpe ?? exercise.rpe ?? null
+        if (kg == null || reps == null || !Number.isFinite(kg) || kg <= 0 || !Number.isFinite(reps) || reps <= 0) continue
+        const estimate = estimateSetE1rm(kg, reps, rpe, rpeTable)
+        if (estimate === null) continue
+        if (best[lift] === null || estimate.e1rmKg > (best[lift] as number)) best[lift] = estimate.e1rmKg
+      }
+    }
+  }
+  return best
+}
+
+export interface BlockProgress {
+  totalWeeks: number
+  currentWeek: number
+  completedSessions: number
+  totalSessions: number
+}
+
+export function blockProgressForWeek(
+  sessions: Session[],
+  blockId: string,
+  currentWeek: number,
+): BlockProgress | null {
+  const blockSessions = sessions.filter((session) => sessionBlock(session) === blockId)
+  if (blockSessions.length === 0) return null
+  const weekNumbers = blockSessions
+    .map((session) => session.week_number)
+    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0)
+  const totalWeeks = weekNumbers.length ? Math.max(...weekNumbers) : 0
+  const completedSessions = blockSessions.filter((session) => session.completed && session.status !== 'skipped').length
+  return {
+    totalWeeks,
+    currentWeek: Math.min(currentWeek, totalWeeks > 0 ? totalWeeks : currentWeek),
+    completedSessions,
+    totalSessions: blockSessions.length,
+  }
+}
+
+export interface BodyweightTrend {
+  deltaKg: number | null
+  direction: 'up' | 'down' | 'flat'
+  sampleCount: number
+}
+
+export function bodyweightTrend(entries: { date: string; kg: number }[]): BodyweightTrend {
+  if (entries.length < 2) return { deltaKg: null, direction: 'flat', sampleCount: entries.length }
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date))
+  const latest = sorted[sorted.length - 1].kg
+  const previous = sorted[sorted.length - 2].kg
+  const delta = Number((latest - previous).toFixed(1))
+  if (Math.abs(delta) < 0.05) return { deltaKg: 0, direction: 'flat', sampleCount: entries.length }
+  return { deltaKg: Math.abs(delta), direction: delta > 0 ? 'up' : 'down', sampleCount: entries.length }
+}
+
+export function formatSignedKg(kg: number): string {
+  return Number.isInteger(kg) ? String(kg) : kg.toFixed(1)
 }

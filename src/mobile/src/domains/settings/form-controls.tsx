@@ -1,5 +1,7 @@
 import { type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
+import { Host, Switch as NativeSwitch } from '@expo/ui'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { useThemeColors, tabularNums, type ThemeColors } from '@/theme/colors'
 
 export interface SegmentOption<T extends string> {
@@ -17,33 +19,22 @@ export interface SegmentedPickerProps<T extends string> {
 
 export function SegmentedPicker<T extends string>({ value, options, onChange, disabled = false, testID }: SegmentedPickerProps<T>) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
+  const selectedIndex = Math.max(0, options.findIndex(option => option.value === value))
   return (
-    <View testID={testID} style={styles.segmentRow}>
-      {options.map(option => {
-        const active = option.value === value
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active, disabled }}
-            testID={testID ? `${testID}-${option.value}` : undefined}
-            onPress={() => {
-              if (!disabled) onChange(option.value)
-            }}
-            style={({ pressed }) => [
-              styles.segment,
-              {
-                backgroundColor: active ? colors.accent : colors.bgElevated,
-                borderColor: active ? colors.accent : colors.borderSubtle,
-                opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.segmentText, { color: active ? colors.onAccent : colors.textSecondary }]}>{option.label}</Text>
-          </Pressable>
-        )
-      })}
-    </View>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <SegmentedControl
+        testID={testID}
+        enabled={!disabled}
+        values={options.map(option => option.label)}
+        selectedIndex={selectedIndex}
+        tintColor={colors.accent}
+        onChange={event => {
+          const option = options[event.nativeEvent.selectedSegmentIndex]
+          if (option) onChange(option.value)
+        }}
+      />
+    </Host>
   )
 }
 
@@ -134,18 +125,19 @@ export interface ToggleRowProps {
 
 export function ToggleRow({ label, value, onValueChange, disabled = false, testID }: ToggleRowProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   return (
     <View style={styles.toggleRow}>
       <Text style={[styles.toggleLabel, { color: colors.textPrimary }]}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        accessibilityLabel={label}
-        testID={testID}
-        trackColor={{ false: colors.borderSubtle, true: colors.accent }}
-        thumbColor={colors.bgSurface}
-      />
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <NativeSwitch
+          value={value}
+          onValueChange={onValueChange}
+          disabled={disabled}
+          label={label}
+          testID={testID}
+        />
+      </Host>
     </View>
   )
 }
@@ -269,21 +261,6 @@ export function MetricRow({ label, value, testID }: MetricRowProps) {
 export const cardGap = 12
 
 const styles = StyleSheet.create({
-  segmentRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  segment: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  segmentText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
   card: {
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,

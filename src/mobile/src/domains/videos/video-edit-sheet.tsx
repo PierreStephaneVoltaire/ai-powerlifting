@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import type { VideoLibraryItem } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
@@ -26,6 +28,7 @@ interface VideoEditFormProps {
 
 function VideoEditForm({ item, onClose, onSaved, testID = 'video-edit-sheet' }: VideoEditFormProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [exerciseName, setExerciseName] = useState(item.video.exercise_name ?? '')
   const [setNumber, setSetNumber] = useState(item.video.set_number != null ? String(item.video.set_number) : '')
   const [notes, setNotes] = useState(item.video.notes ?? '')
@@ -63,10 +66,9 @@ function VideoEditForm({ item, onClose, onSaved, testID = 'video-edit-sheet' }: 
   }, [busy, item, exerciseName, setNumber, notes, onSaved, onClose])
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={close}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} style={styles.backdropPress} onPress={close} />
-        <View style={[styles.sheet, { backgroundColor: colors.bgSurface }]} testID={testID}>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={0} snapPoints={['80%']} onClose={close}>
+        <View testID={testID}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
             <View style={styles.header}>
               <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
@@ -145,25 +147,12 @@ function VideoEditForm({ item, onClose, onSaved, testID = 'video-edit-sheet' }: 
             </Pressable>
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    flex: 1,
-  },
-  sheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    maxHeight: '80%',
-  },
   sheetBody: {
     padding: 16,
     gap: 10,

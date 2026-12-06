@@ -1,5 +1,7 @@
 import { type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 
@@ -75,32 +77,21 @@ export interface SegmentedProps<T extends string> {
 
 export function Segmented<T extends string>({ options, value, onChange, testIDPrefix }: SegmentedProps<T>) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
+  const selectedIndex = Math.max(0, options.findIndex(option => option.value === value))
   return (
-    <View style={styles.segmentRow}>
-      {options.map(option => {
-        const active = option.value === value
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            testID={testIDPrefix ? `${testIDPrefix}-${option.value}` : undefined}
-            onPress={() => onChange(option.value)}
-            style={({ pressed }) => [
-              styles.segment,
-              {
-                backgroundColor: active ? colors.accent : colors.bgElevated,
-                opacity: pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text style={{ color: active ? colors.onAccent : colors.textSecondary, fontSize: 13, fontWeight: '600' }}>
-              {option.label}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <SegmentedControl
+        testID={testIDPrefix}
+        values={options.map(option => option.label)}
+        selectedIndex={selectedIndex}
+        tintColor={colors.accent}
+        onChange={event => {
+          const option = options[event.nativeEvent.selectedSegmentIndex]
+          if (option) onChange(option.value)
+        }}
+      />
+    </Host>
   )
 }
 
@@ -229,18 +220,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     fontSize: 16,
-  },
-  segmentRow: {
-    flexDirection: 'row',
-    gap: 6,
-    flexWrap: 'wrap',
-  },
-  segment: {
-    minHeight: 34,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    borderRadius: 10,
   },
   statRow: {
     flexDirection: 'row',

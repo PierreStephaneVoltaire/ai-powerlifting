@@ -104,7 +104,7 @@ export function ExportsView({ testID = 'exports-view' }: ExportsViewProps) {
 
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>{t('exports.dataset')}</Text>
         <View style={styles.chipRow}>
           {KINDS.map(option => {

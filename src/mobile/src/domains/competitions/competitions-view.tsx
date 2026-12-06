@@ -181,6 +181,7 @@ export function CompetitionsView() {
           )}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="on-drag"
         />
       )}

@@ -325,6 +325,7 @@ export function GlossaryView() {
           }}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="on-drag"
         />
       )}

@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import type {
   CompetitionAttempt,
   CompetitionAttemptResult,
@@ -63,6 +65,7 @@ export function PostMeetReportModal({
   onComplete,
 }: PostMeetReportModalProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const unit: DisplayUnit = competition.units ?? 'kg'
   const [bodyWeightText, setBodyWeightText] = useState(
     initialBodyWeightKg != null ? String(toDisplayUnit(initialBodyWeightKg, unit)) : '',
@@ -134,15 +137,9 @@ export function PostMeetReportModal({
   })()
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.close')}
-          style={styles.backdropPress}
-          onPress={onClose}
-        />
-        <View style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={0} snapPoints={['92%']} onClose={onClose}>
+        <View style={styles.sheet}>
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>
               {t('competitions.postMeetTitle')}
@@ -372,29 +369,14 @@ export function PostMeetReportModal({
             </View>
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
   sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
     paddingTop: 14,
-    maxHeight: '92%',
   },
   sheetHeader: {
     flexDirection: 'row',

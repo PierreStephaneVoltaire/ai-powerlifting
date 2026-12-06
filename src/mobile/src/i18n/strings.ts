@@ -31,6 +31,7 @@ const en = {
     showMore: 'Show twenty more',
     auto: 'Auto',
     notes: 'Notes',
+    quickSwitch: 'Quick switch',
   },
   nav: {
     dashboard: 'Dashboard',
@@ -292,6 +293,19 @@ const en = {
       '25_30': '25 to 30%',
       over_30: 'Over 30%',
     },
+    activeBlock: 'Active block',
+    openNextSession: 'Open next session',
+    startWorkout: 'Start workout',
+    weekProgress: 'Week {{week}} of {{total}} · {{completed}}/{{count}} completed',
+    weekTotalSessions: '{{count}} sessions in block',
+    readiness: 'Readiness',
+    ipfGl: 'IPF GL',
+    trendUp: '+{{delta}} kg',
+    trendDown: '-{{delta}} kg',
+    trendFlat: 'Stable',
+    noEntries: 'No entries yet',
+    delta: 'Delta',
+    exportBusy: 'Exporting...',
   },
   onboarding: {
     title: 'Account setup',
@@ -512,6 +526,17 @@ const en = {
   },
   sessions: {
     agendaEmpty: 'No sessions in the current block yet.',
+    viewLabel: 'Sessions view',
+    restDay: 'Rest day',
+    fallbackName: 'Session',
+    rowActions: 'Session actions',
+    rowOpen: 'Open',
+    rowReschedule: 'Reschedule',
+    rescheduleTitle: 'Reschedule session',
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
+    rescheduleFailed: 'Failed to reschedule session',
+    moreActions: 'More actions',
     block: 'Block',
     agendaError: 'Could not load your training plan.',
     sessionNotFound: 'Session not found. Choose a Session for this date, or return to the agenda.',
@@ -688,6 +713,8 @@ const en = {
     total: 'total',
     dismissHint: 'Tap to dismiss or set a new time',
     dialogTitle: 'Default rest',
+    quickPresets: 'Quick presets',
+    customDuration: 'Custom duration',
     notificationTitle: 'Rest complete',
     notificationBody: 'Time to start your next set.',
   },
@@ -709,6 +736,19 @@ const en = {
     featureShareTitle: 'Share with your coach or handler',
     featureShareBody:
       'Give temporary meet-prep access to your team while keeping full control and privacy over your records.',
+    subtitle:
+      'Log your training, track your progress toward meet day, and step onto the platform knowing your numbers.',
+    privacyNote:
+      'Sign up with email or continue with Discord. Training records stay private by default.',
+    searchPlaceholder: 'Search public lifters, coaches & handlers',
+    aboutRow: 'About the Peaking Portal',
+    liftColumn: 'Lift',
+    firstAttempt: '1st',
+    secondAttempt: '2nd',
+    thirdAttempt: '3rd',
+    plannedTotal: 'Planned total',
+    dots: 'DOTS',
+    readiness: 'Readiness',
   },
   profiles: {
     heading: 'Find public Athletes and Coaches, plus private profiles you have permission to view.',
@@ -789,9 +829,38 @@ const en = {
     howBuilt: "How it's built",
     dataCaptured: "Data we capture (and why we don't capture more)",
     signalOverFriction: 'Signal over friction',
+    signalOverFrictionBody:
+      'Per-meal macros, per-night sleep scores, continuous heart rate, and minute-level HRV are intentionally not required. The portal tracks averages and periodic snapshots (bodyweight per session, diet notes, RPE) because the signal in daily micro-tracking rarely justifies the logging burden for a working athlete.',
     thresholds: 'Thresholds & Interpretation',
     noVideoAnalysis: 'No video analysis',
     singleAthleteScope: 'Single-athlete scope',
+    whatThisIs: 'What this is',
+    intro:
+      'A single-athlete portal for preparing powerlifting competitions. It quantifies readiness, peaking trajectory, and attempt selection from the data produced by actual training — not from generic templates or coaching heuristics. The current peaking layer also tracks projection calibration (PRR), volume landmarks, and specificity bands so the meet build stays tied to recent meet outcomes rather than stale assumptions.',
+    dateWindowsTitle: 'How date windows affect metrics',
+    dateWindowsBody:
+      'The selected week filter narrows window summaries such as exercise stats, INOL, RI distribution, and specificity. Current fatigue state, ACWR, Banister, readiness, and alerts use full history up to the selected end date. Monotony uses a denominator floor and display cap, Banister projections use normalized future load, specificity prefers primary-goal competitions, and readiness is split into training, external, and overall scores.',
+    statisticalEngine: 'Statistical engine',
+    statisticalEngineBody:
+      'Performance math: e1RM, DOTS, INOL, EWMA ACWR, current fatigue state, Theil-Sen progression with fit quality, diminishing-returns projection, PRR calibration, volume landmarks, specificity bands, attempt selection, and split readiness.',
+    aiReasoningLayer: 'AI reasoning layer',
+    aiReasoningBody:
+      'Seven focused entry points: fatigue-profile estimation; lift-profile review, rewrite, and stimulus estimation; accessory-to-lift correlation analysis; block-level program evaluation; accessory e1RM estimates; template evaluation; and spreadsheet import. Each is fed the relevant subset of the program and athlete data — nothing else.',
+    methodologyIntro:
+      'Every number surfaced in the portal comes from one of the formulas below. They fall into five families: scoring (DOTS, estimated 1RM), progression (Theil-Sen regression on effective weeks, diminishing-returns projection, fit quality), stress (phase-adjusted INOL, EWMA ACWR, current fatigue state, RPE drift), quality (specificity ratio, relative-intensity distribution, compliance), and peaking (Banister fitness-fatigue, monotony/strain, decoupling, taper quality, attempt selection, readiness score). Each card lists the exact formula, its variables, and the thresholds used to interpret output.',
+    familyScoring: 'Scoring',
+    familyProgression: 'Progression',
+    familyStress: 'Stress',
+    familyQuality: 'Quality',
+    familyPeaking: 'Peaking',
+    variables: 'Variables & Parameters',
+    limitationsIntro:
+      'The portal is honest about what it does not measure. The list below is the current set of known blind spots — not a claim that any of them are unimportant.',
+    roadmapIntro:
+      'The roadmap below shapes where NoLift goes next: deeper spreadsheet interop, evidence-backed supplement and nutrition reasoning, benchmarking, and mid-session adjustments.',
+    dataCapturedIntro:
+      'Everything below is either a direct input to a formula, a direct input to an AI reasoning tool, or context that changes how an output is interpreted. Fields the athlete would have to log obsessively to keep fresh are deliberately kept out.',
+    footer: 'Developed for statistical analysis of peaking programs. Data is strictly used for performance modeling and visualization.',
   },
   login: {
     heading: 'Sign in to NoLift',
@@ -1743,6 +1812,7 @@ const en = {
       markdown: 'Markdown',
       pdf: 'PDF',
     },
+    quickActions: 'Quick actions',
   },
 } as const
 
@@ -1781,6 +1851,7 @@ const fr: Record<StringKey, string> = {
   'common.back': 'Retour',
   'common.showMore': 'Voir vingt de plus',
   'common.auto': 'Auto',
+  'common.quickSwitch': 'Changement rapide',
   'common.notes': 'Notes',
   'nav.dashboard': 'Tableau de bord',
   'nav.sessions': 'Séances',
@@ -2007,6 +2078,19 @@ const fr: Record<StringKey, string> = {
   'dashboard.bodyFat.20_25': '20 à 25 %',
   'dashboard.bodyFat.25_30': '25 à 30 %',
   'dashboard.bodyFat.over_30': 'Plus de 30 %',
+  'dashboard.activeBlock': 'Bloc actif',
+  'dashboard.openNextSession': 'Ouvrir la prochaine séance',
+  'dashboard.startWorkout': 'Démarrer la séance',
+  'dashboard.weekProgress': 'Semaine {{week}} sur {{total}} · {{completed}}/{{count}} terminées',
+  'dashboard.weekTotalSessions': '{{count}} séances dans le bloc',
+  'dashboard.readiness': 'Préparation',
+  'dashboard.ipfGl': 'GL IPF',
+  'dashboard.trendUp': '+{{delta}} kg',
+  'dashboard.trendDown': '-{{delta}} kg',
+  'dashboard.trendFlat': 'Stable',
+  'dashboard.noEntries': 'Aucune entrée pour le moment',
+  'dashboard.delta': 'Écart',
+  'dashboard.exportBusy': 'Export en cours...',
   'onboarding.title': 'Configuration du compte',
   'onboarding.activeRole': 'Rôle actif',
   'onboarding.stepRole': 'Choisissez votre rôle',
@@ -2027,6 +2111,17 @@ const fr: Record<StringKey, string> = {
   'roster.type.handler': 'Gérant',
   'roster.type.peer': 'Égal',
   'sessions.agendaEmpty': 'Aucune séance dans le bloc actuel pour le moment.',
+  'sessions.viewLabel': 'Vue des séances',
+  'sessions.restDay': 'Repos',
+  'sessions.fallbackName': 'Séance',
+  'sessions.rowActions': 'Actions de séance',
+  'sessions.rowOpen': 'Ouvrir',
+  'sessions.rowReschedule': 'Reprogrammer',
+  'sessions.rescheduleTitle': 'Reprogrammer la séance',
+  'sessions.previousMonth': 'Mois précédent',
+  'sessions.nextMonth': 'Mois suivant',
+  'sessions.rescheduleFailed': 'Échec de la reprogrammation de la séance',
+  'sessions.moreActions': 'Plus d’actions',
   'sessions.block': 'Bloc',
   'sessions.agendaError': 'Impossible de charger votre plan d’entraînement.',
   'sessions.sessionNotFound': 'Séance introuvable. Choisissez une séance pour cette date, ou revenez à l’agenda.',
@@ -2195,6 +2290,8 @@ const fr: Record<StringKey, string> = {
   'restTimer.total': 'total',
   'restTimer.dismissHint': 'Touchez pour fermer ou définir une nouvelle durée',
   'restTimer.dialogTitle': 'Repos par défaut',
+  'restTimer.quickPresets': 'Durées rapides',
+  'restTimer.customDuration': 'Durée personnalisée',
   'restTimer.notificationTitle': 'Repos terminé',
   'restTimer.notificationBody': 'C’est au tour de votre série suivante.',
   'landing.title': 'Optimisez jusqu’au jour de la compétition.',
@@ -2214,6 +2311,19 @@ const fr: Record<StringKey, string> = {
   'landing.featureShareTitle': 'Partagez avec votre entraîneur ou handler',
   'landing.featureShareBody':
     'Donnez un accès temporaire de préparation à votre équipe tout en gardant le contrôle total et la confidentialité de vos données.',
+  'landing.subtitle':
+    "Enregistrez vos entraînements, suivez votre progression vers la compétition et montez sur la plateforme en connaissant vos chiffres.",
+  'landing.privacyNote':
+    "Inscrivez-vous par e-mail ou continuez avec Discord. Vos dossiers d'entraînement restent privés par défaut.",
+  'landing.searchPlaceholder': 'Recherchez athlètes, entraîneurs et handlers publics',
+  'landing.aboutRow': 'À propos du portail de préparation',
+  'landing.liftColumn': 'Lever',
+  'landing.firstAttempt': '1er',
+  'landing.secondAttempt': '2e',
+  'landing.thirdAttempt': '3e',
+  'landing.plannedTotal': 'Total prévu',
+  'landing.dots': 'DOTS',
+  'landing.readiness': 'Forme',
   'profiles.heading':
     'Trouvez des athlètes et des entraîneurs publics, ainsi que les profils privés que vous êtes autorisé à voir.',
   'profiles.description':
@@ -2289,9 +2399,39 @@ const fr: Record<StringKey, string> = {
   'about.howBuilt': "Comment c'est construit",
   'about.dataCaptured': "Données collectées (et pourquoi nous n'en collectons pas plus)",
   'about.signalOverFriction': 'Du signal plutôt que de la friction',
+  'about.signalOverFrictionBody':
+    "Les macros par repas, les scores de sommeil par nuit, la fréquence cardiaque continue et la HRV à la minute ne sont volontairement pas requises. Le portail suit des moyennes et des instantanés périodiques (poids de corps par séance, notes de diet, RPE) car le signal du micro-suivi quotidien justifie rarement la charge de saisie pour un athlète actif.",
   'about.thresholds': 'Seuils et interprétation',
   'about.noVideoAnalysis': "Pas d'analyse vidéo",
   'about.singleAthleteScope': 'Périmètre mono-athlète',
+  'about.whatThisIs': 'Ce que c’est',
+  'about.intro':
+    "Un portail mono-athlète pour préparer les compétitions de powerlifting. Il quantifie la forme, la trajectoire de préparation et la sélection des essais à partir des données produites par l'entraînement réel — pas à partir de modèles génériques ni d'heuristicques de coaching. La couche de préparation actuelle suit aussi la calibration des projections (PRR), les repères de volume et les bandes de spécificité pour que la préparation reste liée aux résultats récents en compétition plutôt qu'à des hypothèses dépassées.",
+  'about.dateWindowsTitle': 'Comment les fenêtres de dates affectent les métriques',
+  'about.dateWindowsBody':
+    "Le filtre de semaine sélectionné restreint les résumés de fenêtre tels que les statistiques d'exercice, l'INOL, la distribution RI et la spécificité. L'état de fatigue actuel, l'ACWR, Banister, la forme et les alertes utilisent tout l'historique jusqu'à la date de fin sélectionnée. La monotonie utilise un plancher de dénominateur et une borne d'affichage, les projections Banister utilisent une charge future normalisée, la spécificité privilégie les compétitions à objectif principal, et la forme est divisée en scores d'entraînement, externe et global.",
+  'about.statisticalEngine': 'Moteur statistique',
+  'about.statisticalEngineBody':
+    "Mathématiques de performance : e1RM, DOTS, INOL, EWMA ACWR, état de fatigue actuel, progression Theil-Sen avec qualité d'ajustement, projection à rendements décroissants, calibration PRR, repères de volume, bandes de spécificité, sélection d'essais et forme répartie.",
+  'about.aiReasoningLayer': "Couche de raisonnement IA",
+  'about.aiReasoningBody':
+    "Sept points d'entrée ciblés : estimation du profil de fatigue ; examen, réécriture et estimation du stimulus des profils de lever ; analyse de corrélation accessoires-vers-lever ; évaluation de programme au niveau du bloc ; estimations e1RM accessoires ; évaluation de modèles ; et import de feuille de calcul. Chacun reçoit le sous-ensemble pertinent des données du programme et de l'athlète — rien d'autre.",
+  'about.methodologyIntro':
+    "Chaque chiffre affiché dans le portail provient de l'une des formules ci-dessous. Elles se répartissent en cinq familles : notation (DOTS, 1RM estimé), progression (régression Theil-Sen sur les semaines effectives, projection à rendements décroissants, qualité d'ajustement), stress (INOL ajusté par phase, EWMA ACWR, état de fatigue actuel, dérive RPE), qualité (ratio de spécificité, distribution d'intensité relative, conformité) et préparation (aptitude-fatigue Banister, monotonie/charge, découplage, qualité d'affûtage, sélection d'essais, score de forme). Chaque carte liste la formule exacte, ses variables et les seuils utilisés pour interpréter les résultats.",
+  'about.familyScoring': 'Notation',
+  'about.familyProgression': 'Progression',
+  'about.familyStress': 'Stress',
+  'about.familyQuality': 'Qualité',
+  'about.familyPeaking': 'Préparation',
+  'about.variables': 'Variables et paramètres',
+  'about.limitationsIntro':
+    "Le portail est honnête sur ce qu'il ne mesure pas. La liste ci-dessous correspond aux angles morts connus actuellement — sans prétendre qu'aucun n'est important.",
+  'about.roadmapIntro':
+    "La feuille de route ci-dessous définit la suite de NoLift : interopérabilité spreadsheet plus profonde, raisonnement nutrition et suppléments fondé sur les preuves, benchmarking et ajustations en séance.",
+  'about.dataCapturedIntro':
+    "Tout ce qui suit est soit une entrée directe d'une formule, soit une entrée directe d'un outil de raisonnement IA, soit un contexte qui modifie l'interprétation d'un résultat. Les champs que l'athlète devrait saisir de façon compulsive pour rester à jour sont délibérément exclus.",
+  'about.footer':
+    "Développé pour l'analyse statistique des programmes de préparation. Les données sont strictement utilisées pour la modélisation et la visualisation de la performance.",
   'login.heading': 'Connexion à NoLift',
   'login.subtitle': 'Connectez-vous avec votre compte NoLift, ou inscrivez-vous pour en créer un.',
   'login.openedBrowser': 'Ouvert dans votre navigateur',
@@ -3335,6 +3475,7 @@ const fr: Record<StringKey, string> = {
   'exports.format.xlsx': 'Excel',
   'exports.format.markdown': 'Markdown',
   'exports.format.pdf': 'PDF',
+  'exports.quickActions': 'Actions rapides',
 }
 
 function lookup(source: unknown, path: string): string | undefined {

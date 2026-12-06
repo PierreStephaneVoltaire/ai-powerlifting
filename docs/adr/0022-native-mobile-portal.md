@@ -179,6 +179,8 @@ Every package below is **already installed** in `src/mobile/package.json`. Use t
 | Grouped settings, forms, toggles, sliders, pickers, accordions | `@expo/ui` universal components (`Host`, `Button`, `Switch`, `Slider`, `Picker`, `List`, `ListItem`, `FieldGroup`, `Collapsible`). **Every `@expo/ui` subtree MUST be wrapped in `<Host colorScheme={...} matchContents>`** (or `<Host>` for full-screen `List`/`FieldGroup`/`BottomSheet`). | Hand-rolled `−` / `+` stepper buttons, custom checkbox boxes, or un-hosted `@expo/ui` elements |
 | Icons (iOS + Android) | `SymbolView` from `'expo-symbols'` with cross-platform `name={{ ios: '<sf-symbol>', android: '<material-symbol>', web: '<material-symbol>' }}` | ASCII glyphs (`✓`, `▾`, `▸`, `‹`, `›`, `✕`, `❚❚`, `▶`, `↺`) or text-only cards with zero iconography |
 | Peek previews & row context menus | `Link.Preview` and `Link.Menu` (`Link.MenuAction`) from `'expo-router'` on session rows and public profile rows | Plain tap-only rows with no long-press actions |
+| Charts (`line`, `area`, `bar`, `pie`/donut, `point`, reference lines) | **iOS:** native Apple Swift Charts `Chart` from `'@expo/ui/swift-ui'` wrapped in `<Host>` (already installed in `@expo/ui` ~58.1.0), isolated in `*.ios.tsx`. **Android/web:** matching typed `react-native-svg` chart renderer in `*.android.tsx` / `*.tsx`. Keep raw numeric tables behind `@expo/ui/community/segmented-control` (`Charts | Tables`). | Text-only tables standing in for charts, WebView/HTML charts, or importing `@expo/ui/swift-ui` in a shared cross-platform file |
+| Muscle workload & glossary anatomy | `react-native-svg` (`npx expo install react-native-svg`) rendering the front/back paths from `body-muscles` (keeping upstream license notice) with region mappings from `src/frontend/src/utils/bodyMuscleRegions.ts` | Text-only muscle lists or missing body diagrams |
 
 ### 3. Minimal Shared Native Primitives (`src/mobile/src/ui/`)
 
@@ -191,6 +193,11 @@ Create only thin, composable wrappers over Expo defaults (do **not** invent a cu
 2. `src/mobile/src/ui/app-icon.tsx` — `<AppIcon ios={SFSymbol} android={AndroidSymbol} size={number} color={ColorValue} weight={...} />` wrapping `<SymbolView name={{ ios, android, web: android }} tintColor={color} size={size} resizeMode="scaleAspectFit" />`.
 3. `src/mobile/src/ui/lift-pill.tsx` — compact discipline dot + label + tabular metric (`Squat` `#6366f1`, `Bench` `#3b82f6`, `Deadlift` `#f97316`) for Landing, Dashboard, Sessions, Competitions and Analysis.
 4. `src/mobile/src/ui/surface-card.tsx` — standard Boostcamp-style grouped content card (`backgroundColor: colors.surface`, `borderRadius: 16`, `borderCurve: 'continuous'`, `padding: 16`, subtle `boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)'` — no harsh 1px grid borders on every box).
+5. `src/mobile/src/ui/native-chart.{ios,android,web}.tsx` — unified typed `<NativeChart type="line" | "area" | "bar" | "pie" | "point" data={...} referenceLines={...} color={...} showGrid showLegend height={...} />`:
+   - **`native-chart.ios.tsx`:** imports `Chart` from `'@expo/ui/swift-ui'` and wraps it in `<Host colorScheme={...} style={{ height }}>` (never import `@expo/ui/swift-ui` outside `.ios.tsx` — it crashes Android/web with "Unable to get view config"). Passes `type`, `data`, `showGrid`, `animate`, `showLegend`, `referenceLines`, `lineStyle`, `areaStyle`, `barStyle` (`cornerRadius: 6`), `pieStyle` (`innerRadius: 0.55`, `angularInset: 2`, `cornerRadius: 4`), and `ruleStyle` (`dashArray: [4, 4]`).
+   - **`native-chart.android.tsx` (and web fallback):** renders clean, opaque `react-native-svg` equivalents (`Polyline`/`Path` for line/area, rounded `Rect` for bars, `Path` arcs for donut/pie, dashed `Line` for reference lines, plus crisp axis labels and legend) matching the exact same prop contract and lift colors.
+   - Always render an explicit empty/insufficient-data state when `data.length === 0` and handle single-point series cleanly without dividing by zero.
+6. `src/mobile/src/ui/muscle-workload-map.tsx` — `react-native-svg` front/back body anatomy diagram reusing the `body-muscles` path data (bundled with its upstream license notice) and region mapping logic from `src/frontend/src/utils/bodyMuscleRegions.ts`, exposing each region’s sets/tier value to screen readers via accessible summary rows or tap inspection.
 
 ### 4. Screen-by-Screen Layout Blueprints
 
@@ -261,7 +268,21 @@ Implement in this order so visual standards propagate cleanly across the app:
   - **Wellness Card:** `@expo/ui` `<Host matchContents>` with `FieldGroup`, `Switch` (Record wellness), and 5 native `Slider` controls (1–5, step 1) with tabular `4/5` badges.
   - **Toolkit, Exercise History, Failure Reasons, Auto-regulation & Notes Helper:** Present inside `@expo/ui` `BottomSheet` or Expo Router `formSheet` (`contentStyle: { backgroundColor: 'transparent' }` for native iOS 26 Liquid Glass).
 
-#### E. App-Wide Consistency Sweep (Log, Designer, Tools, Analysis, Profile, Settings, Assistant, More)
+#### E. Native Charts & Muscle Anatomy (`domains/analysis/`, `domains/dashboard/`, `domains/biometrics/`, `domains/glossary/`)
+Install `react-native-svg` via `npx expo install react-native-svg` (used for the Android chart renderer and the front/back muscle anatomy map). Keep every plot surface opaque (never put dense chart plots directly on transparent glass).
+- **Analysis (`analysis-view.tsx`, `maxes-view.tsx`, `custom-frames-view.tsx`):**
+  - Add a native `@expo/ui/community/segmented-control` (`Charts | Tables`) at the top of Weekly Analysis (defaulting to `Charts`), keeping all existing numeric tables intact in `Tables` mode and accessible beneath/beside charts.
+  - **Weekly e1RM & Projections:** Segmented `Squat | Bench | Deadlift` picker (colored `#6366f1` / `#3b82f6` / `#f97316`) feeding `<NativeChart type="area" ...>` with a dashed `referenceLines` rule for target/projected max and tabular latest-value + delta header.
+  - **Intensity Distribution (RI bands):** `<NativeChart type="bar" ...>` (rounded vertical bars) or `<NativeChart type="pie" ...>` donut (`innerRadius: 0.55`) with color-coded intensity bands.
+  - **ACWR & Banister Fitness/Fatigue:** `<NativeChart type="line" ...>` with safe-zone threshold `referenceLines` (`0.8` / `1.3` for ACWR) and semantic `--fatigue-low/mid/high` tinting.
+  - **Monotony / Strain & Per-Lift Volume:** `<NativeChart type="bar" ...>` with tabular peak/average callouts.
+  - **Muscle Workload Map:** Render `<MuscleWorkloadMap>` (front & back SVG toggle or side-by-side compact pair + value legend) in Weekly Analysis, Dashboard, Template Detail and Glossary (`primary`/`secondary`/`tertiary` emphasis).
+  - **Custom Frames (`custom-frames-view.tsx`):** Render frame preview / backtest series with `<NativeChart type="line" ...>` plus zone threshold `referenceLines`.
+- **Dashboard & Biometrics (`dashboard-view.tsx`, `biometrics-view.tsx`):**
+  - **Body Weight Trend:** Compact `<NativeChart type="area" ... height={160} />` with target weight-class `referenceLines`.
+  - **Maxes History (`maxes-view.tsx`):** Per-lift `<NativeChart type="line" ...>` with historical point markers (`pointStyle: 'circle'`) and tabular history list below.
+
+#### F. App-Wide Consistency Sweep (Log, Designer, Tools, Analysis, Profile, Settings, Assistant, More)
 - Eliminate every remaining hand-rolled `<Modal transparent>` sheet/dialog across `src/mobile/src/domains/` in favor of `@expo/ui` `BottomSheet` or Expo Router `formSheet`.
 - Replace every hand-rolled segmented toggle bar with `@expo/ui/community/segmented-control`.
 - Replace every raw `Switch`/`Picker`/custom stepper with `@expo/ui` equivalents wrapped in `<Host>`.
@@ -274,26 +295,28 @@ Run and attach proof before merging Task 6.5:
 1. Automated audits:
    - `cd src/mobile && npm run typecheck && npm run lint && npx expo-doctor` (20/20).
    - `cd src && npm run build` and `npx expo export --platform ios --platform android`.
-   - Static check: zero `<Modal` bottom-sheet overlays left in `src/mobile/src/domains/`, zero ASCII arrow/playback glyph buttons, zero un-hosted `@expo/ui` imports, zero `overflow: 'hidden'` on `GlassView` or its direct wrappers.
+   - Static check: zero `<Modal` bottom-sheet overlays left in `src/mobile/src/domains/`, zero ASCII arrow/playback glyph buttons, zero un-hosted `@expo/ui` imports, zero `@expo/ui/swift-ui` imports outside `*.ios.tsx`, zero `overflow: 'hidden'` on `GlassView` or its direct wrappers.
 2. Visual proof (screenshots on iOS 26+ glass runtime AND Android emulator, Dark + Light mode):
    - Landing (showing Brand Hero, Clear Glass CTA, Target Entry S/B/D Attempt Table, Search Pill, Icon Highlights)
    - About (showing Icons, Callouts, Collapsible Formula Cards)
-   - Dashboard (showing Active Block / Next Workout Hero, Big 3 Lift Cards, Readiness/BW tiles)
+   - Dashboard (showing Active Block / Next Workout Hero, Big 3 Lift Cards, Bodyweight chart, Muscle Workload map, Readiness tiles)
    - Sessions Hub (Agenda / Compact / Month with native SegmentedControl & Toolbar)
    - Active Session Detail (showing Boostcamp Set Grid, colored set states, native `NativeTabs.BottomAccessory` Rest Timer, and Liquid Glass Toolkit `BottomSheet`)
+   - Analysis (showing `Charts | Tables` toggle, Swift Charts on iOS / SVG charts on Android for Weekly e1RM, Intensity, ACWR/Banister, and Front/Back Muscle Workload Map)
 
 **Suggested prompt for Task 6.5 (for a non-frontier model)**
 
-> Read the `Task 6.5 — Native Visual Design & Liquid Glass Overhaul` section of `docs/adr/0022-native-mobile-portal.md` AND the three installed Expo skills (`.agents/skills/expo-ui/SKILL.md`, `.agents/skills/expo-native-ui/SKILL.md`, `.agents/skills/expo-router/SKILL.md` plus their `references/`). Also read `src/frontend/src/pages/LandingPage.tsx`, `src/frontend/src/pages/AboutPage.tsx`, `src/frontend/src/constants/formulaDescriptions.ts`, and `src/frontend/src/main.tsx`.
+> Read the `Task 6.5 — Native Visual Design & Liquid Glass Overhaul` section of `docs/adr/0022-native-mobile-portal.md` AND the three installed Expo skills (`.agents/skills/expo-ui/SKILL.md`, `.agents/skills/expo-native-ui/SKILL.md`, `.agents/skills/expo-router/SKILL.md` plus their `references/`). Also read `src/frontend/src/pages/LandingPage.tsx`, `src/frontend/src/pages/AboutPage.tsx`, `src/frontend/src/constants/formulaDescriptions.ts`, `src/frontend/src/utils/bodyMuscleRegions.ts`, and `src/frontend/src/main.tsx`.
 >
-> Implement Task 6.5 on a new branch off `origin/master` in small, clean commits:
-> 1. Upgrade `src/mobile/src/theme/colors.ts` to Expo Router `Color` (`Color.ios.*` / `Color.android.dynamic.*`) + the webapp's exact lift/fatigue/status tokens, and add the 4 thin primitives in `src/mobile/src/ui/` (`glass-surface.tsx`, `app-icon.tsx`, `lift-pill.tsx`, `surface-card.tsx`).
+> Implement Task 6.5 on the current `feat/mobile-part6-parity` branch (right after Task 6's commits) in small, clean commits:
+> 1. Install `react-native-svg` (`npx expo install react-native-svg`). Upgrade `src/mobile/src/theme/colors.ts` to Expo Router `Color` (`Color.ios.*` / `Color.android.dynamic.*`) + the webapp's exact lift/fatigue/status tokens, and add the thin primitives in `src/mobile/src/ui/`: `glass-surface.tsx`, `app-icon.tsx`, `lift-pill.tsx`, `surface-card.tsx`, `native-chart.{ios,android,web}.tsx` (`@expo/ui/swift-ui` `Chart` isolated strictly in `.ios.tsx`, matching `react-native-svg` charts in `.android.tsx`/`.web.tsx`), and `muscle-workload-map.tsx` (reusing `body-muscles` front/back SVG paths + `bodyMuscleRegions.ts` mappings with upstream license notice).
 > 2. Overhaul navigation layouts (`(public)/_layout.tsx`, `(app)/_layout.tsx`, and each tab stack `_layout.tsx`) to use transparent large-title Liquid Glass headers, `NativeTabs minimizeBehavior="onScrollDown"`, and `NativeTabs.BottomAccessory` for the active rest timer.
 > 3. Overhaul **Landing**, **About**, **Public Search**, and **Public Profile** to match the Task 6.5 blueprints (including the Target Entry S/B/D attempt table on Landing, collapsible formula cards from `formulaDescriptions.ts` on About, `Stack.SearchBar`, and `@expo/ui/community/segmented-control`).
-> 4. Overhaul **Dashboard**, **Sessions Hub**, and **Active Session Detail** to the Boostcamp-style layout using `Stack.Toolbar`, `@expo/ui/community/segmented-control`, `@expo/ui/community/menu`, `@expo/ui/community/datetime-picker`, `@expo/ui` `BottomSheet`/`Switch`/`Slider`/`FieldGroup`, `GlassSurface`, and `AppIcon`.
-> 5. Sweep remaining screens (Log, Designer, Tools, Analysis, Profile, Settings, Assistant, More) to remove all hand-rolled `<Modal>` sheets, custom segmented rows, and ASCII glyph icons.
+> 4. Overhaul **Dashboard**, **Sessions Hub**, and **Active Session Detail** to the Boostcamp-style layout using `Stack.Toolbar`, `@expo/ui/community/segmented-control`, `@expo/ui/community/menu`, `@expo/ui/community/datetime-picker`, `@expo/ui` `BottomSheet`/`Switch`/`Slider`/`FieldGroup`, `GlassSurface`, `AppIcon`, bodyweight `<NativeChart>`, and `<MuscleWorkloadMap>`.
+> 5. Add real native charts + `Charts | Tables` segmented toggle across **Analysis**, **Maxes**, **Custom Frames**, **Biometrics**, and **Glossary** using `<NativeChart>` (Apple Swift Charts on iOS, `react-native-svg` on Android) and `<MuscleWorkloadMap>`.
+> 6. Sweep remaining screens (Log, Designer, Tools, Profile, Settings, Assistant, More) to remove all hand-rolled `<Modal>` sheets, custom segmented rows, and ASCII glyph icons.
 >
-> Strict rules: never hand-roll a control that exists in `@expo/ui`, `expo-router`, or `expo-glass-effect`; always wrap `@expo/ui` elements in `<Host>`; never put `overflow: 'hidden'` on a `GlassView` or animate its opacity; always guard `GlassView` with `isLiquidGlassAvailable() && isGlassEffectAPIAvailable()` and `AccessibilityInfo.isReduceTransparencyEnabled()`. Run `npm run typecheck`, `npm run lint`, `npx expo-doctor`, `npx expo export --platform ios --platform android`, and `cd src && npm run build` before committing and opening the PR.
+> Strict rules: never hand-roll a control that exists in `@expo/ui`, `expo-router`, or `expo-glass-effect`; always wrap `@expo/ui` elements in `<Host>`; NEVER import `@expo/ui/swift-ui` outside `*.ios.tsx` files; never put `overflow: 'hidden'` on a `GlassView` or animate its opacity; always guard `GlassView` with `isLiquidGlassAvailable() && isGlassEffectAPIAvailable()` and `AccessibilityInfo.isReduceTransparencyEnabled()`. Run `npm run typecheck`, `npm run lint`, `npx expo-doctor`, `npx expo export --platform ios --platform android`, and `cd src && npm run build` before committing and pushing.
 
 **Suggested first prompt for Luna**
 

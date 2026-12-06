@@ -316,6 +316,7 @@ export function AssistantView({ onApplied, testID = 'assistant-view' }: Assistan
         onScroll={onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior="automatic"
       >
         {loadingHistory ? (
           <View style={styles.center} testID="assistant-loading">

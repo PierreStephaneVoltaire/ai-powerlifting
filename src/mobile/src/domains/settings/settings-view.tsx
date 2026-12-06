@@ -179,7 +179,7 @@ function ProfilePrivacySection() {
   }
 
   return (
-    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent}>
+    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent} contentInsetAdjustmentBehavior="automatic">
       <ErrorNote message={error} />
       {locked ? (
         <FormCard testID="settings-profile-readonly">
@@ -328,7 +328,7 @@ function PreferencesSection() {
   }, [country, region, load])
 
   return (
-    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent}>
+    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent} contentInsetAdjustmentBehavior="automatic">
       <ErrorNote message={error} />
 
       <FormCard title={t('settings.appearance')} testID="settings-appearance">
@@ -531,7 +531,7 @@ function GrantsSection() {
   const sorted = useMemo(() => [...grants].sort((a, b) => b.created_at.localeCompare(a.created_at)), [grants])
 
   return (
-    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent}>
+    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent} contentInsetAdjustmentBehavior="automatic">
       <ErrorNote message={error} />
       <FormCard title={t('settings.grantsTitle')} testID="settings-grants">
         <FieldLabel label={t('settings.grantsHint')} colors={colors} />
@@ -608,7 +608,7 @@ function AccountSection() {
   }, [changeRole])
 
   return (
-    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent}>
+    <ScrollView style={[styles.sectionScreen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.sectionContent} contentInsetAdjustmentBehavior="automatic">
       <ErrorNote message={error} />
 
       <FormCard title={t('settings.onboardingEntry')} testID="settings-onboarding">

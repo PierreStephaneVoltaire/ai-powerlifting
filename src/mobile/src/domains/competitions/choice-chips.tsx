@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { AppIcon } from '@/ui/app-icon'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 
 export interface ChoiceOption<T extends string> {
@@ -84,9 +85,14 @@ export function ToggleChip({ label, checked, onToggle, disabled = false, testID 
         },
       ]}
     >
-      <Text style={[styles.toggleText, { color: checked ? colors.accent : colors.textSecondary }]}>
-        {checked ? '✓ ' : ''}{label}
-      </Text>
+      <View style={styles.toggleContent}>
+        {checked ? (
+          <AppIcon ios="checkmark" android="check" size={13} color={colors.accent} />
+        ) : null}
+        <Text style={[styles.toggleText, { color: checked ? colors.accent : colors.textSecondary }]}>
+          {label}
+        </Text>
+      </View>
     </Pressable>
   )
 }
@@ -116,6 +122,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  toggleContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   toggleText: {
     fontSize: 13,
