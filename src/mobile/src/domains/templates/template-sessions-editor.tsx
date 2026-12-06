@@ -1,7 +1,6 @@
 import type { TemplateExercise, TemplateSession } from '@powerlifting/types'
 import { useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import * as Crypto from 'expo-crypto'
 import { t } from '@/i18n/strings'
@@ -80,7 +79,6 @@ export function TemplateSessionsEditor({
   disabled?: boolean
 }) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [form, setForm] = useState<SessionForm | null>(null)
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
 
@@ -211,7 +209,6 @@ export function TemplateSessionsEditor({
         })
       )}
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
         <BottomSheet index={form != null ? 0 : -1} snapPoints={['88%']} onClose={close}>
           <View style={styles.modalSheet} testID="template-session-modal">
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
@@ -324,7 +321,6 @@ export function TemplateSessionsEditor({
             </View>
           </View>
         </BottomSheet>
-      </Host>
     </View>
   )
 }

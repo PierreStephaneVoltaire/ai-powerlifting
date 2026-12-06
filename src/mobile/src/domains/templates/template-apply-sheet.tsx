@@ -121,7 +121,6 @@ export function ApplyTemplateSheet({
   }
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={open ? 0 : -1} snapPoints={['90%']} onClose={close}>
         <View testID="template-apply-sheet">
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
@@ -272,7 +271,6 @@ export function ApplyTemplateSheet({
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

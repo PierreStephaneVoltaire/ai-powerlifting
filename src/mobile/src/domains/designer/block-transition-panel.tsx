@@ -1,7 +1,6 @@
 import type { BlockTransitionInput, Program, TrainingBlock, WeekStartDay } from '@powerlifting/types'
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -41,7 +40,6 @@ interface TransitionForm {
 
 export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [form, setForm] = useState<TransitionForm | null>(null)
   const [preview, setPreview] = useState<TransitionForm | null>(null)
   const [pending, setPending] = useState(false)
@@ -206,7 +204,6 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
         ))}
       </View>
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
         <BottomSheet
           index={form !== null && preview === null ? 0 : -1}
           snapPoints={['85%']}
@@ -342,9 +339,7 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
             </View>
           ) : null}
         </BottomSheet>
-      </Host>
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
         <BottomSheet
           index={preview !== null ? 0 : -1}
           snapPoints={['60%']}
@@ -390,7 +385,6 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
             </View>
           ) : null}
         </BottomSheet>
-      </Host>
     </DesignerCard>
   )
 }

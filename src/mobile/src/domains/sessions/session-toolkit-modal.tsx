@@ -1,7 +1,6 @@
 import type { Exercise } from '@powerlifting/types'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -42,7 +41,6 @@ function firstSetReps(exercise: Exercise): number | null {
 
 export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'rts' }: SessionToolkitModalProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [phase, setPhase] = useState<ToolkitPhase>('choose')
   const [exerciseIndex, setExerciseIndex] = useState(0)
 
@@ -60,7 +58,6 @@ export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'r
 
   return (
     <>
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
         <BottomSheet
           index={visible && phase === 'choose' ? 0 : -1}
           snapPoints={['85%']}
@@ -138,7 +135,6 @@ export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'r
             </ScrollView>
           </View>
         </BottomSheet>
-      </Host>
 
       <PlateLoadoutView
         key={`plates-${exerciseIndex}`}

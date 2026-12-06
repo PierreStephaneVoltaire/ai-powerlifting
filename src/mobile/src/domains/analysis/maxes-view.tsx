@@ -10,14 +10,23 @@ import {
 import { router } from 'expo-router'
 import type { Program } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
-import { tabularNums, useThemeColors } from '@/theme/colors'
+import { liftBench, liftDeadlift, liftSquat, tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { NativeChart } from '@/ui/native-chart'
 import { fetchGlossary, fetchMaxesCurrent, fetchProgram, updateTargetMaxes } from './api'
 import { categorizeExercise, executedSets, normalizeExerciseName, type LiftCategory } from './volume'
 import { DASH, formatDateLabel, formatKg, formatNumber } from './format'
 import { Badge, Body, Card, CardTitle, Chip, DataRow, LinkButton, Muted, Row } from './ui'
 import type { GlossaryExerciseEntry } from './api'
-import type { MaxesCurrentResponse } from './types'
+import type { MaxHistoryStore, MaxesCurrentResponse } from './types'
+
+const HISTORY_LIFTS = ['squat', 'bench', 'deadlift'] as const
+
+const HISTORY_LIFT_COLORS: Record<(typeof HISTORY_LIFTS)[number], string> = {
+  squat: liftSquat,
+  bench: liftBench,
+  deadlift: liftDeadlift,
+}
 
 interface ExerciseMax {
   key: string
@@ -49,6 +58,13 @@ function big3Maxes(maxes: ExerciseMax[], lookup: Map<string, string> | null): Re
     if (category in result && max.kg > result[category]) result[category] = max.kg
   }
   return result
+}
+
+function liftHistorySeries(history: MaxHistoryStore['entries'], lift: (typeof HISTORY_LIFTS)[number]) {
+  return history
+    .filter((entry) => typeof entry[`${lift}_kg`] === 'number' && Number.isFinite(entry[`${lift}_kg`]))
+    .map((entry) => ({ x: formatDateLabel(entry.date), y: entry[`${lift}_kg`] as number }))
+    .sort((a, b) => a.x.localeCompare(b.x))
 }
 
 export function MaxesView() {
@@ -127,6 +143,10 @@ export function MaxesView() {
 
   const targets = maxesState?.targets ?? null
   const history = maxesState?.history?.entries ?? []
+  const historySeries = useMemo(
+    () => HISTORY_LIFTS.map((lift) => ({ lift, points: liftHistorySeries(maxesState?.history?.entries ?? [], lift) })),
+    [maxesState],
+  )
   const bodyweightLatest = useMemo(() => {
     if (!program) return null
     const sessionWeights = [...program.sessions]
@@ -322,6 +342,24 @@ export function MaxesView() {
           </Muted>
         ) : null}
       </Card>
+
+      {historySeries.some((series) => series.points.length > 0) ? (
+        <Card testID="maxes-history-charts-card">
+          <CardTitle>{t('maxes.historyChart')}</CardTitle>
+          {historySeries.map((series) => series.points.length > 0 ? (
+            <NativeChart
+              key={series.lift}
+              type="line"
+              data={series.points}
+              color={HISTORY_LIFT_COLORS[series.lift]}
+              pointStyle="circle"
+              height={160}
+              title={t(`maxes.${series.lift}Chart` as StringKey)}
+              testID={`maxes-history-chart-${series.lift}`}
+            />
+          ) : null)}
+        </Card>
+      ) : null}
 
       <Card testID="maxes-history-card">
         <CardTitle>{t('maxes.history')}</CardTitle>

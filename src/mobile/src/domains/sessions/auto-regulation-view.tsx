@@ -1,7 +1,6 @@
 import type { Exercise, Session } from '@powerlifting/types'
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
@@ -77,7 +76,6 @@ export interface AutoRegulationViewProps {
 
 export function AutoRegulationView({ session, sessionIndex, exerciseIndex, onClose, onApply }: AutoRegulationViewProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const exercise = session.exercises[exerciseIndex]
   const [mode, setMode] = useState<AutoRegulationMode>('change_weight')
   const [toggles, setToggles] = useState<Record<string, boolean>>({})
@@ -129,7 +127,6 @@ export function AutoRegulationView({ session, sessionIndex, exerciseIndex, onClo
   }
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['90%']} onClose={onClose}>
         <View testID="auto-regulation-sheet">
           <View style={styles.sheetHeader}>
@@ -338,7 +335,6 @@ export function AutoRegulationView({ session, sessionIndex, exerciseIndex, onClo
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

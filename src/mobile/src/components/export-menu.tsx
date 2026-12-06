@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
@@ -33,7 +32,6 @@ export function ExportMenu({
   testID = 'export-menu',
 }: ExportMenuProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [sessionKey, setSessionKey] = useState(0)
   const [format, setFormat] = useState<ExportFormat>('xlsx')
   const [athlete, setAthlete] = useState<string | null>(athletePk ?? null)
@@ -77,7 +75,6 @@ export function ExportMenu({
   }, [busy, kind, format, athlete, blockKey, exportWindow, onOutcome])
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={visible ? 0 : -1} snapPoints={['70%']} onClose={close}>
         <View testID={testID} key={sessionKey}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
@@ -180,7 +177,6 @@ export function ExportMenu({
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

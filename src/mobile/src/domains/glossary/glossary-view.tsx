@@ -8,10 +8,11 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import type { GlossaryExercise } from '@powerlifting/types'
+import type { GlossaryExercise, MuscleGroup } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
 import { useEntry } from '@/domains/entry'
 import { useThemeColors } from '@/theme/colors'
+import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import {
   archiveExercise,
   deleteExercise,
@@ -31,6 +32,28 @@ import {
   needsFatigueEstimate,
   needsMuscleEstimate,
 } from './model'
+
+const MUSCLE_EMPHASIS_VALUES: Record<'primary' | 'secondary' | 'tertiary', number> = {
+  primary: 9,
+  secondary: 5,
+  tertiary: 2,
+}
+
+function collectMuscleCoverage(exercises: GlossaryExercise[]): Partial<Record<MuscleGroup, number>> {
+  const coverage: Partial<Record<MuscleGroup, number>> = {}
+  for (const exercise of exercises) {
+    for (const muscle of exercise.primary_muscles ?? []) {
+      coverage[muscle] = Math.max(coverage[muscle] ?? 0, MUSCLE_EMPHASIS_VALUES.primary)
+    }
+    for (const muscle of exercise.secondary_muscles ?? []) {
+      coverage[muscle] = Math.max(coverage[muscle] ?? 0, MUSCLE_EMPHASIS_VALUES.secondary)
+    }
+    for (const muscle of exercise.tertiary_muscles ?? []) {
+      coverage[muscle] = Math.max(coverage[muscle] ?? 0, MUSCLE_EMPHASIS_VALUES.tertiary)
+    }
+  }
+  return coverage
+}
 
 export function GlossaryView() {
   const colors = useThemeColors()
@@ -93,6 +116,12 @@ export function GlossaryView() {
     const filtered = showArchived ? rows : rows.filter((row) => !row.archived)
     return groupByCategory(filtered)
   }, [rows, showArchived])
+
+  const muscleCoverage = useMemo(
+    () => collectMuscleCoverage(showArchived ? rows : rows.filter((row) => !row.archived)),
+    [rows, showArchived],
+  )
+  const hasMuscleCoverage = Object.keys(muscleCoverage).length > 0
 
   const runEstimate = useCallback(async (
     kind: 'fatigue' | 'muscles' | 'e1rm',
@@ -323,6 +352,15 @@ export function GlossaryView() {
               </View>
             )
           }}
+          ListHeaderComponent={hasMuscleCoverage ? (
+            <MuscleWorkloadMap
+              setsPerWeek={muscleCoverage}
+              analysisWeeks={1}
+              title={t('glossary.muscleMapTitle')}
+              subtitle={t('glossary.muscleMapSubtitle')}
+              testID="glossary-muscle-map"
+            />
+          ) : undefined}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
           contentInsetAdjustmentBehavior="automatic"

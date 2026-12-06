@@ -2,7 +2,7 @@ import type { Exercise, ExerciseSetData, FailedSetReason, Session, SessionWellne
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter, Stack } from 'expo-router'
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { FieldGroup, Host, Row, Slider, Switch } from '@expo/ui'
+import { FieldGroup, Host, RNHostView, Row, Slider, Switch, Text as UIText } from '@expo/ui'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { ApiError } from '@/api/http'
@@ -78,6 +78,7 @@ interface WellnessCardProps {
 }
 
 function WellnessCard({ wellness, disabled, onToggle, onScoreChange }: WellnessCardProps) {
+  const colors = useThemeColors()
   return (
     <Host matchContents>
       <FieldGroup testID="session-wellness-card">
@@ -92,26 +93,26 @@ function WellnessCard({ wellness, disabled, onToggle, onScoreChange }: WellnessC
           {wellness
             ? WELLNESS_FIELDS.map(field => (
                 <Row key={field.key} spacing={10} alignment="center" testID={`session-wellness-row-${field.key}`}>
-                  <Text style={styles.wellnessLabel}>{t(field.labelKey)}</Text>
-                  <View style={styles.wellnessSlider}>
-                    <Slider
-                      value={wellness[field.key]}
-                      min={1}
-                      max={5}
-                      step={1}
-                      disabled={disabled}
-                      onValueChange={value => { onScoreChange(field.key, value) }}
-                      testID={`session-wellness-slider-${field.key}`}
-                    />
-                  </View>
-                  <Text style={[styles.wellnessValue, tabularNums]}>
-                    {`${wellness[field.key]}/5`}
-                  </Text>
+                  <UIText textStyle={{ fontSize: 13, color: colors.textSecondary }}>{t(field.labelKey)}</UIText>
+                  <Slider
+                    value={wellness[field.key]}
+                    min={1}
+                    max={5}
+                    step={1}
+                    disabled={disabled}
+                    onValueChange={value => { onScoreChange(field.key, value) }}
+                    testID={`session-wellness-slider-${field.key}`}
+                  />
+                  <RNHostView>
+                    <Text style={[styles.wellnessValue, tabularNums, { color: colors.textPrimary }]}>
+                      {`${wellness[field.key]}/5`}
+                    </Text>
+                  </RNHostView>
                 </Row>
               ))
             : null}
           {wellness ? null : (
-            <Text style={styles.wellnessNone}>{t('sessions.wellnessNone')}</Text>
+            <UIText textStyle={{ fontSize: 13, color: colors.textMuted }}>{t('sessions.wellnessNone')}</UIText>
           )}
         </FieldGroup.Section>
       </FieldGroup>
@@ -729,10 +730,7 @@ const styles = StyleSheet.create({
   },
   wellnessLabel: {
     fontSize: 13,
-  },
-  wellnessSlider: {
-    flex: 1,
-    minWidth: 120,
+    minWidth: 110,
   },
   wellnessValue: {
     fontSize: 14,

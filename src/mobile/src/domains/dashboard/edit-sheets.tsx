@@ -1,5 +1,5 @@
-import { BottomSheet, Button, Column, Host, Row } from '@expo/ui'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 
@@ -22,12 +22,11 @@ const LIFT_LABELS = {
 export function MaxesEditSheet({ open, onDismiss, drafts, onChange, onSave, saving, error }: MaxesEditSheetProps) {
   const colors = useThemeColors()
   return (
-    <Host>
-      <BottomSheet isPresented={open} onDismiss={onDismiss} testID="dashboard-maxes-sheet">
-        <Column spacing={14} style={styles.sheetColumn}>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} testID="dashboard-maxes-sheet">
+        <View style={[styles.sheetColumn, { gap: 14 }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('dashboard.targets')}</Text>
           {(['squat', 'bench', 'deadlift'] as const).map((lift) => (
-            <Column key={lift} spacing={6}>
+            <View key={lift} style={{ gap: 6 }}>
               <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t(LIFT_LABELS[lift])}</Text>
               <TextInput
                 accessibilityLabel={t(LIFT_LABELS[lift])}
@@ -39,24 +38,19 @@ export function MaxesEditSheet({ open, onDismiss, drafts, onChange, onSave, savi
                 placeholder="kg"
                 placeholderTextColor={colors.textMuted}
               />
-            </Column>
+            </View>
           ))}
           {error ? <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text> : null}
-          <Row spacing={8}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={styles.action}>
-              <Button variant="text" onPress={onDismiss} testID="dashboard-maxes-cancel">
-                <Text>{t('common.cancel')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="dashboard-maxes-cancel" onPress={onDismiss} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}><Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text></Pressable>
             </View>
             <View style={styles.action}>
-              <Button variant="filled" disabled={saving} onPress={onSave} testID="dashboard-maxes-save">
-                <Text>{saving ? t('common.saving') : t('common.save')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="dashboard-maxes-save" disabled={saving} onPress={onSave} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: saving ? 0.5 : pressed ? 0.8 : 1 }]}><Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{saving ? t('common.saving') : t('common.save')}</Text></Pressable>
             </View>
-          </Row>
-        </Column>
+          </View>
+        </View>
       </BottomSheet>
-    </Host>
   )
 }
 
@@ -73,9 +67,8 @@ export interface WeightEditSheetProps {
 export function WeightEditSheet({ open, onDismiss, draft, onChange, onSave, saving, error }: WeightEditSheetProps) {
   const colors = useThemeColors()
   return (
-    <Host>
-      <BottomSheet isPresented={open} onDismiss={onDismiss} testID="dashboard-weight-sheet">
-        <Column spacing={14} style={styles.sheetColumn}>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} testID="dashboard-weight-sheet">
+        <View style={[styles.sheetColumn, { gap: 14 }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('dashboard.bodyweight')}</Text>
           <TextInput
             accessibilityLabel={t('dashboard.bodyweight')}
@@ -88,21 +81,16 @@ export function WeightEditSheet({ open, onDismiss, draft, onChange, onSave, savi
             placeholderTextColor={colors.textMuted}
           />
           {error ? <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text> : null}
-          <Row spacing={8}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={styles.action}>
-              <Button variant="text" onPress={onDismiss} testID="dashboard-weight-cancel">
-                <Text>{t('common.cancel')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="dashboard-weight-cancel" onPress={onDismiss} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}><Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text></Pressable>
             </View>
             <View style={styles.action}>
-              <Button variant="filled" disabled={saving} onPress={onSave} testID="dashboard-weight-save">
-                <Text>{saving ? t('common.saving') : t('common.save')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="dashboard-weight-save" disabled={saving} onPress={onSave} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: saving ? 0.5 : pressed ? 0.8 : 1 }]}><Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{saving ? t('common.saving') : t('common.save')}</Text></Pressable>
             </View>
-          </Row>
-        </Column>
+          </View>
+        </View>
       </BottomSheet>
-    </Host>
   )
 }
 
@@ -160,11 +148,10 @@ export function MeasurementsEditSheet({
 }: MeasurementsEditSheetProps) {
   const colors = useThemeColors()
   return (
-    <Host>
-      <BottomSheet isPresented={open} onDismiss={onDismiss} testID="dashboard-measurements-sheet">
-        <Column spacing={14} style={styles.sheetColumn}>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} testID="dashboard-measurements-sheet">
+        <View style={[styles.sheetColumn, { gap: 14 }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('dashboard.anthropometrics')}</Text>
-          <Column spacing={6}>
+          <View style={{ gap: 6 }}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('dashboard.height')}</Text>
             <TextInput
               accessibilityLabel={t('dashboard.height')}
@@ -176,8 +163,8 @@ export function MeasurementsEditSheet({
               placeholder="cm"
               placeholderTextColor={colors.textMuted}
             />
-          </Column>
-          <Column spacing={6}>
+          </View>
+          <View style={{ gap: 6 }}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('dashboard.wingspan')}</Text>
             <TextInput
               accessibilityLabel={t('dashboard.wingspan')}
@@ -189,8 +176,8 @@ export function MeasurementsEditSheet({
               placeholder="cm"
               placeholderTextColor={colors.textMuted}
             />
-          </Column>
-          <Column spacing={6}>
+          </View>
+          <View style={{ gap: 6 }}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('dashboard.legLength')}</Text>
             <TextInput
               accessibilityLabel={t('dashboard.legLength')}
@@ -202,10 +189,10 @@ export function MeasurementsEditSheet({
               placeholder="cm"
               placeholderTextColor={colors.textMuted}
             />
-          </Column>
-          <Column spacing={6}>
+          </View>
+          <View style={{ gap: 6 }}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('dashboard.legLandmarkLabel')}</Text>
-            <Row spacing={8}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
               {LANDMARK_OPTIONS.map((option) => (
                 <Pressable
                   key={option}
@@ -223,9 +210,9 @@ export function MeasurementsEditSheet({
                   </Text>
                 </Pressable>
               ))}
-            </Row>
-          </Column>
-          <Column spacing={6}>
+            </View>
+          </View>
+          <View style={{ gap: 6 }}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('dashboard.bodyFatLabel')}</Text>
             <View style={styles.chipWrap}>
               {BODY_FAT_OPTIONS.map((option) => (
@@ -246,23 +233,18 @@ export function MeasurementsEditSheet({
                 </Pressable>
               ))}
             </View>
-          </Column>
+          </View>
           {error ? <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text> : null}
-          <Row spacing={8}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={styles.action}>
-              <Button variant="text" onPress={onDismiss} testID="dashboard-measurements-cancel">
-                <Text>{t('common.cancel')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="dashboard-measurements-cancel" onPress={onDismiss} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}><Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text></Pressable>
             </View>
             <View style={styles.action}>
-              <Button variant="filled" disabled={saving} onPress={onSave} testID="dashboard-measurements-save">
-                <Text>{saving ? t('common.saving') : t('common.save')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="dashboard-measurements-save" disabled={saving} onPress={onSave} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: saving ? 0.5 : pressed ? 0.8 : 1 }]}><Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{saving ? t('common.saving') : t('common.save')}</Text></Pressable>
             </View>
-          </Row>
-        </Column>
+          </View>
+        </View>
       </BottomSheet>
-    </Host>
   )
 }
 

@@ -6,9 +6,7 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
 } from 'react-native'
-import { Host } from '@expo/ui'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -34,7 +32,6 @@ function formatLb(kg: number): string {
 
 export function PercentRpeView({ visible, onClose, e1rmKg, reps, table = 'rts' }: PercentRpeViewProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [showLb, setShowLb] = useState(false)
   const [repsText, setRepsText] = useState(() => (reps != null ? String(reps) : ''))
 
@@ -55,7 +52,6 @@ export function PercentRpeView({ visible, onClose, e1rmKg, reps, table = 'rts' }
     showLb ? `${formatKg(kg)} kg · ${formatLb(kg)} lb` : `${formatKg(kg)} kg`
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet
         index={visible ? 0 : -1}
         snapPoints={['85%']}
@@ -214,7 +210,6 @@ export function PercentRpeView({ visible, onClose, e1rmKg, reps, table = 'rts' }
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

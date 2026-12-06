@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BottomSheet, Button, Column, Host, Row } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { Slider as CommunitySlider } from '@expo/ui/community/slider'
 import type { AndroidSymbol } from 'expo-symbols'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -234,24 +234,17 @@ export function RestTimerConfigurator({ open, onDismiss }: { open: boolean; onDi
   })
 
   return (
-    <Host>
-      <BottomSheet isPresented={open} onDismiss={onDismiss} testID="rest-timer-config-sheet">
-        <Column spacing={14} style={styles.sheetColumn}>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['60%']} onClose={onDismiss} testID="rest-timer-config-sheet">
+        <View style={[styles.sheetColumn, { gap: 14 }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('restTimer.dialogTitle')}</Text>
           <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.quickPresets')}</Text>
-          <Row spacing={8}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             {REST_PRESETS_SECONDS.map((seconds) => (
               <View key={seconds} style={styles.presetWrap}>
-                <Button
-                  variant={draftSeconds === seconds ? 'filled' : 'outlined'}
-                  onPress={() => setDraftSeconds(seconds)}
-                  testID={`rest-timer-preset-${seconds}`}
-                >
-                  <Text style={tabularNums}>{formatRestMs(seconds * 1000)}</Text>
-                </Button>
+                <Pressable accessibilityRole="button" testID={`rest-timer-preset-${seconds}`} onPress={() => setDraftSeconds(seconds)} style={({ pressed }) => [{ minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: draftSeconds === seconds ? colors.accent : colors.borderSubtle, backgroundColor: draftSeconds === seconds ? colors.accent : 'transparent', opacity: pressed ? 0.7 : 1 }]}><Text style={[tabularNums, { color: draftSeconds === seconds ? colors.onAccent : colors.textPrimary, fontWeight: '600' }]}>{formatRestMs(seconds * 1000)}</Text></Pressable>
               </View>
             ))}
-          </Row>
+          </View>
           <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.customDuration')}</Text>
           <Text style={[styles.sheetValue, { color: colors.textPrimary }, tabularNums]}>
             {formatRestMs(draftSeconds * 1000)}
@@ -266,28 +259,16 @@ export function RestTimerConfigurator({ open, onDismiss }: { open: boolean; onDi
             accessibilityLabel={t('restTimer.customDuration')}
             testID="rest-timer-duration-slider"
           />
-          <Row spacing={8}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={styles.sheetAction}>
-              <Button variant="text" onPress={onDismiss} testID="rest-timer-config-cancel">
-                <Text>{t('common.cancel')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="rest-timer-config-cancel" onPress={onDismiss} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}><Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text></Pressable>
             </View>
             <View style={styles.sheetAction}>
-              <Button
-                variant="filled"
-                onPress={() => {
-                  startRestTimer(draftSeconds)
-                  onDismiss()
-                }}
-                testID="rest-timer-config-confirm"
-              >
-                <Text>{t('restTimer.start')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID="rest-timer-config-confirm" onPress={() => { startRestTimer(draftSeconds); onDismiss() }} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 }]}><Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{t('restTimer.start')}</Text></Pressable>
             </View>
-          </Row>
-        </Column>
+          </View>
+        </View>
       </BottomSheet>
-    </Host>
   )
 }
 

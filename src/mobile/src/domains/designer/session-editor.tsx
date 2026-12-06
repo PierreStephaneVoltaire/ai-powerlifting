@@ -1,7 +1,6 @@
 import type { GlossaryExercise, Phase, PlannedExercise, Session } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -89,7 +88,6 @@ export function SessionEditorModal({
   remove,
 }: SessionEditorModalProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [date, setDate] = useState(() => editing?.date ?? weekDates(weekStart)[0] ?? formatIsoDate(new Date()))
   const [exercises, setExercises] = useState<PlannedDraft[]>(() => (editing?.planned_exercises ?? []).map(toDraft))
   const [glossary, setGlossary] = useState<GlossaryExercise[]>([])
@@ -180,7 +178,6 @@ export function SessionEditorModal({
   const inferredDay = isValidIsoDate(date) ? dayName(date) : ''
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['92%']} onClose={onClose}>
         <View testID="designer-session-editor" style={styles.sheet}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
@@ -410,7 +407,6 @@ export function SessionEditorModal({
           </View>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

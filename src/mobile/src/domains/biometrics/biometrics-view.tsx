@@ -14,14 +14,31 @@ import {
 import { Host, Picker } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { t } from '@/i18n/strings'
-import { tabularNums, useThemeColors } from '@/theme/colors'
+import { fatigueMid, liftDeadlift, liftSquat, tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
+import { NativeChart } from '@/ui/native-chart'
 import { addWeightEntry, fetchBiometricsProgram, fetchWeightLog, removeWeightEntry } from './api'
 import { currentBlockId, recordBlock } from './block-scope'
 import { updateDietNotes } from './diet-api'
 
 const PAGE_SIZE = 2
+
+type NutritionMetric = 'avg_daily_calories' | 'avg_protein_g' | 'avg_carb_g' | 'avg_fat_g' | 'avg_sleep_hours'
+
+const NUTRITION_SERIES: readonly NutritionMetric[] = [
+  'avg_daily_calories',
+  'avg_protein_g',
+  'avg_carb_g',
+  'avg_fat_g',
+  'avg_sleep_hours',
+]
+
+interface ChartPoint {
+  x: string
+  y: number
+  color: string
+}
 
 function todayString(): string {
   return new Date().toISOString().split('T')[0]
@@ -249,6 +266,36 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
     }
   }, [entryReadOnly])
 
+  const weightTrendData = useMemo(
+    () => [...weightLog]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((entry) => ({ x: entry.date, y: entry.kg })),
+    [weightLog],
+  )
+
+  const nutritionMetricColors = useMemo<Record<NutritionMetric, string>>(() => ({
+    avg_daily_calories: colors.accent,
+    avg_protein_g: colors.statusCompleted,
+    avg_carb_g: liftSquat,
+    avg_fat_g: fatigueMid,
+    avg_sleep_hours: liftDeadlift,
+  }), [colors])
+
+  const nutritionChartData = useMemo(() => {
+    const data: ChartPoint[] = []
+    for (const metric of NUTRITION_SERIES) {
+      const points = notes
+        .filter((note) => typeof note[metric] === 'number' && Number.isFinite(note[metric] as number))
+        .map((note) => ({ x: note.date, y: note[metric] as number }))
+        .sort((a, b) => a.x.localeCompare(b.x))
+      if (points.length < 2) continue
+      for (const point of points) {
+        data.push({ x: point.x, y: point.y, color: nutritionMetricColors[metric] })
+      }
+    }
+    return data
+  }, [notes, nutritionMetricColors])
+
   if (loading) {
     return (
       <View style={[styles.screen, styles.center, { backgroundColor: colors.bgBase }]}>
@@ -333,6 +380,18 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
               </Pressable>
             </View>
           ) : null}
+          {weightTrendData.length >= 2 ? (
+            <NativeChart
+              type="area"
+              data={weightTrendData}
+              height={160}
+              color={colors.accent}
+              title={t('biometrics.trendTitle')}
+              testID="biometrics-weight-chart"
+            />
+          ) : weightTrendData.length === 1 ? (
+            <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t('biometrics.noTrendData')}</Text>
+          ) : null}
           {weightLog.length === 0 ? (
             <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('biometrics.weightEmpty')}</Text>
           ) : (
@@ -359,6 +418,22 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
             </View>
           )}
         </View>
+
+        {nutritionChartData.length > 0 ? (
+          <View
+            testID="biometrics-nutrition-trend"
+            style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
+          >
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t('biometrics.nutritionTrendTitle')}</Text>
+            <NativeChart
+              type="line"
+              data={nutritionChartData}
+              height={160}
+              showLegend
+              testID="biometrics-nutrition-chart"
+            />
+          </View>
+        ) : null}
 
         {saveError ? (
           <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.destructive }]}>

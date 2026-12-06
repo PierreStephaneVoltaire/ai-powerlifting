@@ -1,7 +1,6 @@
 import type { TemplatePhase } from '@powerlifting/types'
 import { useState } from 'react'
-import { Alert, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Alert, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
@@ -63,7 +62,6 @@ export function TemplatePhasesEditor({
   disabled?: boolean
 }) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [form, setForm] = useState<PhaseForm | null>(null)
   const [editingIndex, setEditingIndex] = useState(-1)
 
@@ -164,7 +162,6 @@ export function TemplatePhasesEditor({
         ))
       )}
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
         <BottomSheet index={form != null ? 0 : -1} snapPoints={['85%']} onClose={close}>
           <View style={styles.modalSheet} testID="template-phase-modal">
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
@@ -234,7 +231,6 @@ export function TemplatePhasesEditor({
             ) : null}
           </View>
         </BottomSheet>
-      </Host>
     </View>
   )
 }

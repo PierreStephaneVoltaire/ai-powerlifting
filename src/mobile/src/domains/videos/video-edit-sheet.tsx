@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import type { VideoLibraryItem } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
@@ -28,7 +27,6 @@ interface VideoEditFormProps {
 
 function VideoEditForm({ item, onClose, onSaved, testID = 'video-edit-sheet' }: VideoEditFormProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [exerciseName, setExerciseName] = useState(item.video.exercise_name ?? '')
   const [setNumber, setSetNumber] = useState(item.video.set_number != null ? String(item.video.set_number) : '')
   const [notes, setNotes] = useState(item.video.notes ?? '')
@@ -66,7 +64,6 @@ function VideoEditForm({ item, onClose, onSaved, testID = 'video-edit-sheet' }: 
   }, [busy, item, exerciseName, setNumber, notes, onSaved, onClose])
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['80%']} onClose={close}>
         <View testID={testID}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
@@ -148,7 +145,6 @@ function VideoEditForm({ item, onClose, onSaved, testID = 'video-edit-sheet' }: 
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

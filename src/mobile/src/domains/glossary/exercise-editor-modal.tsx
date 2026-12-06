@@ -5,9 +5,7 @@ import {
   StyleSheet,
   Text,
   View,
-  useColorScheme,
 } from 'react-native'
-import { Host } from '@expo/ui'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import type { GlossaryExercise, MuscleGroup } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
@@ -33,7 +31,6 @@ export function ExerciseEditorModal({
   onSave,
 }: ExerciseEditorModalProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [name, setName] = useState(exercise?.name ?? '')
   const [category, setCategory] = useState(exercise?.category ?? '')
   const [equipment, setEquipment] = useState(exercise?.equipment ?? '')
@@ -126,7 +123,6 @@ export function ExerciseEditorModal({
 
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['92%']} onClose={onClose}>
         <View style={styles.sheet}>
           <View style={styles.sheetHeader}>
@@ -363,7 +359,6 @@ export function ExerciseEditorModal({
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

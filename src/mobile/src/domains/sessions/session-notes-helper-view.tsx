@@ -1,7 +1,6 @@
 import type { Session } from '@powerlifting/types'
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
@@ -39,7 +38,6 @@ export interface SessionNotesHelperViewProps {
 
 export function SessionNotesHelperView({ session, sessionIndex, currentNotes, onClose, onInsert }: SessionNotesHelperViewProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [answers, setAnswers] = useState<NotesHelperAnswers>({ ...emptyAnswers })
   const [draft, setDraft] = useState('')
   const [generating, setGenerating] = useState(false)
@@ -74,7 +72,6 @@ ${trimmed}` : trimmed)
   }
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['90%']} onClose={onClose}>
         <View testID="session-notes-helper-sheet">
           <View style={styles.sheetHeader}>
@@ -161,7 +158,6 @@ ${trimmed}` : trimmed)
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

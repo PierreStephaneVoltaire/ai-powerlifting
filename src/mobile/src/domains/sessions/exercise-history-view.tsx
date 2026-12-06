@@ -1,7 +1,6 @@
 import type { ExerciseHistoryEntry, ExercisePRRecord } from '@powerlifting/types'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -20,7 +19,6 @@ interface HistoryData {
 
 export function ExerciseHistoryView({ exerciseName, excludeSessionId, onClose }: ExerciseHistoryViewProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [data, setData] = useState<HistoryData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -50,7 +48,6 @@ export function ExerciseHistoryView({ exerciseName, excludeSessionId, onClose }:
   }, [exerciseName, excludeSessionId, reloadToken])
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['85%']} onClose={onClose}>
         <View testID="exercise-history-sheet">
           <View style={styles.sheetHeader}>
@@ -148,7 +145,6 @@ export function ExerciseHistoryView({ exerciseName, excludeSessionId, onClose }:
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

@@ -6,10 +6,8 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
 } from 'react-native'
 import { router } from 'expo-router'
-import { Host } from '@expo/ui'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -212,7 +210,6 @@ function PercentileScopeCard({
 
 export function RankingsView() {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [sexCode, setSexCode] = useState<'M' | 'F'>('M')
   const [categoriesState, setCategoriesState] = useState<CategoriesResponse | null>(null)
   const [categoriesError, setCategoriesError] = useState<string | null>(null)
@@ -563,7 +560,6 @@ export function RankingsView() {
         </Card>
       ) : null}
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
         <BottomSheet index={sheetOpen ? 0 : -1} snapPoints={['85%']} onClose={() => setSheetOpen(false)}>
           <View style={styles.sheet} testID="rankings-filter-sheet">
             <View style={styles.sheetHeader}>
@@ -634,7 +630,6 @@ export function RankingsView() {
             </ScrollView>
           </View>
         </BottomSheet>
-      </Host>
     </ScrollView>
   )
 }

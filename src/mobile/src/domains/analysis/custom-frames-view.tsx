@@ -11,6 +11,7 @@ import { router } from 'expo-router'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { NativeChart } from '@/ui/native-chart'
 import { DASH, formatDateLabel, formatMetricValue, formatNumber, titleCase } from './format'
 import { Badge, Body, Card, CardTitle, Chip, DataRow, LinkButton, Muted, Row } from './ui'
 import {
@@ -54,6 +55,31 @@ function defaultsMap(specs: ParameterSpec[]): Record<string, number> {
     out[spec.name] = spec.default
   }
   return out
+}
+
+function seriesLabel(point: { date?: string; x?: string; week?: string }, index: number): string {
+  return point.x ?? point.date ?? point.week ?? String(index)
+}
+
+function zoneThresholds(
+  zones: FrameSpec['zones'],
+  paramValues: Record<string, number>,
+  parameters: ParameterSpec[],
+): { value: number; label: string }[] {
+  const thresholds: { value: number; label: string }[] = []
+  for (const zone of zones) {
+    let value = typeof zone.max === 'number' ? zone.max : null
+    if (value == null && zone.max_param) {
+      if (zone.max_param in paramValues) {
+        value = paramValues[zone.max_param]
+      } else {
+        const spec = parameters.find((parameter) => parameter.name === zone.max_param)
+        if (spec) value = spec.default
+      }
+    }
+    if (value != null && Number.isFinite(value)) thresholds.push({ value, label: zone.label })
+  }
+  return thresholds
 }
 
 export function CustomFramesView() {
@@ -489,6 +515,35 @@ export function CustomFramesView() {
               ms: String(previewResult.execution_ms),
             })}
           </Muted>
+          {previewResult.series.length > 0 ? (
+            <NativeChart
+              type="line"
+              data={previewResult.series
+                .filter((point) => typeof point.value === 'number' && Number.isFinite(point.value))
+                .map((point, index) => ({ x: seriesLabel(point, index), y: point.value }))}
+              referenceLines={zoneThresholds(spec.zones, paramValues, parameters)
+                .map((threshold) => ({ value: threshold.value, color: colors.fatigueMid, dashed: true, label: threshold.label }))}
+              color={colors.accent}
+              height={200}
+              title={t('frames.previewChart')}
+              testID="frames-preview-chart"
+            />
+          ) : null}
+          {previewResult.sensitivity && previewResult.sensitivity.band.length > 0 ? (
+            <NativeChart
+              type="area"
+              data={previewResult.sensitivity.band
+                .filter((point) => Number.isFinite(point.lower) && Number.isFinite(point.upper))
+                .map((point, index) => ({
+                  x: seriesLabel(point, index),
+                  y: (point.lower + point.upper) / 2,
+                }))}
+              color={colors.liftBench}
+              height={160}
+              title={t('frames.backtestSensitivityChart')}
+              testID="frames-sensitivity-chart"
+            />
+          ) : null}
           <View style={styles.seriesList}>
             {previewResult.series.slice(-14).map((point, index) => (
               <View key={`${point.date ?? point.x ?? point.week ?? index}-${index}`} style={styles.seriesRow}>

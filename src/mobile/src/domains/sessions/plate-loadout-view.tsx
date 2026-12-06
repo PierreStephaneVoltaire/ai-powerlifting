@@ -6,9 +6,7 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
 } from 'react-native'
-import { Host } from '@expo/ui'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -31,7 +29,6 @@ function defaultBarText(unit: 'kg' | 'lb'): string {
 
 export function PlateLoadoutView({ visible, onClose, initialTargetKg }: PlateLoadoutViewProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [targetText, setTargetText] = useState(() => (initialTargetKg != null ? String(initialTargetKg) : ''))
   const [barText, setBarText] = useState('20')
   const [unit, setUnit] = useState<'kg' | 'lb'>('kg')
@@ -84,7 +81,6 @@ export function PlateLoadoutView({ visible, onClose, initialTargetKg }: PlateLoa
     unit === 'lb' ? String(kgToLb(kg)) : String(Math.round(kg * 10) / 10)
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet
         index={visible ? 0 : -1}
         snapPoints={['85%']}
@@ -239,7 +235,6 @@ export function PlateLoadoutView({ visible, onClose, initialTargetKg }: PlateLoa
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

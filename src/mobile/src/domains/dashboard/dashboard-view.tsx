@@ -687,7 +687,7 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           fallbackMaxes={maxes}
         />
 
-        <MuscleWorkloadSection entries={muscleWorkload} />
+        <MuscleWorkloadSection entries={muscleWorkload} analysisWeeks={analysisPayload?.muscle_volume?.weeks ?? 1} />
 
         <PhasesSection
           phases={blockPhases}

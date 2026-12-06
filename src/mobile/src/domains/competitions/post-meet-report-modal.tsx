@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import type {
   CompetitionAttempt,
@@ -65,7 +64,6 @@ export function PostMeetReportModal({
   onComplete,
 }: PostMeetReportModalProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const unit: DisplayUnit = competition.units ?? 'kg'
   const [bodyWeightText, setBodyWeightText] = useState(
     initialBodyWeightKg != null ? String(toDisplayUnit(initialBodyWeightKg, unit)) : '',
@@ -137,7 +135,6 @@ export function PostMeetReportModal({
   })()
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['92%']} onClose={onClose}>
         <View style={styles.sheet}>
           <View style={styles.sheetHeader}>
@@ -370,7 +367,6 @@ export function PostMeetReportModal({
           </ScrollView>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

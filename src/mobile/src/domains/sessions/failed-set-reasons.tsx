@@ -1,7 +1,6 @@
 import type { FailedSetReason } from '@powerlifting/types'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
@@ -27,7 +26,6 @@ export function FailedSetReasonsEditor({
   onCancel,
 }: FailedSetReasonsEditorProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [draft, setDraft] = useState<FailedSetReason[]>(initialReasons)
 
   const toggleReason = (reason: FailedSetReason) => {
@@ -43,7 +41,6 @@ export function FailedSetReasonsEditor({
   }
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <BottomSheet index={0} snapPoints={['60%']} onClose={onCancel}>
         <View style={styles.sheet}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
@@ -111,7 +108,6 @@ export function FailedSetReasonsEditor({
           </View>
         </View>
       </BottomSheet>
-    </Host>
   )
 }
 

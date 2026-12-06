@@ -5,8 +5,10 @@ import { tabularNums, useThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
 import { LiftPill } from '@/ui/lift-pill'
+import { NativeChart } from '@/ui/native-chart'
+import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import { formatSignedRate, formatWeight, type BigThreeLift } from './model'
-import type { AthleteGoal, Phase } from '@powerlifting/types'
+import type { AthleteGoal, MuscleGroup, Phase } from '@powerlifting/types'
 import type { WeeklyAnalysisPayload } from './api'
 
 export interface SectionHeaderProps {
@@ -78,6 +80,12 @@ export function BodyweightSection({ latestWeightKg, weightClassKg, entries, onEd
   const colors = useThemeColors()
   const classProgress = weightClassKg > 0 ? Math.min(100, (latestWeightKg / weightClassKg) * 100) : 0
   const recent = [...entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
+  const trendData = [...entries]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((entry) => ({ x: entry.date, y: entry.kg }))
+  const trendReference = weightClassKg > 0
+    ? [{ value: weightClassKg, dashed: true, label: t('dashboard.weightClass') }]
+    : undefined
   return (
     <SurfaceCard testID="dashboard-bodyweight">
       <SectionHeader title={t('dashboard.bodyweight')} onEdit={editable ? onEdit : undefined} />
@@ -93,6 +101,17 @@ export function BodyweightSection({ latestWeightKg, weightClassKg, entries, onEd
       <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]}>
         {`${Math.round(classProgress)}% ${t('dashboard.toClassLimit')}`}
       </Text>
+      {trendData.length >= 2 ? (
+        <NativeChart
+          type="area"
+          data={trendData}
+          height={160}
+          color={colors.accent}
+          referenceLines={trendReference}
+          title={t('dashboard.trendTitle')}
+          testID="dashboard-bodyweight-chart"
+        />
+      ) : null}
       {recent.length > 0 ? (
         <View style={styles.subBlock}>
           <Text style={[styles.subLabel, { color: colors.textSecondary }]}>{t('dashboard.recentEntries')}</Text>
@@ -255,16 +274,29 @@ export function LiftBreakdownSection({ payload, analysisFailed, fallbackMaxes }:
 
 export interface MuscleWorkloadSectionProps {
   entries: { name: string; sets: number }[]
+  analysisWeeks: number
 }
 
-export function MuscleWorkloadSection({ entries }: MuscleWorkloadSectionProps) {
+export function MuscleWorkloadSection({ entries, analysisWeeks }: MuscleWorkloadSectionProps) {
   const colors = useThemeColors()
   if (entries.length === 0) return null
   const maxSets = entries[0]?.sets ?? 1
+  const setsPerWeek = Object.fromEntries(
+    entries
+      .filter((entry) => Number.isFinite(entry.sets) && entry.sets >= 0)
+      .map((entry) => [entry.name, entry.sets]),
+  ) as Partial<Record<MuscleGroup, number>>
   return (
     <SurfaceCard testID="dashboard-muscle-workload">
       <SectionHeader title={t('dashboard.muscleWorkload')} />
-      {entries.map((entry) => (
+      <MuscleWorkloadMap
+        setsPerWeek={setsPerWeek}
+        analysisWeeks={analysisWeeks}
+        title={t('dashboard.muscleMapTitle')}
+        subtitle={t('dashboard.muscleMapSubtitle')}
+        testID="dashboard-muscle-map"
+      />
+      {entries.slice(0, 8).map((entry) => (
         <View key={entry.name} testID={`dashboard-muscle-${entry.name}`} style={styles.muscleRow}>
           <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>
             {entry.name.replace(/_/g, ' ')}

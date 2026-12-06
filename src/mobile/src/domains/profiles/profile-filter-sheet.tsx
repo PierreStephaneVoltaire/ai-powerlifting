@@ -13,7 +13,7 @@ import {
   Text,
 } from '@expo/ui'
 import { Platform, useColorScheme } from 'react-native'
-import { selectable, weight } from '@expo/ui/jetpack-compose/modifiers'
+import { selectableModifier, weightModifier } from './compose-modifiers'
 import type { UniversalStyle } from '@expo/ui'
 import { selectedTraits } from './selected-trait'
 import { t } from '@/i18n/strings'
@@ -72,8 +72,9 @@ interface ToggleRowProps {
 function ToggleRow({ label, testID, selected, onToggle }: ToggleRowProps) {
   const isAndroid = Platform.OS === 'android'
   const onPress = isAndroid ? undefined : onToggle
+  const androidSelectable = selectableModifier(selected, onToggle, 'checkbox')
   const modifiers = Platform.select({
-    android: [selectable(selected, onToggle, 'checkbox')],
+    android: androidSelectable ? [androidSelectable] : undefined,
     ios: selectedTraits(selected),
     default: undefined,
   })
@@ -128,6 +129,7 @@ export function ProfileFilterSheet({
   }
 
   const optionsKind = optionsLoading ? 'loading' : optionsError ? 'error' : 'ready'
+  const scrollWeight = weightModifier(1)
 
   return (
     <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
@@ -148,7 +150,7 @@ export function ProfileFilterSheet({
           <ScrollView
             testID='filter-options-scroll'
             style={Platform.OS === 'web' ? ({ flex: 1 } as UniversalStyle) : undefined}
-            modifiers={Platform.OS === 'android' ? [weight(1)] : undefined}
+            modifiers={scrollWeight ? [scrollWeight] : undefined}
           >
             <Column spacing={16} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
               <Column spacing={6}>

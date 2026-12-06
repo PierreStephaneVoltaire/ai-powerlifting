@@ -12,7 +12,8 @@ import {
   useColorScheme,
   View,
 } from 'react-native'
-import { BottomSheet, Button, Column, Host, Row } from '@expo/ui'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import { t, type StringKey } from '@/i18n/strings'
@@ -332,9 +333,8 @@ function DateSheet({
   const colors = useThemeColors()
   const pickerValue = isValidIsoDate(newDate) ? parseIsoDate(newDate) : parseIsoDate(isoToday())
   return (
-    <Host>
-      <BottomSheet isPresented={open} onDismiss={onClose} testID={`sessions-${confirmTestId}-sheet`}>
-        <Column spacing={14} style={styles.sheetColumn}>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['55%']} onClose={onClose} testID={`sessions-${confirmTestId}-sheet`}>
+        <View style={[styles.sheetColumn, { gap: 14 }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t(titleKey)}</Text>
           <Text style={[styles.sheetLabel, { color: colors.textMuted }]}>{t('sessions.addSessionDate')}</Text>
           <DateTimePicker
@@ -349,21 +349,20 @@ function DateSheet({
           {createError ? (
             <Text style={[styles.sheetError, { color: colors.destructive }]}>{createError}</Text>
           ) : null}
-          <Row spacing={8}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={styles.sheetAction}>
-              <Button variant="text" onPress={onClose} disabled={creating} testID={`sessions-${confirmTestId}-cancel`}>
-                <Text>{t('common.cancel')}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID={`sessions-${confirmTestId}-cancel`} disabled={creating} onPress={onClose} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}>
+                <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text>
+              </Pressable>
             </View>
             <View style={styles.sheetAction}>
-              <Button variant="filled" onPress={onConfirm} disabled={creating} testID={confirmTestId}>
-                <Text>{creating ? t('sessions.saving') : t(confirmLabelKey)}</Text>
-              </Button>
+              <Pressable accessibilityRole="button" testID={confirmTestId} disabled={creating} onPress={onConfirm} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: creating ? 0.5 : pressed ? 0.8 : 1 }]}>
+                <Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{creating ? t('sessions.saving') : t(confirmLabelKey)}</Text>
+              </Pressable>
             </View>
-          </Row>
-        </Column>
+          </View>
+        </View>
       </BottomSheet>
-    </Host>
   )
 }
 
@@ -627,25 +626,27 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           </Stack.Toolbar.Menu>
         ) : null}
       </Stack.Toolbar>
-      <ReadOnlyBanner />
-      <View style={styles.viewSwitcherWrap}>
-        <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-          <SegmentedControl
-            values={VIEW_OPTIONS}
-            selectedIndex={VIEW_OPTIONS.indexOf(view)}
-            onValueChange={value => setView(value as SessionsView)}
-            accessibilityLabel={t('sessions.viewLabel')}
-            testID="sessions-view-switcher"
-          />
-        </Host>
+      <View style={styles.headerBlock}>
+        <ReadOnlyBanner />
+        <View style={styles.viewSwitcherWrap}>
+          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+            <SegmentedControl
+              values={VIEW_OPTIONS}
+              selectedIndex={VIEW_OPTIONS.indexOf(view)}
+              onValueChange={value => setView(value as SessionsView)}
+              accessibilityLabel={t('sessions.viewLabel')}
+              testID="sessions-view-switcher"
+            />
+          </Host>
+        </View>
       </View>
 
       {sessions.length === 0 ? (
-        <SurfaceCard style={styles.card}>
+        <SurfaceCard style={[styles.card, styles.scrollHeaderInset]}>
           <Text style={{ color: colors.textSecondary, fontSize: 14 }}>{t('sessions.agendaEmpty')}</Text>
         </SurfaceCard>
       ) : view === 'Agenda' ? (
-        <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={[styles.list, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
           {Array.from(weeks.entries()).map(([week, weekSessions]) => (
             <View key={week} style={styles.weekGroup}>
               <Text style={[styles.weekHeading, { color: colors.textSecondary }, tabularNums]}>
@@ -665,7 +666,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           ))}
         </ScrollView>
       ) : view === 'Compact' ? (
-        <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={[styles.list, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
           {Array.from(weeks.entries()).map(([week, weekSessions]) => (
             <CompactWeekGroup
               key={week}
@@ -680,7 +681,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           ))}
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={styles.monthContainer} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={[styles.monthContainer, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
           <View style={styles.monthNav}>
             <Pressable
               accessibilityRole="button"
@@ -771,6 +772,12 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 20,
     paddingBottom: 48,
+  },
+  headerBlock: {
+    paddingTop: 104,
+  },
+  scrollHeaderInset: {
+    paddingTop: 88,
   },
   card: {
     margin: 16,
