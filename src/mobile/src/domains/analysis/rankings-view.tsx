@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
-  Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useColorScheme,
 } from 'react-native'
 import { router } from 'expo-router'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { DASH, formatNumber } from './format'
@@ -211,6 +212,7 @@ function PercentileScopeCard({
 
 export function RankingsView() {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [sexCode, setSexCode] = useState<'M' | 'F'>('M')
   const [categoriesState, setCategoriesState] = useState<CategoriesResponse | null>(null)
   const [categoriesError, setCategoriesError] = useState<string | null>(null)
@@ -561,15 +563,9 @@ export function RankingsView() {
         </Card>
       ) : null}
 
-      <Modal visible={sheetOpen} animationType="slide" transparent onRequestClose={() => setSheetOpen(false)}>
-        <View style={styles.backdrop}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('common.close')}
-            style={styles.backdropPress}
-            onPress={() => setSheetOpen(false)}
-          />
-          <View style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <BottomSheet index={sheetOpen ? 0 : -1} snapPoints={['85%']} onClose={() => setSheetOpen(false)}>
+          <View style={styles.sheet} testID="rankings-filter-sheet">
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('rankings.filters')}</Text>
               <LinkButton
@@ -637,8 +633,8 @@ export function RankingsView() {
               />
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+        </BottomSheet>
+      </Host>
     </ScrollView>
   )
 }
@@ -732,19 +728,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
     marginBottom: 4,
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    flex: 1,
-  },
   sheet: {
-    maxHeight: '80%',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 32,
     gap: 8,
   },
   sheetHeader: {

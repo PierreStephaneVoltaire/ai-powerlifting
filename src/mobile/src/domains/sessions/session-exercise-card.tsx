@@ -1,5 +1,6 @@
 import type { Exercise, ExerciseSetData, SetStatus } from '@powerlifting/types'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums, type ThemeColors } from '@/theme/colors'
@@ -60,6 +61,7 @@ export function SessionExerciseCard({
   onAutoRegulatePress,
 }: SessionExerciseCardProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const setData = normalizeSetData(exercise)
   const statuses = normalizeSetStatuses(exercise, sessionCompleted)
   const failedReasons = normalizeFailedSetReasons(exercise, statuses)
@@ -120,6 +122,7 @@ export function SessionExerciseCard({
         </Text>
       </View>
 
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       {setData.map((set, setIndex) => {
         const status = statuses[setIndex] ?? 'pending'
         const shownStatus = displaySetStatus(status, sessionCompleted)
@@ -219,6 +222,7 @@ export function SessionExerciseCard({
           </View>
         )
       })}
+      </Host>
 
       {statuses.some(status => status === 'failed') ? (
         <View style={styles.failedRow}>

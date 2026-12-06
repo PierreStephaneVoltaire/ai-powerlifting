@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { runExport, type RunExportOutcome } from '@/domains/exports/export-actions'
@@ -31,6 +33,7 @@ export function ExportMenu({
   testID = 'export-menu',
 }: ExportMenuProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [sessionKey, setSessionKey] = useState(0)
   const [format, setFormat] = useState<ExportFormat>('xlsx')
   const [athlete, setAthlete] = useState<string | null>(athletePk ?? null)
@@ -73,13 +76,10 @@ export function ExportMenu({
     }
   }, [busy, kind, format, athlete, blockKey, exportWindow, onOutcome])
 
-  if (!visible) return null
-
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={close}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} style={styles.backdropPress} onPress={close} />
-        <View style={[styles.sheet, { backgroundColor: colors.bgSurface }]} testID={testID} key={sessionKey}>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={visible ? 0 : -1} snapPoints={['70%']} onClose={close}>
+        <View testID={testID} key={sessionKey}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
             <View style={styles.header}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>{t('exports.title')}</Text>
@@ -179,25 +179,12 @@ export function ExportMenu({
             </Pressable>
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'flex-end',
-  },
-  backdropPress: {
-    flex: 1,
-  },
-  sheet: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    maxHeight: '70%',
-  },
   sheetBody: {
     padding: 16,
     gap: 12,

@@ -9,5 +9,6 @@ const config = getDefaultConfig(projectRoot)
 
 config.watchFolders = [projectRoot, typesRoot]
 config.resolver.nodeModulesPaths = [path.resolve(projectRoot, 'node_modules')]
+config.resolver.assetExts = [...config.resolver.assetExts, 'wasm']
 
 module.exports = config

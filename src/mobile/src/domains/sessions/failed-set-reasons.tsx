@@ -1,6 +1,8 @@
 import type { FailedSetReason } from '@powerlifting/types'
 import { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host } from '@expo/ui'
+import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import {
@@ -25,6 +27,7 @@ export function FailedSetReasonsEditor({
   onCancel,
 }: FailedSetReasonsEditorProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [draft, setDraft] = useState<FailedSetReason[]>(initialReasons)
 
   const toggleReason = (reason: FailedSetReason) => {
@@ -40,14 +43,9 @@ export function FailedSetReasonsEditor({
   }
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="fade"
-      onRequestClose={onCancel}
-    >
-      <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <BottomSheet index={0} snapPoints={['60%']} onClose={onCancel}>
+        <View style={styles.sheet}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {`${t('sessions.failureReasons.title')} ${setIndex + 1}`}
           </Text>
@@ -112,25 +110,15 @@ export function FailedSetReasonsEditor({
             </Pressable>
           </View>
         </View>
-      </View>
-    </Modal>
+      </BottomSheet>
+    </Host>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(9, 11, 16, 0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 18,
+  sheet: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
     gap: 12,
   },
   title: {

@@ -1,4 +1,5 @@
 import { ROLE_LABELS } from '@powerlifting/types'
+import { Host } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, useColorScheme, View, type TextStyle, type ViewStyle } from 'react-native'
@@ -188,6 +189,7 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
   ]
 
   const sectionSwitcher = (
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
     <SegmentedControl
       values={sectionTabs.map(tab => tab.label)}
       selectedIndex={sectionTabs.findIndex(tab => tab.value === section)}
@@ -199,6 +201,7 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
       }}
       testID='profile-sections'
     />
+    </Host>
   )
 
   return (
