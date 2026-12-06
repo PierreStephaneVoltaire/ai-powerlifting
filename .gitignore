@@ -58,3 +58,6 @@ app/src/agent/prompts/specialists/
 
 # Operator analytics snapshots
 fixtures/
+
+# Agent harness config (repo-wide)
+.claude/

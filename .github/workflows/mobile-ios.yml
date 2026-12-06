@@ -1,0 +1,276 @@
+name: Mobile iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      signing_mode:
+        description: Signing mode (unsigned for free sideloading, or adhoc with Apple Developer secrets)
+        type: choice
+        default: unsigned
+        options:
+          - unsigned
+          - adhoc
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MOBILE_APPLICATION_ID: training.nolift.mobile
+  EXPO_PUBLIC_API_ORIGIN: https://dev.nolift.training
+
+jobs:
+  ios-preview:
+    name: iOS preview IPA (${{ inputs.signing_mode || 'unsigned' }})
+    runs-on: macos-latest
+    env:
+      SIGNING_MODE: ${{ inputs.signing_mode || 'unsigned' }}
+      APPLE_DIST_CERT_P12_B64: ${{ secrets.APPLE_DIST_CERT_P12_B64 }}
+      APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+      APPLE_ADHOC_PROFILE_B64: ${{ secrets.APPLE_ADHOC_PROFILE_B64 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check Apple signing secrets (adhoc only)
+        if: env.SIGNING_MODE == 'adhoc'
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in APPLE_DIST_CERT_P12_B64 APPLE_DIST_CERT_PASSWORD APPLE_ADHOC_PROFILE_B64 APPLE_TEAM_ID; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::signing_mode=adhoc requires Apple Developer signing; missing secret(s): ${missing[*]}"
+            exit 1
+          fi
+          echo 'all Apple signing secrets are configured'
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: src/mobile/package-lock.json
+
+      - name: Install JS dependencies
+        working-directory: src/mobile
+        run: npm ci
+
+      - name: Import signing certificate and profile (adhoc only)
+        if: env.SIGNING_MODE == 'adhoc'
+        env:
+          KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/app-signing.keychain-db"
+          keychain_password="${KEYCHAIN_PASSWORD:-$(uuidgen)}"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security default-keychain -s "$keychain"
+
+          printf '%s' "$APPLE_DIST_CERT_P12_B64" | base64 -d > "$RUNNER_TEMP/dist-cert.p12"
+          security import "$RUNNER_TEMP/dist-cert.p12" -k "$keychain" -P "$APPLE_DIST_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/dist-cert.p12"
+
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          printf '%s' "$APPLE_ADHOC_PROFILE_B64" | base64 -d > "$RUNNER_TEMP/adhoc.mobileprovision"
+          cp "$RUNNER_TEMP/adhoc.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/"
+
+          profile_plist="$RUNNER_TEMP/profile.plist"
+          security cms -D -i "$RUNNER_TEMP/adhoc.mobileprovision" -o "$profile_plist"
+          profile_name=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$profile_plist")
+          profile_uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$profile_plist")
+          echo "MOBILE_PROFILE_NAME=$profile_name" >> "$GITHUB_ENV"
+          echo "MOBILE_PROFILE_UUID=$profile_uuid" >> "$GITHUB_ENV"
+          echo "imported ad-hoc profile: $profile_name"
+
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+
+      - name: Generate iOS project
+        working-directory: src/mobile
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods
+        working-directory: src/mobile/ios
+        run: pod install
+
+      - name: Resolve workspace and scheme
+        id: xcode
+        working-directory: src/mobile/ios
+        run: |
+          set -euo pipefail
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          if [ -z "$workspace" ]; then
+            echo '::error::no .xcworkspace produced by expo prebuild + pod install'
+            exit 1
+          fi
+          scheme=$(xcodebuild -list -workspace "$workspace" -json 2>/dev/null | python3 -c 'import json,sys; schemes=json.load(sys.stdin)["workspace"]["schemes"]; print(schemes[0] if schemes else "")')
+          if [ -z "$scheme" ]; then
+            echo '::error::could not resolve an Xcode scheme'
+            exit 1
+          fi
+          echo "workspace=$workspace" >> "$GITHUB_OUTPUT"
+          echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
+          echo "workspace=$workspace scheme=$scheme"
+
+      - name: Archive (unsigned)
+        if: env.SIGNING_MODE == 'unsigned'
+        working-directory: src/mobile/ios
+        env:
+          WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          SCHEME: ${{ steps.xcode.outputs.scheme }}
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/NoLift.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=''
+
+      - name: Package unsigned IPA
+        if: env.SIGNING_MODE == 'unsigned'
+        run: |
+          set -euo pipefail
+          APP_DIR="$(find "$RUNNER_TEMP/NoLift.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)"
+          if [ -z "${APP_DIR:-}" ]; then
+            echo '::error::no .app bundle produced in xcarchive'
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/unsigned-ipa" "$RUNNER_TEMP/export"
+          mkdir -p "$RUNNER_TEMP/unsigned-ipa/Payload" "$RUNNER_TEMP/export"
+          cp -R "$APP_DIR" "$RUNNER_TEMP/unsigned-ipa/Payload/"
+          (cd "$RUNNER_TEMP/unsigned-ipa" && zip -qr "$RUNNER_TEMP/export/NoLift-unsigned.ipa" Payload)
+
+      - name: Archive (ad-hoc)
+        if: env.SIGNING_MODE == 'adhoc'
+        working-directory: src/mobile/ios
+        env:
+          WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          SCHEME: ${{ steps.xcode.outputs.scheme }}
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/NoLift.xcarchive" \
+            archive \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY='Apple Distribution' \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            PROVISIONING_PROFILE_SPECIFIER="$MOBILE_PROFILE_NAME" \
+            OTHER_CODE_SIGN_FLAGS='--keychain '"$RUNNER_TEMP"'/app-signing.keychain-db'
+
+      - name: Export ad-hoc IPA
+        if: env.SIGNING_MODE == 'adhoc'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/export"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>release-testing</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>thinning</key>
+            <string>&lt;none&gt;</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${MOBILE_APPLICATION_ID}</key>
+              <string>${MOBILE_PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$RUNNER_TEMP/NoLift.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Verify IPA
+        run: |
+          set -euo pipefail
+          IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
+          if [ -z "${IPA:-}" ]; then
+            echo '::error::no .ipa produced'
+            exit 1
+          fi
+          echo "IPA=$IPA"
+
+          APP="$(unzip -l "$IPA" | grep -oE 'Payload/[^/]+\.app' | head -n 1)"
+          if [ -z "$APP" ]; then
+            echo '::error::IPA has no .app payload'
+            exit 1
+          fi
+
+          rm -rf "$RUNNER_TEMP/ipa-check"
+          mkdir -p "$RUNNER_TEMP/ipa-check"
+          unzip -q "$IPA" "$APP/Info.plist" -d "$RUNNER_TEMP/ipa-check"
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$RUNNER_TEMP/ipa-check/$APP/Info.plist")
+          if [ "$bundle_id" != "$MOBILE_APPLICATION_ID" ]; then
+            echo "::error::unexpected bundle identifier '$bundle_id' (expected '$MOBILE_APPLICATION_ID')"
+            exit 1
+          fi
+          echo "bundle identifier: $bundle_id"
+
+          if unzip -l "$IPA" | grep -qE 'Assets\.car|Frameworks/.*\.dylib'; then
+            echo 'native payload: present'
+          else
+            echo '::error::IPA is missing the native app payload'
+            exit 1
+          fi
+
+          if unzip -l "$IPA" | grep -q 'main.jsbundle'; then
+            echo 'embedded JS bundle: present'
+          else
+            echo '::error::IPA is missing the embedded JS bundle (main.jsbundle)'
+            exit 1
+          fi
+
+      - name: Publish artifact
+        run: |
+          set -euo pipefail
+          IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
+          NAME="nolift-preview-ios-${SIGNING_MODE}-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M).ipa"
+          cp "$IPA" "$RUNNER_TEMP/$NAME"
+          (cd "$RUNNER_TEMP" && shasum -a 256 "$NAME" > "$NAME.sha256")
+          git rev-parse HEAD > "$RUNNER_TEMP/SOURCE_REVISION"
+          {
+            echo "### Mobile preview IPA (${SIGNING_MODE})"
+            echo "- artifact: $NAME"
+            echo "- revision: $(git rev-parse HEAD)"
+            echo "- built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$RUNNER_TEMP/summary.md"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nolift-preview-ios
+          path: |
+            ${{ runner.temp }}/nolift-preview-ios-*.ipa
+            ${{ runner.temp }}/nolift-preview-ios-*.ipa.sha256
+            ${{ runner.temp }}/SOURCE_REVISION
+            ${{ runner.temp }}/summary.md
+          retention-days: 14
+          if-no-files-found: error

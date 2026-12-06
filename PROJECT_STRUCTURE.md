@@ -66,6 +66,30 @@ powerlifting-app/
 │   ├── package.json
 │   ├── tsconfig.json
 │   └── index.ts             Program, Session, Exercise, Competition, Glossary, …
+├── src/mobile/                Expo SDK 58 + expo-router Android app (training.nolift.mobile)
+│   ├── package.json         Expo Router entry; deps pinned to SDK 58
+│   ├── tsconfig.json        strict; @/* → ./src/*, @/assets/* → ./assets/*
+│   ├── eslint.config.js     expo lint + no-restricted-imports domain guardrails
+│   ├── app.json, plugins.cjs  config + CI signing plugin (no-op without signing env)
+│   └── src/
+│       ├── app/             expo-router routes only — the composition root
+│       │   ├── (app)/       gated tabs: (dashboard), (log), (analysis), (sessions), (more)
+│       │   └── (public)/    landing, login, about, profiles
+│       ├── domains/         one folder per domain, owning its whole vertical slice
+│       │   ├── about/       about-content.ts, about-view.tsx
+│       │   ├── auth/        session.tsx (SessionProvider/useSession), login-view.tsx, index.ts barrel
+│       │   ├── biometrics/  biometrics-view.tsx
+│       │   ├── landing/     landing-view.tsx
+│       │   ├── more/        more-view.tsx
+│       │   ├── profiles/    profile-card, profile-filter-sheet, profile-search-view,
+│       │   │                public-profile-view, search-state.ts, profiles.ts (API client)
+│       │   ├── sessions/    session-detail-view.tsx
+│       │   └── templates/   template-detail-view.tsx, template-edit-view.tsx
+│       ├── components/      cross-domain app-shell UI (access-gate family)
+│       ├── api/             transport only: env.ts, http.ts, media.ts
+│       ├── lib/             route-params.ts
+│       ├── i18n/            strings.ts
+│       └── theme/           colors.ts
 ├── src/services/
 │   ├── <domain>/             One package per Python domain: operation handlers, domain helpers, tests/
 │   ├── runtime/              Shared Python runtime, stores, scoping, prompts, permissions.json, tests/

@@ -26,7 +26,8 @@ on:
       - "scripts/verify_network_canary.py"
       - "scripts/test_verify_*.py"
       - "scripts/test_keda_scaling.py"
-      - ".github/workflows/**"
+      - ".github/workflows/build-images.yml"
+      - ".github/workflows/pull-requests.yml"
       - ".github/image-filters.yml"
       - "!**/*.md"
 

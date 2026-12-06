@@ -1,0 +1,313 @@
+name: Mobile APK
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+      - master
+      - mobile-app-buildout
+    paths:
+      - 'src/mobile/**'
+      - 'src/dependencies/types/**'
+      - '.github/workflows/mobile-apk.yml'
+      - '.github/image-filters.yml'
+      - '!**/*.md'
+  pull_request:
+    paths:
+      - 'src/mobile/**'
+      - 'src/dependencies/types/**'
+      - '.github/workflows/mobile-apk.yml'
+      - '.github/image-filters.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MOBILE_APPLICATION_ID: training.nolift.mobile
+  EXPO_PUBLIC_API_ORIGIN: https://dev.nolift.training
+
+jobs:
+  checks:
+    name: Mobile checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            src/mobile/package-lock.json
+            src/package-lock.json
+
+      - name: Install
+        working-directory: src/mobile
+        run: npm ci
+
+      - name: Install workspace dependencies (route tests)
+        working-directory: src
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: src/mobile
+        run: npm run typecheck
+
+      - name: Expo dependency check
+        working-directory: src/mobile
+        run: npx expo install --check
+
+      - name: Expo doctor
+        working-directory: src/mobile
+        run: npx expo-doctor
+
+      - name: Generate Android project
+        working-directory: src/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Route permission tests
+        working-directory: src/frontend
+        run: node --import tsx --test src/auth/routes.test.ts
+
+      - name: Build release bundle (unsigned)
+        working-directory: src/mobile
+        run: npx expo export --platform android
+        env:
+          EXPO_PUBLIC_API_ORIGIN: ${{ env.EXPO_PUBLIC_API_ORIGIN }}
+
+      - name: Check APK artifact contract
+        working-directory: src/mobile
+        run: |
+          set -euo pipefail
+          grep -q "applicationId '${MOBILE_APPLICATION_ID}'" android/app/build.gradle
+          grep -q 'versionCode 1' android/app/build.gradle
+          test -x android/gradlew
+          test -f dist/metadata.json
+
+  apk:
+    name: Signed preview APK
+    needs: checks
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    env:
+      MOBILE_RELEASE_STORE_PASSWORD: ${{ secrets.MOBILE_RELEASE_STORE_PASSWORD }}
+      MOBILE_RELEASE_KEY_ALIAS: ${{ secrets.MOBILE_RELEASE_KEY_ALIAS }}
+      MOBILE_RELEASE_KEY_PASSWORD: ${{ secrets.MOBILE_RELEASE_KEY_PASSWORD }}
+      MOBILE_RELEASE_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: src/mobile/package-lock.json
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install
+        working-directory: src/mobile
+        run: npm ci
+
+      - name: Check signing secrets
+        id: signing
+        env:
+          MOBILE_RELEASE_KEYSTORE_B64: ${{ secrets.MOBILE_RELEASE_KEYSTORE_B64 }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in MOBILE_RELEASE_KEYSTORE_B64 MOBILE_RELEASE_STORE_PASSWORD MOBILE_RELEASE_KEY_ALIAS MOBILE_RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo 'signing_ready=true' >> "$GITHUB_OUTPUT"
+            echo 'all signing secrets are configured'
+            exit 0
+          fi
+          joined="${missing[*]}"
+          if [ "$EVENT_NAME" = 'workflow_dispatch' ]; then
+            echo "::error::workflow_dispatch requires release signing; missing secret(s): ${joined}"
+            exit 1
+          fi
+          echo "signing_ready=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::signed preview APK skipped on push; missing secret(s): ${joined}. Configure them or use workflow_dispatch to build a signed APK."
+
+      - name: Decode signing keystore
+        if: steps.signing.outputs.signing_ready == 'true'
+        env:
+          MOBILE_RELEASE_KEYSTORE_B64: ${{ secrets.MOBILE_RELEASE_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$MOBILE_RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mobile-release.jks"
+          chmod 600 "$RUNNER_TEMP/mobile-release.jks"
+
+      - name: Generate Android project (signed)
+        if: steps.signing.outputs.signing_ready == 'true'
+        working-directory: src/mobile
+        env:
+          MOBILE_RELEASE_STORE_FILE: ${{ runner.temp }}/mobile-release.jks
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Assemble release APK
+        if: steps.signing.outputs.signing_ready == 'true'
+        working-directory: src/mobile/android
+        env:
+          MOBILE_RELEASE_STORE_FILE: ${{ runner.temp }}/mobile-release.jks
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Verify release APK
+        if: steps.signing.outputs.signing_ready == 'true'
+        working-directory: src/mobile
+        env:
+          MOBILE_RELEASE_STORE_PASSWORD: ${{ secrets.MOBILE_RELEASE_STORE_PASSWORD }}
+          MOBILE_RELEASE_KEY_ALIAS: ${{ secrets.MOBILE_RELEASE_KEY_ALIAS }}
+          MOBILE_RELEASE_KEY_PASSWORD: ${{ secrets.MOBILE_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APK="$(find android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          if [ -z "${APK:-}" ]; then
+            echo '::error::no release APK produced'
+            exit 1
+          fi
+          echo "APK=$APK"
+
+          if unzip -Z1 "$APK" | grep -Fx 'assets/index.android.bundle' >/dev/null; then
+            echo 'embedded JS bundle: present'
+          else
+            echo '::error::release APK is missing the embedded JS bundle (assets/index.android.bundle)'
+            exit 1
+          fi
+
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/certs.txt"
+          cat "$RUNNER_TEMP/certs.txt"
+          SIGNER_SHA256="$(grep -i 'SHA-256 digest:' "$RUNNER_TEMP/certs.txt" | head -n 1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]' || true)"
+          DEBUG_SHA256="$(keytool -list -v -keystore android/app/debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -iE 'SHA-?256:' | head -n 1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]' || true)"
+          if [ -n "$DEBUG_SHA256" ] && [ "$SIGNER_SHA256" = "$DEBUG_SHA256" ]; then
+            echo '::error::APK is signed with the Android debug key; release signing did not apply'
+            exit 1
+          fi
+          if [ -z "$SIGNER_SHA256" ]; then
+            echo '::error::could not read the APK signer certificate'
+            exit 1
+          fi
+          echo "release signer SHA-256: $SIGNER_SHA256"
+
+          BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='${MOBILE_APPLICATION_ID}'" >/dev/null || { echo '::error::unexpected application ID'; exit 1; }
+          printf '%s\n' "$BADGING" | grep -F "native-code:" >/dev/null || { echo '::error::APK has no native ABI'; exit 1; }
+          printf '%s\n' "$BADGING" | grep -E "native-code:.*(arm64-v8a|armeabi-v7a|x86_64|x86)" || { echo '::error::APK has no supported emulator ABI'; exit 1; }
+          printf '%s\n' "$BADGING" | grep -F "versionCode" >/dev/null || { echo '::error::APK missing versionCode'; exit 1; }
+
+      - name: Publish artifact
+        if: steps.signing.outputs.signing_ready == 'true'
+        working-directory: src/mobile
+        run: |
+          set -euo pipefail
+          APK="$(find android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          if [ -z "${APK:-}" ]; then
+            echo '::error::no release APK produced'
+            exit 1
+          fi
+          NAME="nolift-preview-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M).apk"
+          cp "$APK" "$RUNNER_TEMP/$NAME"
+          (cd "$RUNNER_TEMP" && sha256sum "$NAME" > "$NAME.sha256")
+          git rev-parse HEAD > "$RUNNER_TEMP/SOURCE_REVISION"
+          {
+            echo '### Mobile preview APK'
+            echo "- artifact: $NAME"
+            echo "- revision: $(git rev-parse HEAD)"
+            echo "- built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$RUNNER_TEMP/summary.md"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.signing.outputs.signing_ready == 'true'
+        with:
+          name: nolift-preview-apk
+          path: |
+            ${{ runner.temp }}/nolift-preview-*.apk
+            ${{ runner.temp }}/nolift-preview-*.apk.sha256
+            ${{ runner.temp }}/SOURCE_REVISION
+            ${{ runner.temp }}/summary.md
+          retention-days: 14
+          if-no-files-found: error
+
+  emulator-smoke:
+    name: Emulator smoke (dispatch)
+    needs: apk
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: src/mobile/package-lock.json
+
+      - uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        with:
+          name: nolift-preview-apk
+          path: artifact
+
+      - name: Install and launch on emulator
+        run: |
+          set -euo pipefail
+          if [ ! -e /dev/kvm ]; then
+            echo '::error::/dev/kvm is not available on this runner; the emulator cannot start'
+            exit 1
+          fi
+
+          APK="$(find artifact -name '*.apk' -print -quit)"
+          if [ -z "${APK:-}" ]; then
+            echo '::error::no APK artifact downloaded'
+            exit 1
+          fi
+
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'platform-tools' \
+            'emulator' \
+            'system-images;android-34;google_apis;x86_64'
+
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name ci_test \
+            --package 'system-images;android-34;google_apis;x86_64' \
+            --device 'pixel_6'
+
+          "$ANDROID_HOME/emulator/emulator" -avd ci_test \
+            -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim \
+            > /tmp/emulator.log 2>&1 &
+
+          timeout 600 bash -c 'while [ -z "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" ]; do sleep 5; done'
+          adb wait-for-device
+
+          adb install -r "$APK"
+          adb shell am start -n "${MOBILE_APPLICATION_ID}/${MOBILE_APPLICATION_ID}.MainActivity"
+          sleep 20
+
+          PID="$(adb shell pidof "$MOBILE_APPLICATION_ID" | tr -d '\r')"
+          if [ -z "$PID" ]; then
+            echo '::error::app process is not running after launch'
+            cat /tmp/emulator.log
+            exit 1
+          fi
+          echo "app running with pid $PID"
+
+          adb shell dumpsys activity activities | grep -q "$MOBILE_APPLICATION_ID" || { echo '::error::public route did not come to foreground'; exit 1; }
+          echo 'emulator smoke passed: app launched and the public route reached the foreground'

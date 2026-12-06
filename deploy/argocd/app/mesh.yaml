@@ -1414,6 +1414,28 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
+  name: powerlifting-app-backend-native-edge-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-powerlifting
+    to:
+    - operation:
+        ports:
+        - '3006'
+  selector:
+    matchLabels:
+      app: powerlifting-app-backend
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
   name: powerlifting-app-frontend-edge-only
   namespace: powerlifting
   annotations:
