@@ -120,23 +120,34 @@ jobs:
         working-directory: src/mobile
         run: npm ci
 
-      - name: Verify signing secrets are configured
+      - name: Check signing secrets
+        id: signing
         env:
           MOBILE_RELEASE_KEYSTORE_B64: ${{ secrets.MOBILE_RELEASE_KEYSTORE_B64 }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ -z "${MOBILE_RELEASE_KEYSTORE_B64:-}" ]; then
-            echo '::error::MOBILE_RELEASE_KEYSTORE_B64 is not configured; refusing to publish a debug-signed APK'
-            exit 1
-          fi
-          for name in MOBILE_RELEASE_STORE_PASSWORD MOBILE_RELEASE_KEY_ALIAS MOBILE_RELEASE_KEY_PASSWORD; do
+          missing=()
+          for name in MOBILE_RELEASE_KEYSTORE_B64 MOBILE_RELEASE_STORE_PASSWORD MOBILE_RELEASE_KEY_ALIAS MOBILE_RELEASE_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then
-              echo "::error::${name} is not configured; refusing to publish a debug-signed APK"
-              exit 1
+              missing+=("$name")
             fi
           done
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo 'signing_ready=true' >> "$GITHUB_OUTPUT"
+            echo 'all signing secrets are configured'
+            exit 0
+          fi
+          joined="${missing[*]}"
+          if [ "$EVENT_NAME" = 'workflow_dispatch' ]; then
+            echo "::error::workflow_dispatch requires release signing; missing secret(s): ${joined}"
+            exit 1
+          fi
+          echo "signing_ready=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::signed preview APK skipped on push; missing secret(s): ${joined}. Configure them or use workflow_dispatch to build a signed APK."
 
       - name: Decode signing keystore
+        if: steps.signing.outputs.signing_ready == 'true'
         env:
           MOBILE_RELEASE_KEYSTORE_B64: ${{ secrets.MOBILE_RELEASE_KEYSTORE_B64 }}
         run: |
@@ -146,18 +157,21 @@ jobs:
           chmod 600 "$RUNNER_TEMP/mobile-release.jks"
 
       - name: Generate Android project (signed)
+        if: steps.signing.outputs.signing_ready == 'true'
         working-directory: src/mobile
         env:
           MOBILE_RELEASE_STORE_FILE: ${{ runner.temp }}/mobile-release.jks
         run: npx expo prebuild --platform android --no-install
 
       - name: Assemble release APK
+        if: steps.signing.outputs.signing_ready == 'true'
         working-directory: src/mobile/android
         env:
           MOBILE_RELEASE_STORE_FILE: ${{ runner.temp }}/mobile-release.jks
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Verify release APK
+        if: steps.signing.outputs.signing_ready == 'true'
         working-directory: src/mobile
         env:
           MOBILE_RELEASE_STORE_PASSWORD: ${{ secrets.MOBILE_RELEASE_STORE_PASSWORD }}
@@ -201,6 +215,7 @@ jobs:
           echo "$BADGING" | grep -q "versionCode" || { echo '::error::APK missing versionCode'; exit 1; }
 
       - name: Publish artifact
+        if: steps.signing.outputs.signing_ready == 'true'
         working-directory: src/mobile
         run: |
           set -euo pipefail
@@ -221,6 +236,7 @@ jobs:
           } > "$RUNNER_TEMP/summary.md"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.signing.outputs.signing_ready == 'true'
         with:
           name: nolift-preview-apk
           path: |
