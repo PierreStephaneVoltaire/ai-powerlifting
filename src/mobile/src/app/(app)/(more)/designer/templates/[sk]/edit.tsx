@@ -1,5 +1,5 @@
 import { AccessGate } from '@/components/access-gate'
-import { TemplateEditView } from '@/views/template-edit-view'
+import { TemplateEditView } from '@/domains/templates/template-edit-view'
 
 export default function TemplateEditScreen() {
   return (

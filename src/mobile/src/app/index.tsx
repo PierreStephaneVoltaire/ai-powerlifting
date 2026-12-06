@@ -1,5 +1,5 @@
 import { Redirect } from 'expo-router'
-import { LandingView } from '@/views/landing-view'
+import { LandingView } from '@/domains/landing/landing-view'
 import { useSession } from '@/domains/auth/session'
 
 export default function Index() {

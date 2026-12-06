@@ -1,4 +1,4 @@
-import { AboutView } from '@/views/about-view'
+import { AboutView } from '@/domains/about/about-view'
 
 export default function AboutRoute() {
   return <AboutView />
