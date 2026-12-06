@@ -1,0 +1,256 @@
+import type {
+  Exercise,
+  ExerciseHistoryEntry,
+  ExercisePRRecord,
+  ExerciseSetData,
+  FailedSetReason,
+  Program,
+  Session,
+  SetStatus,
+} from '@powerlifting/types'
+import { nativeFetch } from '@/domains/auth'
+
+export interface SessionMutationResult {
+  success: boolean
+  session: Session
+}
+
+export async function fetchProgram(signal?: AbortSignal): Promise<Program> {
+  return nativeFetch<Program>('/programs/current', { signal })
+}
+
+export async function fetchSession(
+  date: string,
+  index: number,
+  sessionId?: string,
+  signal?: AbortSignal,
+): Promise<Session> {
+  const path = sessionId
+    ? `/sessions/current/${encodeURIComponent(date)}?session=${encodeURIComponent(sessionId)}`
+    : `/sessions/current/${encodeURIComponent(date)}/${index}`
+  return nativeFetch<Session>(path, { signal })
+}
+
+export async function replaceSession(
+  date: string,
+  index: number,
+  session: Session,
+  signal?: AbortSignal,
+): Promise<SessionMutationResult> {
+  return nativeFetch<SessionMutationResult>(`/sessions/current/${encodeURIComponent(date)}/${index}`, {
+    method: 'PUT',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(session),
+  })
+}
+
+export async function fetchExerciseHistory(
+  exercise: string,
+  excludeSessionId?: string,
+  signal?: AbortSignal,
+): Promise<ExerciseHistoryEntry[]> {
+  const query = new URLSearchParams({ exercise })
+  if (excludeSessionId) query.set('excludeSessionId', excludeSessionId)
+  const result = await nativeFetch<{ entries: ExerciseHistoryEntry[] }>(
+    `/sessions/current/exercise-history?${query.toString()}`,
+    { signal },
+  )
+  return result.entries ?? []
+}
+
+export async function fetchExercisePRs(
+  exercise: string,
+  signal?: AbortSignal,
+): Promise<ExercisePRRecord[]> {
+  const query = new URLSearchParams({ exercise })
+  const result = await nativeFetch<{ records: ExercisePRRecord[] }>(
+    `/sessions/current/exercise-prs?${query.toString()}`,
+    { signal },
+  )
+  return result.records ?? []
+}
+
+export function sessionIndexForRoute(
+  sessions: Pick<Session, 'id' | 'date'>[],
+  date: string,
+  index?: string,
+  id?: string | null,
+): number {
+  if (id) return sessions.findIndex((session) => session.id === id)
+  if (index !== undefined) {
+    if (!/^\d+$/.test(index)) return -1
+    const parsed = Number(index)
+    return sessions[parsed]?.date === date ? parsed : -1
+  }
+  const matches = sessions.flatMap((session, position) => (session.date === date ? [position] : []))
+  return matches.length === 1 ? matches[0] : -1
+}
+
+export function sessionRoute(session: Pick<Session, 'id' | 'date'>, index: number): string {
+  const path = `/session/${encodeURIComponent(session.date)}`
+  if (session.id) return `${path}?session=${encodeURIComponent(session.id)}`
+  return index >= 0 ? `${path}/${index}` : path
+}
+
+export function normalizeSetStatuses(exercise: Exercise, sessionCompleted = false): SetStatus[] {
+  const setCount = Math.max(0, Math.round(Number(exercise.sets) || 0))
+  const fallbackStatus: SetStatus = sessionCompleted ? 'completed' : 'pending'
+  const source = Array.isArray(exercise.set_statuses)
+    ? exercise.set_statuses
+    : Array.from({ length: setCount }, () => fallbackStatus)
+  const normalized = source.slice(0, setCount).map((status) =>
+    status === 'completed' || status === 'failed' || status === 'skipped' || status === 'pending'
+      ? status
+      : fallbackStatus,
+  )
+  while (normalized.length < setCount) normalized.push(fallbackStatus)
+  return normalized
+}
+
+export function normalizeFailedSetReasons(
+  exercise: Exercise,
+  statuses = normalizeSetStatuses(exercise),
+): FailedSetReason[][] {
+  const source = Array.isArray(exercise.failed_set_reasons) ? exercise.failed_set_reasons : []
+  return statuses.map((status, setIndex) => {
+    if (status !== 'failed') return []
+    const rawReasons = Array.isArray(source[setIndex]) ? source[setIndex] : []
+    const reasons: FailedSetReason[] = []
+    for (const rawReason of rawReasons) {
+      if (
+        typeof rawReason === 'string' &&
+        FAILED_SET_REASON_VALUES.has(rawReason as FailedSetReason) &&
+        !reasons.includes(rawReason as FailedSetReason)
+      ) {
+        reasons.push(rawReason as FailedSetReason)
+      }
+    }
+    return reasons
+  })
+}
+
+const FAILED_SET_REASON_VALUES = new Set<FailedSetReason>([
+  'strength_failure',
+  'technical_failure',
+  'command_failure',
+  'grip',
+  'depth',
+  'pause',
+  'lockout',
+  'balance',
+  'pain',
+  'fatigue',
+  'misload_bad_attempt_selection',
+])
+
+export function normalizeSetData(exercise: Exercise): ExerciseSetData[] {
+  const setCount = Math.max(0, Math.round(Number(exercise.sets) || 0))
+  const source = Array.isArray(exercise.sets_data) ? exercise.sets_data : []
+  const out: ExerciseSetData[] = []
+  for (let index = 0; index < setCount; index += 1) {
+    const set = source[index]
+    out.push({
+      reps: set?.reps ?? exercise.reps ?? null,
+      kg: set?.kg ?? exercise.kg ?? null,
+      rpe: set?.rpe ?? exercise.rpe ?? null,
+    })
+  }
+  return out
+}
+
+let exerciseIdCounter = 0
+
+function nextExerciseId(): string {
+  exerciseIdCounter += 1
+  return `ex-${Date.now()}-${exerciseIdCounter}`
+}
+
+export function editableSession(session: Session): Session {
+  const clone = JSON.parse(JSON.stringify(session)) as Session
+  if (!clone.completed && clone.exercises.length === 0 && (clone.planned_exercises?.length ?? 0) > 0) {
+    clone.exercises = clone.planned_exercises!.map((planned) => {
+      const plan = planned.set_plan?.length ? planned.set_plan : null
+      const setCount = plan ? plan.length : planned.sets
+      const first = plan?.[0]
+      return {
+        name: planned.name,
+        sets: setCount,
+        kg: first ? (first.kg ?? null) : planned.kg,
+        load_source: planned.load_source,
+        rep_mode: planned.rep_mode,
+        rep_unit: planned.rep_unit ?? (planned.duration_minutes != null ? 'minutes' : undefined),
+        reps: first
+          ? (first.reps ?? planned.reps ?? planned.duration_minutes ?? null)
+          : (planned.reps ?? planned.duration_minutes ?? null),
+        ...(plan
+          ? {
+              sets_data: plan.map((set) => ({
+                reps: set.reps ?? planned.reps ?? planned.duration_minutes ?? null,
+                kg: set.kg ?? null,
+                rpe: null,
+              })),
+            }
+          : {}),
+        glossary_id: planned.glossary_id,
+        rpe_target: planned.rpe_target,
+        notes: planned.notes ?? '',
+        set_statuses: Array(setCount).fill('pending'),
+        failed_set_reasons: Array.from({ length: setCount }, () => [] as FailedSetReason[]),
+      }
+    })
+  }
+  clone.exercises = clone.exercises.map((exercise) => ({
+    ...withSetStatusFields(
+      exercise.duration_minutes != null && !exercise.rep_unit
+        ? { ...exercise, rep_unit: 'minutes' as const, reps: exercise.duration_minutes, duration_minutes: undefined }
+        : exercise,
+      clone.completed,
+    ),
+    id: exercise.id || nextExerciseId(),
+  }))
+  return clone
+}
+
+export function withSetStatusFields(exercise: Exercise, sessionCompleted = false): Exercise {
+  const set_statuses = normalizeSetStatuses(exercise, sessionCompleted)
+  const failed_set_reasons = normalizeFailedSetReasons(exercise, set_statuses)
+  return { ...exercise, set_statuses, failed_set_reasons }
+}
+
+export function finalizeSessionForSave(session: Session): Session {
+  return {
+    ...session,
+    status: session.completed ? 'completed' : (session.status || 'planned'),
+    exercises: session.exercises.map((exercise) => {
+      const set_statuses = normalizeSetStatuses(exercise, session.completed).map((status) =>
+        session.completed && status === 'pending' ? 'completed' : status,
+      )
+      return withSetStatusFields({ ...exercise, set_statuses }, session.completed)
+    }),
+  }
+}
+
+export function isValidRpe(value: number): boolean {
+  return value >= 1 && value <= 10 && (value * 2) % 1 === 0
+}
+
+export function validateRpeValues(session: Session): string | null {
+  for (const exercise of session.exercises) {
+    const setData = normalizeSetData(exercise)
+    for (let index = 0; index < setData.length; index += 1) {
+      const rpe = setData[index].rpe
+      if (rpe != null && !isValidRpe(rpe)) {
+        return `Exercise "${exercise.name || 'unnamed'}" set ${index + 1} has RPE ${rpe}, must be 1-10 in 0.5 increments.`
+      }
+    }
+    const exerciseRpe = exercise.rpe
+    if (exerciseRpe != null && !isValidRpe(exerciseRpe)) {
+      return `Exercise "${exercise.name || 'unnamed'}" has RPE ${exerciseRpe}, must be 1-10 in 0.5 increments.`
+    }
+  }
+  if (session.session_rpe != null && !isValidRpe(session.session_rpe)) {
+    return `Session RPE ${session.session_rpe}, must be 1-10 in 0.5 increments.`
+  }
+  return null
+}

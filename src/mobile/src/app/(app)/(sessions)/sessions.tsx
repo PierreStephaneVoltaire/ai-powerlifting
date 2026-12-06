@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { GatedPlaceholder } from '@/components/gated-placeholder'
+import { SessionsAgendaView } from '@/domains/sessions/sessions-agenda-view'
 
 export default function SessionsScreen() {
   return (
     <AccessGate path="/sessions">
-      <GatedPlaceholder />
+      <SessionsAgendaView />
     </AccessGate>
   )
 }
