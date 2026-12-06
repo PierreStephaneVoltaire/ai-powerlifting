@@ -1,23 +1,41 @@
-import type { ExerciseSetData, Session } from '@powerlifting/types'
+import type { ExerciseSetData, FailedSetReason, Session, SessionWellness, SetStatus } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
+import { ApiError } from '@/api/http'
 import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
 import {
+  clampWellnessScore,
+  createDefaultWellness,
+  deleteSession,
   editableSession,
   fetchProgram,
   fetchSession,
   finalizeSessionForSave,
+  normalizeFailedSetReasons,
   normalizeSetData,
+  normalizeSetStatuses,
   replaceSession,
   sessionIndexForRoute,
   validateRpeValues,
+  withSetStatusFields,
 } from './api'
 import { phaseColor } from './phases'
+import { RestTimerBar } from './rest-timer-bar'
+import { useRestTimerManager } from './rest-timer-manager'
+import { FailedSetReasonsEditor } from './failed-set-reasons'
 import { SessionExerciseCard } from './session-exercise-card'
+import { SessionSummaryCard } from './session-summary-card'
+import { SessionWellnessCard } from './session-wellness-card'
+import { isQueueableMutation, saveDraft, sessionDraftKey } from './offline-store'
+import { offlinePartition, queueSessionMutation } from './offline-sync'
+import { SessionToolkitModal } from './session-toolkit-modal'
+import { ExerciseHistoryView } from './exercise-history-view'
+import { SessionMediaView } from './session-media-view'
+import type { RpeTable } from './toolkit-calcs'
 
 type LoadStatus = 'loading' | 'ready' | 'not-found' | 'error'
 
@@ -41,7 +59,8 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const colors = useThemeColors()
   const router = useRouter()
   const params = useLocalSearchParams<{ date?: string | string[]; index?: string | string[]; session?: string | string[] }>()
-  const { readOnly: entryReadOnly } = useEntry()
+  const { readOnly: entryReadOnly, personPk, selectedAthlete } = useEntry()
+  useRestTimerManager()
 
   const date = firstString(params.date)
   const indexParam = firstString(params.index)
@@ -55,6 +74,11 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
+  const [reasonTarget, setReasonTarget] = useState<{ exerciseIndex: number; setIndex: number } | null>(null)
+  const [toolkitOpen, setToolkitOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [historyExerciseName, setHistoryExerciseName] = useState<string | null>(null)
+  const [e1rmRpeTable, setE1rmRpeTable] = useState<RpeTable>('rts')
 
   const hasChanges = useMemo(() => {
     if (!baseline || !localSession) return false
@@ -69,6 +93,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
     setStatus('loading')
     try {
       const program = await fetchProgram()
+      setE1rmRpeTable(program.meta.e1rm_rpe_table ?? 'rts')
       const index = sessionIndexForRoute(program.sessions, date, indexParam, sessionParam)
       if (index < 0) {
         setStatus('not-found')
@@ -117,27 +142,130 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
 
   const handleDraftChange = useCallback((key: string, text: string) => {
     setDrafts(previous => ({ ...previous, [key]: text }))
-    const [exercisePart, setPart, field] = key.split(':')
-    const exerciseIndex = Number(exercisePart)
-    const setIndex = Number(setPart)
+    const [owner, second, third] = key.split(':')
+    if (owner === 'session') {
+      setLocalSession(previous => {
+        if (!previous) return previous
+        if (second === 'session_rpe') return { ...previous, session_rpe: parseNumber(text) }
+        if (second === 'body_weight_kg') return { ...previous, body_weight_kg: parseNumber(text) }
+        if (second === 'session_notes') return { ...previous, session_notes: text }
+        return previous
+      })
+      return
+    }
+    const exerciseIndex = Number(owner)
+    const setIndex = Number(second)
     if (!Number.isInteger(exerciseIndex) || !Number.isInteger(setIndex)) return
     const patch: Partial<ExerciseSetData> = {}
-    if (field === 'reps') patch.reps = parseNumber(text)
-    if (field === 'kg') patch.kg = parseNumber(text)
-    if (field === 'rpe') patch.rpe = parseNumber(text)
+    if (third === 'reps') patch.reps = parseNumber(text)
+    if (third === 'kg') patch.kg = parseNumber(text)
+    if (third === 'rpe') patch.rpe = parseNumber(text)
     updateSet(exerciseIndex, setIndex, patch)
   }, [updateSet])
 
   const draftFor = useCallback((key: string): string => {
     if (key in drafts) return drafts[key]
-    const [exercisePart, setPart, field] = key.split(':')
-    const exerciseIndex = Number(exercisePart)
-    const setIndex = Number(setPart)
+    const [owner, second, third] = key.split(':')
+    if (owner === 'session') {
+      if (!localSession) return ''
+      if (second === 'session_notes') return localSession.session_notes ?? ''
+      const value = second === 'session_rpe' ? localSession.session_rpe : second === 'body_weight_kg' ? localSession.body_weight_kg : null
+      return value == null ? '' : String(value)
+    }
+    const exerciseIndex = Number(owner)
+    const setIndex = Number(second)
     const exercise = localSession?.exercises[exerciseIndex]
     if (!exercise) return ''
     const setData = normalizeSetData(exercise)
-    return setDisplayValue(exercise, setData[setIndex] ?? { reps: null, kg: null, rpe: null }, field as keyof ExerciseSetData)
+    return setDisplayValue(exercise, setData[setIndex] ?? { reps: null, kg: null, rpe: null }, third as keyof ExerciseSetData)
   }, [drafts, localSession])
+
+  const toggleComplete = useCallback(() => {
+    Alert.alert(
+      localSession?.completed ? t('sessions.markIncompleteConfirm') : t('sessions.markDoneConfirm'),
+      undefined,
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.confirm'),
+          onPress: () => {
+            setLocalSession(previous => {
+              if (!previous) return previous
+              const nextCompleted = !previous.completed
+              return { ...previous, completed: nextCompleted, status: nextCompleted ? 'completed' : 'planned' }
+            })
+          },
+        },
+      ],
+    )
+  }, [localSession])
+
+  const handleWellnessToggle = useCallback((enabled: boolean) => {
+    setLocalSession(previous => {
+      if (!previous) return previous
+      if (!enabled) {
+        const next = { ...previous }
+        delete next.wellness
+        return next
+      }
+      return { ...previous, wellness: createDefaultWellness(previous.wellness) }
+    })
+  }, [])
+
+  const handleWellnessScoreChange = useCallback((field: keyof Omit<SessionWellness, 'recorded_at'>, value: number) => {
+    setLocalSession(previous => {
+      if (!previous) return previous
+      const current = previous.wellness ?? createDefaultWellness()
+      const wellness: SessionWellness = { ...current, recorded_at: new Date().toISOString() }
+      wellness[field] = clampWellnessScore(value)
+      return { ...previous, wellness }
+    })
+  }, [])
+
+  const updateSetStatus = useCallback((exerciseIndex: number, setIndex: number, status: SetStatus) => {
+    setLocalSession(previous => {
+      if (!previous) return previous
+      const exercises = previous.exercises.map((exercise, index) => {
+        if (index !== exerciseIndex) return exercise
+        const statuses = normalizeSetStatuses(exercise, previous.completed)
+        statuses[setIndex] = status
+        return withSetStatusFields({ ...exercise, set_statuses: statuses }, previous.completed)
+      })
+      return { ...previous, exercises }
+    })
+  }, [])
+
+  const handleRequestReasons = useCallback((exerciseIndex: number, setIndex: number) => {
+    setReasonTarget({ exerciseIndex, setIndex })
+  }, [])
+
+  const handleCancelReasons = useCallback(() => {
+    setReasonTarget(null)
+  }, [])
+
+  const handleReasonsSave = useCallback((exerciseIndex: number, setIndex: number, reasons: FailedSetReason[]) => {
+    setLocalSession(previous => {
+      if (!previous) return previous
+      const exercises = previous.exercises.map((exercise, index) => {
+        if (index !== exerciseIndex) return exercise
+        const statuses = normalizeSetStatuses(exercise, previous.completed)
+        statuses[setIndex] = 'failed'
+        const failed_set_reasons = normalizeFailedSetReasons({ ...exercise, set_statuses: statuses }, statuses)
+        failed_set_reasons[setIndex] = reasons
+        return withSetStatusFields({ ...exercise, set_statuses: statuses, failed_set_reasons }, previous.completed)
+      })
+      return { ...previous, exercises }
+    })
+    setReasonTarget(null)
+  }, [])
+
+  const reasonInitial = useMemo(() => {
+    if (!reasonTarget || !localSession) return []
+    const exercise = localSession.exercises[reasonTarget.exerciseIndex]
+    if (!exercise) return []
+    const statuses = normalizeSetStatuses(exercise, localSession.completed)
+    return normalizeFailedSetReasons(exercise, statuses)[reasonTarget.setIndex] ?? []
+  }, [reasonTarget, localSession])
 
   const handleSave = useCallback(async () => {
     if (!localSession || !baseline || saving) return
@@ -155,12 +283,47 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       setLocalSession(editableSession(result.session))
       setDrafts({})
       setSavedAt(new Date().toISOString())
-    } catch {
-      setSaveError(t('sessions.saveFailed'))
+    } catch (error: unknown) {
+      const offline = error instanceof TypeError || (error instanceof ApiError && error.status === 0)
+      if (offline) {
+        const partition = offlinePartition(personPk, selectedAthlete)
+        const url = `/sessions/current/${encodeURIComponent(baseline.date)}/${sessionIndex}`
+        const body = { ...finalizeSessionForSave(localSession), session_id: localSession.id }
+        if (isQueueableMutation('PUT', url, body)) {
+          if (localSession.id) await saveDraft(sessionDraftKey(localSession.id), finalizeSessionForSave(localSession), partition).catch(() => {})
+          await queueSessionMutation({ method: 'PUT', url, data: body, partition }).catch(() => {})
+          setSaveError(t('sessions.savedOffline'))
+        } else {
+          setSaveError(t('sessions.saveFailed'))
+        }
+      } else {
+        setSaveError(t('sessions.saveFailed'))
+      }
     } finally {
       setSaving(false)
     }
-  }, [localSession, baseline, saving, sessionIndex])
+  }, [localSession, baseline, saving, sessionIndex, personPk, selectedAthlete])
+
+  const confirmDeleteSession = useCallback(() => {
+    if (!baseline || deleting) return
+    Alert.alert(t('sessions.deleteSessionTitle'), t('sessions.deleteSessionMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.yesDelete'),
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true)
+          try {
+            await deleteSession(baseline.date, sessionIndex, baseline.id)
+            router.back()
+          } catch {
+            setDeleting(false)
+            Alert.alert(t('sessions.deleteFailed'))
+          }
+        },
+      },
+    ])
+  }, [baseline, deleting, router, sessionIndex])
 
   usePreventRemove(hasChanges && !saving, ({ repeat }) => {
     Alert.alert(t('sessions.unsavedTitle'), t('sessions.unsavedMessage'), [
@@ -227,6 +390,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
       <ReadOnlyBanner />
+      <RestTimerBar />
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -250,7 +414,56 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
               <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{t('sessions.readOnly')}</Text>
             </View>
           ) : null}
+          {!readOnly ? (
+            <Pressable
+              accessibilityRole="button"
+              testID="session-toggle-complete"
+              onPress={toggleComplete}
+              style={({ pressed }) => [
+                styles.completeButton,
+                {
+                  backgroundColor: localSession.completed ? colors.accent : colors.bgElevated,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <Text style={{ color: localSession.completed ? colors.onAccent : colors.textPrimary, fontSize: 13, fontWeight: '700' }}>
+                {localSession.completed ? t('sessions.markIncomplete') : t('sessions.markDone')}
+              </Text>
+            </Pressable>
+          ) : null}
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              testID="session-toolkit-open"
+              onPress={() => setToolkitOpen(true)}
+              style={({ pressed }) => [styles.toolkitButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
+            >
+              <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>{t('sessions.toolkit')}</Text>
+            </Pressable>
+            {!readOnly ? (
+              <Pressable
+                accessibilityRole="button"
+                testID="session-delete"
+                disabled={deleting}
+                onPress={confirmDeleteSession}
+                style={({ pressed }) => [
+                  styles.toolkitButton,
+                  { backgroundColor: colors.bgElevated, opacity: deleting ? 0.5 : pressed ? 0.85 : 1 },
+                ]}
+              >
+                <Text style={{ color: colors.destructive, fontSize: 13, fontWeight: '700' }}>{t('common.delete')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
+
+        <SessionWellnessCard
+          wellness={localSession.wellness}
+          disabled={readOnly}
+          onToggle={handleWellnessToggle}
+          onScoreChange={handleWellnessScoreChange}
+        />
 
         {localSession.exercises.length === 0 ? (
           <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
@@ -263,19 +476,24 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
               exercise={exercise}
               exerciseIndex={exerciseIndex}
               disabled={readOnly}
+              sessionCompleted={localSession.completed}
               draftFor={draftFor}
               onDraftChange={handleDraftChange}
               onSetChange={updateSet}
+              onStatusChange={updateSetStatus}
+              onRequestReasons={handleRequestReasons}
+              onHistoryPress={() => setHistoryExerciseName(exercise.name)}
             />
           ))
         )}
 
-        {localSession.session_notes ? (
-          <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>{t('sessions.sessionNotes')}</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>{localSession.session_notes}</Text>
-          </View>
-        ) : null}
+        <SessionSummaryCard disabled={readOnly} draftFor={draftFor} onDraftChange={handleDraftChange} />
+
+        <SessionMediaView
+          sessionDate={localSession.date}
+          sessionId={localSession.id}
+          disabled={readOnly}
+        />
 
         {saveError ? (
           <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.destructive }]}>
@@ -306,6 +524,28 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
           </Pressable>
         ) : null}
       </ScrollView>
+      <SessionToolkitModal
+        visible={toolkitOpen}
+        onClose={() => setToolkitOpen(false)}
+        exercises={localSession.exercises}
+        rpeTable={e1rmRpeTable}
+      />
+      {historyExerciseName !== null ? (
+        <ExerciseHistoryView
+          exerciseName={historyExerciseName}
+          excludeSessionId={localSession.id}
+          onClose={() => setHistoryExerciseName(null)}
+        />
+      ) : null}
+      {reasonTarget ? (
+        <FailedSetReasonsEditor
+          exerciseIndex={reasonTarget.exerciseIndex}
+          setIndex={reasonTarget.setIndex}
+          initialReasons={reasonInitial}
+          onSave={handleReasonsSave}
+          onCancel={handleCancelReasons}
+        />
+      ) : null}
     </View>
   )
 }
@@ -375,5 +615,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 12,
+  },
+  toolkitButton: {
+    alignSelf: 'flex-start',
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  completeButton: {
+    alignSelf: 'flex-start',
+    minHeight: 38,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 10,
   },
 })

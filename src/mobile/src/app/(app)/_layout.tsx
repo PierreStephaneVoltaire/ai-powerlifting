@@ -1,7 +1,9 @@
 import { NativeTabs } from 'expo-router/native-tabs'
 import { t } from '@/i18n/strings'
+import { useOfflineMutationSync } from '@/domains/sessions/offline-sync'
 
 export default function AppTabsLayout() {
+  useOfflineMutationSync()
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="(dashboard)">

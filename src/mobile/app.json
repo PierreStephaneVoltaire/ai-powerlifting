@@ -38,7 +38,15 @@
       ],
       "expo-localization",
       "./plugins.cjs/with-internal-release-signing",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "NoLift uses your photo library to upload training videos.",
+          "cameraPermission": "NoLift uses your camera to record training videos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

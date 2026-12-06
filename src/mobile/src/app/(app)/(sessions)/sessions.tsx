@@ -1,10 +1,10 @@
 import { AccessGate } from '@/components/access-gate'
-import { SessionsAgendaView } from '@/domains/sessions/sessions-agenda-view'
+import { SessionsViewContainer } from '@/domains/sessions/sessions-view'
 
 export default function SessionsScreen() {
   return (
     <AccessGate path="/sessions">
-      <SessionsAgendaView />
+      <SessionsViewContainer />
     </AccessGate>
   )
 }

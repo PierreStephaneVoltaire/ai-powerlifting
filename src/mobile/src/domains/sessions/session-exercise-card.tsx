@@ -1,16 +1,22 @@
-import type { Exercise, ExerciseSetData } from '@powerlifting/types'
-import { StyleSheet, Text, TextInput, View } from 'react-native'
+import type { Exercise, ExerciseSetData, SetStatus } from '@powerlifting/types'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
-import { normalizeSetData } from './api'
+import { normalizeFailedSetReasons, normalizeSetData, normalizeSetStatuses } from './api'
+import { SetStatusChip } from './set-status'
+import { failedSetReasonSummary, FAILED_SET_REASON_LABEL_KEYS } from './set-status-model'
 
 export interface SessionExerciseCardProps {
   exercise: Exercise
   exerciseIndex: number
   disabled: boolean
+  sessionCompleted: boolean
   draftFor: (key: string) => string
   onDraftChange: (key: string, text: string) => void
   onSetChange: (exerciseIndex: number, setIndex: number, patch: Partial<ExerciseSetData>) => void
+  onStatusChange: (exerciseIndex: number, setIndex: number, status: SetStatus) => void
+  onRequestReasons: (exerciseIndex: number, setIndex: number) => void
+  onHistoryPress?: () => void
 }
 
 function formatTarget(exercise: Exercise): string {
@@ -23,12 +29,18 @@ export function SessionExerciseCard({
   exercise,
   exerciseIndex,
   disabled,
+  sessionCompleted,
   draftFor,
   onDraftChange,
   onSetChange,
+  onStatusChange,
+  onRequestReasons,
+  onHistoryPress,
 }: SessionExerciseCardProps) {
   const colors = useThemeColors()
   const setData = normalizeSetData(exercise)
+  const statuses = normalizeSetStatuses(exercise, sessionCompleted)
+  const failedReasons = normalizeFailedSetReasons(exercise, statuses)
 
   return (
     <View
@@ -36,9 +48,22 @@ export function SessionExerciseCard({
       style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
     >
       <View style={styles.cardHeader}>
-        <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={2}>
-          {exercise.name}
-        </Text>
+        <View style={styles.headerRow}>
+          <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={2}>
+            {exercise.name}
+          </Text>
+          {onHistoryPress ? (
+            <Pressable
+              accessibilityRole="button"
+              testID={`exercise-history-${exerciseIndex}`}
+              onPress={onHistoryPress}
+              hitSlop={8}
+              style={({ pressed }) => [styles.historyButton, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Text style={[styles.historyButtonText, { color: colors.accent }]}>{t('sessions.exerciseHistory')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={[styles.target, { color: colors.textSecondary }, tabularNums]}>
           {formatTarget(exercise)}
         </Text>
@@ -54,44 +79,62 @@ export function SessionExerciseCard({
       </View>
 
       {setData.map((set, setIndex) => (
-        <View key={setIndex} style={styles.setRow} testID={`session-set-${exerciseIndex}-${setIndex}`}>
-          <Text style={[styles.gridColumn, styles.gridColumnNarrow, { color: colors.textSecondary }, tabularNums]}>
-            {setIndex + 1}
-          </Text>
-          <TextInput
-            value={draftFor(`${exerciseIndex}:${setIndex}:reps`)}
-            onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:reps`, text)}
-            editable={!disabled}
-            keyboardType="numeric"
-            placeholder="--"
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel={`${t('sessions.repsLabel')} ${setIndex + 1}`}
-            style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
-          />
-          <TextInput
-            value={draftFor(`${exerciseIndex}:${setIndex}:kg`)}
-            onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:kg`, text)}
-            editable={!disabled}
-            keyboardType="decimal-pad"
-            placeholder="--"
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel={`${t('sessions.weightLabel')} ${setIndex + 1}`}
-            style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
-          />
-          <TextInput
-            value={draftFor(`${exerciseIndex}:${setIndex}:rpe`)}
-            onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:rpe`, text)}
-            editable={!disabled}
-            keyboardType="decimal-pad"
-            placeholder="--"
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel={`${t('sessions.rpeLabel')} ${setIndex + 1}`}
-            style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
-          />
+        <View key={setIndex} style={styles.setBlock} testID={`session-set-${exerciseIndex}-${setIndex}`}>
+          <View style={styles.setRow}>
+            <Text style={[styles.gridColumn, styles.gridColumnNarrow, { color: colors.textSecondary }, tabularNums]}>
+              {setIndex + 1}
+            </Text>
+            <TextInput
+              value={draftFor(`${exerciseIndex}:${setIndex}:reps`)}
+              onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:reps`, text)}
+              editable={!disabled}
+              keyboardType="numeric"
+              placeholder="--"
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel={`${t('sessions.repsLabel')} ${setIndex + 1}`}
+              style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+            />
+            <TextInput
+              value={draftFor(`${exerciseIndex}:${setIndex}:kg`)}
+              onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:kg`, text)}
+              editable={!disabled}
+              keyboardType="decimal-pad"
+              placeholder="--"
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel={`${t('sessions.weightLabel')} ${setIndex + 1}`}
+              style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+            />
+            <TextInput
+              value={draftFor(`${exerciseIndex}:${setIndex}:rpe`)}
+              onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:rpe`, text)}
+              editable={!disabled}
+              keyboardType="decimal-pad"
+              placeholder="--"
+              placeholderTextColor={colors.textMuted}
+              accessibilityLabel={`${t('sessions.rpeLabel')} ${setIndex + 1}`}
+              style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+            />
+          </View>
+          <View style={styles.setFooter}>
+            <SetStatusChip
+              exerciseIndex={exerciseIndex}
+              setIndex={setIndex}
+              status={statuses[setIndex] ?? 'pending'}
+              sessionCompleted={sessionCompleted}
+              disabled={disabled}
+              onStatusChange={onStatusChange}
+              onRequestReasons={onRequestReasons}
+            />
+            {statuses[setIndex] === 'failed' && failedReasons[setIndex]?.length ? (
+              <Text style={[styles.reasonText, { color: colors.destructive }]} numberOfLines={2}>
+                {failedSetReasonSummary(failedReasons[setIndex], reason => t(FAILED_SET_REASON_LABEL_KEYS[reason]))}
+              </Text>
+            ) : null}
+          </View>
         </View>
       ))}
 
-      {exercise.set_statuses?.some(status => status === 'failed') ? (
+      {statuses.some(status => status === 'failed') ? (
         <View style={styles.failedRow}>
           <Text style={{ color: colors.destructive, fontSize: 12 }}>
             {t('publicProfile.failedSets')}
@@ -111,6 +154,21 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     gap: 2,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  historyButton: {
+    minHeight: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  historyButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   exerciseName: {
     fontSize: 16,
@@ -133,10 +191,24 @@ const styles = StyleSheet.create({
   gridColumnNarrow: {
     flex: 0.5,
   },
+  setBlock: {
+    gap: 6,
+  },
   setRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  setFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 4,
+  },
+  reasonText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 16,
   },
   input: {
     flex: 1,

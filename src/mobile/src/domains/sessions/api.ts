@@ -6,6 +6,7 @@ import type {
   FailedSetReason,
   Program,
   Session,
+  SessionWellness,
   SetStatus,
 } from '@powerlifting/types'
 import { nativeFetch } from '@/domains/auth'
@@ -29,6 +30,94 @@ export async function fetchSession(
     ? `/sessions/current/${encodeURIComponent(date)}?session=${encodeURIComponent(sessionId)}`
     : `/sessions/current/${encodeURIComponent(date)}/${index}`
   return nativeFetch<Session>(path, { signal })
+}
+
+export async function createSession(input: { date: string; day: string; exercises?: Exercise[] }): Promise<Session> {
+  const result = await nativeFetch<{ success: boolean; session: Session }>('/sessions/current', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input, exercises: input.exercises ?? [] }),
+  })
+  return result.session
+}
+
+export async function deleteSession(date: string, index: number, sessionId?: string): Promise<SessionMutationResult> {
+  return nativeFetch<SessionMutationResult>(`/sessions/current/${encodeURIComponent(date)}/${index}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: sessionId ? JSON.stringify({ session_id: sessionId }) : undefined,
+  })
+}
+
+export async function rescheduleSession(
+  date: string,
+  index: number,
+  newDate: string,
+  newDay: string,
+  sessionId?: string,
+): Promise<Session> {
+  const result = await nativeFetch<{ success: boolean; session: Session }>(
+    `/sessions/current/${encodeURIComponent(date)}/${index}/reschedule`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ newDate, newDay, ...(sessionId ? { session_id: sessionId } : {}) }),
+    },
+  )
+  return result.session
+}
+
+export async function addExercise(
+  date: string,
+  index: number,
+  exercise: Exercise,
+  sessionId?: string,
+): Promise<Session> {
+  const result = await nativeFetch<{ success: boolean; session: Session }>(
+    `/sessions/current/${encodeURIComponent(date)}/${index}/exercise`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...exercise, ...(sessionId ? { session_id: sessionId } : {}) }),
+    },
+  )
+  return result.session
+}
+
+export async function removeExercise(
+  date: string,
+  index: number,
+  exerciseIndex: number,
+  sessionId?: string,
+): Promise<Session> {
+  const result = await nativeFetch<{ success: boolean; session: Session }>(
+    `/sessions/current/${encodeURIComponent(date)}/${index}/exercise/${exerciseIndex}`,
+    {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: sessionId ? JSON.stringify({ session_id: sessionId }) : undefined,
+    },
+  )
+  return result.session
+}
+
+export async function updateExerciseField(
+  date: string,
+  index: number,
+  exerciseIndex: number,
+  field: string,
+  value: unknown,
+  sessionId?: string,
+): Promise<Session> {
+  const result = await nativeFetch<{ success: boolean; session: Session }>(
+    `/sessions/current/${encodeURIComponent(date)}/${index}/exercise/${exerciseIndex}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ field, value, ...(sessionId ? { session_id: sessionId } : {}) }),
+    },
+  )
+  return result.session
 }
 
 export async function replaceSession(
@@ -253,4 +342,19 @@ export function validateRpeValues(session: Session): string | null {
     return `Session RPE ${session.session_rpe}, must be 1-10 in 0.5 increments.`
   }
   return null
+}
+
+export function clampWellnessScore(value: number): 1 | 2 | 3 | 4 | 5 {
+  return Math.max(1, Math.min(5, Math.round(value))) as 1 | 2 | 3 | 4 | 5
+}
+
+export function createDefaultWellness(existing?: SessionWellness | null): SessionWellness {
+  return {
+    sleep: clampWellnessScore(existing?.sleep ?? 3),
+    soreness: clampWellnessScore(existing?.soreness ?? 3),
+    mood: clampWellnessScore(existing?.mood ?? 3),
+    stress: clampWellnessScore(existing?.stress ?? 3),
+    energy: clampWellnessScore(existing?.energy ?? 3),
+    recorded_at: existing?.recorded_at ?? new Date().toISOString(),
+  }
 }
