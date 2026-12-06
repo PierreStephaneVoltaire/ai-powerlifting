@@ -1,7 +1,6 @@
 import type { SessionVideo, VideoLibraryItem, VideoLibraryResponse } from '@powerlifting/types'
 import { getAccessToken, nativeApiUrl, nativeFetch } from '@/domains/auth'
 import { ApiError } from '@/api/http'
-import { apiUrl } from '@/api/env'
 import { getSelectedAthlete } from '@/domains/entry/selection'
 
 export const VIDEO_MIME_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-msvideo'] as const
@@ -153,14 +152,18 @@ export async function deleteVideo(sessionDate: string, videoId: string, sessionI
   })
 }
 
-export function sessionMediaUrl(s3Key: string, athletePk?: string): string {
+export interface ResolvedMediaUrl {
+  url: string
+  expiresAt: number | null
+  cacheSeconds: number
+}
+
+export async function resolveSessionMediaUrl(s3Key: string): Promise<ResolvedMediaUrl> {
   const encoded = s3Key
     .split('/')
     .map(encodeURIComponent)
     .join('/')
-  const owner = athletePk || getSelectedAthlete() || ''
-  const query = owner ? `?athlete=${encodeURIComponent(owner)}` : ''
-  return `${apiUrl(`/api/videos/media/${encoded}`)}${query}`
+  return nativeFetch<ResolvedMediaUrl>(`/videos/media-url/${encoded}`)
 }
 
 async function readRange(fileUri: string, start: number, length: number): Promise<ArrayBuffer> {

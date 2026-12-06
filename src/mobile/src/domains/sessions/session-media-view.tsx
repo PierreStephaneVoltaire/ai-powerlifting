@@ -1,12 +1,11 @@
 import type { VideoLibraryItem } from '@powerlifting/types'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
-import { useEntry } from '@/domains/entry'
 import { VideoUploadView } from './video-upload-view'
-import { deleteVideo, listVideos, sessionMediaUrl } from './media-api'
+import { deleteVideo, listVideos, resolveSessionMediaUrl } from './media-api'
 
 export interface SessionMediaViewProps {
   sessionDate: string
@@ -17,7 +16,6 @@ export interface SessionMediaViewProps {
 
 export function SessionMediaView({ sessionDate, sessionId, disabled = false, testID = 'session-media-view' }: SessionMediaViewProps) {
   const colors = useThemeColors()
-  const { selectedAthlete } = useEntry()
   const [videos, setVideos] = useState<VideoLibraryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -42,7 +40,6 @@ export function SessionMediaView({ sessionDate, sessionId, disabled = false, tes
     }, [load]),
   )
 
-  const athletePk = useMemo(() => selectedAthlete ?? undefined, [selectedAthlete])
 
   const confirmDelete = useCallback((item: VideoLibraryItem) => {
     Alert.alert(t('sessions.videoDeleteTitle'), t('sessions.videoDeleteMessage'), [
@@ -65,11 +62,14 @@ export function SessionMediaView({ sessionDate, sessionId, disabled = false, tes
     ])
   }, [load, sessionId, sessionDate])
 
-  const openVideo = useCallback((item: VideoLibraryItem) => {
-    const url = sessionMediaUrl(item.video.s3_key, athletePk)
-    if (!url) return
-    void Linking.openURL(url)
-  }, [athletePk])
+  const openVideo = useCallback(async (item: VideoLibraryItem) => {
+    try {
+      const resolved = await resolveSessionMediaUrl(item.video.s3_key)
+      if (resolved.url) await Linking.openURL(resolved.url)
+    } catch {
+      Alert.alert(t('sessions.videoOpenFailed'))
+    }
+  }, [])
 
   return (
     <View style={styles.container} testID={testID}>
@@ -107,7 +107,7 @@ export function SessionMediaView({ sessionDate, sessionId, disabled = false, tes
                 <Pressable
                   accessibilityRole="button"
                   testID={`session-video-open-${item.video.video_id}`}
-                  onPress={() => { openVideo(item) }}
+                  onPress={() => { void openVideo(item) }}
                   style={({ pressed }) => [
                     styles.videoButton,
                     { backgroundColor: colors.accentBlueDim, opacity: pressed ? 0.85 : 1 },
