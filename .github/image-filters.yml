@@ -147,7 +147,8 @@ ci:
   - 'scripts/test_ci_matrix.py'
   - 'scripts/image_tag.py'
   - '.github/image-filters.yml'
-  - '.github/workflows/**'
+  - '.github/workflows/build-images.yml'
+  - '.github/workflows/pull-requests.yml'
 kubernetes:
   - 'deploy/argocd/**'
   - '.github/workflows/build-images.yml'

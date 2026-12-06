@@ -23,7 +23,9 @@ on:
       - 'scripts/test_verify_*.py'
       - 'scripts/test_keda_scaling.py'
       - 'src/test-dependency-updates.mjs'
-      - '.github/workflows/**'
+      - '.github/workflows/build-images.yml'
+      - '.github/workflows/pull-requests.yml'
+      - '.github/workflows/mobile-apk.yml'
       - '.github/image-filters.yml'
       - '!**/*.md'
 
