@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
-import { useSession } from '@/session/session'
+import { useSession } from '@/domains/auth/session'
 import { useThemeColors } from '@/theme/colors'
 
 type HandoffState = 'idle' | 'opened' | 'failed'

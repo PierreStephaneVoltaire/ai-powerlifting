@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
-import { SessionProvider, useSession } from '@/session/session'
+import { SessionProvider, useSession } from '@/domains/auth/session'
 import { useThemeColors } from '@/theme/colors'
 
 SplashScreen.preventAutoHideAsync()

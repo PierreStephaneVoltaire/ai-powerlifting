@@ -1,5 +1,5 @@
 import { ProfileSearchView } from '@/views/profile-search-view'
-import { useSession } from '@/session/session'
+import { useSession } from '@/domains/auth/session'
 
 export default function ProfilesRoute() {
   const { status } = useSession()

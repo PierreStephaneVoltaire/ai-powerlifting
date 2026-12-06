@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router'
 import { LandingView } from '@/views/landing-view'
-import { useSession } from '@/session/session'
+import { useSession } from '@/domains/auth/session'
 
 export default function Index() {
   const { status } = useSession()

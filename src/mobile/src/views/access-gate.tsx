@@ -4,7 +4,7 @@ import { routePermission } from '@powerlifting/types'
 import { AccessNotice } from '@/views/access-notice'
 import { GateButton } from '@/views/gate-button'
 import { t } from '@/i18n/strings'
-import { useSession } from '@/session/session'
+import { useSession } from '@/domains/auth/session'
 
 export interface AccessGateProps {
   path?: string
