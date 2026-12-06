@@ -2,6 +2,14 @@ name: Mobile iOS
 
 on:
   workflow_dispatch:
+    inputs:
+      signing_mode:
+        description: Signing mode (unsigned for free sideloading, or adhoc with Apple Developer secrets)
+        type: choice
+        default: unsigned
+        options:
+          - unsigned
+          - adhoc
 
 permissions:
   contents: read
@@ -16,9 +24,10 @@ env:
 
 jobs:
   ios-preview:
-    name: Signed ad-hoc iOS preview
+    name: iOS preview IPA (${{ inputs.signing_mode || 'unsigned' }})
     runs-on: macos-latest
     env:
+      SIGNING_MODE: ${{ inputs.signing_mode || 'unsigned' }}
       APPLE_DIST_CERT_P12_B64: ${{ secrets.APPLE_DIST_CERT_P12_B64 }}
       APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
       APPLE_ADHOC_PROFILE_B64: ${{ secrets.APPLE_ADHOC_PROFILE_B64 }}
@@ -26,7 +35,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Check Apple signing secrets
+      - name: Check Apple signing secrets (adhoc only)
+        if: env.SIGNING_MODE == 'adhoc'
         run: |
           set -euo pipefail
           missing=()
@@ -36,7 +46,7 @@ jobs:
             fi
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::mobile-ios requires Apple ad-hoc signing; missing secret(s): ${missing[*]}"
+            echo "::error::signing_mode=adhoc requires Apple Developer signing; missing secret(s): ${missing[*]}"
             exit 1
           fi
           echo 'all Apple signing secrets are configured'
@@ -47,11 +57,12 @@ jobs:
           cache: npm
           cache-dependency-path: src/mobile/package-lock.json
 
-      - name: Install
+      - name: Install JS dependencies
         working-directory: src/mobile
         run: npm ci
 
-      - name: Import signing certificate and profile
+      - name: Import signing certificate and profile (adhoc only)
+        if: env.SIGNING_MODE == 'adhoc'
         env:
           KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
         run: |
@@ -87,7 +98,7 @@ jobs:
         working-directory: src/mobile
         run: npx expo prebuild --platform ios --no-install
 
-      - name: Install CocoaPods dependencies
+      - name: Install CocoaPods
         working-directory: src/mobile/ios
         run: pod install
 
@@ -98,7 +109,7 @@ jobs:
           set -euo pipefail
           workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -print -quit)
           if [ -z "$workspace" ]; then
-            echo '::error::no .xcworkspace produced by expo prebuild'
+            echo '::error::no .xcworkspace produced by expo prebuild + pod install'
             exit 1
           fi
           scheme=$(xcodebuild -list -workspace "$workspace" -json 2>/dev/null | python3 -c 'import json,sys; schemes=json.load(sys.stdin)["workspace"]["schemes"]; print(schemes[0] if schemes else "")')
@@ -110,7 +121,41 @@ jobs:
           echo "scheme=$scheme" >> "$GITHUB_OUTPUT"
           echo "workspace=$workspace scheme=$scheme"
 
+      - name: Archive (unsigned)
+        if: env.SIGNING_MODE == 'unsigned'
+        working-directory: src/mobile/ios
+        env:
+          WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          SCHEME: ${{ steps.xcode.outputs.scheme }}
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/NoLift.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=''
+
+      - name: Package unsigned IPA
+        if: env.SIGNING_MODE == 'unsigned'
+        run: |
+          set -euo pipefail
+          APP_DIR="$(find "$RUNNER_TEMP/NoLift.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)"
+          if [ -z "${APP_DIR:-}" ]; then
+            echo '::error::no .app bundle produced in xcarchive'
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/unsigned-ipa" "$RUNNER_TEMP/export"
+          mkdir -p "$RUNNER_TEMP/unsigned-ipa/Payload" "$RUNNER_TEMP/export"
+          cp -R "$APP_DIR" "$RUNNER_TEMP/unsigned-ipa/Payload/"
+          (cd "$RUNNER_TEMP/unsigned-ipa" && zip -qr "$RUNNER_TEMP/export/NoLift-unsigned.ipa" Payload)
+
       - name: Archive (ad-hoc)
+        if: env.SIGNING_MODE == 'adhoc'
         working-directory: src/mobile/ios
         env:
           WORKSPACE: ${{ steps.xcode.outputs.workspace }}
@@ -131,6 +176,7 @@ jobs:
             OTHER_CODE_SIGN_FLAGS='--keychain '"$RUNNER_TEMP"'/app-signing.keychain-db'
 
       - name: Export ad-hoc IPA
+        if: env.SIGNING_MODE == 'adhoc'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/export"
@@ -168,7 +214,7 @@ jobs:
           set -euo pipefail
           IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
           if [ -z "${IPA:-}" ]; then
-            echo '::error::no .ipa produced by xcodebuild exportArchive'
+            echo '::error::no .ipa produced'
             exit 1
           fi
           echo "IPA=$IPA"
@@ -207,12 +253,12 @@ jobs:
         run: |
           set -euo pipefail
           IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
-          NAME="nolift-preview-ios-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M).ipa"
+          NAME="nolift-preview-ios-${SIGNING_MODE}-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M).ipa"
           cp "$IPA" "$RUNNER_TEMP/$NAME"
           (cd "$RUNNER_TEMP" && shasum -a 256 "$NAME" > "$NAME.sha256")
           git rev-parse HEAD > "$RUNNER_TEMP/SOURCE_REVISION"
           {
-            echo '### Mobile preview IPA (ad-hoc)'
+            echo "### Mobile preview IPA (${SIGNING_MODE})"
             echo "- artifact: $NAME"
             echo "- revision: $(git rev-parse HEAD)"
             echo "- built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"

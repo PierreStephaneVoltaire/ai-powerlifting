@@ -123,6 +123,42 @@ resource "authentik_provider_oauth2" "powerlifting" {
   ]
 }
 
+resource "authentik_provider_oauth2" "mobile" {
+  name               = "nolift-mobile"
+  client_id          = "nolift-mobile"
+  client_type        = "public"
+  authorization_flow = data.authentik_flow.default_authorization.id
+  invalidation_flow  = data.authentik_flow.default_invalidation.id
+  signing_key        = data.authentik_certificate_key_pair.default.id
+  sub_mode           = "hashed_user_id"
+  grant_types        = ["authorization_code", "refresh_token"]
+  property_mappings = [
+    data.authentik_property_mapping_provider_scope.openid.id,
+    data.authentik_property_mapping_provider_scope.email.id,
+    data.authentik_property_mapping_provider_scope.profile.id,
+    data.authentik_property_mapping_provider_scope.offline_access.id,
+    authentik_property_mapping_provider_scope.powerlifting_groups.id,
+    authentik_property_mapping_provider_scope.powerlifting_roles.id,
+    authentik_property_mapping_provider_scope.verified_discord_subjects.id,
+  ]
+  allowed_redirect_uris = [
+    {
+      matching_mode     = "strict"
+      url               = "training.nolift.mobile:/oauth2/callback"
+      redirect_uri_type = "authorization"
+    },
+  ]
+}
+
+resource "authentik_application" "mobile" {
+  name               = "NoLift Mobile"
+  slug               = "nolift-mobile"
+  protocol_provider  = authentik_provider_oauth2.mobile.id
+  meta_launch_url    = "training.nolift.mobile:/"
+  meta_description   = "NoLift native mobile portal"
+  policy_engine_mode = "any"
+}
+
 resource "authentik_application" "powerlifting" {
   name               = "NoLift Powerlifting"
   slug               = "nolift-powerlifting"

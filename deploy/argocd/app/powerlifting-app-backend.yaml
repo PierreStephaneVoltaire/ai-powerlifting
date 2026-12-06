@@ -58,6 +58,9 @@ spec:
         - containerPort: 3005
           name: http
           protocol: TCP
+        - containerPort: 3006
+          name: native
+          protocol: TCP
         readinessProbe:
           failureThreshold: 3
           httpGet:
@@ -126,6 +129,10 @@ spec:
     port: 3005
     protocol: TCP
     targetPort: 3005
+  - name: native
+    port: 3006
+    protocol: TCP
+    targetPort: 3006
   selector:
     app: powerlifting-app-backend
   type: ClusterIP

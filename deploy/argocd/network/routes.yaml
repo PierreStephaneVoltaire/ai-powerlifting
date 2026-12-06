@@ -96,6 +96,22 @@ spec:
   - backendRefs:
     - group: ''
       kind: Service
+      name: powerlifting-app-backend
+      port: 3006
+      weight: 1
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          type: ReplacePrefixMatch
+          replacePrefixMatch: /api
+    matches:
+    - path:
+        type: PathPrefix
+        value: /mobile-api
+  - backendRefs:
+    - group: ''
+      kind: Service
       name: oauth2-proxy
       port: 4180
       weight: 1

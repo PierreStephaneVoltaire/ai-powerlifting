@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "nolift",
+    "scheme": "training.nolift.mobile",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
@@ -37,7 +37,8 @@
         }
       ],
       "expo-localization",
-      "./plugins.cjs/with-internal-release-signing"
+      "./plugins.cjs/with-internal-release-signing",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
