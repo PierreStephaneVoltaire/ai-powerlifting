@@ -186,7 +186,7 @@ jobs:
           fi
           echo "APK=$APK"
 
-          if unzip -l "$APK" | grep -q 'assets/index.android.bundle'; then
+          if unzip -Z1 "$APK" | grep -Fx 'assets/index.android.bundle' >/dev/null; then
             echo 'embedded JS bundle: present'
           else
             echo '::error::release APK is missing the embedded JS bundle (assets/index.android.bundle)'
@@ -196,8 +196,8 @@ jobs:
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/certs.txt"
           cat "$RUNNER_TEMP/certs.txt"
-          SIGNER_SHA256="$(grep -i 'SHA-256 digest:' "$RUNNER_TEMP/certs.txt" | head -n 1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]')"
-          DEBUG_SHA256="$(keytool -list -keystore android/app/debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -i 'SHA256:' | head -n 1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          SIGNER_SHA256="$(grep -i 'SHA-256 digest:' "$RUNNER_TEMP/certs.txt" | head -n 1 | awk '{print $NF}' | tr '[:lower:]' '[:upper:]' || true)"
+          DEBUG_SHA256="$(keytool -list -v -keystore android/app/debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -iE 'SHA-?256:' | head -n 1 | awk '{print $NF}' | tr -d ':' | tr '[:lower:]' '[:upper:]' || true)"
           if [ -n "$DEBUG_SHA256" ] && [ "$SIGNER_SHA256" = "$DEBUG_SHA256" ]; then
             echo '::error::APK is signed with the Android debug key; release signing did not apply'
             exit 1
@@ -209,10 +209,10 @@ jobs:
           echo "release signer SHA-256: $SIGNER_SHA256"
 
           BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
-          echo "$BADGING" | grep -q "package: name='${MOBILE_APPLICATION_ID}'" || { echo '::error::unexpected application ID'; exit 1; }
-          echo "$BADGING" | grep -q "native-code:" || { echo '::error::APK has no native ABI'; exit 1; }
-          echo "$BADGING" | grep -E "native-code:.*(arm64-v8a|armeabi-v7a|x86_64|x86)" || { echo '::error::APK has no supported emulator ABI'; exit 1; }
-          echo "$BADGING" | grep -q "versionCode" || { echo '::error::APK missing versionCode'; exit 1; }
+          printf '%s\n' "$BADGING" | grep -F "package: name='${MOBILE_APPLICATION_ID}'" >/dev/null || { echo '::error::unexpected application ID'; exit 1; }
+          printf '%s\n' "$BADGING" | grep -F "native-code:" >/dev/null || { echo '::error::APK has no native ABI'; exit 1; }
+          printf '%s\n' "$BADGING" | grep -E "native-code:.*(arm64-v8a|armeabi-v7a|x86_64|x86)" || { echo '::error::APK has no supported emulator ABI'; exit 1; }
+          printf '%s\n' "$BADGING" | grep -F "versionCode" >/dev/null || { echo '::error::APK missing versionCode'; exit 1; }
 
       - name: Publish artifact
         if: steps.signing.outputs.signing_ready == 'true'
