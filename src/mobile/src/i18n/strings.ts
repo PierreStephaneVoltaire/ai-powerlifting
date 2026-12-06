@@ -79,6 +79,7 @@ const en = {
   entryBanner: {
     viewing: 'Viewing another athlete',
     readOnlyHint: 'This is a read-only delegate view. Tap to return to your own account.',
+    delegateEditHint: 'You are managing this athlete with write access. Tap to return to your own account.',
     returnToOwn: 'Return to my own account',
   },
   dashboard: {
@@ -227,6 +228,7 @@ const en = {
     videoUploadFailed: 'Video upload failed',
     videoTooLarge: 'Video must be 500 MB or smaller.',
     videoUnsupportedType: 'This video format is not supported.',
+    videoPermissionDenied: 'Video access is required to pick or record a video.',
     videoUploaded: 'Video uploaded',
     videoDeleteTitle: 'Delete this video?',
     videoDeleteMessage: 'The video file will be removed permanently.',
@@ -441,6 +443,7 @@ const fr: Record<StringKey, string> = {
   'entryGate.onboardingMessage': 'Complétez l’onboarding pour déverrouiller votre tableau d’entraînement.',
   'entryBanner.viewing': 'Vous visualizez un autre athlète',
   'entryBanner.readOnlyHint': 'Cette vue de délégation est en lecture seule. Touchez pour revenir à votre propre compte.',
+  'entryBanner.delegateEditHint': 'Vous gérez cet athlète avec un accès en écriture. Touchez pour revenir à votre propre compte.',
   'entryBanner.returnToOwn': 'Revenir à mon propre compte',
   'dashboard.activeRole': 'Rôle actif',
   'onboarding.title': 'Configuration du compte',
@@ -555,6 +558,7 @@ const fr: Record<StringKey, string> = {
   'sessions.videoUploadFailed': 'Échec du téléversement de la vidéo',
   'sessions.videoTooLarge': 'La vidéo doit faire 500 Mo ou moins.',
   'sessions.videoUnsupportedType': 'Ce format de vidéo n’est pas pris en charge.',
+  'sessions.videoPermissionDenied': 'L’accès aux vidéos est nécessaire pour choisir ou enregistrer une vidéo.',
   'sessions.videoUploaded': 'Vidéo téléversée',
   'sessions.videoDeleteTitle': 'Supprimer cette vidéo ?',
   'sessions.videoDeleteMessage': 'Le fichier vidéo sera supprimé définitivement.',

@@ -26,10 +26,7 @@ export async function fetchSession(
   sessionId?: string,
   signal?: AbortSignal,
 ): Promise<Session> {
-  const path = sessionId
-    ? `/sessions/current/${encodeURIComponent(date)}?session=${encodeURIComponent(sessionId)}`
-    : `/sessions/current/${encodeURIComponent(date)}/${index}`
-  return nativeFetch<Session>(path, { signal })
+  return nativeFetch<Session>(`/sessions/current/${encodeURIComponent(date)}/${index}`, { signal })
 }
 
 export async function createSession(input: { date: string; day: string; exercises?: Exercise[] }): Promise<Session> {

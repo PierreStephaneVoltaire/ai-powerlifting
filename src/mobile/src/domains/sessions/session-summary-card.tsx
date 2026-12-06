@@ -24,7 +24,7 @@ export function SessionSummaryCard({ disabled, draftFor, onDraftChange }: Sessio
             value={draftFor('session:session_rpe')}
             onChangeText={text => onDraftChange('session:session_rpe', text)}
             editable={!disabled}
-            keyboardType="number-pad"
+            keyboardType="decimal-pad"
             placeholder="--"
             placeholderTextColor={colors.textMuted}
             accessibilityLabel={t('sessions.sessionRpe')}

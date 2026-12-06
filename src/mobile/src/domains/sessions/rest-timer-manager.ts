@@ -1,12 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { IosAuthorizationStatus } from 'expo-notifications'
-import { t } from '@/i18n/strings'
 import {
-  computeRemainingMs,
   getRestTimerState,
-  markRestTimerFinished,
+  reconcileRestTimer,
   restoreRestTimer,
   setRestRemainingMs,
   useRestTimer,
@@ -41,26 +39,9 @@ async function requestPermissionOnce(): Promise<void> {
   }
 }
 
-async function fireFinishedNotification(): Promise<void> {
-  if (Platform.OS === 'web') return
-  try {
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: t('restTimer.notificationTitle'),
-        body: t('restTimer.notificationBody'),
-        sound: 'default',
-      },
-      trigger: null,
-    })
-  } catch {
-    return
-  }
-}
-
 export function useRestTimerManager(): void {
   const status = useRestTimer().status
   const permissionRequested = useRef(false)
-  const notifiedFinishedAt = useRef<number | null>(null)
 
   useEffect(() => {
     if (status !== 'running') return
@@ -70,26 +51,31 @@ export function useRestTimerManager(): void {
   }, [status])
 
   useEffect(() => {
-    void restoreRestTimer()
+    void (async () => {
+      await restoreRestTimer()
+      reconcileRestTimer()
+    })()
+  }, [])
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', nextState => {
+      if (nextState !== 'active') return
+      reconcileRestTimer()
+    })
+    return () => subscription.remove()
   }, [])
 
   useEffect(() => {
     if (status !== 'running') return
     const interval = setInterval(() => {
-      const remaining = computeRemainingMs(getRestTimerState())
+      const current = getRestTimerState()
+      if (current.status !== 'running' || current.deadlineMs === null) return
+      const remaining = Math.max(0, current.deadlineMs - Date.now())
       setRestRemainingMs(remaining)
       if (remaining <= 0) {
-        markRestTimerFinished()
+        reconcileRestTimer()
       }
     }, TICK_MS)
     return () => clearInterval(interval)
-  }, [status])
-
-  useEffect(() => {
-    if (status !== 'finished') return
-    const finishedAt = getRestTimerState().finishedAt
-    if (finishedAt !== null && notifiedFinishedAt.current === finishedAt) return
-    notifiedFinishedAt.current = finishedAt
-    void fireFinishedNotification()
   }, [status])
 }

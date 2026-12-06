@@ -1,6 +1,6 @@
 import type { Program, Session } from '@powerlifting/types'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { router, useFocusEffect } from 'expo-router'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { router } from 'expo-router'
 import {
   ActivityIndicator,
   Pressable,
@@ -8,9 +8,10 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from 'react-native'
-import { Picker } from '@expo/ui'
+import { Host, Picker } from '@expo/ui'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
@@ -175,10 +176,11 @@ interface MonthGridProps {
   monthStart: string
   sessionsByDate: Map<string, Session[]>
   program: Program
+  selectedDate: string | null
   onOpenDate: (date: string) => void
 }
 
-function MonthGridView({ monthStart, sessionsByDate, program, onOpenDate }: MonthGridProps) {
+function MonthGridView({ monthStart, sessionsByDate, program, selectedDate, onOpenDate }: MonthGridProps) {
   const colors = useThemeColors()
   const weekStartDay = weekStartDayName(
     program.meta.blocks?.find(block =>
@@ -218,6 +220,7 @@ function MonthGridView({ monthStart, sessionsByDate, program, onOpenDate }: Mont
                     borderColor: colors.borderSubtle,
                     opacity: inMonth ? 1 : 0.45,
                   },
+                  selectedDate === date && { borderColor: colors.accent, borderWidth: 1.5 },
                 ]}
               >
                 <Text style={[styles.monthDayNumber, { color: inMonth ? colors.textPrimary : colors.textMuted }, tabularNums]}>
@@ -252,7 +255,8 @@ export interface SessionsViewContainerProps {
 
 export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsViewContainerProps) {
   const colors = useThemeColors()
-  const { readOnly, refresh: refreshEntry } = useEntry()
+  const colorScheme = useColorScheme()
+  const { readOnly, refresh: refreshEntry, selectedAthlete } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -264,47 +268,31 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
   const [newDate, setNewDate] = useState('')
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(false)
-    try {
-      const result = await fetchProgram()
-      setProgram(result)
-    } catch {
-      setError(true)
-    } finally {
-      setLoading(false)
-    }
+  const reload = useCallback(() => {
+    setReloadKey(previous => previous + 1)
   }, [])
 
   useEffect(() => {
     let active = true
     void (async () => {
-      if (!active) return
-      await load()
+      setProgram(null)
+      setError(false)
+      setSelectedDate(null)
+      setLoading(true)
+      try {
+        const result = await fetchProgram()
+        if (active) setProgram(result)
+      } catch {
+        if (active) setError(true)
+      } finally {
+        if (active) setLoading(false)
+      }
     })()
     return () => { active = false }
-  }, [load])
-
-  const firstFocus = useRef(true)
-
-  useFocusEffect(
-    useCallback(() => {
-      if (firstFocus.current) {
-        firstFocus.current = false
-        return
-      }
-      void (async () => {
-        try {
-          const result = await fetchProgram()
-          setProgram(result)
-        } catch {
-          return
-        }
-      })()
-    }, []),
-  )
+  }, [selectedAthlete, reloadKey])
 
   const openAddSession = useCallback(() => {
     setNewDate(isoToday())
@@ -383,13 +371,17 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
 
   const openDate = useCallback((date: string) => {
     const daySessions = sessionsByDate.get(date)
-    if (!daySessions || daySessions.length === 0) return
-    if (daySessions.length === 1) {
-      router.push(sessionRouteFor(daySessions[0], sessions))
+    if (!daySessions || daySessions.length === 0) {
+      setSelectedDate(null)
       return
     }
-    router.push(`/session/${encodeURIComponent(date)}`)
-  }, [sessionsByDate, sessions])
+    if (daySessions.length === 1) {
+      setSelectedDate(null)
+      router.push(sessionRouteFor(daySessions[0], program?.sessions ?? []))
+      return
+    }
+    setSelectedDate(previous => (previous === date ? null : date))
+  }, [program, sessionsByDate])
 
   const shiftMonth = useCallback((delta: number) => {
     const start = parseIsoDate(monthStart)
@@ -397,7 +389,10 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
     setMonthStart(monthStartOf(
       `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`,
     ))
+    setSelectedDate(null)
   }, [monthStart])
+
+  const selectedSessions = selectedDate ? sessionsByDate.get(selectedDate) ?? [] : []
 
   if (loading) {
     return (
@@ -417,7 +412,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           <Pressable
             accessibilityRole="button"
             testID="sessions-retry"
-            onPress={() => { void refreshEntry(); void load() }}
+            onPress={() => { void refreshEntry(); reload() }}
             style={({ pressed }) => [styles.retry, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
           >
             <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 14 }}>{t('common.retry')}</Text>
@@ -457,16 +452,18 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           })}
         </View>
         {blocks.length > 1 ? (
-          <Picker<string>
-            selectedValue={effectiveBlock}
-            onValueChange={setBlock}
-            accessibilityLabel={t('sessions.block')}
-            testID="sessions-block-picker"
-          >
-            {blocks.map(value => (
-              <Picker.Item key={value} label={value} value={value} />
-            ))}
-          </Picker>
+          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+            <Picker<string>
+              selectedValue={effectiveBlock}
+              onValueChange={setBlock}
+              accessibilityLabel={t('sessions.block')}
+              testID="sessions-block-picker"
+            >
+              {blocks.map(value => (
+                <Picker.Item key={value} label={value} value={value} />
+              ))}
+            </Picker>
+          </Host>
         ) : null}
       </View>
 
@@ -506,7 +503,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           ))}
         </ScrollView>
       ) : (
-        <View style={styles.monthContainer}>
+        <ScrollView contentContainerStyle={styles.monthContainer} contentInsetAdjustmentBehavior="automatic">
           <View style={styles.monthNav}>
             <Pressable
               accessibilityRole="button"
@@ -532,9 +529,26 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
             monthStart={monthStart}
             sessionsByDate={sessionsByDate}
             program={program}
+            selectedDate={selectedDate}
             onOpenDate={openDate}
           />
-        </View>
+          {selectedSessions.length > 1 ? (
+            <View style={styles.monthSessions}>
+              <Text style={[styles.weekHeading, { color: colors.textSecondary }, tabularNums]}>
+                {`${dayName(selectedDate ?? '').slice(0, 3)} · ${formatDayMonth(selectedDate ?? '')}`}
+              </Text>
+              {selectedSessions.map(session => (
+                <SessionRow
+                  key={session.id ?? `${session.date}-${session.week_number}`}
+                  session={session}
+                  color={session.phase ? phaseColor(session.phase, program.phases) : '#94a3b8'}
+                  sessions={program.sessions}
+                  dense
+                />
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
       )}
       {!readOnly ? (
         <Pressable
@@ -767,6 +781,9 @@ const styles = StyleSheet.create({
   },
   monthGrid: {
     gap: 6,
+  },
+  monthSessions: {
+    gap: 10,
   },
   monthHeaderRow: {
     flexDirection: 'row',

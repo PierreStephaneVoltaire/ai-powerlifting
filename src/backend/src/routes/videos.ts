@@ -84,9 +84,9 @@ async function serveMedia(req: import('express').Request, res: import('express')
   }
 }
 
-videosRouter.get('/media-url/:key(*)', async (req, res, next) => {
+videosRouter.get(/^\/media-url\/(.+)$/, async (req, res, next) => {
   try {
-    const key = req.params.key
+    const key = req.params[0]
     if (!key || key.includes('..')) return res.status(400).json({ data: null, error: 'Invalid media key' })
     const cdn = mediaCdnConfig()
     if (cdn && isPublicMediaKey(key)) {
@@ -101,7 +101,8 @@ videosRouter.get('/media-url/:key(*)', async (req, res, next) => {
     }
     const baseUrl = (req.get('x-forwarded-proto') || req.protocol) + '://' + req.get('host')
     res.setHeader('Cache-Control', 'private, no-store')
-    res.json({ data: { url: `${baseUrl}/api/videos/media/${encodeURIComponent(resolved)}`, expiresAt: null, cacheSeconds: 0 }, error: null })
+    const encodedKey = resolved.split('/').map(encodeURIComponent).join('/')
+    res.json({ data: { url: `${baseUrl}/api/videos/media/${encodedKey}`, expiresAt: null, cacheSeconds: 0 }, error: null })
   } catch (err) {
     next(err)
   }

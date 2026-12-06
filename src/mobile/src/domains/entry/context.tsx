@@ -74,7 +74,19 @@ export function EntryProvider({ children }: { children: ReactNode }) {
       setStatus('needs-onboarding')
       return
     }
-    const stored = await loadSelectedAthlete(personPk)
+    let stored = await loadSelectedAthlete(personPk)
+    if (stored && stored !== data.own_athlete_pk && data.mapped_pk !== stored) {
+      const verified = await fetchMe(undefined, stored)
+      if (ticket !== sequence.current) return
+      if (verified.access?.permissions.includes('profile:read')) {
+        setMe(verified)
+      } else {
+        await clearSelectedAthlete()
+        if (ticket !== sequence.current) return
+        setSelectedAthlete(null)
+        stored = null
+      }
+    }
     const athlete = stored && stored !== data.own_athlete_pk ? stored : null
     setSelectedAthlete(athlete)
     setSelected(athlete)
@@ -100,10 +112,14 @@ export function EntryProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const ticket = ++sequence.current
     if (!signedIn) {
+      await clearSelectedAthlete()
+      if (ticket !== sequence.current) return
       queueMicrotask(() => {
         if (ticket !== sequence.current) return
         setStatus('loading')
         setMe(null)
+        setSelected(null)
+        setRoster([])
       })
       return
     }
@@ -169,7 +185,7 @@ export function EntryProvider({ children }: { children: ReactNode }) {
       onboarding,
       roles,
       activeRole,
-      readOnly: viewingOther || (me?.readOnly ?? true),
+      readOnly: Boolean(me?.readOnly) || (viewingOther && !access?.permissions.includes('sessions:write')),
       selectedAthlete,
       viewingOther,
       roster,

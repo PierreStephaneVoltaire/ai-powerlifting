@@ -10,7 +10,7 @@ export interface ReadOnlyBannerProps {
 
 export function ReadOnlyBanner({ testID = 'read-only-banner' }: ReadOnlyBannerProps) {
   const colors = useThemeColors()
-  const { viewingOther, access, selectAthlete } = useEntry()
+  const { viewingOther, readOnly, access, selectAthlete } = useEntry()
   if (!viewingOther) return null
 
   const name = access?.athlete_display_name
@@ -38,7 +38,9 @@ export function ReadOnlyBanner({ testID = 'read-only-banner' }: ReadOnlyBannerPr
       <Text style={[styles.title, { color: colors.textPrimary }]}>
         {t('entryBanner.viewing')}{name ? ` — ${name}` : ''}
       </Text>
-      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('entryBanner.readOnlyHint')}</Text>
+      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+        {readOnly ? t('entryBanner.readOnlyHint') : t('entryBanner.delegateEditHint')}
+      </Text>
     </Pressable>
   )
 }

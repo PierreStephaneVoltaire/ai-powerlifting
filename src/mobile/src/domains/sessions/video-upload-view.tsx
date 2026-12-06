@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { launchCameraAsync, launchImageLibraryAsync, MediaTypeOptions } from 'expo-image-picker'
+import { launchCameraAsync, launchImageLibraryAsync, MediaTypeOptions, requestCameraPermissionsAsync, requestMediaLibraryPermissionsAsync } from 'expo-image-picker'
+import { File } from 'expo-file-system'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { isValidVideoType, MAX_VIDEO_BYTES, uploadVideo } from './media-api'
+
+const VIDEO_MIME_BY_EXTENSION: Record<string, string> = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  avi: 'video/x-msvideo',
+}
+
+function mimeTypeFromFilename(filename: string): string {
+  const extension = filename.split('.').pop()?.toLowerCase() ?? ''
+  return VIDEO_MIME_BY_EXTENSION[extension] ?? ''
+}
 
 export interface VideoUploadViewProps {
   sessionDate: string
@@ -27,19 +40,26 @@ export function VideoUploadView({ sessionDate, sessionId, disabled = false, onUp
     setError(null)
     setProgress(null)
     try {
+      const permission = source === 'camera'
+        ? await requestCameraPermissionsAsync()
+        : await requestMediaLibraryPermissionsAsync()
+      if (!permission.granted) {
+        setError(t('sessions.videoPermissionDenied'))
+        return
+      }
       const result = source === 'camera'
         ? await launchCameraAsync({ mediaTypes: MediaTypeOptions.Videos, quality: 1 })
         : await launchImageLibraryAsync({ mediaTypes: MediaTypeOptions.Videos, quality: 1 })
       if (result.canceled || !result.assets || result.assets.length === 0) return
       const asset = result.assets[0]
       const uri = asset.uri
-      const mimeType = asset.mimeType ?? ''
-      const size = asset.fileSize ?? 0
-      const filename = asset.fileName ?? `session-video-${Date.now()}.mp4`
       if (!uri) {
         setError(t('sessions.videoChooseFailed'))
         return
       }
+      const filename = asset.fileName ?? `session-video-${Date.now()}.mp4`
+      const mimeType = asset.mimeType ?? mimeTypeFromFilename(filename)
+      const size = asset.fileSize ?? new File(uri).size
       if (!isValidVideoType(mimeType)) {
         setError(t('sessions.videoUnsupportedType'))
         return

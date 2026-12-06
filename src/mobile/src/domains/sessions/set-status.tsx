@@ -102,7 +102,7 @@ export function SetStatusChip({
               <Pressable
                 accessibilityRole="button"
                 testID="set-status-edit-reasons"
-                onPress={() => { onRequestReasons(exerciseIndex, setIndex) }}
+                onPress={() => { closeMenu(); onRequestReasons(exerciseIndex, setIndex) }}
                 style={({ pressed }) => [
                   styles.menuItem,
                   { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 },

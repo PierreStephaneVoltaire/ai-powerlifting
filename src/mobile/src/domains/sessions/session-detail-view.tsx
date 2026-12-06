@@ -30,7 +30,7 @@ import { FailedSetReasonsEditor } from './failed-set-reasons'
 import { SessionExerciseCard } from './session-exercise-card'
 import { SessionSummaryCard } from './session-summary-card'
 import { SessionWellnessCard } from './session-wellness-card'
-import { isQueueableMutation, saveDraft, sessionDraftKey } from './offline-store'
+import { isQueueableMutation, readDraft, saveDraft, sessionDraftKey } from './offline-store'
 import { offlinePartition, queueSessionMutation } from './offline-sync'
 import { SessionToolkitModal } from './session-toolkit-modal'
 import { ExerciseHistoryView } from './exercise-history-view'
@@ -100,17 +100,23 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
         return
       }
       const saved = await fetchSession(date, index, sessionParam ?? program.sessions[index]?.id)
+      const normalized = editableSession(saved)
       setSessionIndex(index)
-      setBaseline(saved)
-      setLocalSession(editableSession(saved))
+      setBaseline(normalized)
+      setLocalSession(normalized)
       setDrafts({})
       setSaveError(null)
       setSavedAt(null)
       setStatus('ready')
+      if (saved.id) {
+        const partition = offlinePartition(personPk, selectedAthlete)
+        const draft = await readDraft<Session>(sessionDraftKey(saved.id), partition).catch(() => undefined)
+        if (draft?.value) setLocalSession(editableSession({ ...normalized, ...draft.value }))
+      }
     } catch {
       setStatus('error')
     }
-  }, [date, indexParam, sessionParam])
+  }, [date, indexParam, sessionParam, personPk, selectedAthlete])
 
   useEffect(() => {
     let active = true
@@ -292,6 +298,8 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
         if (isQueueableMutation('PUT', url, body)) {
           if (localSession.id) await saveDraft(sessionDraftKey(localSession.id), finalizeSessionForSave(localSession), partition).catch(() => {})
           await queueSessionMutation({ method: 'PUT', url, data: body, partition }).catch(() => {})
+          setBaseline(finalizeSessionForSave(localSession))
+          setSavedAt(new Date().toISOString())
           setSaveError(t('sessions.savedOffline'))
         } else {
           setSaveError(t('sessions.saveFailed'))

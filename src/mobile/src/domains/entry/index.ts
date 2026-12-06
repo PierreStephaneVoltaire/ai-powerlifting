@@ -1,4 +1,5 @@
 export { EntryProvider, useEntry } from './context'
+export { EntryGate } from './entry-gate'
 export type { EntryState, EntryStatus } from './context'
 export { getSelectedAthlete, setSelectedAthlete, loadSelectedAthlete, persistSelectedAthlete, clearSelectedAthlete } from './selection'
 export { fetchMe, fetchOnboardingStatus, setActiveRole, fetchRelationships, rosterFromRelationships } from './api'

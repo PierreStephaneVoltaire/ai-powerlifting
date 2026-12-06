@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
+import * as Notifications from 'expo-notifications'
+import { SchedulableTriggerInputTypes } from 'expo-notifications'
 import * as SecureStore from 'expo-secure-store'
+import { t } from '@/i18n/strings'
 
 export type RestTimerStatus = 'idle' | 'running' | 'paused' | 'finished'
 
@@ -11,6 +14,7 @@ export interface RestTimerState {
   deadlineMs: number | null
   pausedRemainingMs: number | null
   finishedAt: number | null
+  notificationId: string | null
 }
 
 export const REST_TIMER_STORAGE_KEY = 'sessions.restTimer'
@@ -22,6 +26,7 @@ const IDLE_STATE: RestTimerState = {
   deadlineMs: null,
   pausedRemainingMs: null,
   finishedAt: null,
+  notificationId: null,
 }
 
 let state: RestTimerState = IDLE_STATE
@@ -75,38 +80,101 @@ export function useRestTimer(): RestTimerState {
   return useSyncExternalStore(subscribeRestTimer, getRestTimerState, getRestTimerState)
 }
 
+async function cancelScheduledDeadlineNotification(notificationId: string | null): Promise<void> {
+  if (Platform.OS === 'web' || notificationId === null) return
+  try {
+    await Notifications.cancelScheduledNotificationAsync(notificationId)
+  } catch {
+    return
+  }
+}
+
+function cancelExistingDeadlineNotification(): void {
+  if (state.notificationId === null) return
+  void cancelScheduledDeadlineNotification(state.notificationId)
+}
+
+async function scheduleDeadlineNotification(deadlineMs: number): Promise<string | null> {
+  if (Platform.OS === 'web') return null
+  try {
+    return await Notifications.scheduleNotificationAsync({
+      content: {
+        title: t('restTimer.notificationTitle'),
+        body: t('restTimer.notificationBody'),
+        sound: 'default',
+      },
+      trigger: {
+        type: SchedulableTriggerInputTypes.DATE,
+        date: new Date(deadlineMs),
+      },
+    })
+  } catch {
+    return null
+  }
+}
+
+function armDeadlineNotification(deadlineMs: number): void {
+  if (Platform.OS === 'web') return
+  void (async () => {
+    const notificationId = await scheduleDeadlineNotification(deadlineMs)
+    if (notificationId === null) return
+    const current = getRestTimerState()
+    if (current.status !== 'running' || current.deadlineMs !== deadlineMs) {
+      void cancelScheduledDeadlineNotification(notificationId)
+      return
+    }
+    setState({ ...current, notificationId })
+  })()
+}
+
 export function startRestTimer(seconds: number): void {
   const total = clampSeconds(seconds)
   const now = Date.now()
+  const deadlineMs = now + total * 1000
+  cancelExistingDeadlineNotification()
   setState({
     status: 'running',
     totalSeconds: total,
     remainingMs: total * 1000,
-    deadlineMs: now + total * 1000,
+    deadlineMs,
     pausedRemainingMs: null,
     finishedAt: null,
+    notificationId: null,
   })
+  armDeadlineNotification(deadlineMs)
 }
 
 export function pauseRestTimer(): void {
   if (state.status !== 'running' || state.deadlineMs === null) return
+  cancelExistingDeadlineNotification()
   const remaining = Math.max(0, state.deadlineMs - Date.now())
-  setState({ ...state, status: 'paused', deadlineMs: null, pausedRemainingMs: remaining, remainingMs: remaining })
+  setState({
+    ...state,
+    status: 'paused',
+    deadlineMs: null,
+    pausedRemainingMs: remaining,
+    remainingMs: remaining,
+    notificationId: null,
+  })
 }
 
 export function resumeRestTimer(): void {
   if (state.status !== 'paused' || state.pausedRemainingMs === null) return
   const now = Date.now()
+  const deadlineMs = now + state.pausedRemainingMs
   setState({
     ...state,
     status: 'running',
-    deadlineMs: now + state.pausedRemainingMs,
+    deadlineMs,
     pausedRemainingMs: null,
     remainingMs: state.pausedRemainingMs,
+    notificationId: null,
   })
+  armDeadlineNotification(deadlineMs)
 }
 
 export function resetRestTimer(): void {
+  cancelExistingDeadlineNotification()
   setState(IDLE_STATE)
 }
 
@@ -117,14 +185,18 @@ export function addRestSeconds(delta: number): void {
   if (state.status === 'idle') return
 
   if (state.status === 'running' && state.deadlineMs !== null) {
+    cancelExistingDeadlineNotification()
     const currentRemaining = Math.max(0, state.deadlineMs - now)
     const newRemaining = Math.max(0, currentRemaining + deltaMs)
+    const deadlineMs = now + newRemaining
     setState({
       ...state,
-      deadlineMs: now + newRemaining,
+      deadlineMs,
       remainingMs: newRemaining,
       totalSeconds: Math.max(0, state.totalSeconds + delta),
+      notificationId: null,
     })
+    if (newRemaining > 0) armDeadlineNotification(deadlineMs)
     return
   }
 
@@ -142,14 +214,18 @@ export function addRestSeconds(delta: number): void {
   if (state.status === 'finished') {
     const newRemaining = Math.max(0, deltaMs)
     if (newRemaining <= 0) return
+    cancelExistingDeadlineNotification()
+    const deadlineMs = now + newRemaining
     setState({
       status: 'running',
       totalSeconds: Math.ceil(newRemaining / 1000),
       remainingMs: newRemaining,
-      deadlineMs: now + newRemaining,
+      deadlineMs,
       pausedRemainingMs: null,
       finishedAt: null,
+      notificationId: null,
     })
+    armDeadlineNotification(deadlineMs)
   }
 }
 
@@ -160,6 +236,7 @@ export function setRestRemainingMs(ms: number): void {
 
 export function markRestTimerFinished(): void {
   if (state.status === 'finished') return
+  cancelExistingDeadlineNotification()
   setState({
     ...state,
     status: 'finished',
@@ -167,7 +244,18 @@ export function markRestTimerFinished(): void {
     deadlineMs: null,
     pausedRemainingMs: null,
     finishedAt: Date.now(),
+    notificationId: null,
   })
+}
+
+export function reconcileRestTimer(): void {
+  const current = getRestTimerState()
+  if (current.status !== 'running') return
+  const remaining = computeRemainingMs(current)
+  setRestRemainingMs(remaining)
+  if (remaining <= 0) {
+    markRestTimerFinished()
+  }
 }
 
 function persistable(next: RestTimerState): Omit<RestTimerState, 'remainingMs'> {
@@ -177,6 +265,7 @@ function persistable(next: RestTimerState): Omit<RestTimerState, 'remainingMs'> 
     deadlineMs: next.deadlineMs,
     pausedRemainingMs: next.pausedRemainingMs,
     finishedAt: next.finishedAt,
+    notificationId: next.notificationId,
   }
 }
 
@@ -244,6 +333,7 @@ export async function restoreRestTimer(): Promise<void> {
       deadlineMs: parsed.deadlineMs,
       pausedRemainingMs: null,
       finishedAt: null,
+      notificationId: typeof parsed.notificationId === 'string' ? parsed.notificationId : null,
     })
     return
   }
@@ -255,6 +345,7 @@ export async function restoreRestTimer(): Promise<void> {
       deadlineMs: null,
       pausedRemainingMs: parsed.pausedRemainingMs,
       finishedAt: null,
+      notificationId: null,
     })
     return
   }
@@ -266,6 +357,7 @@ export async function restoreRestTimer(): Promise<void> {
       deadlineMs: null,
       pausedRemainingMs: null,
       finishedAt: typeof parsed.finishedAt === 'number' ? parsed.finishedAt : now,
+      notificationId: null,
     })
   }
 }

@@ -73,29 +73,6 @@ export function RestTimerBar({ testID = 'rest-timer-bar' }: { testID?: string })
     resetRestTimer()
   }, [])
 
-  if (status === 'idle') {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('restTimer.startAria')}
-        testID="rest-timer-start"
-        onPress={openConfig}
-        style={({ pressed }) => [
-          styles.trigger,
-          { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
-        ]}
-      >
-        <View style={[styles.triggerDot, { backgroundColor: colors.accent }]} />
-        <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600' }}>
-          {t('restTimer.start')}
-        </Text>
-        <Text style={[styles.triggerValue, { color: colors.textSecondary }, tabularNums]}>
-          {formatRestMs(DEFAULT_REST_SECONDS * 1000)}
-        </Text>
-      </Pressable>
-    )
-  }
-
   const totalMs = totalSeconds * 1000
   const elapsedMs = Math.max(0, totalMs - remainingMs)
   const progress = totalMs > 0 ? Math.min(1, Math.max(0, elapsedMs / totalMs)) : 0
@@ -114,92 +91,115 @@ export function RestTimerBar({ testID = 'rest-timer-bar' }: { testID?: string })
         : t('restTimer.resumeAria')
 
   return (
-    <View
-      testID={testID}
-      style={[styles.bar, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('restTimer.configureAria')}
-        testID="rest-timer-config"
-        onPress={openConfig}
-        style={({ pressed }) => [styles.mainArea, { opacity: pressed ? 0.85 : 1 }]}
-      >
-        <View style={styles.textColumn}>
-          <View style={styles.textRow}>
-            <Text style={[styles.statusLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-              {statusLabel}
-            </Text>
-            <Text style={[styles.timeText, { color: progressColor }, tabularNums]} numberOfLines={1}>
-              {formatRestMs(remainingMs)}
-            </Text>
-          </View>
-          <View style={[styles.track, { backgroundColor: colors.bgElevated }]}>
-            <View
-              style={[
-               styles.fill,
-                { backgroundColor: progressColor, width: `${progress * 100}%` },
-              ]}
-            />
-          </View>
-          <Text style={[styles.statusMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
-            {status === 'finished' ? t('restTimer.dismissHint') : `${formatRestMs(totalMs)} · ${t('restTimer.total')}`}
+    <>
+      {status === 'idle' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('restTimer.startAria')}
+          testID="rest-timer-start"
+          onPress={openConfig}
+          style={({ pressed }) => [
+            styles.trigger,
+            { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
+          ]}
+        >
+          <View style={[styles.triggerDot, { backgroundColor: colors.accent }]} />
+          <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600' }}>
+            {t('restTimer.start')}
           </Text>
-        </View>
-      </Pressable>
+          <Text style={[styles.triggerValue, { color: colors.textSecondary }, tabularNums]}>
+            {formatRestMs(DEFAULT_REST_SECONDS * 1000)}
+          </Text>
+        </Pressable>
+      ) : (
+        <View
+          testID={testID}
+          style={[styles.bar, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('restTimer.configureAria')}
+            testID="rest-timer-config"
+            onPress={openConfig}
+            style={({ pressed }) => [styles.mainArea, { opacity: pressed ? 0.85 : 1 }]}
+          >
+            <View style={styles.textColumn}>
+              <View style={styles.textRow}>
+                <Text style={[styles.statusLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {statusLabel}
+                </Text>
+                <Text style={[styles.timeText, { color: progressColor }, tabularNums]} numberOfLines={1}>
+                  {formatRestMs(remainingMs)}
+                </Text>
+              </View>
+              <View style={[styles.track, { backgroundColor: colors.bgElevated }]}>
+                <View
+                  style={[
+                    styles.fill,
+                    { backgroundColor: progressColor, width: `${progress * 100}%` },
+                  ]}
+                />
+              </View>
+              <Text style={[styles.statusMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                {status === 'finished' ? t('restTimer.dismissHint') : `${formatRestMs(totalMs)} · ${t('restTimer.total')}`}
+              </Text>
+            </View>
+          </Pressable>
 
-      <View style={styles.controls}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('restTimer.minusAria')}
-          testID="rest-timer-minus"
-          onPress={subtractStep}
-          style={({ pressed }) => [
-            styles.controlButton,
-            { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>−</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={playAria}
-          testID="rest-timer-play"
-          onPress={togglePlay}
-          style={({ pressed }) => [
-            styles.playButton,
-            { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>
-            {status === 'finished' ? '↺' : status === 'running' ? '❚❚' : '▶'}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('restTimer.plusAria')}
-          testID="rest-timer-plus"
-          onPress={addStep}
-          style={({ pressed }) => [
-            styles.controlButton,
-            { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>+</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={status === 'finished' ? t('restTimer.dismissAria') : t('restTimer.resetAria')}
-          testID="rest-timer-reset"
-          onPress={dismiss}
-          style={({ pressed }) => [
-            styles.controlButton,
-            { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.destructive, fontSize: 15, fontWeight: '700' }}>✕</Text>
-        </Pressable>
-      </View>
+          <View style={styles.controls}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('restTimer.minusAria')}
+              testID="rest-timer-minus"
+              onPress={subtractStep}
+              style={({ pressed }) => [
+                styles.controlButton,
+                { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>−</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={playAria}
+              testID="rest-timer-play"
+              onPress={togglePlay}
+              style={({ pressed }) => [
+                styles.playButton,
+                { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>
+                {status === 'finished' ? '↺' : status === 'running' ? '❚❚' : '▶'}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('restTimer.plusAria')}
+              testID="rest-timer-plus"
+              onPress={addStep}
+              style={({ pressed }) => [
+                styles.controlButton,
+                { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>+</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={status === 'finished' ? t('restTimer.dismissAria') : t('restTimer.resetAria')}
+              testID="rest-timer-reset"
+              onPress={dismiss}
+              style={({ pressed }) => [
+                styles.controlButton,
+                { backgroundColor: colors.bgElevated, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Text style={{ color: colors.destructive, fontSize: 15, fontWeight: '700' }}>✕</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       <Modal
         visible={configOpen}
@@ -262,7 +262,7 @@ export function RestTimerBar({ testID = 'rest-timer-bar' }: { testID?: string })
           </View>
         </View>
       </Modal>
-    </View>
+    </>
   )
 }
 
