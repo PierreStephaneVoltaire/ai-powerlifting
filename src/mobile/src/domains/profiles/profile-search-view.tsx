@@ -15,7 +15,7 @@ import {
   searchProfilePage,
   type ProfileSearchInput,
   type PublicProfile,
-} from '@/api/profiles'
+} from '@/domains/profiles/profiles'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { ProfileCard } from './profile-card'

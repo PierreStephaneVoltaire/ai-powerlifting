@@ -1,4 +1,4 @@
-import type { PublicProfile } from '@/api/profiles'
+import type { PublicProfile } from '@/domains/profiles/profiles'
 
 export type RoleFilter = 'athlete' | 'coach' | null
 export type TagModeFilter = 'and' | 'or'

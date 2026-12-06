@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { PublicProfileView } from '@/views/public-profile-view'
+import { PublicProfileView } from '@/domains/profiles/public-profile-view'
 import { t } from '@/i18n/strings'
 
 export default function PublicProfileRoute() {
