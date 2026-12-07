@@ -14,6 +14,7 @@ on:
       - "docker/**"
       - "terraform/**"
       - "deploy/argocd/**"
+      - "prompts/**"
       - "src/package.json"
       - "src/package-lock.json"
       - "src/tsconfig.json"
@@ -30,6 +31,7 @@ on:
       - ".github/workflows/pull-requests.yml"
       - ".github/image-filters.yml"
       - "!**/*.md"
+      - "skills/**"
 
   workflow_dispatch:
     inputs:

@@ -24,6 +24,7 @@ locals {
       transport     = "http"
       auth_type     = "none"
       extra_headers = server.extra_headers
+      access_groups = ["pl-domain-mcp"]
     }
   }
 
@@ -39,19 +40,23 @@ locals {
   litellm_virtual_key_consumers = merge(
     {
       assistant = {
-        models      = ["pl-coordinator", "pl-responder-fast", "pl-embed", "pl-light", "pl-strong", "pl-web", "pl-analysis", "pl-standard", "pl-documents", "pl-background", "pl-reference", "pl-reference-embed"]
-        mcp_servers = sort(keys(local.litellm_mcp_registry))
+        models        = ["pl-coordinator", "pl-responder-fast", "pl-embed", "pl-light", "pl-strong", "pl-web", "pl-analysis", "pl-standard", "pl-documents", "pl-background", "pl-reference", "pl-reference-embed"]
+        mcp_servers   = sort(keys(local.litellm_mcp_registry))
+        access_groups = ["nolift-assistant", "pl-domain-mcp"]
       }
     },
     { for consumer, models in local.litellm_domain_key_consumers : consumer => {
-      models      = models
-      mcp_servers = []
+      models        = models
+      mcp_servers   = []
+      access_groups = ["nolift-${consumer}"]
     } },
   )
 
   litellm_virtual_key_registration = sha256(jsonencode({
-    consumers = local.litellm_virtual_key_consumers
-    keys      = { for consumer, key in random_password.litellm_virtual_key : consumer => key.result }
+    consumers     = local.litellm_virtual_key_consumers
+    keys          = { for consumer, key in random_password.litellm_virtual_key : consumer => key.result }
+    skills        = local.litellm_skills
+    access_groups = { for consumer, config in local.litellm_virtual_key_consumers : consumer => config.access_groups }
   }))
 }
 

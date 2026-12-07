@@ -60,31 +60,118 @@ spec:
             if [ "$attempt" -ge 120 ]; then echo "litellm not reachable" >&2; exit 1; fi
             sleep 5
           done
-          register() {
-            consumer="$1"; key="$2"; models="$3"; servers="$4"; rpm="$5"; tpm="$6"
-            status=$(curl -s -o /dev/null -w '%{http_code}' -G "$base/key/info" --data-urlencode "key=$key" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
+          upsert_plugin() {
+            name="$1"; payload="$2"
+            status=$(curl -s -o /dev/null -w '%{http_code}' "$base/claude-code/plugins/$name" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
             if [ "$status" = "200" ]; then
-              body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" --argjson rpm "$rpm" --argjson tpm "$tpm" '{key: $key, key_alias: $alias, models: $models, rpm_limit: $rpm, tpm_limit: $tpm, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
+              put_body=$(printf '%s' "$payload" | jq -c 'del(.name)')
+              status=$(curl -s -o /tmp/response -w '%{http_code}' -X PUT "$base/claude-code/plugins/$name" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$put_body")
+              if [ "$status" = "200" ]; then echo "$name plugin updated"; return 0; fi
+              cat /tmp/response >&2
+              return 1
+            fi
+            status=$(curl -s -o /tmp/response -w '%{http_code}' -X POST "$base/claude-code/plugins" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$payload")
+            if [ "$status" = "200" ] || [ "$status" = "201" ]; then echo "$name plugin registered"; return 0; fi
+            cat /tmp/response >&2
+            return 1
+          }
+          upsert_plugin powerlifting-stats '{"name":"powerlifting-stats","version":"1.0.0","description":"Statistical analysis, robust trend evaluation, correlation confounding, and percentile interpretation for NoLift powerlifting analytics.","source":{"source":"git-subdir","url":"https://github.com/PierreStephaneVoltaire/ai-powerlifting.git","path":"skills/powerlifting-stats"},"category":"analytics","domain":"powerlifting","namespace":"nolift","keywords":["powerlifting","statistics","theil-sen","kendall","analytics","correlation"]}'
+          upsert_plugin powerlifting-math '{"name":"powerlifting-math","version":"1.0.0","description":"Powerlifting formula semantics and deterministic MCP routing for e1RM, RPE/RIR, INOL, DOTS, IPF GL, 4D fatigue, ACWR, Banister TSB, and attempt selection.","source":{"source":"git-subdir","url":"https://github.com/PierreStephaneVoltaire/ai-powerlifting.git","path":"skills/powerlifting-math"},"category":"calculations","domain":"powerlifting","namespace":"nolift","keywords":["powerlifting","math","e1rm","inol","dots","ipf-gl","attempts","fatigue"]}'
+          existing_skills=$(curl -fsS "$base/v1/skills?custom_llm_provider=litellm_proxy&limit=100" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
+          for md in /etc/litellm-skills/*.md; do
+            [ -f "$md" ] || continue
+            skill=$(basename "$md" .md)
+            old_ids=$(printf '%s' "$existing_skills" | jq -r --arg title "$skill" '.data[]? | select(.display_title == $title) | .id')
+            for old_id in $old_ids; do
+              [ -n "$old_id" ] || continue
+              curl -s -o /dev/null -X DELETE "$base/v1/skills/$old_id?custom_llm_provider=litellm_proxy" -H "Authorization: Bearer $LITELLM_MASTER_KEY" || true
+            done
+            desc=$(python3 -c '
+          import re, sys, zipfile
+          md_path, zip_path, skill_name = sys.argv[1], sys.argv[2], sys.argv[3]
+          text = open(md_path, "r", encoding="utf-8").read()
+          with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+              zf.writestr(f"{skill_name}/SKILL.md", text)
+          desc = f"NoLift skill {skill_name}"
+          m = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
+          if m:
+              for line in m.group(1).splitlines():
+                  if line.startswith("description:"):
+                      val = line.split(":", 1)[1].strip().strip("\x27\"")
+                      if val:
+                          desc = val
+                      break
+          print(desc)
+          ' "$md" "/tmp/$skill.zip" "$skill")
+            status=$(curl -s -o /tmp/response -w '%{http_code}' -X POST "$base/v1/skills?custom_llm_provider=litellm_proxy" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -F "display_title=$skill" -F "description=$desc" -F "files[]=@/tmp/$skill.zip;type=application/zip")
+            if [ "$status" = "200" ] || [ "$status" = "201" ]; then
+              echo "$skill hosted skill uploaded"
+            else
+              cat /tmp/response >&2
+              exit 1
+            fi
+          done
+          mcp_servers_json=$(curl -fsS "$base/v1/mcp/server" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
+          assistant_mcp_ids=$(jq -nc --argjson all "$mcp_servers_json" --argjson wanted "$LITELLM_ASSISTANT_MCP_SERVERS" '
+            ($all | if type == "object" and has("data") then .data else . end) as $items |
+            [$wanted[] as $name | ($items[]? | select((.alias // "") == $name or .server_name == $name) | .server_id)] | unique
+          ')
+          access_groups_json=$(curl -fsS "$base/v1/access_group" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
+          upsert_access_group() {
+            group_name="$1"; models="$2"; mcp_ids="$3"; skills="$4"
+            existing_id=$(printf '%s' "$access_groups_json" | jq -r --arg name "$group_name" '(. // [] | if type == "object" and has("data") then .data else . end)[]? | select(.access_group_name == $name) | .access_group_id' | head -n 1)
+            body=$(jq -nc --arg name "$group_name" --arg desc "NoLift $group_name scoped access group" --argjson models "$models" --argjson mcp_ids "$mcp_ids" --argjson skills "$skills" '{access_group_name: $name, description: $desc, access_model_names: $models, access_mcp_server_ids: $mcp_ids, access_skill_names: $skills}')
+            if [ -n "$existing_id" ]; then
+              status=$(curl -s -o /tmp/response -w '%{http_code}' -X PUT "$base/v1/access_group/$existing_id" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
+              if [ "$status" = "200" ]; then
+                jq -r --arg fallback "$existing_id" '.access_group_id // $fallback' /tmp/response
+                return 0
+              fi
+              cat /tmp/response >&2
+              return 1
+            fi
+            status=$(curl -s -o /tmp/response -w '%{http_code}' -X POST "$base/v1/access_group" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
+            if [ "$status" = "200" ] || [ "$status" = "201" ]; then
+              jq -r '.access_group_id' /tmp/response
+              return 0
+            fi
+            cat /tmp/response >&2
+            return 1
+          }
+          register() {
+            consumer="$1"; key="$2"; models="$3"; servers="$4"; skills="$5"; group_id="$6"; rpm="$7"; tpm="$8"
+            status=$(curl -s -o /dev/null -w '%{http_code}' -G "$base/key/info" --data-urlencode "key=$key" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
+            body=$(jq -nc --arg key "$key" --arg alias "$consumer" --arg group_id "$group_id" --argjson models "$models" --argjson servers "$servers" --argjson skills "$skills" --argjson rpm "$rpm" --argjson tpm "$tpm" '{key: $key, key_alias: $alias, models: $models, rpm_limit: $rpm, tpm_limit: $tpm, access_group_ids: [$group_id], metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers, skills: $skills}}')
+            if [ "$status" = "200" ]; then
               status=$(curl -s -o /tmp/response -w '%{http_code}' "$base/key/update" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
               if [ "$status" = "200" ]; then echo "$consumer key updated"; return 0; fi
               cat /tmp/response >&2
               return 1
             fi
-            body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" --argjson rpm "$rpm" --argjson tpm "$tpm" '{key: $key, key_alias: $alias, models: $models, rpm_limit: $rpm, tpm_limit: $tpm, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
             status=$(curl -s -o /tmp/response -w '%{http_code}' "$base/key/generate" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
             if [ "$status" = "200" ]; then echo "$consumer key registered"; return 0; fi
             if grep -qi "already exists\|already in use\|duplicate" /tmp/response; then echo "$consumer key already exists"; return 0; fi
             cat /tmp/response >&2
             return 1
           }
-          register assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background","pl-reference","pl-reference-embed"]' "$LITELLM_ASSISTANT_MCP_SERVERS" 120 400000
-          register analytics-ai "$KEY_ANALYTICS_AI" '["pl-analysis"]' '[]' 60 200000
-          register glossary "$KEY_GLOSSARY" '["pl-light","pl-background"]' '[]' 60 200000
-          register imports "$KEY_IMPORTS" '["pl-documents"]' '[]' 30 200000
-          register lift-profile "$KEY_LIFT_PROFILE" '["pl-light","pl-standard"]' '[]' 60 200000
-          register templates "$KEY_TEMPLATES" '["pl-analysis"]' '[]' 60 200000
-          register reference-ingest "$KEY_REFERENCE_INGEST" '["pl-reference-embed"]' '[]' 120 400000
+          sync_consumer() {
+            consumer="$1"; group_name="$2"; key="$3"; models="$4"; servers="$5"; mcp_ids="$6"; skills="$7"; rpm="$8"; tpm="$9"
+            group_id=$(upsert_access_group "$group_name" "$models" "$mcp_ids" "$skills")
+            echo "$group_name access group synced ($group_id)"
+            register "$consumer" "$key" "$models" "$servers" "$skills" "$group_id" "$rpm" "$tpm"
+          }
+          sync_consumer assistant nolift-assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background","pl-reference","pl-reference-embed"]' "$LITELLM_ASSISTANT_MCP_SERVERS" "$assistant_mcp_ids" '["powerlifting-stats","powerlifting-math"]' 120 400000
+          sync_consumer analytics-ai nolift-analytics-ai "$KEY_ANALYTICS_AI" '["pl-analysis"]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000
+          sync_consumer glossary nolift-glossary "$KEY_GLOSSARY" '["pl-light","pl-background"]' '[]' '[]' '[]' 60 200000
+          sync_consumer imports nolift-imports "$KEY_IMPORTS" '["pl-documents"]' '[]' '[]' '[]' 30 200000
+          sync_consumer lift-profile nolift-lift-profile "$KEY_LIFT_PROFILE" '["pl-light","pl-standard"]' '[]' '[]' '["powerlifting-math"]' 60 200000
+          sync_consumer templates nolift-templates "$KEY_TEMPLATES" '["pl-analysis"]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000
+          sync_consumer reference-ingest nolift-reference-ingest "$KEY_REFERENCE_INGEST" '["pl-reference-embed"]' '[]' '[]' '[]' 120 400000
         env:
+        - name: HOME
+          value: /tmp
+        - name: TMPDIR
+          value: /tmp
         - name: LITELLM_MASTER_KEY
           valueFrom:
             secretKeyRef:
@@ -135,8 +222,16 @@ spec:
             cpu: 100m
             memory: 128Mi
         volumeMounts:
+        - name: skills
+          mountPath: /etc/litellm-skills
+          readOnly: true
         - name: tmp
           mountPath: /tmp
       volumes:
+      - name: skills
+        configMap:
+          defaultMode: 420
+          name: litellm-skills
+          optional: true
       - name: tmp
         emptyDir: {}

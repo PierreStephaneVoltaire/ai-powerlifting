@@ -98,6 +98,10 @@ spec:
             env:
             - name: ECR_REGISTRY
               value: nolift:private:ecr_registry
+            - name: HOME
+              value: /tmp
+            - name: TMPDIR
+              value: /tmp
             resources:
               requests:
                 cpu: 50m
