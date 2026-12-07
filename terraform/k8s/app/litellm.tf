@@ -254,7 +254,8 @@ locals {
         {
           global_prompt_directory           = var.litellm_prompt_directory
           cache                             = local.litellm_cache_enabled
-          callbacks                         = ["prometheus", "litellm_skills"]
+          success_callback                  = ["prometheus"]
+          failure_callback                  = ["prometheus"]
           require_auth_for_metrics_endpoint = false
           public_skills_index               = false
         },
