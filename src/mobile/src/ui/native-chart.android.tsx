@@ -66,7 +66,7 @@ function linePath(points: NativeChartPoint[], min: number, max: number, plotWidt
 }
 
 interface LegendEntry {
-  key: string
+  label: string
   color: string
 }
 
@@ -74,12 +74,14 @@ function Legend({ entries, colors }: { entries: LegendEntry[]; colors: ReturnTyp
   if (entries.length < 2) return null
   return (
     <View style={styles.legend}>
-      {entries.map((entry) => (
-        <View key={entry.key} style={styles.legendItem}>
+      {entries.map((entry, index) => (
+        <View key={`${entry.color}-${index}`} style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: entry.color }]} />
-          <Text style={[styles.legendText, { color: colors.textMuted }]} numberOfLines={1}>
-            {entry.key}
-          </Text>
+          {entry.label ? (
+            <Text style={[styles.legendText, { color: colors.textMuted }]} numberOfLines={1}>
+              {entry.label}
+            </Text>
+          ) : null}
         </View>
       ))}
     </View>
@@ -95,6 +97,7 @@ export function NativeChart({
   title,
   testID,
   showLegend = false,
+  showGrid = true,
   innerRadius,
   pointStyle = 'circle',
 }: NativeChartProps) {
@@ -107,18 +110,24 @@ export function NativeChart({
   const plotWidth = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT
   const bodyHeight = PLOT_TOP + plotHeight + PLOT_BOTTOM
   const baselineY = yFor(Math.max(min, 0), min, max, plotHeight)
+  const piePalette = [seriesColor, '#f59e0b', '#6366f1', '#3b82f6', '#f97316', '#ef4444', '#22c55e', '#94a3b8']
 
   const legendEntries: LegendEntry[] = (() => {
+    if (type === 'pie') {
+      return series.map((point, index) => ({
+        label: String(point.x),
+        color: point.color ?? piePalette[index % piePalette.length],
+      }))
+    }
     const seen = new Map<string, string>()
     for (const point of series) {
-      if (!point.color) continue
-      const key = String(point.x)
-      if (!seen.has(key)) seen.set(key, point.color)
+      const entryColor = point.color ?? seriesColor
+      if (!seen.has(entryColor)) seen.set(entryColor, String(point.x))
     }
-    return [...seen.entries()].map(([key, entryColor]) => ({ key, color: entryColor }))
+    const entries = [...seen.entries()].map(([entryColor, label]) => ({ label, color: entryColor }))
+    const distinctLabels = new Set(entries.map((entry) => entry.label)).size === entries.length
+    return distinctLabels ? entries : entries.map((entry) => ({ ...entry, label: '' }))
   })()
-  const hasMixedColors = new Set(series.map((point) => point.color).filter(Boolean)).size > 1
-  const showLegendRow = showLegend || hasMixedColors
 
   const renderPlot = () => {
     if (series.length === 0) return null
@@ -149,7 +158,6 @@ export function NativeChart({
       const cy = bodyHeight / 2
       const outer = Math.min(CHART_WIDTH, bodyHeight) / 2 - 8
       const inner = outer * (innerRadius ?? 0.55)
-      const palette = [seriesColor, '#f59e0b', '#6366f1', '#3b82f6', '#f97316', '#ef4444', '#22c55e', '#94a3b8']
       let angle = -Math.PI / 2
       return series.map((point, index) => {
         const sweep = (Math.max(point.y, 0) / total) * Math.PI * 2
@@ -169,7 +177,7 @@ export function NativeChart({
           <Path
             key={`slice-${index}`}
             d={`M ${x1} ${y1} A ${outer} ${outer} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${inner} ${inner} 0 ${largeArc} 0 ${x4} ${y4} Z`}
-            fill={point.color ?? palette[index % palette.length]}
+            fill={point.color ?? piePalette[index % piePalette.length]}
             stroke={colors.bgSurface}
             strokeWidth={1}
           />
@@ -217,9 +225,9 @@ export function NativeChart({
     )
   }
 
-  const avgValue =
-    series.length > 0 ? series.reduce((sum, point) => sum + point.y, 0) / series.length : 0
-  const ticks: number[] = [max, avgValue, min]
+  const isCartesian = type !== 'pie'
+  const ticks: number[] = [max, (max + min) / 2, min]
+  const gridRatios = [0, 0.25, 0.5, 0.75, 1]
 
   const chartBody =
     series.length === 0 ? (
@@ -229,59 +237,82 @@ export function NativeChart({
     ) : (
       <View testID={testID} style={styles.frame}>
         <Svg width='100%' height={bodyHeight} viewBox={`0 0 ${CHART_WIDTH} ${bodyHeight}`}>
-          <Line
-            x1={PLOT_LEFT}
-            y1={baselineY}
-            x2={CHART_WIDTH - PLOT_RIGHT}
-            y2={baselineY}
-            stroke={colors.borderSubtle}
-            strokeWidth={1}
-          />
-          <Line
-            x1={PLOT_LEFT}
-            y1={PLOT_TOP}
-            x2={PLOT_LEFT}
-            y2={bodyHeight - PLOT_BOTTOM}
-            stroke={colors.borderSubtle}
-            strokeWidth={1}
-          />
-          {ticks.map((tick, index) => (
-            <SvgText
-              key={`tick-${index}`}
-              x={PLOT_LEFT - 6}
-              y={yFor(tick, min, max, plotHeight) + 3}
-              fill={colors.textMuted}
-              fontSize={9}
-              textAnchor='end'
-            >
-              {formatTick(tick)}
-            </SvgText>
-          ))}
-          {(referenceLines ?? []).map((line, index) => {
-            const y = yFor(line.value, min, max, plotHeight)
-            return (
+          {isCartesian && showGrid
+            ? gridRatios.map((ratio) => {
+                const y = PLOT_TOP + ratio * plotHeight
+                return (
+                  <Line
+                    key={`grid-${ratio}`}
+                    x1={PLOT_LEFT}
+                    y1={y}
+                    x2={CHART_WIDTH - PLOT_RIGHT}
+                    y2={y}
+                    stroke={colors.borderSubtle}
+                    strokeWidth={1}
+                    strokeDasharray='3 4'
+                  />
+                )
+              })
+            : null}
+          {isCartesian ? (
+            <>
               <Line
-                key={`ref-${index}`}
                 x1={PLOT_LEFT}
-                y1={y}
+                y1={baselineY}
                 x2={CHART_WIDTH - PLOT_RIGHT}
-                y2={y}
-                stroke={line.color ?? colors.textMuted}
-                strokeWidth={1.5}
-                strokeDasharray={line.dashed ? '5 5' : undefined}
+                y2={baselineY}
+                stroke={colors.borderSubtle}
+                strokeWidth={1}
               />
-            )
-          })}
+              <Line
+                x1={PLOT_LEFT}
+                y1={PLOT_TOP}
+                x2={PLOT_LEFT}
+                y2={bodyHeight - PLOT_BOTTOM}
+                stroke={colors.borderSubtle}
+                strokeWidth={1}
+              />
+              {ticks.map((tick, index) => (
+                <SvgText
+                  key={`tick-${index}`}
+                  x={PLOT_LEFT - 6}
+                  y={yFor(tick, min, max, plotHeight) + 3}
+                  fill={colors.textMuted}
+                  fontSize={9}
+                  textAnchor='end'
+                >
+                  {formatTick(tick)}
+                </SvgText>
+              ))}
+              {(referenceLines ?? []).map((line, index) => {
+                const y = yFor(line.value, min, max, plotHeight)
+                return (
+                  <Line
+                    key={`ref-${index}`}
+                    x1={PLOT_LEFT}
+                    y1={y}
+                    x2={CHART_WIDTH - PLOT_RIGHT}
+                    y2={y}
+                    stroke={line.color ?? colors.textMuted}
+                    strokeWidth={1.5}
+                    strokeDasharray={line.dashed ? '5 5' : undefined}
+                  />
+                )
+              })}
+            </>
+          ) : null}
           {renderPlot()}
         </Svg>
-        <View style={styles.xLabels}>
-          {series.slice(0, 6).map((point, index) => (
-            <Text key={`xl-${index}`} style={[styles.xLabel, { color: colors.textMuted }]} numberOfLines={1}>
-              {String(point.x)}
-            </Text>
-          ))}
-        </View>
-        {showLegendRow ? <Legend entries={legendEntries} colors={colors} /> : null}
+        {isCartesian ? (
+          <View style={styles.xLabels}>
+            {series.slice(0, 6).map((point, index) => (
+              <Text key={`xl-${index}`} style={[styles.xLabel, { color: colors.textMuted }]} numberOfLines={1}>
+                {String(point.x)}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+        {showLegend ? <Legend entries={legendEntries} colors={colors} /> : null}
       </View>
     )
 

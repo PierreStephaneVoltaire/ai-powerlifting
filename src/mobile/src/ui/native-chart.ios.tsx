@@ -15,6 +15,7 @@ export function NativeChart({
   title,
   testID,
   showLegend = false,
+  showGrid = true,
   innerRadius,
   pointStyle,
 }: NativeChartProps) {
@@ -33,7 +34,7 @@ export function NativeChart({
   }))
   const firstRule = referenceLines?.[0]
   const body =
-    data.length === 0 ? (
+    chartData.length === 0 ? (
       <View style={[styles.frame, styles.emptyFrame, { height }]}>
         <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('common.empty')}</Text>
       </View>
@@ -43,7 +44,7 @@ export function NativeChart({
           <Chart
             type={type}
             data={chartData}
-            showGrid
+            showGrid={showGrid}
             showLegend={showLegend}
             animate={false}
             {...(ruleData.length > 0 ? { referenceLines: ruleData } : {})}
