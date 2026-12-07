@@ -345,16 +345,6 @@ replacements:
     options: {delimiter: '@', index: 0}
 - source:
     kind: Deployment
-    options: {delimiter: ':latest@', index: 0}
-  targets:
-    options: {create: true}
-- source:
-    kind: Deployment
-    options: {delimiter: '@', index: 0}
-  targets:
-    options: {delimiter: '@', index: 0}
-- source:
-    kind: Deployment
     name: pl-rankings
     fieldPath: spec.template.spec.containers.[name=rankings].image
     options: {delimiter: ':latest@', index: 0}
