@@ -1,10 +1,9 @@
 package service
 
 import (
+	"powerlifting/glossary/internal/auth"
 	"strings"
 	"testing"
-
-	"powerlifting/glossary/internal/auth"
 )
 
 var fatigueAnswer = map[string]any{"axial": 0.62, "neural": 0.5, "peripheral": 0.4, "systemic": 0.33, "reasoning": "hinge"}
@@ -122,6 +121,9 @@ func TestBatchE1RMIsPersonal(t *testing.T) {
 	if !strings.Contains(prompt(asked[0]), "2026-01-01") {
 		t.Fatal("past instances missing from prompt")
 	}
+	if asked[0]["prompt_id"] != "glossary-batch" {
+		t.Fatalf("unexpected prompt %v", asked[0]["prompt_id"])
+	}
 	stored := h.overlay(t, "a1", "sq")["e1rm_estimate"].(map[string]any)
 	if stored["value_kg"] != 180.0 || stored["method"] != "ai_backfill" || stored["manually_overridden"] != false {
 		t.Fatalf("stored %v", stored)
@@ -158,16 +160,10 @@ func TestBatchReportsMissingAndInvalidElementsWithoutFailingTheRest(t *testing.T
 func TestBatchRejectsAnswerThatFailsToolSchema(t *testing.T) {
 	h := newHarness(t)
 	h.seedCatalog(t, "sq", "Squat", nil)
-	caller := person
-	caller.JobID = "job_1"
-	response, err := h.svc.Call(t.Context(), "glossary_estimate_batch", batch([]any{"sq"}, "fatigue"), caller)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := response.Body.(map[string]any)
-	_, err = h.svc.Resume(t.Context(), body["execution_id"].(string), map[string]any{"challenge_id": body["challenge_id"], "content": map[string]any{"results": []any{map[string]any{"id": "other"}}}}, caller)
-	if err == nil {
-		t.Fatal("answer for an unrequested id accepted")
+	h.gateway.answers = []map[string]any{{"results": []any{map[string]any{"id": "other"}}}}
+	result, _ := h.drive(t, "glossary_estimate_batch", batch([]any{"sq"}, "fatigue"), person)
+	if saved := result["saved"].([]any); len(saved) != 0 {
+		t.Fatalf("answer for an unrequested id accepted: %v", result)
 	}
 }
 
@@ -182,18 +178,11 @@ func TestBatchInputIsBounded(t *testing.T) {
 	h.fail(t, "glossary_estimate_batch", batch([]any{}, "fatigue"), 422)
 }
 
-func TestAIWithoutJobSubmitsCoachJobAndNeedsPerson(t *testing.T) {
+func TestAIWithoutPersonIsRejected(t *testing.T) {
 	h := newHarness(t)
-	response, err := h.svc.Call(t.Context(), "glossary_estimate_batch", batch([]any{"sq"}, "fatigue"), person)
-	if err != nil || response.Status != 202 {
-		t.Fatalf("response %+v err %v", response, err)
-	}
-	submitted := h.coach.submissions[0]
-	if submitted.Operation != "glossary_estimate_batch" || submitted.Athlete != "a1" || submitted.Person != "p1" || submitted.Arguments["ids"].([]any)[0] != "sq" {
-		t.Fatalf("submission %+v", submitted)
-	}
+	pendingCatalog(h, t, nil)
 	if _, err := h.svc.Call(t.Context(), "glossary_estimate_batch", batch([]any{"sq"}, "fatigue"), auth.Caller{Athlete: "a1"}); err == nil {
-		t.Fatal("anonymous submit accepted")
+		t.Fatal("anonymous call accepted")
 	}
 }
 

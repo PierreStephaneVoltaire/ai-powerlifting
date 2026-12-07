@@ -10,22 +10,20 @@ import (
 
 	"powerlifting/analytics-ai/internal/apperr"
 	"powerlifting/analytics-ai/internal/auth"
-	"powerlifting/analytics-ai/internal/coach"
 	"powerlifting/analytics-ai/internal/contract"
 	"powerlifting/analytics-ai/internal/data"
-	"powerlifting/analytics-ai/internal/execution"
 	"powerlifting/analytics-ai/internal/generation"
+	"powerlifting/analytics-ai/internal/reports"
 )
 
 type Service struct {
-	Registry   *contract.Registry
-	Access     auth.AccessClient
-	Coach      coach.Client
-	Source     data.Source
-	Exporter   data.Exporter
-	Backend    generation.Backend
-	Executions *execution.Manager
-	Now        func() time.Time
+	Registry *contract.Registry
+	Access   auth.AccessClient
+	Source   data.Source
+	Exporter data.Exporter
+	Backend  generation.Backend
+	Infer    reports.Prompter
+	Now      func() time.Time
 }
 
 type Response struct {
@@ -83,20 +81,12 @@ func (s *Service) Call(ctx context.Context, name string, arguments map[string]an
 	if err := operation.ValidateInput(scoped); err != nil {
 		return Response{}, apperr.Validation(err.Error())
 	}
-	job := caller.ActiveJob()
-	if caller.Nested && job == "" {
+	if caller.Nested {
 		return Response{}, apperr.NestedWithoutExecution()
 	}
 	call := request{operation: operation, arguments: scoped, caller: caller, access: access}
 	if operation.Execution == contract.ExecutionAI {
-		if caller.Nested {
-			return Response{}, apperr.Uncertain("Active domain execution unavailable; do not replay mutations")
-		}
-		if job != "" {
-			return s.start(ctx, call)
-		}
-		result, err := s.submit(ctx, call)
-		return submitted(result), err
+		return s.runReport(ctx, call)
 	}
 	result, err := s.wrapper(ctx, call)
 	if err != nil {
@@ -106,10 +96,7 @@ func (s *Service) Call(ctx context.Context, name string, arguments map[string]an
 		slog.WarnContext(ctx, "invalid result", "operation", name, "error", err.Error())
 		return Response{}, apperr.InvalidResult()
 	}
-	if caller.Nested || job == "" {
-		return submitted(result), nil
-	}
-	return ok(map[string]any{"status": execution.StatusSucceeded, "result": result}), nil
+	return submitted(result), nil
 }
 
 type request struct {
@@ -143,65 +130,6 @@ func submitted(result any) Response {
 		}
 	}
 	return ok(result)
-}
-
-func outcomeBody(outcome execution.Outcome) map[string]any {
-	switch outcome.Status {
-	case execution.StatusNeedsInference:
-		challenge := outcome.Challenge
-		return map[string]any{
-			"status": outcome.Status, "execution_id": outcome.ExecutionID, "challenge_id": challenge.ID, "messages": challenge.Messages,
-			"tools": challenge.Tools, "response_format": challenge.ResponseFormat, "instruction": challenge.Instruction,
-		}
-	case execution.StatusRunning:
-		return map[string]any{"status": outcome.Status, "execution_id": outcome.ExecutionID}
-	}
-	return map[string]any{"status": outcome.Status, "result": outcome.Result}
-}
-
-func (s *Service) Resume(ctx context.Context, executionID string, body map[string]any, caller auth.Caller) (Response, error) {
-	meta, found := s.Executions.Lookup(ctx, executionID)
-	if !found {
-		return Response{}, apperr.Uncertain("Execution unavailable")
-	}
-	if caller.Person == "" {
-		return Response{}, apperr.Forbidden("Authenticated Person required")
-	}
-	if _, err := s.Access.Fetch(ctx, "domain_resume", map[string]any{"operation": meta.Operation}, caller); err != nil {
-		return Response{}, err
-	}
-	if meta.Person != caller.Person || meta.Athlete != caller.Athlete {
-		return Response{}, apperr.Forbidden("Execution belongs to another Person")
-	}
-	challengeID, _ := body["challenge_id"].(string)
-	outcome, err := s.Executions.Resume(ctx, executionID, caller.ActiveJob(), caller.Athlete, challengeID, body["content"], s.resumeFactory(caller))
-	if err != nil {
-		return Response{}, err
-	}
-	return ok(outcomeBody(outcome)), nil
-}
-
-func (s *Service) resumeFactory(caller auth.Caller) execution.Factory {
-	return func(meta execution.Meta) (execution.Run, execution.Finish, error) {
-		operation, found := s.Registry.Get(meta.Operation)
-		if !found {
-			return nil, nil, apperr.UnknownOperation()
-		}
-		resumedCaller := caller
-		resumedCaller.Person = meta.Person
-		resumedCaller.Athlete = meta.Athlete
-		if meta.GenerationID != "" {
-			resumedCaller.Generation = &auth.Generation{ID: meta.GenerationID, Attempt: meta.GenerationAttempt}
-		}
-		call := request{
-			operation: operation,
-			arguments: meta.Arguments,
-			caller:    resumedCaller,
-			access:    meta.Access,
-		}
-		run, finish := s.runner(call, meta.GenerationID, meta.GenerationAttempt)
-		return run, finish, nil
-	}
 }
 
 func (s *Service) Regenerate(ctx context.Context, caller auth.Caller, blockKey string) (correlation, evaluation bool) {

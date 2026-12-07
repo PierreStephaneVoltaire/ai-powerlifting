@@ -9,6 +9,7 @@ resources:
 - competition.yaml
 - databases.yaml
 - ecr-refresher.yaml
+- reference-ingest.yaml
 - export.yaml
 - external-egress.yaml
 - federation.yaml
@@ -27,11 +28,7 @@ resources:
 - powerlifting-app-frontend.yaml
 - profile.yaml
 - program.yaml
-- prompt-cache-api.yaml
-- prompt-cache-mcp.yaml
-- prompt-cache.yaml
 - rankings.yaml
-- reference-litellm.yaml
 - service-accounts.yaml
 - sessions.yaml
 - templates.yaml
@@ -348,21 +345,13 @@ replacements:
     options: {delimiter: '@', index: 0}
 - source:
     kind: Deployment
-    name: pl-prompt-cache-api
-    fieldPath: spec.template.spec.containers.[name=prompt-cache-api].image
     options: {delimiter: ':latest@', index: 0}
   targets:
-  - select: {kind: Deployment, name: pl-prompt-cache-api}
-    fieldPaths: ['metadata.annotations.[nolift.io/prompt-cache-api-image-base]']
     options: {create: true}
 - source:
     kind: Deployment
-    name: pl-prompt-cache-api
-    fieldPath: metadata.annotations.[nolift.io/prompt-cache-api-image-base]
     options: {delimiter: '@', index: 0}
   targets:
-  - select: {kind: Deployment, name: pl-prompt-cache-api}
-    fieldPaths: ['spec.template.spec.containers.[name=prompt-cache-api].image']
     options: {delimiter: '@', index: 0}
 - source:
     kind: Deployment

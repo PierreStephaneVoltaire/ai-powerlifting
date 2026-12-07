@@ -28,7 +28,7 @@ spec:
         - 1gb
         - --maxmemory-policy
         - allkeys-lru
-        image: valkey/valkey:7.2.5
+        image: public.ecr.aws/valkey/valkey-bundle:8.1.12
         imagePullPolicy: IfNotPresent
         livenessProbe:
           exec:

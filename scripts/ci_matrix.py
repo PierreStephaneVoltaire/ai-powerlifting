@@ -22,7 +22,6 @@ IMAGE_TARGETS: tuple[ImageTarget, ...] = (
     ImageTarget("powerlifting-analytics", "powerlifting-analytics", "rust", "src/services/analytics"),
     ImageTarget("powerlifting-rankings", "powerlifting-rankings", "rust", "src/services/rankings"),
     ImageTarget("powerlifting-analytics-ai", "powerlifting-analytics-ai", "go", "src/services/analytics-ai"),
-    ImageTarget("powerlifting-prompt-cache-api", "powerlifting-prompt-cache-api", "go", "src/services/prompt-cache"),
     ImageTarget("powerlifting-analytics-export", "powerlifting-analytics-export", "go", "src/services/analytics-export"),
     ImageTarget("powerlifting-sessions", "powerlifting-sessions", "go", "src/services/sessions"),
     ImageTarget("powerlifting-program", "powerlifting-program", "go", "src/services/program"),
@@ -64,7 +63,11 @@ def pr_outputs(changed: set[str], branch: str) -> dict[str, str]:
     ]
     shared_go = [
         directory
-        for name, directory in (("otel", "src/services/otel"), ("pdfdoc", "src/services/pdfdoc"))
+        for name, directory in (
+            ("otel", "src/services/otel"),
+            ("pdfdoc", "src/services/pdfdoc"),
+            ("prompts", "src/services/prompts"),
+        )
         if name in changed
     ]
     return {

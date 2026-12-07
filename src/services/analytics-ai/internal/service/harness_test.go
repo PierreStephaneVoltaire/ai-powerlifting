@@ -2,27 +2,18 @@ package service
 
 import (
 	"context"
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	analyticsv1 "powerlifting/analytics-ai/gen/analytics"
 	"powerlifting/analytics-ai/internal/apperr"
 	"powerlifting/analytics-ai/internal/auth"
-	"powerlifting/analytics-ai/internal/cache"
-	"powerlifting/analytics-ai/internal/coach"
 	"powerlifting/analytics-ai/internal/contract"
 	"powerlifting/analytics-ai/internal/data"
-	"powerlifting/analytics-ai/internal/execution"
 	"powerlifting/analytics-ai/internal/generation"
 )
 
@@ -130,60 +121,15 @@ func (f *fakeExporter) SaveLifetimeReport(_ context.Context, _ data.Principal, r
 	return nil
 }
 
-type stubCoach struct {
-	server    *httptest.Server
-	mu        sync.Mutex
-	submitted []submission
-	jobStatus string
-	jobError  any
-	reject    int
-}
-
-type submission struct {
-	Header http.Header
-	Body   map[string]any
-}
-
-func newStubCoach(t *testing.T) *stubCoach {
-	stub := &stubCoach{jobStatus: "running"}
-	stub.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		stub.mu.Lock()
-		defer stub.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			_ = json.NewEncoder(w).Encode(map[string]any{"job_id": strings.TrimPrefix(r.URL.Path, "/v1/jobs/"), "status": stub.jobStatus, "error": stub.jobError})
-			return
-		}
-		raw, _ := io.ReadAll(r.Body)
-		var body map[string]any
-		_ = json.Unmarshal(raw, &body)
-		if stub.reject != 0 {
-			w.WriteHeader(stub.reject)
-			_, _ = w.Write([]byte("rejected"))
-			return
-		}
-		stub.submitted = append(stub.submitted, submission{Header: r.Header.Clone(), Body: body})
-		_ = json.NewEncoder(w).Encode(map[string]any{"job_id": "job_" + string(rune('0'+len(stub.submitted))), "status": "running"})
-	}))
-	t.Cleanup(stub.server.Close)
-	return stub
-}
-
-func (s *stubCoach) count() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.submitted)
-}
-
 type harness struct {
 	svc      *Service
 	access   *fakeAccess
 	source   *fakeSource
-	coach    *stubCoach
 	exporter *fakeExporter
 	backend  *generation.Reports
 	redis    *miniredis.Miniredis
 	clock    *time.Time
+	gateway  *stubGateway
 }
 
 func weekly(week int, squat, bench, deadlift float64) *analyticsv1.WeeklyE1Rm {
@@ -198,9 +144,9 @@ func newHarness(t *testing.T) *harness {
 	}
 	clock := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
 	server := miniredis.RunT(t)
-	kv := cache.Redis{Client: redis.NewClient(&redis.Options{Addr: server.Addr()})}
-	stub := newStubCoach(t)
-	h := &harness{access: &fakeAccess{}, coach: stub, exporter: &fakeExporter{}, backend: generation.NewMemory(), redis: server, clock: &clock}
+
+	gateway := &stubGateway{answers: []map[string]any{correlationAnswer}}
+	h := &harness{access: &fakeAccess{}, exporter: &fakeExporter{}, backend: generation.NewMemory(), redis: server, clock: &clock, gateway: gateway}
 	h.source = &fakeSource{
 		blocks: []map[string]any{
 			{"blockKey": "block_1", "label": "Block 1", "isCurrent": false, "stored": true, "startDate": "2026-01-05", "endDate": "2026-03-01", "weekCount": float64(8), "phases": []any{}},
@@ -229,49 +175,11 @@ func newHarness(t *testing.T) *harness {
 		date := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC).AddDate(0, 0, 7*(week-1)).Format("2006-01-02")
 		h.source.snapshot.Sessions = append(h.source.snapshot.Sessions, mustStruct(map[string]any{"date": date, "week_number": float64(week), "completed": true, "exercises": []any{map[string]any{"name": "Squat", "sets": float64(3), "reps": float64(5), "kg": float64(150)}}}))
 	}
-	manager := execution.New(cache.Prompts{KV: kv, URL: newPromptCacheServer(t).URL})
 	h.svc = &Service{
-		Registry: registry, Access: h.access, Coach: coach.HTTP{URL: stub.server.URL, Client: stub.server.Client()}, Source: h.source,
-		Exporter: h.exporter, Backend: h.backend, Executions: manager, Now: func() time.Time { return clock },
+		Registry: registry, Access: h.access, Source: h.source,
+		Exporter: h.exporter, Backend: h.backend, Infer: h.gateway, Now: func() time.Time { return clock },
 	}
 	return h
-}
-
-func newPromptCacheServer(t *testing.T) *httptest.Server {
-	t.Helper()
-	var mu sync.Mutex
-	entries := map[string]json.RawMessage{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Athlete   string          `json:"athlete"`
-			Operation string          `json:"operation"`
-			Request   json.RawMessage `json:"request"`
-			Response  json.RawMessage `json:"response"`
-			Context   json.RawMessage `json:"context"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		key := body.Athlete + "|" + body.Operation + "|" + string(body.Request) + "|" + string(body.Context)
-		mu.Lock()
-		defer mu.Unlock()
-		switch r.URL.Path {
-		case "/lookup":
-			if response, ok := entries[key]; ok {
-				_ = json.NewEncoder(w).Encode(map[string]any{"hit": true, "layer": "exact", "response": response})
-				return
-			}
-			_, _ = w.Write([]byte(`{"hit":false}`))
-		case "/store":
-			entries[key] = body.Response
-			_, _ = w.Write([]byte(`{"entry_id":"e"}`))
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(server.Close)
-	return server
 }
 
 func person() auth.Caller {

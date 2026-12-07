@@ -139,7 +139,7 @@ class CiMatrixTests(unittest.TestCase):
         self.assertEqual(changed, {"powerlifting-assistant"})
 
     def test_import_prompt_only_builds_imports_service(self) -> None:
-        changed = matched_filters(self.filters, ["src/services/runtime/prompts/import_parse_system.j2"])
+        changed = matched_filters(self.filters, ["src/services/imports/src/inference.rs"])
         self.assertEqual(changed, {"powerlifting-imports"})
 
     def test_runtime_mesh_builds_python_services_only(self) -> None:

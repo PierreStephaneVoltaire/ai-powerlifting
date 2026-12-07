@@ -109,9 +109,6 @@
   "diet_notes_update": {
     "permission": "program:write"
   },
-  "domain_resume": {
-    "permission": "analytics:write"
-  },
   "estimate_1rm": {
     "permission": "calculations:read",
     "public": true

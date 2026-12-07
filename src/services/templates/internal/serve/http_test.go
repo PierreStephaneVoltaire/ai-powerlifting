@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -61,12 +62,24 @@ func (fakeDomain) Value(context.Context, string, string, map[string]any, auth.Ca
 	return []any{}, nil
 }
 
-type noPromptCache struct{}
-
-func (noPromptCache) Lookup(context.Context, string, string, cache.Request) (map[string]any, string, bool) {
-	return nil, "", false
+func noFactory(string, string) execution.Inferer {
+	return func(context.Context, cache.Request) (map[string]any, error) {
+		return nil, fmt.Errorf("inference unavailable")
+	}
 }
-func (noPromptCache) Remember(context.Context, string, string, cache.Request, map[string]any) {}
+
+type serveStubGateway struct{}
+
+func (serveStubGateway) For(athlete, operation string) execution.Inferer {
+	return func(_ context.Context, request cache.Request) (map[string]any, error) {
+		if request.PromptID != "template-evaluate" {
+			return nil, fmt.Errorf("unexpected prompt %q", request.PromptID)
+		}
+		return map[string]any{"choices": []any{map[string]any{"message": map[string]any{
+			"tool_calls": []any{map[string]any{"function": map[string]any{"arguments": `{"stance":"monitor","summary":"ok","strengths":[],"weaknesses":[],"suggestions":[]}`}}},
+		}}}}, nil
+	}
+}
 
 type memory struct{ items map[string]map[string]any }
 
@@ -244,14 +257,14 @@ func TestImportCreationRequiresWorkloadAndActiveClaim(t *testing.T) {
 	}
 }
 
-func TestEvaluationChallengeAndResume(t *testing.T) {
+func TestEvaluationRunsThroughTheConfiguredPrompt(t *testing.T) {
 	registry, err := contract.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	db := &memory{items: map[string]map[string]any{"template_library/template#1": {"pk": "template_library", "sk": "template#1", "meta": map[string]any{"name": "Test", "author_pk": "alice", "published": false}, "sessions": []any{}}}}
 	evaluations := memoryEvaluations{}
-	svc := &service.Service{Registry: registry, Access: allowAccess{}, Domain: fakeDomain{}, Sources: fakeSources{}, Executions: execution.New(noPromptCache{}), Library: library.Library{Backend: db}, Evaluations: evaluations}
+	svc := &service.Service{Registry: registry, Access: allowAccess{}, Domain: fakeDomain{}, Sources: fakeSources{}, Prompter: serveStubGateway{}, Library: library.Library{Backend: db}, Evaluations: evaluations}
 	handler := Handler(svc, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	request := func(path, body, person string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(body))
@@ -267,28 +280,11 @@ func TestEvaluationChallengeAndResume(t *testing.T) {
 	if initial.Code != http.StatusOK {
 		t.Fatalf("evaluate: %d %s", initial.Code, initial.Body.String())
 	}
-	var challenge map[string]any
-	if err := json.Unmarshal(initial.Body.Bytes(), &challenge); err != nil {
-		t.Fatal(err)
-	}
-	if challenge["status"] != "needs_inference" {
-		t.Fatalf("challenge: %#v", challenge)
-	}
-	resumeBody, _ := json.Marshal(map[string]any{"challenge_id": challenge["challenge_id"], "content": map[string]any{"stance": "monitor", "summary": "ok", "strengths": []any{}, "weaknesses": []any{}, "suggestions": []any{}}})
-	path := "/executions/" + challenge["execution_id"].(string)
-	wrong := request(path, string(resumeBody), "mallory")
-	if wrong.Code != http.StatusForbidden {
-		t.Fatalf("foreign resume: %d %s", wrong.Code, wrong.Body.String())
-	}
-	done := request(path, string(resumeBody), "alice")
-	if done.Code != http.StatusOK {
-		t.Fatalf("resume: %d %s", done.Code, done.Body.String())
-	}
 	var result map[string]any
-	if err := json.Unmarshal(done.Body.Bytes(), &result); err != nil {
+	if err := json.Unmarshal(initial.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result["status"] != "succeeded" || db.items["template_library/template#1"]["meta"].(map[string]any)["program_context"] != nil || evaluations["alice/template#1"]["context"] != "meet" {
+	if result["summary"] != "ok" || db.items["template_library/template#1"]["meta"].(map[string]any)["program_context"] != nil || evaluations["alice/template#1"]["context"] != "meet" {
 		t.Fatalf("result %#v, db %#v", result, db.items)
 	}
 }

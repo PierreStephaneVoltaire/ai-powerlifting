@@ -8,6 +8,8 @@ import { coachUrl } from './coachUrl'
 type Operation = { name: string; domain: string }
 const SERVICE_BASE_URL = process.env.POWERLIFTING_SERVICE_BASE_URL
 const REQUEST_TIMEOUT_MS = 30_000
+const AI_DOMAINS = new Set(['analytics-ai', 'glossary', 'imports', 'lift-profiles', 'templates'])
+const AI_REQUEST_TIMEOUT_MS = 180_000
 const JOB_POLL_TIMEOUT_MS = 15 * 60_000
 const operations = new Map<string, Operation>()
 for (const domain of ['program', 'sessions', 'competition', 'federation', 'glossary', 'goals', 'calculations', 'performance', 'weight-log', 'templates', 'imports', 'profile', 'lift-profiles', 'analytics', 'analytics-ai', 'analytics-export', 'videos', 'export', 'rankings']) {
@@ -45,11 +47,12 @@ export async function pollJob(jobId: string, operation: string, person: string, 
 export async function callOperationAs(name: string, payload: Record<string, unknown>, scope: ServiceScope & { ifJobId?: string }): Promise<any> {
   const operation = operations.get(name)
   if (!operation) throw new Error(`Unknown powerlifting operation: ${name}`)
+  const timeoutMs = AI_DOMAINS.has(operation.domain) ? AI_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS
   const response = await fetch(`${serviceUrl(operation.domain)}/operations/${encodeURIComponent(operation.name)}`, {
     method: 'POST',
     headers: { ...serviceHeaders(scope), ...(scope.ifJobId ? { 'X-IF-Turn-Id': scope.ifJobId, 'X-PL-Nested-Operation': 'true' } : {}) },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   if (!response.ok) {
     const rawText = await response.text().catch(() => '')

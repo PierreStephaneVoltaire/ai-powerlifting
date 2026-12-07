@@ -3,6 +3,7 @@ pub mod domain;
 pub mod identity;
 pub mod inference;
 pub mod inventory;
+pub mod litellm;
 pub mod missing;
 pub mod parse;
 pub mod resolve;

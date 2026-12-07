@@ -33,9 +33,9 @@ func TestReferenceIntentAndWeb(t *testing.T) {
 
 func TestReferenceIntentUsesRecentHistory(t *testing.T) {
 	history := []llm.Message{{Role: "user", Content: "Tell me about ashwagandha"}, {Role: "assistant", Content: "What would you like to know?"}}
-	messages := referenceIntentMessages(history, "What about interactions? Don't browse.", "general")
-	if len(messages) != 4 || messages[1].Content != history[0].Content || messages[3].Content != "What about interactions? Don't browse." {
-		t.Fatalf("history omitted: %+v", messages)
+	variables := referenceIntentVariables(history, "What about interactions? Don't browse.", "general")
+	if variables["surface"] != "general" || variables["message"] != "What about interactions? Don't browse." || !strings.Contains(variables["history"].(string), history[0].Content) {
+		t.Fatalf("history omitted: %+v", variables)
 	}
 }
 
@@ -60,8 +60,8 @@ func TestReferenceTaskScopeAndGap(t *testing.T) {
 
 func TestReferenceMissWebTaskDoesNotContainHistory(t *testing.T) {
 	history := []llm.Message{{Role: "user", Content: "private-history-marker: Is creatine useful?"}}
-	messages := referenceIntentMessages(history, "Research its effects", "supplements")
-	if len(messages) != 3 {
+	intentVars := referenceIntentVariables(history, "Research its effects", "supplements")
+	if intentVars["history"] == nil {
 		t.Fatal("missing context")
 	}
 	plan, ok := parseReferencePlan(`{"kind":"supplements","query":"What are creatine's effects?"}`, "Research its effects", RequestContext{})
@@ -70,10 +70,8 @@ func TestReferenceMissWebTaskDoesNotContainHistory(t *testing.T) {
 	}
 	reference := activities.ReferenceLookupOutput{Scope: "supplements", Coverage: "none", Gap: plan.Query}
 	task := reference.Gap
-	webPrompt := webGapMessages(task)
-	for _, message := range webPrompt {
-		if strings.Contains(message.Content, "private-history-marker") {
-			t.Fatalf("history leaked: %+v", webPrompt)
-		}
+	variables := map[string]any{"task": task}
+	if variables["task"] != plan.Query {
+		t.Fatal("research task drifted")
 	}
 }

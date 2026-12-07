@@ -13,6 +13,7 @@ locals {
     ecr_registry             = local.ecr
     dataset_bucket           = var.dataset_bucket
     reference_bucket         = "powerlifting-reference-documents-${data.aws_caller_identity.current.account_id}-${var.region}"
+    reference_vector_bucket  = "powerlifting-reference-vectors-${data.aws_caller_identity.current.account_id}-${var.region}"
     discord_operator_id      = var.coach_inputs.discord_operator_id
     operator_person          = var.coach_inputs.operator_person
     discord_persons          = var.coach_inputs.discord_persons
@@ -24,8 +25,8 @@ locals {
     token_endpoint           = "https://${var.auth_domain}/application/o/token/"
     userinfo_endpoint        = "https://${var.auth_domain}/application/o/userinfo/"
     litellm_checksum         = var.app_inputs.litellm_checksum
+    litellm_prompts_checksum = var.app_inputs.litellm_prompts_checksum
     litellm_keys_checksum    = var.app_inputs.litellm_keys_checksum
-    reference_checksum       = var.app_inputs.reference_checksum
     tunnel_checksum          = var.network_inputs.tunnel_checksum
     litellm_image            = var.litellm_image
     grafana_datasources_hash = var.core_inputs.grafana_datasources_hash

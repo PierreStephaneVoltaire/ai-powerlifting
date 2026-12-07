@@ -1,5 +1,8 @@
 {
-  "program_apply_session_import": {"internal_only": true, "permission": "imports:write"},
+  "program_apply_session_import": {
+    "internal_only": true,
+    "permission": "imports:write"
+  },
   "template_apply_sessions": {
     "internal_only": true,
     "permission": "program:write"
@@ -113,9 +116,6 @@
   },
   "diet_notes_update": {
     "permission": "program:write"
-  },
-  "domain_resume": {
-    "permission": "analytics:write"
   },
   "estimate_1rm": {
     "permission": "calculations:read",

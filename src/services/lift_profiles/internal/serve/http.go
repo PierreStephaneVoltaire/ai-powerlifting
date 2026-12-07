@@ -124,22 +124,6 @@ func New(api *API) http.Handler {
 	}
 
 	huma.Register(documented, huma.Operation{
-		OperationID: "domain_resume", Method: http.MethodPost, Path: "/executions/{execution_id}", Tags: []string{"execution"}, SkipValidateBody: true, MaxBodyBytes: maxBodyBytes,
-		Summary:     "Answer a pending inference challenge and resume the execution",
-		Description: "Body: {\"challenge_id\": string, \"content\": JSON answer validated against the challenge tool schema}. Omit challenge_id to only poll.",
-	}, func(ctx context.Context, input *executionInput) (*output, error) {
-		arguments, err := objectBody(input.RawBody)
-		if err != nil {
-			return nil, err
-		}
-		response, err := api.Service.Resume(ctx, input.ID, arguments, input.caller())
-		if err != nil {
-			return nil, asError(err)
-		}
-		return &output{Status: response.Status, Body: response.Body}, nil
-	})
-
-	huma.Register(documented, huma.Operation{
 		OperationID: "mcp", Method: http.MethodPost, Path: "/mcp", Tags: []string{"mcp"}, SkipValidateBody: true, MaxBodyBytes: maxBodyBytes,
 		Summary: "MCP JSON-RPC endpoint exposing the non-internal operations as tools",
 	}, func(ctx context.Context, input *mcpInput) (*output, error) {

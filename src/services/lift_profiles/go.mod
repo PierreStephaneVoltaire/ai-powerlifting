@@ -61,6 +61,11 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-require powerlifting/otel v0.0.0
+require (
+	powerlifting/otel v0.0.0
+	powerlifting/prompts v0.0.0
+)
 
 replace powerlifting/otel => ../otel
+
+replace powerlifting/prompts => ../prompts

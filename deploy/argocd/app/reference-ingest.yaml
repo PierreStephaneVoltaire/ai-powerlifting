@@ -1,0 +1,105 @@
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  name: reference-ingest
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: reference-ingest
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+spec:
+  schedule: '17 4 * * *'
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 3
+  successfulJobsHistoryLimit: 1
+  startingDeadlineSeconds: 300
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: reference-ingest
+            istio.io/dataplane-mode: ambient
+            nolift.io/aws-workload: 'true'
+        spec:
+          serviceAccountName: reference-ingest
+          restartPolicy: OnFailure
+          enableServiceLinks: false
+          imagePullSecrets:
+          - name: ecr-registry
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: ingest
+            image: if-powerlifting-assistant
+            imagePullPolicy: IfNotPresent
+            command:
+            - /reference-ingest
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 65532
+              runAsGroup: 65532
+              seccompProfile:
+                type: RuntimeDefault
+            env:
+            - name: AWS_DEFAULT_REGION
+            - name: AWS_EC2_METADATA_DISABLED
+            - name: AWS_REGION
+            - name: AWS_ROLE_ARN
+            - name: AWS_STS_REGIONAL_ENDPOINTS
+            - name: AWS_WEB_IDENTITY_TOKEN_FILE
+            - name: PL_REFERENCE_BUCKET
+              value: nolift:private:reference_bucket
+            - name: PL_REFERENCE_VECTOR_BUCKET
+              value: nolift:private:reference_vector_bucket
+            - name: PL_REFERENCE_VECTOR_INDEX
+              value: powerlifting-reference
+            - name: LITELLM_BASE_URL
+              value: http://litellm.powerlifting.svc.cluster.local:4000
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-virtual-key-reference-ingest
+                  key: LITELLM_API_KEY
+            - name: PL_MODEL_REFERENCE_EMBED
+              value: pl-reference-embed
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                cpu: '1'
+                memory: 1Gi
+            volumeMounts:
+            - mountPath: /secrets/aws
+              mountPropagation: None
+              name: aws
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+          volumes:
+          - name: aws
+            projected:
+              defaultMode: 420
+              sources:
+              - serviceAccountToken:
+                  audience: sts.amazonaws.com
+                  expirationSeconds: 3600
+                  path: web-identity-token
+          - name: tmp
+            emptyDir: {}

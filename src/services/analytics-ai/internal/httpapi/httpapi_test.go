@@ -11,14 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
-
 	"powerlifting/analytics-ai/internal/auth"
-	"powerlifting/analytics-ai/internal/cache"
-	"powerlifting/analytics-ai/internal/coach"
 	"powerlifting/analytics-ai/internal/contract"
-	"powerlifting/analytics-ai/internal/execution"
 	"powerlifting/analytics-ai/internal/generation"
 	"powerlifting/analytics-ai/internal/service"
 )
@@ -35,30 +29,17 @@ func (a *access) Fetch(_ context.Context, _ string, _ map[string]any, caller aut
 	return auth.Access{"settings_pk": caller.Person, "is_self": true, "permissions": []any{"analytics:read"}}, nil
 }
 
-type jobs struct{ submitted int }
-
-func (j *jobs) Submit(context.Context, coach.Submission) (coach.Job, error) {
-	j.submitted++
-	return coach.Job{ID: "job_1", Status: "running"}, nil
-}
-
-func (j *jobs) Status(context.Context, string, string, string) (coach.Job, error) {
-	return coach.Job{ID: "job_1", Status: "running"}, nil
-}
-
-func newServer(t *testing.T) (*httptest.Server, *access, *jobs) {
+func newServer(t *testing.T) (*httptest.Server, *access) {
 	t.Helper()
 	registry, err := contract.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	redisServer := miniredis.RunT(t)
-	kv := cache.Redis{Client: redis.NewClient(&redis.Options{Addr: redisServer.Addr()})}
-	a, j := &access{}, &jobs{}
-	svc := &service.Service{Registry: registry, Access: a, Coach: j, Backend: generation.NewMemory(), Executions: execution.New(cache.Prompts{KV: kv}), Now: time.Now}
+	a := &access{}
+	svc := &service.Service{Registry: registry, Access: a, Backend: generation.NewMemory(), Now: time.Now}
 	server := httptest.NewServer(New(&API{Service: svc, Domain: contract.Domain}))
 	t.Cleanup(server.Close)
-	return server, a, j
+	return server, a
 }
 
 func do(t *testing.T, method, url, body string, headers map[string]string) (int, map[string]any, string) {
@@ -82,7 +63,7 @@ func do(t *testing.T, method, url, body string, headers map[string]string) (int,
 var identity = map[string]string{"X-Person-Pk": "person_1", "X-Athlete-Pk": "athlete_1"}
 
 func TestSwaggerDocumentsEveryOperationWithHeaders(t *testing.T) {
-	server, _, _ := newServer(t)
+	server, _ := newServer(t)
 	status, document, _ := do(t, http.MethodGet, server.URL+"/openapi.json", "", nil)
 	if status != http.StatusOK {
 		t.Fatalf("openapi.json: %d", status)
@@ -139,7 +120,6 @@ func TestSwaggerDocumentsEveryOperationWithHeaders(t *testing.T) {
 			}
 		}
 	}
-	check("/executions/{execution_id}", "post", true)
 	check("/generations/{generation_id}", "get", true)
 	check("/mcp", "post", true)
 	check("/health", "get", false)
@@ -151,7 +131,7 @@ func TestSwaggerDocumentsEveryOperationWithHeaders(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
-	server, _, _ := newServer(t)
+	server, _ := newServer(t)
 	status, body, _ := do(t, http.MethodGet, server.URL+"/health", "", nil)
 	if status != http.StatusOK || body["status"] != "ok" || body["domain"] != "analytics-ai" {
 		t.Fatalf("got %d %v", status, body)
@@ -159,26 +139,22 @@ func TestHealth(t *testing.T) {
 }
 
 func TestOperationSubmitsThroughHTTPWithForwardedIdentity(t *testing.T) {
-	server, access, jobs := newServer(t)
+	server, access := newServer(t)
 	headers := map[string]string{"X-PL-Source-Principal": "cluster.local/ns/pl/sa/powerlifting-app-backend"}
 	for name, value := range identity {
 		headers[name] = value
 	}
-	status, body, _ := do(t, http.MethodPost, server.URL+"/operations/block_correlation_analysis", `{"block_key": "block_1"}`, headers)
-	if status != http.StatusAccepted || body["job_id"] != "job_1" || body["generation_id"] == nil || jobs.submitted != 1 {
+	status, body, _ := do(t, http.MethodPost, server.URL+"/operations/block_correlation_analysis", `{"block_key": "block_1", "cache_only": true}`, headers)
+	if status != http.StatusAccepted || body["cache_miss"] != true || body["generation_id"] == nil {
 		t.Fatalf("got %d %v", status, body)
 	}
 	if caller := access.callers[0]; caller.Person != "person_1" || caller.Athlete != "athlete_1" || !caller.IsBackend() {
 		t.Fatalf("headers must reach the pipeline: %+v", caller)
 	}
-	status, body, _ = do(t, http.MethodGet, server.URL+"/generations/"+body["generation_id"].(string), "", identity)
-	if status != http.StatusOK || body["status"] != "starting" {
-		t.Fatalf("generation status: %d %v", status, body)
-	}
 }
 
 func TestErrorShapesMatchTheFastAPIContract(t *testing.T) {
-	server, _, _ := newServer(t)
+	server, _ := newServer(t)
 	cases := []struct {
 		name, method, path, body string
 		headers                  map[string]string
@@ -190,7 +166,6 @@ func TestErrorShapesMatchTheFastAPIContract(t *testing.T) {
 		{"generation without a turn", http.MethodPost, "/operations/block_correlation_analysis", `{}`, map[string]string{"X-IF-Generation-Id": "g"}, 403, `Generation requires an active native turn`},
 		{"unknown generation", http.MethodGet, "/generations/missing", ``, identity, 404, `"code":"not_found"`},
 		{"athlete required for generations", http.MethodGet, "/generations/missing", ``, map[string]string{"X-Person-Pk": "p"}, 403, `Authenticated Athlete required`},
-		{"unknown execution", http.MethodPost, "/executions/missing", `{}`, identity, 409, `"code":"uncertain"`},
 	}
 	for _, tc := range cases {
 		status, _, raw := do(t, tc.method, server.URL+tc.path, tc.body, tc.headers)
@@ -207,7 +182,7 @@ func rpc(t *testing.T, server *httptest.Server, request string) (int, map[string
 }
 
 func TestMCP(t *testing.T) {
-	server, _, _ := newServer(t)
+	server, _ := newServer(t)
 	_, initialized := rpc(t, server, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
 	info := initialized["result"].(map[string]any)["serverInfo"].(map[string]any)
 	if info["name"] != "powerlifting-analytics-ai" {
@@ -232,7 +207,7 @@ func TestMCP(t *testing.T) {
 	if unknown["error"].(map[string]any)["code"] != float64(-32601) {
 		t.Fatalf("got %v", unknown)
 	}
-	_, called := rpc(t, server, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"block_correlation_analysis","arguments":{"block_key":"b"}}}`)
+	_, called := rpc(t, server, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"block_correlation_analysis","arguments":{"block_key":"b","cache_only":true}}}`)
 	result := called["result"].(map[string]any)
 	if result["isError"] != false || result["structuredContent"].(map[string]any)["generation_id"] == nil {
 		t.Fatalf("got %v", called)

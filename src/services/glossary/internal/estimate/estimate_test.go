@@ -21,7 +21,9 @@ func answering(arguments map[string]any, seen *cache.Request) func(context.Conte
 var fatigueAnswer = map[string]any{"axial": 0.87, "neural": 0.8, "peripheral": 0.7, "systemic": 0.63, "reasoning": " r "}
 
 func userPrompt(request cache.Request) string {
-	return request.Messages[1].(map[string]any)["content"].(string)
+	exercises, _ := request.Variables["exercises"].(string)
+	context, _ := request.Variables["athlete_context"].(string)
+	return exercises + " " + context
 }
 
 func TestBatchPromptCarriesAthleteContextOnce(t *testing.T) {
@@ -47,7 +49,7 @@ func TestBatchPromptCarriesAthleteContextOnce(t *testing.T) {
 			t.Errorf("prompt lacks %q:\n%s", want, user)
 		}
 	}
-	for _, once := range []string{"Athlete context:", "height_cm", "Lift profile (deadlift):", "Current competition maxes"} {
+	for _, once := range []string{"height_cm", "Lift profile (deadlift):", "Current competition maxes"} {
 		if strings.Count(user, once) != 1 {
 			t.Errorf("%q appears %d times", once, strings.Count(user, once))
 		}
@@ -55,17 +57,19 @@ func TestBatchPromptCarriesAthleteContextOnce(t *testing.T) {
 	if strings.Contains(user, "sex") || strings.Contains(user, "bodyweight") {
 		t.Errorf("prompt carries unset context:\n%s", user)
 	}
-	system := seen.Messages[0].(map[string]any)["content"].(string)
-	if !strings.Contains(system, "## fatigue") || !strings.Contains(system, "## e1rm") || strings.Contains(system, "## muscles") {
-		t.Errorf("system prompt sections wrong:\n%s", system)
+	if seen.PromptID != "glossary-batch" {
+		t.Errorf("unexpected prompt %q", seen.PromptID)
+	}
+	if seen.Variables["include_fatigue"] != true || seen.Variables["include_e1rm"] != true || seen.Variables["include_muscles"] != false {
+		t.Errorf("aspect flags wrong: %v", seen.Variables)
 	}
 }
 
 func TestGenericBatchHasNoAthleteContext(t *testing.T) {
 	var seen cache.Request
 	_, _, _ = Batch(context.Background(), answering(map[string]any{"results": []any{}}, &seen), Request{Subjects: []Subject{{ID: "a", Item: exercise.Item{"name": "Curl"}, Aspects: []string{AspectFatigue}}}})
-	if strings.Contains(userPrompt(seen), "Athlete context") {
-		t.Fatalf("prompt %q", userPrompt(seen))
+	if seen.Variables["athlete_context"] != nil {
+		t.Fatalf("prompt %q", seen.Variables["athlete_context"])
 	}
 }
 

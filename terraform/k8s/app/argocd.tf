@@ -5,8 +5,8 @@ output "manifest_inputs" {
     mcp_aliases                      = join(",", sort(keys(local.litellm_mcp_registry)))
     mcp_aliases_json                 = jsonencode(sort(keys(local.litellm_mcp_registry)))
     litellm_checksum                 = sha256(kubernetes_config_map_v1.litellm.data["config.yaml"])
+    litellm_prompts_checksum         = sha256(jsonencode(local.litellm_prompts))
     litellm_keys_checksum            = local.litellm_virtual_key_registration
-    reference_checksum               = sha256(kubernetes_config_map_v1.reference_litellm.data["config.yaml"])
     external_service_entries_enabled = var.external_service_entries_enabled
     litellm_openai_default_enabled   = local.litellm_openai_default_enabled
     waypoint_callers                 = [for caller in local.network_waypoint_callers : lookup(local.network_pod_names, caller, caller)]

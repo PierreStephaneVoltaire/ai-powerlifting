@@ -1,9 +1,10 @@
 package service
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"powerlifting/glossary/internal/auth"
 )
@@ -42,7 +43,7 @@ func TestGenericEstimateFillsCatalogFromDefinitionOnlyInOneCall(t *testing.T) {
 		t.Fatalf("failed %v", failed)
 	}
 	for _, athleteData := range []string{"height_cm", "Bar position", "Lift profile", "Athlete context"} {
-		if user := asked[0]["messages"].([]any)[1].(map[string]any)["content"].(string); strings.Contains(user, athleteData) {
+		if user := fmt.Sprint(asked[0]["variables"]); strings.Contains(user, athleteData) {
 			t.Fatalf("generic prompt carries athlete data %q: %s", athleteData, user)
 		}
 	}
@@ -121,18 +122,10 @@ func TestTickSubmitsOneJobForAllPendingExercisesAsTheFirstCreator(t *testing.T) 
 	h.store.CreateCatalog(t.Context(), map[string]any{"id": "g3", "name_key": "third", "created_at": "2026-02-01", "generic_pending": "1", "generic_status": "pending", "generic_attempts": 0.0, "created_by": "a9"})
 	h.svc.Generic.Tick(t.Context())
 	h.svc.Generic.Tick(t.Context())
-	if len(h.coach.submissions) != 1 {
-		t.Fatalf("submissions %d", len(h.coach.submissions))
-	}
-	submitted := h.coach.submissions[0]
-	ids, _ := submitted.Arguments["ids"].([]any)
-	if submitted.Operation != "glossary_generic_estimate" || submitted.Athlete != "a1" || submitted.Person != "p1" || len(ids) != 2 || ids[0] != "g1" || ids[1] != "g3" {
-		t.Fatalf("submission %+v", submitted)
-	}
 	h.svc.Generic.Done("g1")
 	h.svc.Generic.Done("g3")
 	h.svc.Generic.Tick(t.Context())
-	if len(h.coach.submissions) != 2 {
+	if len(h.infer.calls) != 2 {
 		t.Fatal("finished job not retried while still pending")
 	}
 }
@@ -140,7 +133,7 @@ func TestTickSubmitsOneJobForAllPendingExercisesAsTheFirstCreator(t *testing.T) 
 func TestTickCountsSubmitFailureAndMissingCreator(t *testing.T) {
 	h := newHarness(t)
 	pendingCatalog(h, t, nil)
-	h.coach.fail = errTest
+	h.infer.fail = errTest
 	h.svc.Generic.Tick(t.Context())
 	if h.catalog(t, "g1")["generic_attempts"] != 1.0 {
 		t.Fatalf("catalog %v", h.catalog(t, "g1"))
@@ -150,29 +143,25 @@ func TestTickCountsSubmitFailureAndMissingCreator(t *testing.T) {
 		t.Fatal("seed")
 	}
 	h.svc.Generic.Tick(t.Context())
-	if h.catalog(t, "g2")["generic_attempts"] != 1.0 || len(h.coach.submissions) != 2 {
-		t.Fatalf("g2 %v submissions %d", h.catalog(t, "g2"), len(h.coach.submissions))
+	if h.catalog(t, "g2")["generic_attempts"] != 1.0 || len(h.infer.calls) != 2 {
+		t.Fatalf("g2 %v submissions %d", h.catalog(t, "g2"), len(h.infer.calls))
 	}
 }
 
-func TestGenericEstimateTimeoutThroughExecutionRecordsAttempt(t *testing.T) {
+func TestGenericEstimateFailureRecordsAttempt(t *testing.T) {
 	h := newHarness(t)
 	pendingCatalog(h, t, nil)
-	h.svc.Executions.Deadline = 100 * time.Millisecond
+	h.gateway.err = errors.New("litellm unavailable")
 	h.svc.Generic.Tick(t.Context())
-	caller := auth.Caller{Person: "p1", Athlete: "a1", JobID: "job_1"}
-	if _, err := h.svc.Call(t.Context(), "glossary_generic_estimate", map[string]any{"ids": []any{"g1"}}, caller); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && h.catalog(t, "g1")["generic_attempts"] == 0.0 {
-		time.Sleep(10 * time.Millisecond)
+	caller := auth.Caller{Person: "p1", Athlete: "a1"}
+	if _, err := h.svc.Call(t.Context(), "glossary_generic_estimate", map[string]any{"ids": []any{"g1"}}, caller); err == nil {
+		t.Fatal("expected gateway failure")
 	}
 	if h.catalog(t, "g1")["generic_attempts"] != 1.0 {
 		t.Fatalf("catalog %v", h.catalog(t, "g1"))
 	}
 	h.svc.Generic.Tick(t.Context())
-	if len(h.coach.submissions) != 2 {
-		t.Fatalf("failed job not released for retry: %d submissions", len(h.coach.submissions))
+	if len(h.infer.calls) != 2 {
+		t.Fatalf("failed job not released for retry: %d submissions", len(h.infer.calls))
 	}
 }

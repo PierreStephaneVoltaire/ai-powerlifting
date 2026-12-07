@@ -111,17 +111,6 @@ func Handler(svc *service.Service, log *slog.Logger) http.Handler {
 	for _, operation := range svc.Registry.All() {
 		registerOperation(api, svc, operation)
 	}
-	huma.Register(api, huma.Operation{OperationID: "domain_resume", Method: http.MethodPost, Path: "/executions/{execution_id}", SkipValidateBody: true}, func(ctx context.Context, input *executionInput) (*rawOutput, error) {
-		body, err := objectBody(input.RawBody)
-		if err != nil {
-			return nil, err
-		}
-		result, err := svc.Resume(ctx, input.ID, body, input.caller())
-		if err != nil {
-			return nil, asStatusError(err)
-		}
-		return encoded(http.StatusOK, result)
-	})
 	registerMCP(api, svc, auth.NewJobVerifier(os.Getenv("PL_JOB_TOKEN_PUBLIC_KEY"), log))
 	router.Post("/operations/{name}", unknownOperation(svc))
 	return router
@@ -229,4 +218,3 @@ func asStatusError(err error) error {
 	}
 	return apperr.Internal(err.Error())
 }
-

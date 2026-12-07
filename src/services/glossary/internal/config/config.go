@@ -11,8 +11,7 @@ type Config struct {
 	Port            string
 	ProfileURL      string
 	ValkeyURL       string
-	PromptCacheURL  string
-	CoachURL        string
+	AIModel         string
 	GlossaryTable   string
 	HealthTable     string
 	SessionsTable   string
@@ -28,15 +27,20 @@ func FromEnv() (Config, error) {
 		}
 		return value
 	}
+	value := func(name, fallback string) string {
+		if current := os.Getenv(name); current != "" {
+			return current
+		}
+		return fallback
+	}
 	cfg := Config{
-		Port:           "8000",
-		ProfileURL:     strings.TrimRight(required("PL_PROFILE_URL"), "/"),
-		ValkeyURL:      required("VALKEY_URL"),
-		PromptCacheURL: strings.TrimRight(required("PROMPT_CACHE_URL"), "/"),
-		CoachURL:       strings.TrimRight(required("IF_API_URL"), "/"),
-		GlossaryTable:  required("GLOSSARY_TABLE_NAME"),
-		HealthTable:    required("IF_HEALTH_TABLE_NAME"),
-		SessionsTable:  required("IF_SESSIONS_TABLE_NAME"),
+		Port:          "8000",
+		ProfileURL:    strings.TrimRight(required("PL_PROFILE_URL"), "/"),
+		ValkeyURL:     required("VALKEY_URL"),
+		AIModel:       value("PL_MODEL", "pl-light"),
+		GlossaryTable: required("GLOSSARY_TABLE_NAME"),
+		HealthTable:   required("IF_HEALTH_TABLE_NAME"),
+		SessionsTable: required("IF_SESSIONS_TABLE_NAME"),
 	}
 	if port := os.Getenv("PORT"); port != "" {
 		cfg.Port = port

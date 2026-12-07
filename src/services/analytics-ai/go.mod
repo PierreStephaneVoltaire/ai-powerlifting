@@ -62,6 +62,11 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 )
 
-require powerlifting/otel v0.0.0
+require (
+	powerlifting/otel v0.0.0
+	powerlifting/prompts v0.0.0
+)
 
 replace powerlifting/otel => ../otel
+
+replace powerlifting/prompts => ../prompts

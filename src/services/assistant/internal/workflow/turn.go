@@ -9,7 +9,6 @@ import (
 	"powerlifting/assistant/internal/activities"
 	"powerlifting/assistant/internal/llm"
 	"powerlifting/assistant/internal/security"
-	"powerlifting/assistant/internal/store"
 	"powerlifting/assistant/internal/tools"
 	"powerlifting/assistant/internal/visibility"
 )
@@ -81,40 +80,11 @@ func (w *Workflows) ConversationTurn(ctx *workflow.WorkflowContext) (any, error)
 	}
 	state := newRunState()
 	state.Budget = w.Config.DelegationBudget
-	if security.GuardTriggers(guard.Signals) {
-		assessment := w.assess(ctx, "pre", activities.SecurityReviewInput{
-			Person: input.Person, ConversationID: input.ConversationID, WorkflowID: ctx.ID(),
-			Triggers: security.Triggers(security.TriggerInput{Signals: guard.Signals}), Signals: guard.Signals, Message: message,
-		})
-		state.apply(assessment)
-		if assessment.Verdict == security.Block {
-			return finish(TurnOutput{Status: statusSucceeded, Reply: blockedReply}, nil)
-		}
-	}
-	var retrieved activities.RetrieveOutput
-	var retrieveErr error
-	if !ctx.IsPatched("five-turn-history") {
-		retrieved, retrieveErr = call[activities.RetrieveOutput](ctx, activities.NameRetrieve, activities.RetrieveInput{
-			Identity: resolved.Identity, Query: message, ConversationID: input.ConversationID, WorkflowID: ctx.ID(),
-		}, quickRetry)
-	}
 	history, historyErr := call[activities.HistoryOutput](ctx, activities.NameHistory, activities.HistoryInput{
 		Identity: resolved.Identity, ConversationID: input.ConversationID, TurnID: input.TurnID,
 	}, quickRetry)
-	var snippets []store.Snippet
-	if retrieveErr == nil {
-		for _, snippet := range retrieved.Snippets {
-			if historyErr == nil && snippet.ConversationID == input.ConversationID && history.Turns > 0 {
-				continue
-			}
-			snippets = append(snippets, snippet)
-		}
-	}
 	historyLoaded := historyErr == nil && history.Turns > 0
-	historyGap := historyErr != nil || (!historyLoaded && len(snippets) == 0 && guard.HistoryReference)
-	for _, snippet := range snippets {
-		extraPermissions = visibility.Union(extraPermissions, snippet.Permissions)
-	}
+	historyGap := historyErr != nil || (!historyLoaded && guard.HistoryReference)
 	if historyErr == nil {
 		extraPermissions = visibility.Union(extraPermissions, history.Permissions)
 	}
@@ -126,7 +96,7 @@ func (w *Workflows) ConversationTurn(ctx *workflow.WorkflowContext) (any, error)
 		w.record(ctx, input.Person, input.ConversationID, "history_unavailable", "", outcome, map[string]any{"history_reference": guard.HistoryReference})
 	}
 	w.record(ctx, input.Person, input.ConversationID, "orchestrate", w.Config.CoordinatorModel, "start", map[string]any{
-		"profile": profile.Name, "signals": guard.Signals, "history_gap": historyGap, "history_turns": history.Turns, "snippets": len(snippets), "security_floor": string(state.Floor),
+		"profile": profile.Name, "signals": guard.Signals, "history_gap": historyGap, "history_turns": history.Turns, "security_floor": string(state.Floor),
 	})
 	sharedWith := ""
 	if historyErr == nil && history.Shared {
@@ -134,7 +104,7 @@ func (w *Workflows) ConversationTurn(ctx *workflow.WorkflowContext) (any, error)
 	}
 	result, err := w.runAgent(ctx, run{
 		Profile: profile, Orchestrator: true, Model: w.Config.CoordinatorModel, Identity: resolved.Identity, ConversationID: input.ConversationID,
-		Context: input.Context, Message: message, Messages: append(slices.Clone(history.Messages), input.Messages...), Snippets: snippets, HistoryBefore: history.NextBefore,
+		Context: input.Context, Message: message, Messages: append(slices.Clone(history.Messages), input.Messages...), HistoryBefore: history.NextBefore,
 		Signals: guard.Signals, HistoryGap: historyGap, HistoryReference: guard.HistoryReference, SharedWith: sharedWith, State: state,
 	})
 	extraPermissions = visibility.Union(extraPermissions, result.Permissions)

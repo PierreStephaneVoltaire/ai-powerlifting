@@ -85,7 +85,6 @@ type RetrieveInput struct {
 }
 
 type RetrieveOutput struct {
-	Snippets []store.Snippet `json:"snippets"`
 }
 
 type ReferenceLookupInput struct {
@@ -121,11 +120,13 @@ type ListToolsOutput struct {
 }
 
 type ModelCallInput struct {
-	Model     string        `json:"model"`
-	Meta      llm.Metadata  `json:"meta"`
-	Messages  []llm.Message `json:"messages"`
-	Tools     []llm.ToolDef `json:"tools"`
-	MaxTokens int           `json:"max_tokens"`
+	Model     string         `json:"model"`
+	Meta      llm.Metadata   `json:"meta"`
+	Messages  []llm.Message  `json:"messages"`
+	Tools     []llm.ToolDef  `json:"tools"`
+	MaxTokens int            `json:"max_tokens"`
+	PromptID  string         `json:"prompt_id,omitempty"`
+	Variables map[string]any `json:"prompt_variables,omitempty"`
 }
 
 type ToolCallInput struct {

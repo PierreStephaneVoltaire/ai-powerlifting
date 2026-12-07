@@ -1,13 +1,14 @@
 package main
 
 import (
-	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	plotel "powerlifting/otel"
+	litellm "powerlifting/prompts"
 	"strings"
 	"syscall"
 	"time"
@@ -18,10 +19,10 @@ import (
 
 	"powerlifting/liftprofiles/internal/auth"
 	"powerlifting/liftprofiles/internal/cache"
-	"powerlifting/liftprofiles/internal/coach"
 	"powerlifting/liftprofiles/internal/contract"
 	"powerlifting/liftprofiles/internal/execution"
 	"powerlifting/liftprofiles/internal/profile"
+	"powerlifting/liftprofiles/internal/promptgate"
 	"powerlifting/liftprofiles/internal/serve"
 	"powerlifting/liftprofiles/internal/service"
 )
@@ -57,10 +58,9 @@ func run() error {
 	versions := cache.Store{Client: client}
 	programs := service.Programs{DB: dynamodb.NewFromConfig(awsConfig), Table: env("IF_HEALTH_TABLE_NAME", "if-health"), Definitions: defs, Bump: versions.BumpAnalysis}
 	svc := &service.Service{
-		Registry:   registry,
-		Access:     auth.ProfileClient{URL: strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/"), HTTP: httpClient},
-		Coach:      coach.HTTP{URL: env("IF_API_URL", "http://pl-assistant:8000"), Client: httpClient},
-		Executions: execution.New(cache.Prompts{Versions: versions, URL: env("PROMPT_CACHE_URL", "http://pl-prompt-cache-api:8000"), HTTP: httpClient}),
+		Registry: registry,
+		Access:   auth.ProfileClient{URL: strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/"), HTTP: httpClient},
+		Prompter: promptgate.New(litellm.FromEnv(env("PL_MODEL", "pl-standard")), versions),
 		Handlers: map[string]func(context.Context, map[string]any, execution.Inferer) (any, error){
 			"program_update_lift_profiles":   programs.Update,
 			"lift_profile_suggest":           service.Suggest(defs),

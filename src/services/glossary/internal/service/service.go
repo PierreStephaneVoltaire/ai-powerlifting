@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,7 +13,7 @@ import (
 	"powerlifting/glossary/internal/apperr"
 	"powerlifting/glossary/internal/athlete"
 	"powerlifting/glossary/internal/auth"
-	"powerlifting/glossary/internal/coach"
+	"powerlifting/glossary/internal/cache"
 	"powerlifting/glossary/internal/contract"
 	"powerlifting/glossary/internal/execution"
 	"powerlifting/glossary/internal/generic"
@@ -26,18 +27,21 @@ type Invalidator interface {
 }
 
 type Service struct {
-	Registry   *contract.Registry
-	Access     auth.AccessClient
-	Store      store.Store
-	Athletes   athlete.Reader
-	Coach      coach.Client
-	Executions *execution.Manager
-	Generic    *generic.Estimator
-	Cache      Invalidator
-	Now        func() time.Time
+	Registry *contract.Registry
+	Access   auth.AccessClient
+	Store    store.Store
+	Athletes athlete.Reader
+	Prompter PromptGateway
+	Generic  *generic.Estimator
+	Cache    Invalidator
+	Now      func() time.Time
 
 	writes   map[string]handler
 	planners map[string]planner
+}
+
+type PromptGateway interface {
+	For(athlete, operation string) execution.Inferer
 }
 
 type Response struct {
@@ -119,8 +123,7 @@ func (s *Service) Call(ctx context.Context, name string, arguments map[string]an
 	if err := operation.ValidateInput(scoped); err != nil {
 		return Response{}, apperr.Validation(err.Error())
 	}
-	job := caller.ActiveJob()
-	if caller.Nested && job == "" {
+	if caller.Nested {
 		return Response{}, apperr.NestedWithoutExecution()
 	}
 	current := call{operation: operation, arguments: scoped, caller: caller}
@@ -128,10 +131,7 @@ func (s *Service) Call(ctx context.Context, name string, arguments map[string]an
 		if caller.Nested {
 			return Response{}, apperr.Uncertain("Active domain execution unavailable; do not replay mutations")
 		}
-		if job != "" {
-			return s.start(ctx, current)
-		}
-		return s.submit(ctx, current)
+		return s.start(ctx, current)
 	}
 	result, err := s.deterministic(ctx, current)
 	if err != nil {
@@ -141,10 +141,7 @@ func (s *Service) Call(ctx context.Context, name string, arguments map[string]an
 		slog.WarnContext(ctx, "invalid result", "operation", name, "error", err.Error())
 		return Response{}, apperr.InvalidResult()
 	}
-	if caller.Nested || job == "" {
-		return ok(result), nil
-	}
-	return ok(map[string]any{"status": execution.StatusSucceeded, "result": result}), nil
+	return ok(result), nil
 }
 
 func (s *Service) deterministic(ctx context.Context, c call) (map[string]any, error) {
@@ -165,17 +162,13 @@ func (s *Service) touched(ctx context.Context, athlete string) {
 	s.Cache.InvalidateGlossary(ctx, athlete)
 }
 
-func (s *Service) submit(ctx context.Context, c call) (Response, error) {
-	if c.caller.Person == "" {
-		return Response{}, apperr.Forbidden("Verified acting Person required")
+func (s *Service) prompter(c call) execution.Inferer {
+	if s.Prompter == nil {
+		return func(context.Context, cache.Request) (map[string]any, error) {
+			return nil, errors.New("No prompt gateway configured")
+		}
 	}
-	job, err := s.Coach.Submit(ctx, coach.Submission{
-		Operation: c.operation.Name, Arguments: c.arguments, Athlete: c.athlete(), Person: c.caller.Person, Key: newID(),
-	})
-	if err != nil {
-		return Response{}, err
-	}
-	return Response{Status: http.StatusAccepted, Body: map[string]any{"job_id": job.ID, "status": job.Status}}, nil
+	return s.Prompter.For(c.athlete(), c.operation.Name)
 }
 
 func (s *Service) start(ctx context.Context, c call) (Response, error) {
@@ -183,62 +176,16 @@ func (s *Service) start(ctx context.Context, c call) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	meta := execution.Meta{JobID: c.caller.ActiveJob(), Athlete: c.athlete(), Person: c.caller.Person, Operation: c.operation.Name, Uncached: c.operation.Name == generic.Operation}
-	run := func(ctx context.Context, infer execution.Inferer) (any, error) {
-		result, err := prepared.run(ctx, infer)
-		if err != nil {
-			return nil, err
-		}
-		if err := c.operation.ValidateResult(result); err != nil {
-			slog.WarnContext(ctx, "invalid result", "operation", c.operation.Name, "error", err.Error())
-			return nil, apperr.InvalidResult()
-		}
-		return result, nil
+	result, err := prepared.run(ctx, s.prompter(c))
+	if prepared.finish != nil {
+		prepared.finish(context.WithoutCancel(ctx), err)
 	}
-	finish := func(ctx context.Context, _ execution.Meta, _ any, err error) {
-		if prepared.finish != nil {
-			prepared.finish(ctx, err)
-		}
-	}
-	outcome, err := s.Executions.Start(ctx, meta, run, finish)
 	if err != nil {
 		return Response{}, err
 	}
-	return ok(outcomeBody(outcome)), nil
-}
-
-func outcomeBody(outcome execution.Outcome) map[string]any {
-	switch outcome.Status {
-	case execution.StatusNeedsInference:
-		challenge := outcome.Challenge
-		return map[string]any{
-			"status": outcome.Status, "execution_id": outcome.ExecutionID, "challenge_id": challenge.ID, "messages": challenge.Messages,
-			"tools": challenge.Tools, "response_format": challenge.ResponseFormat, "instruction": challenge.Instruction,
-		}
-	case execution.StatusRunning:
-		return map[string]any{"status": outcome.Status, "execution_id": outcome.ExecutionID}
+	if err := c.operation.ValidateResult(result); err != nil {
+		slog.WarnContext(ctx, "invalid result", "operation", c.operation.Name, "error", err.Error())
+		return Response{}, apperr.InvalidResult()
 	}
-	return map[string]any{"status": outcome.Status, "result": outcome.Result}
-}
-
-func (s *Service) Resume(ctx context.Context, executionID string, body map[string]any, caller auth.Caller) (Response, error) {
-	meta, found := s.Executions.Lookup(executionID)
-	if !found {
-		return Response{}, apperr.Uncertain("Execution unavailable")
-	}
-	if caller.Person == "" {
-		return Response{}, apperr.Forbidden("Authenticated Person required")
-	}
-	if err := s.Access.Fetch(ctx, "domain_resume", map[string]any{"operation": meta.Operation}, caller); err != nil {
-		return Response{}, err
-	}
-	if meta.Person != caller.Person || meta.Athlete != caller.Athlete {
-		return Response{}, apperr.Forbidden("Execution belongs to another Person")
-	}
-	challengeID, _ := body["challenge_id"].(string)
-	outcome, err := s.Executions.Resume(ctx, executionID, caller.ActiveJob(), caller.Athlete, challengeID, body["content"])
-	if err != nil {
-		return Response{}, err
-	}
-	return ok(outcomeBody(outcome)), nil
+	return ok(result), nil
 }

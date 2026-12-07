@@ -35,6 +35,12 @@ spec:
         principals:
         - cluster.local/ns/powerlifting/sa/pl-assistant
         - cluster.local/ns/powerlifting/sa/pl-litellm-keys
+        - cluster.local/ns/powerlifting/sa/pl-analytics-ai
+        - cluster.local/ns/powerlifting/sa/pl-glossary
+        - cluster.local/ns/powerlifting/sa/pl-imports
+        - cluster.local/ns/powerlifting/sa/pl-lift-profiles
+        - cluster.local/ns/powerlifting/sa/pl-templates
+        - cluster.local/ns/powerlifting/sa/reference-ingest
     to:
     - operation:
         ports:
@@ -948,107 +954,6 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
-  name: pl-prompt-cache-api-allowed-callers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/pl-analytics-ai
-        - cluster.local/ns/powerlifting/sa/pl-calculations
-        - cluster.local/ns/powerlifting/sa/pl-competition
-        - cluster.local/ns/powerlifting/sa/pl-export
-        - cluster.local/ns/powerlifting/sa/pl-federation
-        - cluster.local/ns/powerlifting/sa/pl-glossary
-        - cluster.local/ns/powerlifting/sa/pl-goals
-        - cluster.local/ns/powerlifting/sa/pl-imports
-        - cluster.local/ns/powerlifting/sa/pl-lift-profiles
-        - cluster.local/ns/powerlifting/sa/pl-performance
-        - cluster.local/ns/powerlifting/sa/pl-profile
-        - cluster.local/ns/powerlifting/sa/pl-program
-        - cluster.local/ns/powerlifting/sa/pl-sessions
-        - cluster.local/ns/powerlifting/sa/pl-templates
-        - cluster.local/ns/powerlifting/sa/pl-videos
-        - cluster.local/ns/powerlifting/sa/pl-weight-log
-    to:
-    - operation:
-        ports:
-        - '8000'
-  targetRefs:
-  - group: ''
-    kind: Service
-    name: pl-prompt-cache-api
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: pl-prompt-cache-api-waypoint-only
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/nolift-waypoint
-  selector:
-    matchLabels:
-      app: pl-prompt-cache-api
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: pl-prompt-cache-authorized-callers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/pl-prompt-cache-mcp
-    to:
-    - operation:
-        ports:
-        - '6333'
-  selector:
-    matchLabels:
-      app: pl-prompt-cache
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: pl-prompt-cache-mcp-authorized-callers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/pl-assistant
-        - cluster.local/ns/powerlifting/sa/pl-prompt-cache-api
-    to:
-    - operation:
-        ports:
-        - '8000'
-  selector:
-    matchLabels:
-      app: pl-prompt-cache-mcp
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
   name: pl-rankings-allowed-callers
   namespace: powerlifting
   annotations:
@@ -1271,11 +1176,11 @@ spec:
   - from:
     - source:
         principals:
+        - cluster.local/ns/powerlifting/sa/litellm
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/oauth2-proxy
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-analytics-ai
-        - cluster.local/ns/powerlifting/sa/pl-prompt-cache-api
         - cluster.local/ns/powerlifting/sa/pl-rankings
         - cluster.local/ns/powerlifting/sa/pl-assistant
         - cluster.local/ns/powerlifting/sa/pl-calculations
@@ -1455,52 +1360,6 @@ spec:
   selector:
     matchLabels:
       app: powerlifting-app-frontend
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: reference-litellm-assistant-only
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/pl-assistant
-    to:
-    - operation:
-        methods:
-        - POST
-        paths:
-        - /v1/embeddings
-        - /v1/chat/completions
-        ports:
-        - '4000'
-  targetRefs:
-  - group: ''
-    kind: Service
-    name: reference-litellm
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: reference-litellm-waypoint-only
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/nolift-waypoint
-  selector:
-    matchLabels:
-      app: reference-litellm
 ---
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication

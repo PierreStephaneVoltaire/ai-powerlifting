@@ -74,12 +74,6 @@ func OperationPermission(rules func(string) (contract.Rule, bool), name string, 
 			return "competition:write"
 		}
 		return ""
-	case "domain_resume":
-		resumed, _ := arguments["operation"].(string)
-		if resumed == "domain_resume" || resumed == "generation_status" {
-			return ""
-		}
-		return OperationPermission(rules, resumed, map[string]any{})
 	}
 	rule, ok := rules(name)
 	if !ok || rule.Permission == "" {

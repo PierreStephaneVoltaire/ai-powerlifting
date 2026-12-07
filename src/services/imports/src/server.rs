@@ -1,7 +1,6 @@
 use std::{
     collections::HashMap,
     sync::Arc,
-    time::{Duration, Instant},
 };
 
 use axum::{
@@ -13,7 +12,6 @@ use axum::{
 };
 use chrono::Utc;
 use serde_json::{Map, Value, json};
-use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
@@ -63,39 +61,25 @@ impl IntoResponse for ApiError {
     }
 }
 
-struct Pending {
-    person: String,
-    athlete: String,
-    job: String,
-    challenge: String,
-    body: Value,
-    args: Map<String, Value>,
-    file_hash: String,
-    rows: Vec<Value>,
-    glossary: Vec<Value>,
-    expires: Instant,
-}
-
 pub struct Service {
     registry: Registry,
     http: reqwest::Client,
     db: aws_sdk_dynamodb::Client,
     profile_url: String,
-    coach_url: String,
     table: String,
     domain: DomainClient,
+    inference: crate::litellm::LiteLLM,
     source: Source,
     public_key: String,
-    executions: Mutex<HashMap<String, Pending>>,
 }
 
 impl Service {
     pub fn new(
         db: aws_sdk_dynamodb::Client,
         profile_url: String,
-        coach_url: String,
         table: String,
         domain_url: String,
+        litellm_url: String,
         public_key: String,
     ) -> Result<Self, String> {
         let http = reqwest::Client::new();
@@ -109,14 +93,16 @@ impl Service {
         Ok(Self {
             registry: Registry::load()?,
             domain: DomainClient::new(http.clone(), domain_url)?,
+            inference: crate::litellm::LiteLLM::new(
+                litellm_url,
+                std::env::var("LITELLM_API_KEY").unwrap_or_default(),
+            ),
             source,
             http,
             db,
             profile_url,
-            coach_url,
             table,
             public_key,
-            executions: Mutex::new(HashMap::new()),
         })
     }
 
@@ -176,9 +162,6 @@ impl Service {
                     "Active domain execution unavailable; do not replay mutations",
                 ));
             }
-            if job.is_empty() {
-                return self.submit(name, &args, &identity).await;
-            }
             return self.start(args, identity, job).await;
         }
         let result = if name == "import_apply" {
@@ -192,28 +175,7 @@ impl Service {
         operation
             .validate_result(&result)
             .map_err(|_| ApiError::unavailable("Operation produced an invalid result"))?;
-        if !job.is_empty() && !nested {
-            Ok(json!({"status":"succeeded", "result":result}))
-        } else {
-            Ok(result)
-        }
-    }
-
-    async fn submit(
-        &self,
-        name: &str,
-        args: &Map<String, Value>,
-        identity: &Identity,
-    ) -> ApiResult<Value> {
-        let response = self.http.post(format!("{}/v1/jobs", self.coach_url.trim_end_matches('/'))).timeout(Duration::from_secs(40)).header("X-Person-Pk", &identity.person).header("X-Athlete-Pk", &identity.athlete).json(&json!({"conversation_id":format!("powerlifting:{}:{}", identity.athlete, Uuid::new_v4().simple()), "kind":"domain", "payload":{"domain":"imports", "operation":name, "arguments":args, "athlete":identity.athlete}})).send().await.map_err(|_| ApiError::unavailable("Coach service unavailable"))?;
-        if !response.status().is_success() {
-            return Err(ApiError::unavailable("Coach service rejected the job"));
-        }
-        let job: Value = response
-            .json()
-            .await
-            .map_err(|_| ApiError::unavailable("Invalid coach response"))?;
-        Ok(json!({"job_id":job["job_id"], "status":job["status"]}))
+        Ok(result)
     }
 
     async fn apply(
@@ -424,7 +386,7 @@ impl Service {
                 .await
                 .unwrap_or_else(|_| json!({"current_maxes":{},"current_program_weeks":0}))
         };
-        let mut challenge = inference::challenge(
+        let request = inference::request(
             &extracted,
             filename,
             kind,
@@ -432,97 +394,31 @@ impl Service {
             string(&args, "import_instructions"),
         )
         .map_err(|error| ApiError::bad(error.to_string()))?;
-        let execution_id = Uuid::new_v4().simple().to_string();
-        let challenge_id = Uuid::new_v4().simple().to_string();
-        challenge["status"] = json!("needs_inference");
-        challenge["execution_id"] = json!(execution_id);
-        challenge["challenge_id"] = json!(challenge_id);
-        let mut executions = self.executions.lock().await;
-        executions.retain(|_, execution| execution.expires > Instant::now());
-        executions.insert(
-            execution_id,
-            Pending {
-                person: identity.person,
-                athlete: identity.athlete,
-                job: job.into(),
-                challenge: challenge_id,
-                body: challenge.clone(),
-                args,
-                file_hash: extracted.file_hash,
-                rows: extracted.rows,
-                glossary: exercises,
-                expires: Instant::now() + Duration::from_secs(900),
-            },
-        );
-        Ok(challenge)
+        let message = self
+            .inference
+            .complete(&request)
+            .await
+            .map_err(ApiError::unavailable)?;
+        let answer = crate::litellm::LiteLLM::answer(&message)
+            .map_err(|error| ApiError::unavailable(error))?;
+        self.stage(&answer, &extracted, &exercises, kind, &args, &identity, job)
+            .await
     }
 
-    async fn resume(
+    async fn stage(
         &self,
-        id: &str,
-        body: Map<String, Value>,
-        identity: Identity,
+        answer: &Value,
+        extracted: &parse::Extracted,
+        glossary: &[Value],
+        kind: &str,
+        args: &Map<String, Value>,
+        identity: &Identity,
         job: &str,
     ) -> ApiResult<Value> {
-        let args = Map::from_iter([("operation".into(), json!("import_parse_file"))]);
-        contract::authorize(
-            &self.http,
-            &self.profile_url,
-            "domain_resume",
-            &args,
-            &identity,
-        )
-        .await
-        .map_err(|error| {
-            if error == "access denied" {
-                ApiError::forbidden(error)
-            } else {
-                ApiError::unavailable(error)
-            }
-        })?;
-        let mut executions = self.executions.lock().await;
-        let pending = executions.get(id).ok_or_else(|| {
-            ApiError::uncertain("Domain execution unavailable; do not replay mutations")
-        })?;
-        if pending.person != identity.person || pending.athlete != identity.athlete {
-            return Err(ApiError::forbidden("Execution belongs to another Person"));
-        }
-        if pending.job != job || pending.expires <= Instant::now() {
-            return Err(ApiError::uncertain(
-                "Domain execution unavailable; do not replay mutations",
-            ));
-        }
-        let challenge_id = string(&body, "challenge_id");
-        if challenge_id.is_empty() {
-            return Ok(pending.body.clone());
-        }
-        if challenge_id != pending.challenge {
-            return Err(ApiError::uncertain(
-                "Challenge is stale or already answered",
-            ));
-        }
-        let answer = body.get("content").cloned().unwrap_or(Value::Null);
-        let mut answer: Value = match answer {
-            Value::String(text) => serde_json::from_str(&text)
-                .map_err(|_| ApiError::bad("Answer is not valid JSON"))?,
-            answer => answer,
-        };
-        let schema = &pending.body["tools"][0]["function"]["parameters"];
-        jsonschema::draft202012::validate(schema, &answer)
-            .map_err(|error| ApiError::bad(error.to_string()))?;
+        let mut answer = answer.clone();
         inference::validate_result(&answer).map_err(ApiError::bad)?;
-        let pending = executions
-            .remove(id)
-            .ok_or_else(|| ApiError::uncertain("Execution unavailable"))?;
-        drop(executions);
-        let kind = string(&pending.args, "import_type");
-        crate::resolve::reconcile(
-            &mut answer,
-            &pending.rows,
-            &pending.glossary,
-            kind == "template",
-        );
-        let automatic = pending.args.get("template_import") == Some(&Value::Bool(true));
+        crate::resolve::reconcile(&mut answer, &extracted.rows, glossary, kind == "template");
+        let automatic = args.get("template_import") == Some(&Value::Bool(true));
         if automatic {
             let current = self
                 .source
@@ -557,7 +453,7 @@ impl Service {
                         "exercise_upsert",
                         &json!({"pk":identity.athlete,"exercise":exercise}),
                         &identity,
-                        Some(job),
+                        if job.is_empty() { None } else { Some(job) },
                     )
                     .await
                     .map_err(|_| {
@@ -579,7 +475,7 @@ impl Service {
             }
             crate::missing::assign(&mut answer, &created);
         }
-        let record = json!({"import_type":kind, "source_filename":string(&pending.args, "filename"), "source_file_hash":pending.file_hash, "ai_parse_result":answer});
+        let record = json!({"import_type":kind, "source_filename":string(args, "filename"), "source_file_hash":extracted.file_hash, "ai_parse_result":answer});
         let import_id = self
             .store(&identity.athlete)
             .stage(record, Utc::now())
@@ -596,9 +492,7 @@ impl Service {
                 ("classification_override".into(), json!("template")),
                 (
                     "author".into(),
-                    pending
-                        .args
-                        .get("author")
+                    args.get("author")
                         .cloned()
                         .unwrap_or_else(|| json!(identity.person)),
                 ),
@@ -609,7 +503,7 @@ impl Service {
         self.registry.operations["import_parse_file"]
             .validate_result(&result)
             .map_err(|_| ApiError::unavailable("Operation produced an invalid result"))?;
-        Ok(json!({"status":"succeeded", "result":result}))
+        Ok(result)
     }
 }
 
@@ -644,7 +538,6 @@ pub fn router(service: Arc<Service>) -> Router {
         .route("/healthz", get(health))
         .route("/openapi.json", get(openapi))
         .route("/operations/{name}", post(operation))
-        .route("/executions/{id}", post(resume))
         .route("/mcp", post(mcp))
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
         .layer(axum::middleware::from_fn(pl_otel::http_middleware))
@@ -688,17 +581,6 @@ async fn operation(
             StatusCode::OK
         };
     Ok((status, Json(result)).into_response())
-}
-async fn resume(
-    State(service): State<Arc<Service>>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    Json(body): Json<Map<String, Value>>,
-) -> ApiResult<Json<Value>> {
-    service
-        .resume(&id, body, caller(&headers), job(&headers))
-        .await
-        .map(Json)
 }
 async fn mcp(
     State(service): State<Arc<Service>>,
@@ -763,6 +645,7 @@ mod tests {
     use super::*;
     use axum::routing::post;
     use base64::{Engine, engine::general_purpose::STANDARD};
+    use tokio::sync::Mutex;
 
     #[tokio::test]
     async fn http_and_mcp_reject_forged_identity() {
@@ -775,9 +658,9 @@ mod tests {
             Service::new(
                 aws_sdk_dynamodb::Client::new(&config),
                 "http://127.0.0.1:1".into(),
-                "http://127.0.0.1:1".into(),
                 "test".into(),
                 "http://pl-{domain}:8000".into(),
+                "http://127.0.0.1:1".into(),
                 "".into(),
             )
             .unwrap(),
@@ -813,7 +696,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn parse_challenge_resumes_only_for_owner_and_stages_the_answer() {
+    async fn parse_stages_the_inference_result_for_the_owner() {
         async fn fake(
             State(items): State<Arc<Mutex<Vec<Value>>>>,
             headers: HeaderMap,
@@ -838,12 +721,18 @@ mod tests {
         async fn program() -> Json<Value> {
             Json(json!({"sessions":[], "current_maxes":{}}))
         }
+        async fn inference() -> Json<Value> {
+            Json(
+                json!({"choices":[{"message":{"content":"","tool_calls":[{"function":{"name":"report_parse_result","arguments":"{\"program_name\":null,\"phases\":[],\"sessions\":[{\"date\":\"2026-01-01\",\"exercises\":[{\"name\":\"Squat\",\"notes\":\"invented\"}]}],\"warnings\":[],\"parse_notes\":\"\"}"}}]}}]}),
+            )
+        }
         let items = Arc::new(Mutex::new(Vec::new()));
         let fake_router = Router::new()
             .route("/", post(fake))
             .route("/operations/access_context", post(access))
             .route("/glossary/operations/exercise_get_glossary", post(glossary))
             .route("/program/operations/program_get", post(program))
+            .route("/v1/chat/completions", post(inference))
             .with_state(items.clone());
         let fake_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fake_url = format!("http://{}", fake_listener.local_addr().unwrap());
@@ -862,9 +751,9 @@ mod tests {
             Service::new(
                 aws_sdk_dynamodb::Client::new(&config),
                 fake_url.clone(),
-                fake_url.clone(),
                 "test".into(),
                 format!("{fake_url}/{{domain}}"),
+                fake_url.clone(),
                 "".into(),
             )
             .unwrap(),
@@ -875,36 +764,19 @@ mod tests {
             axum::serve(listener, router(service)).await.unwrap();
         });
         let client = reqwest::Client::new();
-        let challenge: Value = client.post(format!("{root}/operations/import_parse_file")).header("X-Person-Pk", "person").header("X-Athlete-Pk", "athlete").header("X-If-Turn-Id", "job").json(&json!({"filename":"test.csv","import_type":"session_import","base64_content":STANDARD.encode("date,exercise,notes\n2026-01-01,Squat,Brace\n")})).send().await.unwrap().json().await.unwrap();
-        assert_eq!(challenge["status"], "needs_inference");
-        let target = format!(
-            "{root}/executions/{}",
-            challenge["execution_id"].as_str().unwrap()
-        );
-        let answer = json!({"challenge_id":challenge["challenge_id"],"content":{"program_name":null,"phases":[],"sessions":[{"date":"2026-01-01","exercises":[{"name":"Squat","notes":"invented"}]}],"warnings":[],"parse_notes":""}});
-        let denied = client
-            .post(&target)
-            .header("X-Person-Pk", "other")
-            .header("X-Athlete-Pk", "athlete")
-            .header("X-If-Turn-Id", "job")
-            .json(&answer)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
         let accepted = client
-            .post(&target)
+            .post(format!("{root}/operations/import_parse_file"))
             .header("X-Person-Pk", "person")
             .header("X-Athlete-Pk", "athlete")
-            .header("X-If-Turn-Id", "job")
-            .json(&answer)
+            .json(&json!({"filename":"test.csv","import_type":"session_import","base64_content":STANDARD.encode("date,exercise,notes\n2026-01-01,Squat,Brace\n")}))
             .send()
             .await
             .unwrap();
         let status = accepted.status();
         let result: Value = accepted.json().await.unwrap();
         assert_eq!(status, StatusCode::OK, "{result}");
-        assert_eq!(result["status"], "succeeded");
+        assert_eq!(result["classification"], "session_import");
+        assert!(result["import_id"].as_str().is_some_and(|s| !s.is_empty()));
         let saved = items.lock().await;
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0]["pk"]["S"], "athlete");

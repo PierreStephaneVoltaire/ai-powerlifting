@@ -8,10 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"powerlifting/analytics-ai/internal/cache"
 	"powerlifting/analytics-ai/internal/data"
-	"powerlifting/analytics-ai/internal/execution"
-	"powerlifting/analytics-ai/internal/pyjson"
 )
 
 const minimumWeeks = 4
@@ -21,10 +18,14 @@ type SavedReport func(ctx context.Context, operation, blockKey string) map[strin
 type Env struct {
 	Principal data.Principal
 	Source    data.Source
-	Infer     execution.Inferer
+	Infer     Prompter
 	Saved     SavedReport
 	Now       func() time.Time
 	Args      map[string]any
+}
+
+type Prompter interface {
+	Prompt(ctx context.Context, promptID, payload string, tool map[string]any) (map[string]any, error)
 }
 
 func (e Env) timestamp() string {
@@ -43,37 +44,11 @@ func (e Env) blockKey() string {
 	return "current"
 }
 
-func ask(ctx context.Context, infer execution.Inferer, system, user string, tool map[string]any) (map[string]any, error) {
-	request := cache.Request{
-		Messages: []any{map[string]any{"role": "system", "content": system}, map[string]any{"role": "user", "content": user}},
-		Tools:    []any{tool},
+func ask(ctx context.Context, prompter Prompter, promptID, payload string, tool map[string]any) (map[string]any, error) {
+	if prompter == nil {
+		return nil, errors.New("No prompt gateway configured")
 	}
-	response, err := infer(ctx, request)
-	if err != nil {
-		return nil, err
-	}
-	choices, _ := response["choices"].([]any)
-	if len(choices) == 0 {
-		return nil, errors.New("No choices in LLM response")
-	}
-	choice, _ := choices[0].(map[string]any)
-	message, _ := choice["message"].(map[string]any)
-	calls, _ := message["tool_calls"].([]any)
-	if len(calls) == 0 {
-		return nil, errors.New("No tool calls in LLM response")
-	}
-	call, _ := calls[0].(map[string]any)
-	function, _ := call["function"].(map[string]any)
-	arguments, _ := function["arguments"].(string)
-	parsed, err := pyjson.Decode([]byte(arguments))
-	if err != nil {
-		return nil, fmt.Errorf("tool arguments: %w", err)
-	}
-	object, ok := parsed.(map[string]any)
-	if !ok {
-		return nil, errors.New("tool arguments are not an object")
-	}
-	return object, nil
+	return prompter.Prompt(ctx, promptID, payload, tool)
 }
 
 func pick(source map[string]any, key string, fallback any) any {

@@ -15,9 +15,7 @@ import (
 	"powerlifting/glossary/internal/athlete"
 	"powerlifting/glossary/internal/auth"
 	"powerlifting/glossary/internal/cache"
-	"powerlifting/glossary/internal/coach"
 	"powerlifting/glossary/internal/contract"
-	"powerlifting/glossary/internal/execution"
 	"powerlifting/glossary/internal/generic"
 	"powerlifting/glossary/internal/store"
 )
@@ -38,20 +36,25 @@ func (f *fakeAccess) Fetch(_ context.Context, operation string, _ map[string]any
 	return nil
 }
 
-type fakeCoach struct {
-	mu          sync.Mutex
-	submissions []coach.Submission
-	fail        error
+type fakeInferer struct {
+	mu    sync.Mutex
+	calls []string
+	ids   []string
+	fail  error
+
+	result map[string]any
 }
 
-func (f *fakeCoach) Submit(_ context.Context, submission coach.Submission) (coach.Job, error) {
+func (f *fakeInferer) Infer(_ context.Context, request cache.Request) (map[string]any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.submissions = append(f.submissions, submission)
+	f.calls = append(f.calls, request.PromptID)
 	if f.fail != nil {
-		return coach.Job{}, f.fail
+		return nil, f.fail
 	}
-	return coach.Job{ID: "job_1", Status: "running"}, nil
+	variables, _ := request.Variables["ids"].([]string)
+	f.ids = append(f.ids, variables...)
+	return f.result, nil
 }
 
 type fakeReader struct{ program athlete.Program }
@@ -63,12 +66,13 @@ func (f fakeReader) Instances(context.Context, string, athlete.Program, string) 
 }
 
 type harness struct {
-	svc    *Service
-	store  *store.Memory
-	coach  *fakeCoach
-	access *fakeAccess
-	redis  *miniredis.Miniredis
-	valkey cache.Valkey
+	svc     *Service
+	store   *store.Memory
+	infer   *fakeInferer
+	access  *fakeAccess
+	redis   *miniredis.Miniredis
+	valkey  cache.Valkey
+	gateway *stubGateway
 }
 
 var clock = time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
@@ -81,13 +85,14 @@ func newHarness(t *testing.T) *harness {
 	}
 	server := miniredis.RunT(t)
 	valkey := cache.Valkey{Client: redis.NewClient(&redis.Options{Addr: server.Addr()})}
-	h := &harness{store: store.NewMemory(), coach: &fakeCoach{}, access: &fakeAccess{}, redis: server, valkey: valkey}
+	h := &harness{store: store.NewMemory(), infer: &fakeInferer{}, access: &fakeAccess{}, redis: server, valkey: valkey}
 	now := func() time.Time { return clock }
 	program := athlete.Program{SK: "program#v001", Meta: map[string]any{"height_cm": 180.0}, LiftProfiles: []map[string]any{{"lift": "squat", "options": map[string]any{"bar_position": "low"}, "volume_tolerance": "high"}}}
+	h.gateway = &stubGateway{}
 	h.svc, err = New(&Service{
-		Registry: registry, Access: h.access, Store: h.store, Athletes: fakeReader{program: program}, Coach: h.coach,
-		Executions: execution.New(cache.Prompts{Valkey: valkey, Now: now}), Generic: &generic.Estimator{Store: h.store, Coach: h.coach, Interval: time.Minute, Now: now},
-		Cache: valkey, Now: now,
+		Registry: registry, Access: h.access, Store: h.store, Athletes: fakeReader{program: program},
+		Generic: &generic.Estimator{Store: h.store, Infer: h.infer.Infer, Interval: time.Minute, Now: now},
+		Cache: valkey, Now: now, Prompter: h.gateway,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -154,27 +159,18 @@ func (h *harness) catalog(t *testing.T, id string) map[string]any {
 func (h *harness) drive(t *testing.T, name string, arguments map[string]any, caller auth.Caller, answers ...map[string]any) (map[string]any, []map[string]any) {
 	t.Helper()
 	caller.JobID = "job_1"
+	h.gateway.answers = answers
 	response, err := h.svc.Call(context.Background(), name, arguments, caller)
-	var asked []map[string]any
-	for {
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		body := response.Body.(map[string]any)
-		switch body["status"] {
-		case "succeeded":
-			return body["result"].(map[string]any), asked
-		case "needs_inference":
-			if len(answers) == 0 {
-				t.Fatalf("%s asked for more inference than answered: %v", name, body["tools"])
-			}
-			asked = append(asked, body)
-			response, err = h.svc.Resume(context.Background(), body["execution_id"].(string), map[string]any{"challenge_id": body["challenge_id"], "content": answers[0]}, caller)
-			answers = answers[1:]
-		default:
-			response, err = h.svc.Resume(context.Background(), body["execution_id"].(string), map[string]any{}, caller)
-		}
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
 	}
+	body := response.Body.(map[string]any)
+	asked := []map[string]any{}
+	if h.gateway.count() > 0 {
+		call := h.gateway.last()
+		asked = append(asked, map[string]any{"prompt_id": call.PromptID, "variables": call.Variables, "tools": []any{map[string]any{"function": map[string]any{"name": call.Tool}}}})
+	}
+	return body, asked
 }
 
 func toolName(challenge map[string]any) string {
@@ -186,8 +182,8 @@ func toolName(challenge map[string]any) string {
 }
 
 func prompt(challenge map[string]any) string {
-	encoded, _ := json.Marshal(challenge["messages"])
-	return string(encoded)
+	variables, _ := json.Marshal(challenge["variables"])
+	return string(variables)
 }
 
 var errTest = &apperr.Error{Status: 502, Code: "execution_failed", Message: "coach down"}

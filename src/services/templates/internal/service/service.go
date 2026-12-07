@@ -11,7 +11,7 @@ import (
 	"powerlifting/templates/internal/apperr"
 	"powerlifting/templates/internal/apply"
 	"powerlifting/templates/internal/auth"
-	"powerlifting/templates/internal/coach"
+	"powerlifting/templates/internal/cache"
 	"powerlifting/templates/internal/contract"
 	"powerlifting/templates/internal/execution"
 	"powerlifting/templates/internal/library"
@@ -40,13 +40,25 @@ type Sources interface {
 type Service struct {
 	Domain      Domain
 	Sources     Sources
-	Coach       coach.Client
-	Executions  *execution.Manager
+	Prompter    PromptGateway
 	Claims      ClaimVerifier
 	Registry    *contract.Registry
 	Access      Accessor
 	Library     library.Library
 	Evaluations EvaluationStore
+}
+
+type PromptGateway interface {
+	For(athlete, operation string) execution.Inferer
+}
+
+func (s *Service) prompter(athlete, operation string) execution.Inferer {
+	if s.Prompter == nil {
+		return func(context.Context, cache.Request) (map[string]any, error) {
+			return nil, errors.New("No prompt gateway configured")
+		}
+	}
+	return s.Prompter.For(athlete, operation)
 }
 
 func value(v any) string { s, _ := v.(string); return s }
@@ -57,7 +69,7 @@ func defaultValue(v any, fallback any) any {
 	return v
 }
 func (s *Service) Call(ctx context.Context, name string, args map[string]any, caller auth.Caller) (any, error) {
-	if caller.Generation != nil && caller.ActiveJob() == "" {
+	if caller.Generation != nil {
 		return nil, apperr.GenerationWithoutTurn()
 	}
 	op, ok := s.Registry.Get(name)
@@ -86,7 +98,7 @@ func (s *Service) Call(ctx context.Context, name string, args map[string]any, ca
 	if err = op.ValidateInput(scoped); err != nil {
 		return nil, apperr.Validation(err.Error())
 	}
-	if caller.Nested && caller.ActiveJob() == "" {
+	if caller.Nested {
 		return nil, apperr.NestedWithoutExecution()
 	}
 	owners := []string{caller.Person}
@@ -114,10 +126,7 @@ func (s *Service) Call(ctx context.Context, name string, args map[string]any, ca
 	if err = op.ValidateResult(result); err != nil {
 		return nil, apperr.InvalidResult()
 	}
-	if caller.Nested || caller.ActiveJob() == "" {
-		return result, nil
-	}
-	return map[string]any{"status": "succeeded", "result": result}, nil
+	return result, nil
 }
 func (s *Service) call(ctx context.Context, name string, args map[string]any, caller auth.Caller, owners []string) (any, error) {
 	actor := caller.Person

@@ -92,6 +92,8 @@ type ChatRequest struct {
 	NoLog           bool            `json:"no-log,omitempty"`
 	Store           *bool           `json:"store,omitempty"`
 	Model           string          `json:"model"`
+	PromptID        string          `json:"prompt_id,omitempty"`
+	PromptVariables map[string]any  `json:"prompt_variables,omitempty"`
 	Messages        []Message       `json:"messages"`
 	Tools           []ToolDef       `json:"tools,omitempty"`
 	ResponseFormat  any             `json:"response_format,omitempty"`
@@ -173,9 +175,9 @@ func (c *Client) Chat(ctx context.Context, request ChatRequest) (ChatResponse, e
 		request.User = request.Meta.UserID
 		request.Metadata = request.Meta.Body()
 	}
+	request.Cache = map[string]bool{"no-store": true, "no-cache": true}
 	if request.Private {
 		store := false
-		request.Cache = map[string]bool{"no-store": true, "no-cache": true}
 		request.NoLog = true
 		request.Store = &store
 	}
@@ -194,6 +196,47 @@ func (c *Client) Chat(ctx context.Context, request ChatRequest) (ChatResponse, e
 		CompletionTokens: payload.Usage.CompletionTokens,
 		ReasoningDetails: choice.Message.ReasoningDetails,
 	}, nil
+}
+
+func (c *Client) ApplyGuardrail(ctx context.Context, guardrailName, user, message string) (bool, error) {
+	body, err := json.Marshal(map[string]any{
+		"guardrail_name": guardrailName,
+		"text":           message,
+	})
+	if err != nil {
+		return false, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/apply_guardrail", bytes.NewReader(body))
+	if err != nil {
+		return false, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+c.APIKey)
+	for name, value := range (Metadata{UserID: user, Role: "security"}).Headers() {
+		request.Header.Set(name, value)
+	}
+	response, err := c.HTTP.Do(request)
+	if err != nil {
+		return false, err
+	}
+	defer response.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 2<<20))
+	if err != nil {
+		return false, err
+	}
+	if response.StatusCode == http.StatusBadRequest {
+		return false, nil
+	}
+	if response.StatusCode != http.StatusOK {
+		return false, responseError(response.StatusCode, raw)
+	}
+	var payload struct {
+		ResponseText string `json:"response_text"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (c *Client) Embed(ctx context.Context, model string, input string, meta Metadata) ([]float32, error) {

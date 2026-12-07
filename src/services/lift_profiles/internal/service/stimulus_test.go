@@ -46,7 +46,10 @@ func TestStimulusUsesCanonicalSexFallback(t *testing.T) {
 	}
 	handler := Stimulus(defs, Programs{DB: &programFake{}, Table: "health"})
 	_, err = handler(context.Background(), map[string]any{"pk": "athlete", "_athlete_sex": "female", "profile": map[string]any{"lift": "bench", "options": options}}, func(_ context.Context, request cache.Request) (map[string]any, error) {
-		userMessage := request.Messages[1].(map[string]any)["content"].(string)
+		if request.PromptID != "lift-profile-stimulus" {
+			t.Fatalf("unexpected prompt %q", request.PromptID)
+		}
+		userMessage, _ := request.Variables["profile"].(string)
 		if !strings.Contains(userMessage, `"sex": "female"`) {
 			t.Fatalf("canonical sex missing from prompt context: %s", userMessage)
 		}

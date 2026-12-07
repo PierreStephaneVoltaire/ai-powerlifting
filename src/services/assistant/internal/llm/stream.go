@@ -43,6 +43,7 @@ func (c *Client) ChatStream(ctx context.Context, request ChatRequest, onDelta fu
 		request.User = request.Meta.UserID
 		request.Metadata = request.Meta.Body()
 	}
+	request.Cache = map[string]bool{"no-store": true, "no-cache": true}
 	payload := struct {
 		ChatRequest
 		Stream        bool           `json:"stream"`

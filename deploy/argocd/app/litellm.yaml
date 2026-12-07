@@ -6,16 +6,20 @@ metadata:
   labels:
     istio.io/use-waypoint: nolift-waypoint
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: litellm
   strategy:
-    type: Recreate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
   template:
     metadata:
       annotations:
         checksum/config: nolift:private:litellm_checksum
+        checksum/prompts: nolift:private:litellm_prompts_checksum
       labels:
         app: litellm
         istio.io/dataplane-mode: ambient
@@ -28,8 +32,6 @@ spec:
         - --port
         - '4000'
         env:
-        - name: CHATGPT_TOKEN_DIR
-          value: /data/chatgpt
         - name: PROXY_BASE_URL
           value: nolift:private:llm_url
         - name: GENERIC_AUTHORIZATION_ENDPOINT
@@ -86,18 +88,19 @@ spec:
         resources:
           limits:
             cpu: '1'
-            memory: 1Gi
+            memory: 2Gi
           requests:
             cpu: 50m
-            memory: 256Mi
+            memory: 512Mi
         volumeMounts:
         - mountPath: /etc/litellm
           mountPropagation: None
           name: config
           readOnly: true
-        - mountPath: /data/chatgpt
+        - mountPath: /etc/litellm-prompts
           mountPropagation: None
-          name: chatgpt-token
+          name: prompts
+          readOnly: true
         - mountPath: /tmp
           name: tmp
         securityContext:
@@ -126,9 +129,11 @@ spec:
           name: litellm-config
           optional: false
         name: config
-      - name: chatgpt-token
-        persistentVolumeClaim:
-          claimName: litellm-chatgpt-token
+      - name: prompts
+        configMap:
+          defaultMode: 420
+          name: litellm-prompts
+          optional: false
       - emptyDir: {}
         name: tmp
 ---

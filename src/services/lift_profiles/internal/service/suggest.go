@@ -12,9 +12,6 @@ import (
 	"powerlifting/liftprofiles/internal/profile"
 )
 
-//go:embed suggest_prompt.txt
-var suggestPrompt string
-
 func Suggest(definitions profile.Definitions) func(context.Context, map[string]any, execution.Inferer) (any, error) {
 	return func(ctx context.Context, args map[string]any, infer execution.Inferer) (any, error) {
 		lift, _ := args["lift"].(string)
@@ -37,7 +34,7 @@ func Suggest(definitions profile.Definitions) func(context.Context, map[string]a
 		if err != nil {
 			return nil, err
 		}
-		response, err := infer(ctx, cache.Request{Messages: []any{map[string]any{"role": "system", "content": strings.TrimSpace(suggestPrompt)}, map[string]any{"role": "user", "content": string(message)}}, Tools: []any{definitions.SuggestSchema(lift)}})
+		response, err := infer(ctx, cache.Request{PromptID: "lift-profile-suggest", Variables: map[string]any{"profile": string(message)}, Tools: []any{definitions.SuggestSchema(lift)}})
 		if err != nil {
 			return nil, err
 		}

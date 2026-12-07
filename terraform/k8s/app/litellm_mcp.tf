@@ -27,12 +27,27 @@ locals {
     }
   }
 
-  litellm_virtual_key_consumers = {
-    assistant = {
-      models      = ["pl-coordinator", "pl-responder-fast", "pl-embed", "pl-light", "pl-strong", "pl-web", "pl-analysis", "pl-standard", "pl-documents", "pl-background"]
-      mcp_servers = sort(keys(local.litellm_mcp_registry))
-    }
+  litellm_domain_key_consumers = {
+    analytics-ai     = ["pl-analysis"]
+    glossary         = ["pl-light", "pl-background"]
+    imports          = ["pl-documents"]
+    lift-profile     = ["pl-light", "pl-standard"]
+    templates        = ["pl-analysis"]
+    reference-ingest = ["pl-reference-embed"]
   }
+
+  litellm_virtual_key_consumers = merge(
+    {
+      assistant = {
+        models      = ["pl-coordinator", "pl-responder-fast", "pl-embed", "pl-light", "pl-strong", "pl-web", "pl-analysis", "pl-standard", "pl-documents", "pl-background", "pl-reference", "pl-reference-embed"]
+        mcp_servers = sort(keys(local.litellm_mcp_registry))
+      }
+    },
+    { for consumer, models in local.litellm_domain_key_consumers : consumer => {
+      models      = models
+      mcp_servers = []
+    } },
+  )
 
   litellm_virtual_key_registration = sha256(jsonencode({
     consumers = local.litellm_virtual_key_consumers

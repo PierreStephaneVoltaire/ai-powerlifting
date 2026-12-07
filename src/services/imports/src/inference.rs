@@ -2,7 +2,10 @@ use serde_json::{Value, json};
 
 use crate::parse::Extracted;
 
-pub fn challenge(
+pub const PROMPT_ID: &str = "import-parse";
+pub const MODEL: &str = "pl-documents";
+
+pub fn request(
     extracted: &Extracted,
     filename: &str,
     classification: &str,
@@ -14,19 +17,19 @@ pub fn challenge(
     } else {
         &extracted.rows[..extracted.rows.len().min(100)]
     };
-    let user = json!({
+    let variables = json!({
         "file_content": serde_json::to_string_pretty(rows)?,
         "file_name": filename,
-        "sheet_headings": extracted.headings,
+        "sheet_headings": serde_json::to_string_pretty(&extracted.headings)?,
         "classification": classification,
-        "athlete_context": context,
+        "athlete_context": serde_json::to_string_pretty(context)?,
         "import_instructions": if instructions.is_empty() { "Not provided." } else { instructions }
     });
     Ok(json!({
-        "messages": [
-            {"role":"system", "content":include_str!("../../runtime/prompts/import_parse_system.j2").trim()},
-            {"role":"user", "content":serde_json::to_string_pretty(&user)?}
-        ],
+        "model": MODEL,
+        "prompt_id": PROMPT_ID,
+        "prompt_variables": variables,
+        "cache": {"no-cache": true, "no-store": true},
         "tools": [{"type":"function","function":{
             "name":"report_parse_result", "description":"Report the structured parse result of a training program",
             "parameters":{"type":"object","properties":{
@@ -35,8 +38,6 @@ pub fn challenge(
                 "new_exercises":{"type":"array","items":{"type":"object"}}, "parse_notes":{"type":"string"}
             }, "required":["program_name","phases","sessions","warnings","parse_notes"]}
         }}],
-        "response_format":null,
-        "instruction":"Use a native Specialist child to answer these messages. Return its structured result using domain_resume. Do not submit another IF job."
     }))
 }
 
@@ -79,11 +80,12 @@ mod tests {
             headings: BTreeMap::new(),
             file_hash: String::new(),
         };
-        let prompt = challenge(&extracted, "test.csv", "session_import", &json!({}), "").unwrap();
-        let user: Value =
-            serde_json::from_str(prompt["messages"][1]["content"].as_str().unwrap()).unwrap();
-        let rows: Vec<Value> =
-            serde_json::from_str(user["file_content"].as_str().unwrap()).unwrap();
+        let request = request(&extracted, "test.csv", "session_import", &json!({}), "").unwrap();
+        assert_eq!(request["prompt_id"], "import-parse");
+        let content = request["prompt_variables"]["file_content"]
+            .as_str()
+            .unwrap();
+        let rows: Vec<Value> = serde_json::from_str(content).unwrap();
         assert_eq!(rows.len(), 100);
         assert!(validate_result(&json!({"sessions":[]})).is_err());
         assert!(

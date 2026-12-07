@@ -130,8 +130,12 @@ fn has_uncached_formulas<R: std::io::Read + std::io::Seek>(
             if formula.trim().is_empty() {
                 continue;
             }
-            let abs_row = formulas.start().map_or(row as u32, |(sr, _)| sr + row as u32);
-            let abs_col = formulas.start().map_or(col as u32, |(_, sc)| sc + col as u32);
+            let abs_row = formulas
+                .start()
+                .map_or(row as u32, |(sr, _)| sr + row as u32);
+            let abs_col = formulas
+                .start()
+                .map_or(col as u32, |(_, sc)| sc + col as u32);
             match values.get_value((abs_row, abs_col)) {
                 None | Some(Data::Empty) => return true,
                 _ => {}
@@ -143,7 +147,8 @@ fn has_uncached_formulas<R: std::io::Read + std::io::Seek>(
 
 fn normalize_xlsx_for_eval(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut reader = zip::ZipArchive::new(Cursor::new(bytes))?;
-    let empty_cell = Regex::new(r"<(?:[a-zA-Z0-9_]+:)?c\b[^>]*?(?:/>|>\s*</(?:[a-zA-Z0-9_]+:)?c>)")?;
+    let empty_cell =
+        Regex::new(r"<(?:[a-zA-Z0-9_]+:)?c\b[^>]*?(?:/>|>\s*</(?:[a-zA-Z0-9_]+:)?c>)")?;
     let mut out = Cursor::new(Vec::with_capacity(bytes.len()));
     {
         let mut writer = zip::ZipWriter::new(&mut out);
@@ -220,7 +225,8 @@ fn sheet_grid<R: std::io::Read + std::io::Seek>(
 ) -> Result<Vec<Vec<Data>>> {
     let values = workbook.worksheet_range(name)?;
     let formulas = model.and_then(|_| workbook.worksheet_formula(name).ok());
-    let Some((model, formulas)) = model.zip(formulas.as_ref()).filter(|(_, f)| !f.is_empty()) else {
+    let Some((model, formulas)) = model.zip(formulas.as_ref()).filter(|(_, f)| !f.is_empty())
+    else {
         return Ok(values.rows().map(|r| r.to_vec()).collect());
     };
     let (v_sr, v_sc) = values.start().unwrap_or((0, 0));

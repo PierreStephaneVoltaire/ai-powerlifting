@@ -42,10 +42,6 @@ powerlifting-analytics-ai:
   - 'src/services/analytics-ai/**'
   - 'src/services/otel/**'
   - 'docker/powerlifting-analytics-ai.pkr.hcl'
-powerlifting-prompt-cache-api:
-  - 'src/services/prompt-cache/**'
-  - 'src/services/otel/**'
-  - 'docker/powerlifting-prompt-cache-api.pkr.hcl'
 powerlifting-analytics-export:
   - 'src/services/analytics-export/**'
   - 'src/services/otel/**'

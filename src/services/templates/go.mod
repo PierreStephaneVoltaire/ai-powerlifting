@@ -67,6 +67,9 @@ require (
 require (
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.23
 	powerlifting/otel v0.0.0
+	powerlifting/prompts v0.0.0
 )
 
 replace powerlifting/otel => ../otel
+
+replace powerlifting/prompts => ../prompts

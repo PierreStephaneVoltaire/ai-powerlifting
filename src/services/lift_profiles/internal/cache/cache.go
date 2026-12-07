@@ -14,13 +14,14 @@ import (
 const versionPrefix = "pl:analysis-version:"
 
 type Request struct {
-	Messages       []any
+	PromptID       string
+	Variables      map[string]any
 	Tools          []any
 	ResponseFormat any
 }
 
 func (r Request) value() map[string]any {
-	return map[string]any{"messages": r.Messages, "tools": r.Tools, "response_format": r.ResponseFormat}
+	return map[string]any{"prompt_id": r.PromptID, "variables": r.Variables, "tools": r.Tools, "response_format": r.ResponseFormat}
 }
 
 func (r Request) Hash() (string, error) {

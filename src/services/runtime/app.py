@@ -108,18 +108,3 @@ def openapi():
 
 app.openapi = openapi
 
-
-@app.post("/executions/{execution_id}")
-async def resume(execution_id: str, x_athlete_pk: str = Header(default=""), x_if_job_id: str = Header(default=""), x_if_turn_id: str = Header(default=""), x_person_pk: str = Header(default=""), x_pl_source_principal: str = Header(default="")):
-    try:
-        active = execution.executions.get(execution_id)
-        if active is None:
-            raise OperationError(409, 'uncertain', 'Execution unavailable')
-        claims, _ = await authorization_context('domain_resume', {'operation': active.operation}, x_person_pk, x_athlete_pk, x_pl_source_principal)
-        if active.person != claims['sub'] or active.athlete != claims['athlete']:
-            raise OperationError(403, 'forbidden', 'Execution belongs to another Person')
-        return await execution.resume(execution_id, x_if_turn_id or x_if_job_id, x_athlete_pk)
-    except OperationError as exc:
-        raise HTTPException(exc.status, {"code": exc.code, "message": exc.message})
-    except ValueError as exc:
-        raise HTTPException(409, str(exc))

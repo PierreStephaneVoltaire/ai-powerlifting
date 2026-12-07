@@ -76,7 +76,7 @@ func evaluate(ctx context.Context, env Env, blockKey string) (map[string]any, er
 		return nil, err
 	}
 	if !entry.Current {
-		answer, err := ask(ctx, env.Infer, prompts.BlockEvaluationSystem(), string(user), prompts.Tool("report_block_evaluation"))
+		answer, err := ask(ctx, env.Infer, "analytics-block-eval", string(user), prompts.Tool("report_block_evaluation"))
 		if err != nil {
 			return nil, err
 		}
@@ -89,7 +89,7 @@ func evaluate(ctx context.Context, env Env, blockKey string) (map[string]any, er
 		report["insufficient_data_reason"] = pick(answer, "insufficient_data_reason", "")
 		return report, nil
 	}
-	answer, err := ask(ctx, env.Infer, prompts.ProgramEvaluationSystem(), string(user), prompts.Tool("report_program_evaluation"))
+	answer, err := ask(ctx, env.Infer, "analytics-program-eval", string(user), prompts.Tool("report_program_evaluation"))
 	if err != nil {
 		return nil, err
 	}

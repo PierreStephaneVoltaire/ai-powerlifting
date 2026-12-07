@@ -17,7 +17,6 @@ import (
 	"powerlifting/assistant/internal/llm"
 	"powerlifting/assistant/internal/orchestration"
 	"powerlifting/assistant/internal/security"
-	"powerlifting/assistant/internal/store"
 	"powerlifting/assistant/internal/tools"
 	"powerlifting/assistant/internal/visibility"
 )
@@ -43,9 +42,6 @@ func call[O any](ctx *workflow.WorkflowContext, name string, input any, policy *
 }
 
 func (w *Workflows) Register(registry *workflow.Registry) error {
-	if err := registry.AddWorkflowN(NameDomainJob, w.DomainJob); err != nil {
-		return err
-	}
 	if err := registry.AddWorkflowN(NameConversationTurn, w.ConversationTurn); err != nil {
 		return err
 	}
@@ -97,7 +93,6 @@ type run struct {
 	Task             string
 	Message          string
 	Messages         []llm.Message
-	Snippets         []store.Snippet
 	Signals          []string
 	HistoryGap       bool
 	HistoryBefore    string
@@ -145,7 +140,7 @@ func (w *Workflows) runAgent(ctx *workflow.WorkflowContext, params run) (outcome
 	var result outcome
 	if ctx.IsPatched("reference-gap-isolated") && params.WebOnly {
 		response, err := call[activities.ModelCallOutput](ctx, activities.NameModelCall, activities.ModelCallInput{
-			Model: params.Model, Messages: webGapMessages(params.Task),
+			Model: params.Model, PromptID: "web-gap-researcher", Variables: map[string]any{"task": params.Task},
 		}, modelRetry)
 		if err != nil {
 			return result, err
@@ -195,9 +190,9 @@ func (w *Workflows) runAgent(ctx *workflow.WorkflowContext, params run) (outcome
 	}
 	promptContext := agent.PromptContext{
 		Orchestrator: params.Orchestrator, Profile: params.Profile, SessionDate: params.Context.SessionDate, SessionIndex: params.Context.SessionIndex, ExerciseIndex: params.Context.ExerciseIndex,
-		TemplateSK: params.Context.TemplateSK, Area: params.Context.Area, Task: params.Task, Signals: params.Signals, HistoryGap: params.HistoryGap, HistoryBefore: params.HistoryBefore, SharedWith: params.SharedWith, Assessment: params.State.Assessment, Snippets: params.Snippets, Reference: params.Reference,
 	}
-	state := agent.State{Messages: append([]llm.Message{{Role: "system", Content: agent.SystemPrompt(promptContext)}}, params.Messages...)}
+	variables := agent.SystemVariables(promptContext)
+	state := agent.State{Messages: append([]llm.Message(nil), params.Messages...)}
 	pinGuideEvidence := ctx.IsPatched("pin-supplement-guide-evidence") && !hasSupplementFinding(promptContext.Reference)
 	limits := agent.Limits{MaxSteps: w.Config.MaxSteps}
 	meta := llm.Metadata{UserID: params.Identity.Person, ConversationID: params.ConversationID, WorkflowID: ctx.ID(), TurnID: turnIDOf(ctx.ID()), Role: params.role()}
@@ -217,7 +212,7 @@ func (w *Workflows) runAgent(ctx *workflow.WorkflowContext, params run) (outcome
 				policy = &workflow.RetryPolicy{MaxAttempts: 1}
 				params.Model = model
 			}
-			return call[activities.ModelCallOutput](ctx, activities.NameModelCall, activities.ModelCallInput{Model: model, Meta: meta, Messages: state.Messages, Tools: defs}, policy)
+			return call[activities.ModelCallOutput](ctx, activities.NameModelCall, activities.ModelCallInput{Model: model, Meta: meta, Messages: state.Messages, Tools: defs, PromptID: coachPrompt(params.Orchestrator), Variables: variables}, policy)
 		})
 		if err != nil {
 			return result, err
@@ -241,11 +236,18 @@ func (w *Workflows) runAgent(ctx *workflow.WorkflowContext, params run) (outcome
 			state.AddToolResult(raw.ID, text)
 			if pinGuideEvidence && hasSupplementFinding(params.State.Reference) {
 				promptContext.Reference = params.State.Reference
-				state.Messages[0].Content = agent.SystemPrompt(promptContext)
+				variables = agent.SystemVariables(promptContext)
 				pinGuideEvidence = false
 			}
 		}
 	}
+}
+
+func coachPrompt(orchestrator bool) string {
+	if orchestrator {
+		return "coach-orchestrator"
+	}
+	return "coach-base"
 }
 
 func withCommitFailure(reply, failure string) string {
@@ -394,7 +396,7 @@ func (w *Workflows) delegate(ctx *workflow.WorkflowContext, params run, call age
 	if ctx.IsPatched("reference-lookup-before-web") {
 		if ctx.IsPatched("reference-web-intent-v2") && needsWeb {
 			intent, intentErr := callActivity[activities.ModelCallOutput](ctx, activities.NameModelCall, activities.ModelCallInput{
-				Model: w.Config.CoordinatorModel, Messages: referenceIntentMessages(params.Messages, params.Message+"\nDelegated task: "+delegation.Task, params.Profile.Name), MaxTokens: 400,
+				Model: w.Config.CoordinatorModel, PromptID: "reference-intent", Variables: referenceIntentVariables(params.Messages, params.Message+"\nDelegated task: "+delegation.Task, params.Profile.Name), MaxTokens: 400,
 			}, modelRetry)
 			plan, valid := parseReferencePlan(intent.Content, delegation.Task, params.Context)
 			if intentErr != nil || intent.Limit != "" || !valid {

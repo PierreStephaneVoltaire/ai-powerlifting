@@ -4,16 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
-	"maps"
 
 	"powerlifting/analytics-ai/internal/apperr"
-	"powerlifting/analytics-ai/internal/coach"
-	"powerlifting/analytics-ai/internal/contract"
 	"powerlifting/analytics-ai/internal/data"
-	"powerlifting/analytics-ai/internal/execution"
 	"powerlifting/analytics-ai/internal/generation"
+	"powerlifting/analytics-ai/internal/promptgate"
 	"powerlifting/analytics-ai/internal/reports"
 )
 
@@ -102,56 +98,11 @@ func (s *Service) cachedResult(ctx context.Context, r report, record *generation
 }
 
 func (s *Service) submit(ctx context.Context, call request) (any, error) {
-	name := call.operation.Name
-	athlete, person := call.caller.Athlete, call.caller.Person
-	r, err := s.report(ctx, name, call.arguments, call.principal(), call.access)
+	response, err := s.runReport(ctx, call)
 	if err != nil {
 		return nil, err
 	}
-	if truthy(call.arguments["cache_only"]) {
-		record, err := r.store.Get(ctx, r.id)
-		if err != nil {
-			return nil, err
-		}
-		if record != nil && record.Status == generation.StatusDone {
-			return s.cachedResult(ctx, r, record)
-		}
-		status := "missing"
-		if record != nil {
-			status = record.Status
-		}
-		return missing(r.id, status), nil
-	}
-	record, created, err := r.store.Reserve(ctx, r.id, name, person, truthy(call.arguments["refresh"]), r.identity["access_requirements"].(map[string]any))
-	if err != nil {
-		return nil, err
-	}
-	if !created {
-		if record.Status == generation.StatusDone {
-			return s.cachedResult(ctx, r, record)
-		}
-		return map[string]any{"generation_id": r.id, "job_id": nullable(record.JobID), "status": record.Status}, nil
-	}
-	arguments := maps.Clone(call.arguments)
-	arguments["refresh"], arguments["cache_only"] = true, false
-	arguments["_report_source"] = map[string]any{"access_requirements": r.identity["access_requirements"]}
-	job, err := s.Coach.Submit(ctx, coach.Submission{
-		Domain: contract.Domain, Operation: name, Arguments: arguments, Athlete: athlete, Person: person,
-		Key: fmt.Sprintf("%s:%d", r.id, record.Attempt), GenerationID: r.id, GenerationAttempt: record.Attempt,
-	})
-	if err != nil {
-		status := "uncertain"
-		var failure *apperr.Error
-		if errors.As(err, &failure) {
-			status = "failed"
-		}
-		_ = r.store.Update(context.WithoutCancel(ctx), r.id, record.Attempt, generation.Item{"status": status, "error": err.Error()})
-		return nil, err
-	}
-	if err := r.store.Update(ctx, r.id, record.Attempt, generation.Item{"job_id": job.ID}); err != nil {
-		return nil, err
-	}
-	return map[string]any{"job_id": job.ID, "status": job.Status, "generation_id": r.id}, nil
+	return response.Body, nil
 }
 
 func nullable(text string) any {
@@ -175,108 +126,84 @@ func (s *Service) handler(operation string) (func(context.Context, reports.Env) 
 	return nil, false
 }
 
-func (s *Service) start(ctx context.Context, call request) (Response, error) {
+func (s *Service) runReport(ctx context.Context, call request) (Response, error) {
 	name := call.operation.Name
-	athlete, person := call.caller.Athlete, call.caller.Person
-	job := call.caller.ActiveJob()
-	generationID, attempt := "", 0
-	if call.caller.Generation != nil {
-		generationID, attempt = call.caller.Generation.ID, call.caller.Generation.Attempt
-	}
-	store := s.store(athlete)
-	if generationID == "" {
-		r, err := s.report(ctx, name, call.arguments, call.principal(), call.access)
-		if err != nil {
-			return Response{}, err
-		}
-		if truthy(call.arguments["cache_only"]) {
-			record, err := store.Get(ctx, r.id)
-			if err != nil {
-				return Response{}, err
-			}
-			var result any = map[string]any{"cached": false, "cache_miss": true}
-			if record != nil && record.Status == generation.StatusDone {
-				if result, err = s.cachedResult(ctx, r, record); err != nil {
-					return Response{}, err
-				}
-			}
-			return ok(map[string]any{"status": execution.StatusSucceeded, "result": result}), nil
-		}
-		record, created, err := store.Reserve(ctx, r.id, name, person, truthy(call.arguments["refresh"]), r.identity["access_requirements"].(map[string]any))
-		if err != nil {
-			return Response{}, err
-		}
-		if !created {
-			var result any = map[string]any{"generation_id": r.id, "status": record.Status}
-			if record.Status == generation.StatusDone {
-				if result, err = s.cachedResult(ctx, r, record); err != nil {
-					return Response{}, err
-				}
-			}
-			return ok(map[string]any{"status": execution.StatusSucceeded, "result": result}), nil
-		}
-		generationID, attempt = r.id, record.Attempt
-		if err := store.Update(ctx, generationID, attempt, generation.Item{"job_id": job}); err != nil {
-			return Response{}, err
-		}
-	}
-	meta := execution.Meta{
-		JobID: job, Athlete: athlete, Person: person, Operation: name,
-		GenerationID: generationID, GenerationAttempt: attempt,
-		Arguments: call.arguments, Access: call.access,
-	}
-	run, finish := s.runner(call, generationID, attempt)
-	outcome, err := s.Executions.Start(ctx, meta, run, finish)
+	person := call.caller.Person
+	r, err := s.report(ctx, name, call.arguments, call.principal(), call.access)
 	if err != nil {
 		return Response{}, err
 	}
-	return ok(outcomeBody(outcome)), nil
+	if truthy(call.arguments["cache_only"]) {
+		record, err := r.store.Get(ctx, r.id)
+		if err != nil {
+			return Response{}, err
+		}
+		if record != nil && record.Status == generation.StatusDone {
+			cached, err := s.cachedResult(ctx, r, record)
+			if err != nil {
+				return Response{}, err
+			}
+			return ok(cached), nil
+		}
+		status := "missing"
+		if record != nil {
+			status = record.Status
+		}
+		return submitted(missing(r.id, status)), nil
+	}
+	record, created, err := r.store.Reserve(ctx, r.id, name, person, truthy(call.arguments["refresh"]), r.identity["access_requirements"].(map[string]any))
+	if err != nil {
+		return Response{}, err
+	}
+	if !created {
+		if record.Status == generation.StatusDone {
+			cached, err := s.cachedResult(ctx, r, record)
+			if err != nil {
+				return Response{}, err
+			}
+			return ok(cached), nil
+		}
+		return submitted(map[string]any{"generation_id": r.id, "status": record.Status}), nil
+	}
+	result, selected, err := s.execute(ctx, call)
+	if err != nil {
+		_ = r.store.Update(context.WithoutCancel(ctx), r.id, record.Attempt, generation.Item{"status": "failed", "error": err.Error()})
+		return Response{}, err
+	}
+	if err := r.store.Complete(ctx, r.id, result, record.Attempt); err != nil {
+		_ = r.store.Update(context.WithoutCancel(ctx), r.id, record.Attempt, generation.Item{"status": "failed", "error": err.Error()})
+		return Response{}, err
+	}
+	if name == "multi_block_comparison_analysis" {
+		s.saveLifetime(ctx, call, result, selected)
+	}
+	return ok(result), nil
 }
 
-func (s *Service) runner(call request, generationID string, attempt int) (execution.Run, execution.Finish) {
+func (s *Service) execute(ctx context.Context, call request) (map[string]any, []string, error) {
 	name := call.operation.Name
-	athlete := call.caller.Athlete
-	store := s.store(athlete)
+	ctx = promptgate.WithScope(ctx, call.caller.Athlete, truthy(call.arguments["refresh"]))
+	env := reports.Env{
+		Principal: call.principal(), Source: s.Source, Infer: s.Infer, Now: s.Now, Args: call.arguments,
+		Saved: s.saved(call),
+	}
+	var result map[string]any
 	var selected []string
-	run := func(ctx context.Context, infer execution.Inferer) (any, error) {
-		env := reports.Env{
-			Principal: call.principal(), Source: s.Source, Infer: infer, Now: s.Now, Args: call.arguments,
-			Saved: s.saved(call),
-		}
-		var result map[string]any
-		var err error
-		if name == "multi_block_comparison_analysis" {
-			result, selected, err = reports.MultiBlock(ctx, env)
-		} else {
-			handle, _ := s.handler(name)
-			result, err = handle(ctx, env)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if err := call.operation.ValidateResult(result); err != nil {
-			slog.WarnContext(ctx, "invalid result", "operation", name, "error", err.Error())
-			return nil, apperr.InvalidResult()
-		}
-		return result, nil
+	var err error
+	if name == "multi_block_comparison_analysis" {
+		result, selected, err = reports.MultiBlock(ctx, env)
+	} else {
+		handle, _ := s.handler(name)
+		result, err = handle(ctx, env)
 	}
-	finish := func(ctx context.Context, meta execution.Meta, result any, err error) {
-		if generationID == "" {
-			return
-		}
-		if err != nil {
-			_ = store.Update(ctx, generationID, attempt, generation.Item{"status": "failed", "error": err.Error()})
-			return
-		}
-		if err := store.Complete(ctx, generationID, result, attempt); err != nil {
-			_ = store.Update(ctx, generationID, attempt, generation.Item{"status": "failed", "error": err.Error()})
-			return
-		}
-		if name == "multi_block_comparison_analysis" {
-			s.saveLifetime(ctx, call, result, selected)
-		}
+	if err != nil {
+		return nil, nil, err
 	}
-	return run, finish
+	if err := call.operation.ValidateResult(result); err != nil {
+		slog.WarnContext(ctx, "invalid result", "operation", name, "error", err.Error())
+		return nil, nil, apperr.InvalidResult()
+	}
+	return result, selected, nil
 }
 
 func (s *Service) saved(call request) reports.SavedReport {

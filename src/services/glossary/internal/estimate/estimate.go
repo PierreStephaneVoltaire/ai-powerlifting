@@ -46,10 +46,11 @@ func tool(name string) map[string]any {
 	return definition
 }
 
-func ask(ctx context.Context, infer execution.Inferer, system, user string, definition map[string]any) (map[string]any, error) {
+func ask(ctx context.Context, infer execution.Inferer, promptID string, variables map[string]any, definition map[string]any) (map[string]any, error) {
 	response, err := infer(ctx, cache.Request{
-		Messages: []any{map[string]any{"role": "system", "content": system}, map[string]any{"role": "user", "content": user}},
-		Tools:    []any{definition},
+		PromptID:  promptID,
+		Variables: variables,
+		Tools:     []any{definition},
 	})
 	if err != nil {
 		return nil, err

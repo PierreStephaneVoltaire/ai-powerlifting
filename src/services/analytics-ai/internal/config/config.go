@@ -11,8 +11,7 @@ type Config struct {
 	GRPCPort       string
 	ProfileURL     string
 	ValkeyURL      string
-	PromptCacheURL string
-	CoachURL       string
+	AIModel        string
 	AnalyticsGRPC  string
 	ExportGRPC     string
 	AllowedCallers []string
@@ -40,8 +39,7 @@ func FromEnv() Config {
 		GRPCPort:       port(value("GRPC_PORT", "50051")),
 		ProfileURL:     strings.TrimRight(value("PL_PROFILE_URL", "http://pl-profile:8000"), "/"),
 		ValkeyURL:      value("VALKEY_URL", "redis://pl-valkey:6379"),
-		PromptCacheURL: strings.TrimRight(value("PROMPT_CACHE_URL", "http://pl-prompt-cache-api.powerlifting.svc.cluster.local:8000"), "/"),
-		CoachURL:       strings.TrimRight(os.Getenv("IF_API_URL"), "/"),
+		AIModel:        value("PL_MODEL", "pl-analysis"),
 		AnalyticsGRPC:  value("ANALYTICS_GRPC_URL", "pl-analytics:50051"),
 		ExportGRPC:     value("EXPORT_GRPC_URL", "pl-analytics-export:50051"),
 		AllowedCallers: callers,
