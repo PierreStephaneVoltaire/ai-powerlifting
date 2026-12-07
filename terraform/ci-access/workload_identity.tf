@@ -180,7 +180,7 @@ resource "aws_iam_policy" "reference_vectors_ci" {
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = ["s3vectors:CreateVectorBucket", "s3vectors:DeleteVectorBucket", "s3vectors:GetVectorBucket", "s3vectors:ListVectorBuckets", "s3vectors:CreateIndex", "s3vectors:DeleteIndex", "s3vectors:GetIndex", "s3vectors:ListIndexes"]
+      Action   = ["s3vectors:CreateVectorBucket", "s3vectors:DeleteVectorBucket", "s3vectors:GetVectorBucket", "s3vectors:ListVectorBuckets", "s3vectors:CreateIndex", "s3vectors:DeleteIndex", "s3vectors:GetIndex", "s3vectors:ListIndexes", "s3vectors:ListTagsForResource", "s3vectors:TagResource", "s3vectors:UntagResource"]
       Resource = "arn:aws:s3vectors:${var.region}:${local.account}:bucket/powerlifting-reference-vectors-${local.account}-${var.region}*"
     }]
   })
