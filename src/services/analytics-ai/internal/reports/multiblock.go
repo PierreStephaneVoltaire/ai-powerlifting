@@ -166,7 +166,7 @@ func MultiBlock(ctx context.Context, env Env) (map[string]any, []string, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	answer, err := ask(ctx, env.Infer, prompts.MultiBlockSystem(), string(user), prompts.Tool("submit_multi_block_comparison"))
+	answer, err := ask(ctx, env.Infer, "analytics-multiblock", string(user), prompts.Tool("submit_multi_block_comparison"))
 	if err != nil {
 		return nil, nil, err
 	}

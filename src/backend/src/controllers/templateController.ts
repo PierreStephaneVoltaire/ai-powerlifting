@@ -3,8 +3,6 @@ import { Request, Response } from 'express'
 import { callOperation } from '../utils/operations'
 import { coachChat, templateConversation } from '../utils/agent'
 import { AppError } from '../middleware/errorHandler'
-import { serviceHeaders } from '../utils/serviceHeaders'
-import { coachUrl } from '../utils/coachUrl'
 
 function normalizeTemplateSk(sk: string): string {
   try {
@@ -20,11 +18,6 @@ function templateActor(req: Request): Record<string, string> {
     actor_pk: req.actor_mapped_pk,
     author: req.user.username || req.actor_mapped_pk,
   }
-}
-
-function jobHeaders(req: Request): Record<string, string> {
-  if (!req.actor_mapped_pk || !req.mapped_pk) throw new AppError('Authenticated Person and Athlete scope required', 401, 'AUTH_REQUIRED')
-  return serviceHeaders({ athlete: req.mapped_pk, person: req.actor_mapped_pk })
 }
 
 export async function listTemplates(req: Request, res: Response) {
@@ -215,79 +208,51 @@ export async function uploadTemplateImport(req: Request, res: Response) {
     throw new AppError('Sign in required', 401, 'AUTH_REQUIRED')
   }
   const importInstructions = typeof req.body?.instructions === 'string' ? req.body.instructions.slice(0, 4000) : ''
-
-  const response = await fetch(`${coachUrl()}/v1/jobs`, {
-    method: 'POST',
-    headers: jobHeaders(req),
-    body: JSON.stringify({
-      conversation_id: `template-import:${req.mapped_pk}`,
-      kind: 'domain',
-      payload: {
-        domain: 'imports',
-        athlete: req.mapped_pk,
-        operation: 'import_parse_file',
-        arguments: {
-          base64_content: req.file.buffer.toString('base64'),
-          filename: req.file.originalname,
-          template_import: true,
-          import_type: 'template',
-          import_instructions: importInstructions,
-          actor_pk: req.actor_mapped_pk,
-          author: req.user.username || req.actor_mapped_pk,
-          pk: req.mapped_pk,
-        },
-      },
-    }),
+  const result = await callOperation('import_parse_file', {
+    base64_content: req.file.buffer.toString('base64'),
+    filename: req.file.originalname,
+    template_import: true,
+    import_type: 'template',
+    import_instructions: importInstructions,
+    actor_pk: req.actor_mapped_pk,
+    author: req.user.username || req.actor_mapped_pk,
+    pk: req.mapped_pk,
   })
-  if (!response.ok) {
-    const text = await response.text()
-    throw new AppError(`Template import upload failed: ${text}`, 502)
-  }
-  const body = await response.json()
-  res.status(202).json(body)
+  res.json({
+    job_id: result?.import_id || result?.template_sk || 'completed',
+    status: 'succeeded',
+    filename: req.file.originalname,
+    ...(result && typeof result === 'object' ? result : {}),
+  })
 }
 
 export async function getTemplateImport(req: Request, res: Response) {
   if (!req.user || req.readOnly || !req.mapped_pk || !req.actor_mapped_pk) {
     throw new AppError('Sign in required', 401, 'AUTH_REQUIRED')
   }
-  const response = await fetch(`${coachUrl()}/v1/jobs/${encodeURIComponent(req.params.jobId)}`, {
-    headers: jobHeaders(req),
+  const record = await callOperation('import_get_pending', {
+    import_id: req.params.jobId,
+    pk: req.mapped_pk,
   })
-  if (response.status === 404) throw new AppError('Template import job not found', 404)
-  if (!response.ok) {
-    const text = await response.text()
-    throw new AppError(`Template import status failed: ${text}`, 502)
-  }
-  const job: any = await response.json()
-  const result = job.result?.content
-  let parsedResult = result
-  if (typeof result === 'string') {
-    try { parsedResult = JSON.parse(result) } catch { parsedResult = result }
-  }
+  const status = record?.status === 'applied' ? 'succeeded' : record?.status === 'awaiting_review' ? 'succeeded' : (record?.status || 'succeeded')
   res.json({
-    job_id: job.job_id,
-    status: job.status,
-    filename: job.request?.payload?.arguments?.filename,
-    ...(parsedResult && typeof parsedResult === 'object' ? parsedResult : {}),
-    ...(job.error ? { error: job.error.message || String(job.error) } : {}),
+    job_id: req.params.jobId,
+    status,
+    filename: record?.source_filename || record?.filename,
+    ...(record && typeof record === 'object' ? record : {}),
   })
 }
 
 export async function applyTemplateImport(req: Request, res: Response) {
   if (!req.user || req.readOnly || !req.mapped_pk || !req.actor_mapped_pk) throw new AppError('Sign in required', 401, 'AUTH_REQUIRED')
-  const response = await fetch(`${coachUrl()}/v1/jobs/${encodeURIComponent(req.params.jobId)}`, { headers: jobHeaders(req) })
-  if (!response.ok) throw new AppError('Template import job not found', response.status === 404 ? 404 : 502)
-  const job: any = await response.json()
-  if (job.status !== 'succeeded') throw new AppError(`Template import is ${job.status}`, 409, 'IMPORT_NOT_READY')
-  const raw = job.result?.content
-  let result: any = raw
-  if (typeof raw === 'string') { try { result = JSON.parse(raw) } catch { result = {} } }
-  const importId = result?.import_id || result?.id
-  if (!importId) throw new AppError('Template import result has no import id', 409, 'IMPORT_ID_MISSING')
+  const record = await callOperation('import_get_pending', {
+    import_id: req.params.jobId,
+    pk: req.mapped_pk,
+  })
+  const importId = record?.import_id || record?.id || req.params.jobId
   const { merge_strategy, conflict_resolutions, start_date, glossary_overrides, confirmed_auto_adds } = req.body || {}
   const applied = await callOperation('import_apply', { import_id: importId, classification_override: 'template', author: req.user.username || req.mapped_pk, pk: req.mapped_pk, merge_strategy, conflict_resolutions, start_date, glossary_overrides, confirmed_auto_adds })
-  res.json({ ...result, ...applied, job_id: job.job_id, status: 'succeeded', filename: job.request?.payload?.arguments?.filename, template_sk: applied?.target_sk || applied?.template_sk || applied?.sk })
+  res.json({ ...(record && typeof record === 'object' ? record : {}), ...applied, job_id: req.params.jobId, status: 'succeeded', filename: record?.source_filename || record?.filename, template_sk: applied?.target_sk || applied?.template_sk || applied?.sk })
 }
 
 const CHAT_ID = /^[A-Za-z0-9_-]{1,64}$/

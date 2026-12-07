@@ -26,11 +26,9 @@ type Config struct {
 	PGUser               string
 	PGPassword           string
 	PGSSLMode            string
-	AWSRegion            string
-	ReferenceBucket      string
-	ReferenceLiteLLMURL  string
-	ReferenceLiteLLMKey  string
-	EmbedDim             int
+	AWSRegion             string
+	ReferenceVectorBucket string
+	EmbedDim              int
 	MaxConcurrency       int
 	MaxSteps             int
 	MaxDepth             int
@@ -42,8 +40,10 @@ type Config struct {
 	WebModel             string
 	FastModel            string
 	SecurityModel        string
-	EmbedModel           string
-	ReferenceReaderModel string
+	EmbedModel            string
+	ReferenceEmbedModel   string
+	ReferenceReaderModel  string
+	ReferenceVectorIndex  string
 	SubagentModels       map[string]string
 }
 
@@ -101,11 +101,9 @@ func Load() Config {
 		PGUser:               env("PGUSER", "assistant"),
 		PGPassword:           env("PGPASSWORD", ""),
 		PGSSLMode:            env("PGSSLMODE", "require"),
-		AWSRegion:            env("AWS_REGION", env("AWS_DEFAULT_REGION", "")),
-		ReferenceBucket:      env("PL_REFERENCE_BUCKET", ""),
-		ReferenceLiteLLMURL:  strings.TrimRight(env("PL_REFERENCE_LITELLM_URL", ""), "/"),
-		ReferenceLiteLLMKey:  env("PL_REFERENCE_LITELLM_KEY", ""),
-		EmbedDim:             number("EMBED_DIM", 1536),
+		AWSRegion:             env("AWS_REGION", env("AWS_DEFAULT_REGION", "")),
+		ReferenceVectorBucket: env("PL_REFERENCE_VECTOR_BUCKET", ""),
+		EmbedDim:              number("EMBED_DIM", 1536),
 		MaxConcurrency:       number("ASSISTANT_MAX_CONCURRENCY", 4),
 		MaxSteps:             number("AGENT_MAX_STEPS", 12),
 		MaxDepth:             number("AGENT_MAX_DEPTH", 3),
@@ -117,8 +115,10 @@ func Load() Config {
 		StrongModel:          env("PL_MODEL_STRONG", coordinator),
 		WebModel:             env("PL_MODEL_WEB", ""),
 		SecurityModel:        env("PL_MODEL_SECURITY", "pl-light"),
-		EmbedModel:           env("PL_MODEL_EMBED", "pl-embed"),
-		ReferenceReaderModel: env("PL_MODEL_REFERENCE_READER", "pl-strong"),
+		EmbedModel:            env("PL_MODEL_EMBED", "pl-embed"),
+		ReferenceEmbedModel:   env("PL_MODEL_REFERENCE_EMBED", "pl-reference-embed"),
+		ReferenceReaderModel:  env("PL_MODEL_REFERENCE_READER", "pl-reference"),
+		ReferenceVectorIndex:  env("PL_REFERENCE_VECTOR_INDEX", "powerlifting-reference"),
 		SubagentModels: map[string]string{
 			"template-phase": env("PL_MODEL_SUBAGENT_TEMPLATE_PHASE", coordinator),
 			"session-design": env("PL_MODEL_SUBAGENT_SESSION_DESIGN", coordinator),

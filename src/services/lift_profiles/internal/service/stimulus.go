@@ -13,9 +13,6 @@ import (
 	"powerlifting/liftprofiles/internal/profile"
 )
 
-//go:embed stimulus_prompt.txt
-var stimulusPrompt string
-
 func Stimulus(definitions profile.Definitions, programs Programs) func(context.Context, map[string]any, execution.Inferer) (any, error) {
 	return func(ctx context.Context, args map[string]any, infer execution.Inferer) (any, error) {
 		input, _ := args["profile"].(map[string]any)
@@ -51,7 +48,7 @@ func Stimulus(definitions profile.Definitions, programs Programs) func(context.C
 			return nil, err
 		}
 		tool := map[string]any{"type": "function", "function": map[string]any{"name": "estimate_lift_profile_stimulus", "description": "Estimate a 0.80-2.00 stimulus coefficient for INOL.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"stimulus_coefficient": map[string]any{"type": "number", "minimum": 0.8, "maximum": 2, "description": "Stimulus coefficient for INOL, two decimals"}, "confidence": map[string]any{"type": "string", "enum": []any{"low", "medium", "high"}}, "reasoning": map[string]any{"type": "string"}}, "required": []any{"stimulus_coefficient", "confidence", "reasoning"}}}}
-		response, err := infer(ctx, cache.Request{Messages: []any{map[string]any{"role": "system", "content": strings.TrimSpace(stimulusPrompt)}, map[string]any{"role": "user", "content": "Estimate the stimulus coefficient for this lift profile:\n" + string(message)}}, Tools: []any{tool}})
+		response, err := infer(ctx, cache.Request{PromptID: "lift-profile-stimulus", Variables: map[string]any{"profile": string(message)}, Tools: []any{tool}})
 		if err != nil {
 			return nil, err
 		}

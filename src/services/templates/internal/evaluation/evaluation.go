@@ -9,12 +9,6 @@ import (
 	"powerlifting/templates/internal/cache"
 )
 
-//go:embed system.txt
-var systemPrompt string
-
-//go:embed formula.txt
-var formulaReference string
-
 //go:embed options.json
 var optionData []byte
 
@@ -102,7 +96,15 @@ func Request(template, program, metrics map[string]any, goals any, context strin
 	if shown == "" {
 		shown = "Not provided."
 	}
-	user, err := json.MarshalIndent(map[string]any{"program_context": shown, "template": map[string]any{"meta": meta, "phases": phases, "sessions": sessions}, "metrics": metrics, "athlete_context": map[string]any{"current_maxes": maxes, "lift_profiles": profiles, "goals": goals}}, "", "  ")
+	programTemplate, err := json.MarshalIndent(map[string]any{"program_context": shown, "template": map[string]any{"meta": meta, "phases": phases, "sessions": sessions}}, "", "  ")
+	if err != nil {
+		return cache.Request{}, err
+	}
+	metricsJSON, err := json.MarshalIndent(metrics, "", "  ")
+	if err != nil {
+		return cache.Request{}, err
+	}
+	athleteJSON, err := json.MarshalIndent(map[string]any{"current_maxes": maxes, "lift_profiles": profiles, "goals": goals}, "", "  ")
 	if err != nil {
 		return cache.Request{}, err
 	}
@@ -111,7 +113,7 @@ func Request(template, program, metrics map[string]any, goals any, context strin
 		"suggestions":    map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"type": map[string]any{"type": "string"}, "week": map[string]any{"type": []any{"number", "null"}}, "phase": map[string]any{"type": []any{"string", "null"}}, "exercise": map[string]any{"type": []any{"string", "null"}}, "rationale": map[string]any{"type": "string"}}, "required": []any{"type", "rationale"}}},
 		"data_citations": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 	}, "required": []any{"stance", "summary", "strengths", "weaknesses", "suggestions"}}
-	return cache.Request{Messages: []any{map[string]any{"role": "system", "content": strings.TrimSpace(systemPrompt) + "\n\n" + formulaReference}, map[string]any{"role": "user", "content": string(user)}}, Tools: []any{map[string]any{"type": "function", "function": map[string]any{"name": "report_template_evaluation", "description": "Report the evaluation of a training template", "parameters": schema}}}}, nil
+	return cache.Request{PromptID: "template-evaluate", Variables: map[string]any{"program_template": string(programTemplate), "metrics": string(metricsJSON), "athlete_context": string(athleteJSON)}, Tools: []any{map[string]any{"type": "function", "function": map[string]any{"name": "report_template_evaluation", "description": "Report the evaluation of a training template", "parameters": schema}}}}, nil
 }
 
 func Parse(response map[string]any) (map[string]any, error) {

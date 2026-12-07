@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"powerlifting/assistant/internal/access"
-	"powerlifting/assistant/internal/llm"
 	"powerlifting/assistant/internal/store"
 	"powerlifting/assistant/internal/tools"
 	"powerlifting/assistant/internal/visibility"
@@ -108,20 +107,6 @@ func (d *Deps) Deliver(ctx context.Context, in DeliverInput) (DeliverOutput, err
 	output := DeliverOutput{Reply: reply, Withheld: withheld}
 	if in.Status != "succeeded" || withheld {
 		return output, nil
-	}
-	meta := llm.Metadata{UserID: in.Person, ConversationID: in.ConversationID, WorkflowID: in.TurnID, TurnID: in.TurnID, Role: "embed"}
-	for kind, content := range map[string]string{"request": in.Request, "reply": reply} {
-		if strings.TrimSpace(content) == "" {
-			continue
-		}
-		embedding, err := d.LLM.Embed(ctx, d.Config.EmbedModel, content, meta)
-		if err != nil || len(embedding) != d.Config.EmbedDim {
-			d.Log.Warn("embedding skipped", "turn_id", in.TurnID, "kind", kind, "error", err)
-			continue
-		}
-		if err := d.Store.InsertEmbedding(ctx, in.TurnID, in.ConversationID, in.Athlete, kind, content, permissions, embedding); err != nil {
-			return DeliverOutput{}, err
-		}
 	}
 	return output, nil
 }

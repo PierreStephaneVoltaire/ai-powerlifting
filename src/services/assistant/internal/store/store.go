@@ -201,54 +201,6 @@ func (s *Store) History(ctx context.Context, query HistoryQuery) ([]HistoryTurn,
 	return turns, rows.Err()
 }
 
-type Snippet struct {
-	TurnID         string    `json:"turn_id"`
-	ConversationID string    `json:"conversation_id"`
-	Kind           string    `json:"kind"`
-	Content        string    `json:"content"`
-	At             time.Time `json:"at"`
-	Permissions    []string  `json:"permissions"`
-}
-
-func (s *Store) Retrieve(ctx context.Context, query RetrievalQuery) ([]Snippet, error) {
-	sql, args := BuildRetrieval(query)
-	rows, err := s.Pool.Query(ctx, sql, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var snippets []Snippet
-	for rows.Next() {
-		var snippet Snippet
-		if err := rows.Scan(&snippet.TurnID, &snippet.ConversationID, &snippet.Kind, &snippet.Content, &snippet.At, &snippet.Permissions); err != nil {
-			return nil, err
-		}
-		snippets = append(snippets, snippet)
-	}
-	return snippets, rows.Err()
-}
-
-func (s *Store) InsertEmbedding(ctx context.Context, turnID, conversationID, athlete, kind, content string, permissions []string, embedding []float32) error {
-	if permissions == nil {
-		permissions = []string{}
-	}
-	_, err := s.Pool.Exec(ctx, `INSERT INTO embeddings (turn_id, conversation_id, athlete_pk, kind, content, required_permissions, embedding)
-		VALUES ($1,$2,$3,$4,$5,$6,$7::vector) ON CONFLICT (turn_id, kind) DO NOTHING`, turnID, conversationID, athlete, kind, content, permissions, VectorLiteral(embedding))
-	return err
-}
-
-func (s *Store) RateHit(ctx context.Context, person string, at time.Time) (int, error) {
-	var hits int
-	err := s.Pool.QueryRow(ctx, `INSERT INTO rate_counters (person_pk, window_start, hits) VALUES ($1, date_trunc('minute', $2::timestamptz), 1)
-		ON CONFLICT (person_pk, window_start) DO UPDATE SET hits = rate_counters.hits + 1 RETURNING hits`, person, at).Scan(&hits)
-	return hits, err
-}
-
-func (s *Store) PruneRateCounters(ctx context.Context, before time.Time) error {
-	_, err := s.Pool.Exec(ctx, `DELETE FROM rate_counters WHERE window_start < $1`, before)
-	return err
-}
-
 func (s *Store) CancelTurn(ctx context.Context, id string) error {
 	_, err := s.Pool.Exec(ctx, `UPDATE turns SET status='cancelled', updated_at=now() WHERE id=$1 AND status IN ('queued','running')`, id)
 	return err

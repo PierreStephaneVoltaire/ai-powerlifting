@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
-	"powerlifting/glossary/internal/coach"
+	"powerlifting/glossary/internal/cache"
+	"powerlifting/glossary/internal/execution"
 	"powerlifting/glossary/internal/exercise"
 	"powerlifting/glossary/internal/store"
 )
@@ -24,7 +24,7 @@ var defaultProfile = exercise.Item{"axial": 0.3, "neural": 0.3, "peripheral": 0.
 
 type Estimator struct {
 	Store    store.Store
-	Coach    coach.Client
+	Infer    execution.Inferer
 	Interval time.Duration
 	Now      func() time.Time
 
@@ -157,12 +157,16 @@ func (e *Estimator) Tick(ctx context.Context) {
 	if person == "" {
 		person = athlete
 	}
-	_, err = e.Coach.Submit(ctx, coach.Submission{
-		Operation: Operation, Arguments: map[string]any{"ids": ids, "pk": athlete},
-		Athlete: athlete, Person: person, Key: strings.Join(keys, ","),
-	})
+	if e.Infer == nil {
+		slog.Warn("generic estimate skipped without inferer", "ids", ids)
+		for _, id := range ids {
+			e.Fail(ctx, id.(string))
+		}
+		return
+	}
+	_, err = e.Infer(ctx, cache.Request{PromptID: "glossary-batch", Variables: map[string]any{"ids": ids, "athlete": athlete}})
 	if err != nil {
-		slog.Warn("generic estimate submit failed", "ids", ids, "error", err)
+		slog.Warn("generic estimate failed", "ids", ids, "error", err)
 		for _, id := range ids {
 			e.Fail(ctx, id.(string))
 		}

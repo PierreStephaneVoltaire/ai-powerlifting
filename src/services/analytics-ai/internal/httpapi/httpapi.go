@@ -51,12 +51,6 @@ type operationInput struct {
 	RawBody []byte `contentType:"application/json"`
 }
 
-type executionInput struct {
-	Headers
-	ID      string `path:"execution_id" doc:"Execution id returned by a needs_inference response."`
-	RawBody []byte `contentType:"application/json"`
-}
-
 type generationInput struct {
 	Headers
 	ID string `path:"generation_id" doc:"Report generation id."`
@@ -139,22 +133,6 @@ func New(api *API) http.Handler {
 	for _, operation := range api.Service.Registry.All() {
 		registerOperation(documented, api, operation)
 	}
-
-	huma.Register(documented, huma.Operation{
-		OperationID: "domain_resume", Method: http.MethodPost, Path: "/executions/{execution_id}", Tags: []string{"execution"}, SkipValidateBody: true,
-		Summary:     "Answer a pending inference challenge and resume the execution",
-		Description: "Body: {\"challenge_id\": string, \"content\": JSON answer validated against the challenge tool schema}. Omit challenge_id to only poll.",
-	}, func(ctx context.Context, input *executionInput) (*output, error) {
-		arguments, err := objectBody(input.RawBody)
-		if err != nil {
-			return nil, err
-		}
-		response, err := api.Service.Resume(ctx, input.ID, arguments, input.caller())
-		if err != nil {
-			return nil, asError(err)
-		}
-		return &output{Status: response.Status, Body: response.Body}, nil
-	})
 
 	huma.Register(documented, huma.Operation{
 		OperationID: "generation_status", Method: http.MethodGet, Path: "/generations/{generation_id}", Tags: []string{"execution"},

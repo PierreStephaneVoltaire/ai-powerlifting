@@ -31,8 +31,6 @@ rules:
   - pl-performance
   - pl-profile
   - pl-program
-  - pl-prompt-cache-api
-  - pl-prompt-cache-mcp
   - pl-rankings
   - pl-sessions
   - pl-templates
@@ -119,8 +117,6 @@ spec:
         - deployment/pl-performance
         - deployment/pl-profile
         - deployment/pl-program
-        - deployment/pl-prompt-cache-api
-        - deployment/pl-prompt-cache-mcp
         - deployment/pl-templates
         - deployment/pl-videos
         - deployment/pl-weight-log
@@ -213,8 +209,6 @@ spec:
         - deployment/pl-performance
         - deployment/pl-profile
         - deployment/pl-program
-        - deployment/pl-prompt-cache-api
-        - deployment/pl-prompt-cache-mcp
         - deployment/pl-templates
         - deployment/pl-videos
         - deployment/pl-weight-log

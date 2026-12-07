@@ -33,12 +33,6 @@ spec:
           value: nolift:private:job_token_public_key
         - name: PL_SERVICE_URL_TEMPLATE
           value: http://pl-{domain}.powerlifting.svc.cluster.local:8000
-        - name: PROMPT_CACHE_MCP_URL
-          value: http://pl-prompt-cache-mcp.powerlifting.svc.cluster.local:8000/mcp
-        - name: PROMPT_CACHE_QDRANT_URL
-          value: http://pl-prompt-cache.powerlifting.svc.cluster.local:6333
-        - name: PROMPT_CACHE_URL
-          value: http://pl-prompt-cache-api.powerlifting.svc.cluster.local:8000
         - name: VALKEY_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: AWS_DEFAULT_REGION

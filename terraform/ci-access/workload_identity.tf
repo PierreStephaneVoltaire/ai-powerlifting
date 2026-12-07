@@ -110,6 +110,11 @@ resource "aws_iam_policy" "workload_boundary" {
       },
       {
         Effect   = "Allow"
+        Action   = ["s3vectors:QueryVectors", "s3vectors:PutVectors", "s3vectors:GetVectors", "s3vectors:DeleteVectors", "s3vectors:ListVectors", "s3vectors:GetVectorBucket", "s3vectors:GetIndex"]
+        Resource = "arn:aws:s3vectors:${var.region}:${local.account}:bucket/powerlifting-reference-vectors-${local.account}-${var.region}*"
+      },
+      {
+        Effect   = "Allow"
         Action   = "sts:GetCallerIdentity"
         Resource = "*"
       },
@@ -167,6 +172,23 @@ resource "aws_iam_role_policy" "workload_identity" {
       },
     ]
   })
+}
+
+resource "aws_iam_policy" "reference_vectors_ci" {
+  name = "nolift-reference-vectors-terraform"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["s3vectors:CreateVectorBucket", "s3vectors:DeleteVectorBucket", "s3vectors:GetVectorBucket", "s3vectors:ListVectorBuckets", "s3vectors:CreateIndex", "s3vectors:DeleteIndex", "s3vectors:GetIndex", "s3vectors:ListIndexes"]
+      Resource = "arn:aws:s3vectors:${var.region}:${local.account}:bucket/powerlifting-reference-vectors-${local.account}-${var.region}*"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "reference_vectors_ci" {
+  role       = var.ci_role_name
+  policy_arn = aws_iam_policy.reference_vectors_ci.arn
 }
 
 resource "aws_iam_role_policy" "custom_frames_backend" {

@@ -39,14 +39,12 @@ func patchDocumentation(documented huma.API, operations []*contract.Operation) {
 		post := item.Post
 		post.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: schemaOf(operation.InputSchema)}}}
 		post.Responses = map[string]*huma.Response{
-			"200": {Description: "Domain result, or the needs_inference / running challenge of a coach callback", Content: map[string]*huma.MediaType{"application/json": {Schema: schemaOf(operation.ResultSchema)}}},
+			"200": {Description: "Domain result", Content: map[string]*huma.MediaType{"application/json": {Schema: schemaOf(operation.ResultSchema)}}},
 			"4XX": {Description: "Rejected; body is {\"detail\": ...}", Content: map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{Type: "object"}}}},
 		}
-		post.Responses["202"] = &huma.Response{Description: "Report generation queued with the coach", Content: map[string]*huma.MediaType{"application/json": {Schema: schemaOf(jobSubmitted)}}}
+		post.Responses["202"] = &huma.Response{Description: "Report generation pending or cache miss", Content: map[string]*huma.MediaType{"application/json": {Schema: schemaOf(jobSubmitted)}}}
 	}
-	for _, path := range []string{"/executions/{execution_id}", "/mcp"} {
-		if item := document.Paths[path]; item != nil && item.Post != nil {
-			item.Post.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{Type: "object"}}}}
-		}
+	if item := document.Paths["/mcp"]; item != nil && item.Post != nil {
+		item.Post.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: &huma.Schema{Type: "object"}}}}
 	}
 }

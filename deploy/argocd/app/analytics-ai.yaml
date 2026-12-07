@@ -54,10 +54,15 @@ spec:
           value: '8000'
         - name: VALKEY_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
-        - name: PROMPT_CACHE_URL
-          value: http://pl-prompt-cache-api.powerlifting.svc.cluster.local:8000
-        - name: IF_API_URL
-          value: http://pl-assistant.powerlifting.svc.cluster.local:8000
+        - name: PL_MODEL
+          value: pl-analysis
+        - name: LITELLM_BASE_URL
+          value: http://litellm.powerlifting.svc.cluster.local:4000
+        - name: LITELLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-analytics-ai
+              key: LITELLM_API_KEY
         - name: ANALYTICS_GRPC_URL
           value: pl-analytics.powerlifting.svc.cluster.local:50051
         - name: EXPORT_GRPC_URL

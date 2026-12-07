@@ -32,7 +32,7 @@ locals {
             d.metadata.name == "openai-api-external-callers" && var.app_inputs.litellm_openai_default_enabled ? yamlencode([{
               op    = "replace"
               path  = "/spec/rules/0/from/0/source/principals"
-              value = ["cluster.local/ns/${var.namespace}/sa/litellm", "cluster.local/ns/${var.namespace}/sa/pl-prompt-cache-api"]
+              value = ["cluster.local/ns/${var.namespace}/sa/litellm"]
             }]) : ""
           )
         )

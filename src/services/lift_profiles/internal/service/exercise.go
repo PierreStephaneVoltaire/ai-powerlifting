@@ -12,11 +12,12 @@ import (
 	"powerlifting/liftprofiles/internal/profile"
 )
 
-//go:embed fatigue_prompt.txt
-var fatiguePrompt string
-
-//go:embed muscle_prompt.txt
-var musclePrompt string
+func exercisePrompt(muscle bool) string {
+	if muscle {
+		return "lift-profile-muscle"
+	}
+	return "lift-profile-fatigue"
+}
 
 var allowedMuscles = strings.Fields("quads hamstrings glutes calves tibialis_anterior hip_flexors adductors chest triceps front_delts side_delts rear_delts lats traps rhomboids teres_major biceps forearms erectors lower_back core obliques serratus")
 
@@ -115,9 +116,9 @@ func ExerciseEstimate(defs profile.Definitions, programs Programs, muscle bool) 
 			}
 		}
 		properties := map[string]any{}
-		name, prompt := "estimate_fatigue_profile", fatiguePrompt
+		name := "estimate_fatigue_profile"
 		if muscle {
-			name, prompt = "estimate_muscle_groups", musclePrompt
+			name = "estimate_muscle_groups"
 			for _, key := range []string{"primary_muscles", "secondary_muscles", "tertiary_muscles"} {
 				properties[key] = map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": allowedMuscles}}
 			}
@@ -138,7 +139,7 @@ func ExerciseEstimate(defs profile.Definitions, programs Programs, muscle bool) 
 			description = "Estimate primary, secondary, and tertiary muscle groups for an exercise"
 		}
 		tool := map[string]any{"type": "function", "function": map[string]any{"name": name, "description": description, "parameters": map[string]any{"type": "object", "properties": properties, "required": required}}}
-		response, err := infer(ctx, cache.Request{Messages: []any{map[string]any{"role": "system", "content": strings.TrimSpace(prompt)}, map[string]any{"role": "user", "content": exerciseMessage(defs, exercise, program, profiles, muscle)}}, Tools: []any{tool}})
+		response, err := infer(ctx, cache.Request{PromptID: exercisePrompt(muscle), Variables: map[string]any{"profile": exerciseMessage(defs, exercise, program, profiles, muscle)}, Tools: []any{tool}})
 		if err != nil {
 			return exerciseFallback(muscle, err.Error()), nil
 		}

@@ -21,19 +21,6 @@ var toolFiles embed.FS
 
 var templates = template.Must(template.ParseFS(templateFiles, "templates/*.tmpl"))
 
-func system(name string) string {
-	var out bytes.Buffer
-	if err := templates.ExecuteTemplate(&out, name+".tmpl", nil); err != nil {
-		panic(err)
-	}
-	return strings.TrimSpace(out.String())
-}
-
-func CorrelationSystem() string       { return system("correlation_system") }
-func ProgramEvaluationSystem() string { return system("program_evaluation_system") }
-func BlockEvaluationSystem() string   { return system("block_evaluation_system") }
-func MultiBlockSystem() string        { return system("multi_block_comparison_system") }
-
 func Tool(name string) map[string]any {
 	raw, err := toolFiles.ReadFile("tools/" + name + ".json")
 	if err != nil {

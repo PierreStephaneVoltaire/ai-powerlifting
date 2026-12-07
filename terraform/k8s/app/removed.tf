@@ -22,3 +22,7 @@ removed {
   from = kubectl_manifest.external_callers
   lifecycle { destroy = false }
 }
+removed {
+  from = kubernetes_persistent_volume_claim_v1.prompt_cache
+  lifecycle { destroy = false }
+}

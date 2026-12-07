@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 
 	"powerlifting/liftprofiles/internal/apperr"
@@ -21,14 +23,13 @@ func (allowAccess) Fetch(_ context.Context, _ string, _ map[string]any, caller a
 	return map[string]any{"athlete_sex": "female"}, nil
 }
 
-type noCache struct{}
-
-func (noCache) Lookup(context.Context, string, string, cache.Request) (map[string]any, string, bool) {
-	return nil, "", false
+func noFactory(string, string) execution.Inferer {
+	return func(context.Context, cache.Request) (map[string]any, error) {
+		return nil, errors.New("inference unavailable")
+	}
 }
-func (noCache) Remember(context.Context, string, string, cache.Request, map[string]any) {}
 
-func TestAIExecutionIsBoundToPersonAndAthlete(t *testing.T) {
+func TestAIPromptResultIsAcceptedForTheRequestedAthlete(t *testing.T) {
 	registry, err := contract.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -37,34 +38,25 @@ func TestAIExecutionIsBoundToPersonAndAthlete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := Service{Registry: registry, Access: allowAccess{}, Executions: execution.New(noCache{}), Handlers: map[string]func(context.Context, map[string]any, execution.Inferer) (any, error){"lift_profile_suggest": Suggest(defs)}}
-	caller := auth.Caller{Person: "person", Athlete: "athlete", TurnID: "job"}
-	response, err := svc.Call(context.Background(), "lift_profile_suggest", map[string]any{"lift": "bench", "description": "wide"}, caller)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := response.Body.(map[string]any)
-	if body["status"] != "needs_inference" {
-		t.Fatalf("got %#v", body)
-	}
-	id := body["execution_id"].(string)
-	_, err = svc.Resume(context.Background(), id, map[string]any{}, auth.Caller{Person: "other", Athlete: "athlete", TurnID: "job"})
-	if err == nil {
-		t.Fatal("different person resumed execution")
-	}
 	answer := map[string]any{}
 	for _, field := range defs["bench"] {
 		answer[field.Key] = nil
 	}
 	answer["grip_width"] = "wide"
 	answer["volume_tolerance"] = nil
-	response, err = svc.Resume(context.Background(), id, map[string]any{"challenge_id": body["challenge_id"], "content": answer}, caller)
+	encoded, err := json.Marshal(answer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	completed := response.Body.(map[string]any)
-	if completed["status"] != "succeeded" || completed["result"].(map[string]any)["options"].(map[string]any)["grip_width"] != "wide" {
-		t.Fatalf("got %#v", completed)
+	svc := Service{Registry: registry, Access: allowAccess{}, Prompter: stubGateway{arguments: string(encoded)}, Handlers: map[string]func(context.Context, map[string]any, execution.Inferer) (any, error){"lift_profile_suggest": Suggest(defs)}}
+	caller := auth.Caller{Person: "person", Athlete: "athlete", TurnID: "job"}
+	response, err := svc.Call(context.Background(), "lift_profile_suggest", map[string]any{"lift": "bench", "description": "wide"}, caller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := response.Body.(map[string]any)
+	if body["options"].(map[string]any)["grip_width"] != "wide" {
+		t.Fatalf("got %#v", body)
 	}
 }
 

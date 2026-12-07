@@ -35,11 +35,11 @@ export default function TemplateImportPage() {
   }, [instructions, readOnly, setSearchParams])
 
   useEffect(() => {
-    if (!jobId) return
+    if (!jobId || (job?.job_id === jobId && job.status === 'succeeded')) return
     fetchTemplateImport(jobId)
       .then(setJob)
       .catch((err: any) => setError(err?.message ?? 'Failed to load template import'))
-  }, [jobId])
+  }, [jobId, job?.job_id, job?.status])
 
   useEffect(() => {
     if (!job?.job_id || ['succeeded', 'failed', 'cancelled', 'uncertain'].includes(job.status)) return

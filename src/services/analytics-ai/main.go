@@ -1,7 +1,6 @@
 package main
 
 import (
-	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
@@ -9,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	plotel "powerlifting/otel"
 	"syscall"
 	"time"
 
@@ -19,16 +19,15 @@ import (
 	analyticsv1 "powerlifting/analytics-ai/gen/analytics"
 	exportv1 "powerlifting/analytics-ai/gen/export"
 	"powerlifting/analytics-ai/internal/auth"
-	"powerlifting/analytics-ai/internal/cache"
-	"powerlifting/analytics-ai/internal/coach"
 	"powerlifting/analytics-ai/internal/config"
 	"powerlifting/analytics-ai/internal/contract"
 	"powerlifting/analytics-ai/internal/data"
-	"powerlifting/analytics-ai/internal/execution"
 	"powerlifting/analytics-ai/internal/generation"
 	"powerlifting/analytics-ai/internal/grpcapi"
 	"powerlifting/analytics-ai/internal/httpapi"
+	"powerlifting/analytics-ai/internal/promptgate"
 	"powerlifting/analytics-ai/internal/service"
+	litellm "powerlifting/prompts"
 )
 
 const shutdownGrace = 20 * time.Second
@@ -46,11 +45,18 @@ func main() {
 	}
 }
 
+type analysisVersions struct{ client redis.Cmdable }
+
+func (v analysisVersions) AnalysisVersion(ctx context.Context, athlete string) string {
+	value, err := v.client.Get(ctx, "pl:analysis-version:"+athlete).Result()
+	if err != nil || value == "" {
+		return "0"
+	}
+	return value
+}
+
 func run() error {
 	cfg := config.FromEnv()
-	if cfg.CoachURL == "" {
-		return errors.New("IF_API_URL is required")
-	}
 	if cfg.Bucket == "" {
 		return errors.New("POWERLIFTING_S3_BUCKET is required")
 	}
@@ -77,17 +83,16 @@ func run() error {
 	}
 	defer exportConn.Close()
 
-	kv := cache.Redis{Client: redis.NewClient(options)}
+	redisClient := redis.NewClient(options)
 	httpClient := &http.Client{}
 	svc := &service.Service{
-		Registry:   registry,
-		Access:     auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},
-		Coach:      coach.HTTP{URL: cfg.CoachURL, Client: httpClient},
-		Source:     data.Analytics{Client: analyticsv1.NewAnalyticsDataClient(analyticsConn)},
-		Exporter:   data.Export{Client: exportv1.NewExportsClient(exportConn)},
-		Backend:    generation.Reports{Pointers: generation.Valkey{Client: kv.Client}, Objects: generation.S3{Client: s3.NewFromConfig(awsCfg), Bucket: cfg.Bucket}, Prefix: cfg.ReportsPrefix},
-		Executions: execution.NewWithStore(cache.Prompts{KV: kv, URL: cfg.PromptCacheURL, HTTP: httpClient}, execution.RedisStore{Client: kv.Client}),
-		Now:        time.Now,
+		Registry: registry,
+		Access:   auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},
+		Source:   data.Analytics{Client: analyticsv1.NewAnalyticsDataClient(analyticsConn)},
+		Exporter: data.Export{Client: exportv1.NewExportsClient(exportConn)},
+		Backend:  generation.Reports{Pointers: generation.Valkey{Client: redisClient}, Objects: generation.S3{Client: s3.NewFromConfig(awsCfg), Bucket: cfg.Bucket}, Prefix: cfg.ReportsPrefix},
+		Infer:    promptgate.New(litellm.FromEnv(cfg.AIModel), analysisVersions{client: redisClient}),
+		Now:      time.Now,
 	}
 
 	httpServer := &http.Server{Addr: ":" + cfg.Port, Handler: plotel.WrapHandler(httpapi.New(&httpapi.API{Service: svc, Domain: contract.Domain}), "pl-analytics-ai", slog.Default()), ReadHeaderTimeout: 10 * time.Second}

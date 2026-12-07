@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"powerlifting/glossary/internal/execution"
 	"powerlifting/glossary/internal/exercise"
@@ -51,6 +52,27 @@ type promptData struct {
 	Fatigue, E1RM, Muscles, LiftTransfer, Text bool
 	AthleteLines                               []string
 	Subjects                                   []subjectView
+}
+
+const promptBatch = "glossary-batch"
+
+func (v promptData) variables() map[string]any {
+	variables := map[string]any{
+		"exercises":             render("batch_exercises", v),
+		"include_fatigue":       v.Fatigue,
+		"include_e1rm":          v.E1RM,
+		"include_muscles":       v.Muscles,
+		"include_lift_transfer": v.LiftTransfer,
+		"include_text":          v.Text,
+	}
+	if lines := athleteLines(v.AthleteLines); lines != "" {
+		variables["athlete_context"] = lines
+	}
+	return variables
+}
+
+func athleteLines(lines []string) string {
+	return strings.Join(lines, "\n")
 }
 
 func (r Request) wants(aspect string) bool {
@@ -149,7 +171,7 @@ func Batch(ctx context.Context, infer execution.Inferer, request Request) (map[s
 	if err != nil {
 		return nil, nil, err
 	}
-	args, err := ask(ctx, infer, render("batch_system", data), render("batch_user", data), request.tool())
+	args, err := ask(ctx, infer, promptBatch, data.variables(), request.tool())
 	if err != nil {
 		return nil, nil, err
 	}

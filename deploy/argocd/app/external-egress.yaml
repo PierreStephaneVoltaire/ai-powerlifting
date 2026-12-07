@@ -168,7 +168,6 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/litellm
-        - cluster.local/ns/powerlifting/sa/reference-litellm
 ---
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry
@@ -252,7 +251,7 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/pl-prompt-cache-api
+        - cluster.local/ns/powerlifting/sa/litellm
 ---
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry
@@ -567,4 +566,47 @@ spec:
   - from:
     - source:
         principals:
+        - cluster.local/ns/powerlifting/sa/reference-ingest
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-s3vectors
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-s3vectors
+spec:
+  hosts:
+  - s3vectors.nolift:private:region.api.aws
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-s3vectors-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-s3vectors
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-s3vectors
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/reference-ingest

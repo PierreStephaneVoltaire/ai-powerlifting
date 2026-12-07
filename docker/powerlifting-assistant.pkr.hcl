@@ -39,7 +39,8 @@ build {
   provisioner "shell-local" {
     inline = [
       "rm -rf .build/assistant && mkdir -p .build/assistant",
-      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd .. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/assistant:/out\" -w /workspace/services/assistant cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-assistant ./cmd/assistant"
+      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd .. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/assistant:/out\" -w /workspace/services/assistant cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-assistant ./cmd/assistant",
+      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd .. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/assistant:/out\" -w /workspace/services/assistant cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/reference-ingest ./cmd/reference-ingest"
     ]
   }
 
@@ -47,6 +48,12 @@ build {
     generated   = true
     source      = ".build/assistant/pl-assistant"
     destination = "/pl-assistant"
+  }
+
+  provisioner "file" {
+    generated   = true
+    source      = ".build/assistant/reference-ingest"
+    destination = "/reference-ingest"
   }
 
   provisioner "file" {

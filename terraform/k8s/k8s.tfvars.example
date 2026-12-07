@@ -32,7 +32,6 @@ repositories = {
   analytics = ""
   rankings  = ""
   analytics_ai = ""
-  prompt_cache_api = ""
   analytics_export = ""
   glossary  = ""
   sessions = ""
@@ -80,6 +79,19 @@ litellm_models = {
   pl-responder-fast = [{ provider = "openrouter", model = "deepseek/deepseek-v4-flash" }]
   pl-embed          = [{ provider = "openrouter", model = "openai/text-embedding-3-small", mode = "embedding" }]
   pl-strong         = [{ provider = "openrouter", model = "anthropic/claude-opus-4.6" }]
+  pl-reference = [{
+    provider                 = "openrouter"
+    model                    = "anthropic/claude-opus-4.6"
+    extra_body               = { provider = { data_collection = "deny", zdr = true } }
+    turn_off_message_logging = true
+  }]
+  pl-reference-embed = [{
+    provider                 = "openrouter"
+    model                    = "openai/text-embedding-3-small"
+    mode                     = "embedding"
+    extra_body               = { provider = { data_collection = "deny", zdr = true } }
+    turn_off_message_logging = true
+  }]
 }
 litellm_fallbacks = {
   pl-coordinator    = ["pl-analysis"]
@@ -87,6 +99,23 @@ litellm_fallbacks = {
   pl-strong         = ["pl-coordinator"]
 }
 # litellm_mcp_servers = { custom = { url = "http://example.svc:8000/mcp" } }
+litellm_cache = {
+  enabled     = true
+  host        = "pl-valkey.powerlifting.svc.cluster.local"
+  port        = 6379
+  namespace   = "litellm"
+  similarity  = 0.9
+  embed_model = "pl-embed"
+  ttl         = 3600
+}
+
+litellm_guardrails = {
+  enabled        = true
+  max_chars      = 2000
+  decision_model = "pl-light"
+  patterns       = []
+}
+
 litellm_admins            = []
 argocd_domain             = ""
 argocd_admins             = []

@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,7 +17,6 @@ import (
 	"powerlifting/glossary/internal/athlete"
 	"powerlifting/glossary/internal/auth"
 	"powerlifting/glossary/internal/cache"
-	"powerlifting/glossary/internal/coach"
 	"powerlifting/glossary/internal/contract"
 	"powerlifting/glossary/internal/execution"
 	"powerlifting/glossary/internal/generic"
@@ -28,10 +28,21 @@ type allow struct{}
 
 func (allow) Fetch(context.Context, string, map[string]any, auth.Caller) error { return nil }
 
+type gateway struct{}
+
+func (gateway) For(string, string) execution.Inferer {
+	return func(_ context.Context, request cache.Request) (map[string]any, error) {
+		arguments := `{"estimates":{}}`
+		message := map[string]any{"tool_calls": []any{map[string]any{"function": map[string]any{"arguments": arguments}}}}
+		choice := map[string]any{"message": message}
+		return map[string]any{"choices": []any{choice}}, nil
+	}
+}
+
 type queue struct{}
 
-func (queue) Submit(context.Context, coach.Submission) (coach.Job, error) {
-	return coach.Job{ID: "job_9", Status: "running"}, nil
+func (queue) Infer(context.Context, cache.Request) (map[string]any, error) {
+	return map[string]any{}, nil
 }
 
 type noProgram struct{}
@@ -53,8 +64,8 @@ func newServer(t *testing.T) *httptest.Server {
 	valkey := cache.Valkey{Client: redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})}
 	memory := store.NewMemory()
 	svc, err := service.New(&service.Service{
-		Registry: registry, Access: allow{}, Store: memory, Athletes: noProgram{}, Coach: queue{}, Executions: execution.New(cache.Prompts{Valkey: valkey, Now: time.Now}),
-		Generic: &generic.Estimator{Store: memory, Coach: queue{}, Interval: time.Minute, Now: time.Now}, Cache: valkey, Now: time.Now,
+		Registry: registry, Access: allow{}, Store: memory, Athletes: noProgram{}, Prompter: gateway{},
+		Generic: &generic.Estimator{Store: memory, Infer: queue{}.Infer, Interval: time.Minute, Now: time.Now}, Cache: valkey, Now: time.Now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -112,11 +123,14 @@ func TestRejectionsUseDetailEnvelope(t *testing.T) {
 	}
 }
 
-func TestAIOperationWithoutJobIsAccepted(t *testing.T) {
+func TestAIOperationInfersInline(t *testing.T) {
 	server := newServer(t)
+	if status, body := post(t, server.URL+"/operations/exercise_upsert", `{"exercise":{"id":"sq","name":"Squat","aspects":["fatigue"]}}`, athleteHeaders); status != 200 && status != 201 {
+		t.Fatalf("seed %d %v", status, body)
+	}
 	status, body := post(t, server.URL+"/operations/glossary_estimate_batch", `{"ids":["sq"],"aspects":["fatigue"]}`, athleteHeaders)
-	if status != 202 || body["job_id"] != "job_9" {
-		t.Fatalf("submit %d %v", status, body)
+	if status != 200 {
+		t.Fatalf("infer %d %v", status, body)
 	}
 }
 
@@ -145,5 +159,11 @@ func TestHealthAndDocs(t *testing.T) {
 			t.Fatalf("%s: %v %v", path, err, response)
 		}
 		response.Body.Close()
+	}
+}
+
+func noFactory(string, string) execution.Inferer {
+	return func(context.Context, cache.Request) (map[string]any, error) {
+		return nil, errors.New("inference unavailable")
 	}
 }

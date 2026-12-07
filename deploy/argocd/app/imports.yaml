@@ -39,20 +39,19 @@ spec:
           value: imports
         - name: PORT
           value: '8000'
-        - name: IF_API_URL
-          value: http://pl-assistant.powerlifting.svc.cluster.local:8000
         - name: IF_SUPPLEMENTS_TABLE_NAME
           value: if-supplements
         - name: PL_JOB_TOKEN_PUBLIC_KEY
           value: nolift:private:job_token_public_key
         - name: PL_SERVICE_URL_TEMPLATE
           value: http://pl-{domain}.powerlifting.svc.cluster.local:8000
-        - name: PROMPT_CACHE_MCP_URL
-          value: http://pl-prompt-cache-mcp.powerlifting.svc.cluster.local:8000/mcp
-        - name: PROMPT_CACHE_QDRANT_URL
-          value: http://pl-prompt-cache.powerlifting.svc.cluster.local:6333
-        - name: PROMPT_CACHE_URL
-          value: http://pl-prompt-cache-api.powerlifting.svc.cluster.local:8000
+        - name: LITELLM_BASE_URL
+          value: http://litellm.powerlifting.svc.cluster.local:4000
+        - name: LITELLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-imports
+              key: LITELLM_API_KEY
         - name: VALKEY_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: AWS_DEFAULT_REGION

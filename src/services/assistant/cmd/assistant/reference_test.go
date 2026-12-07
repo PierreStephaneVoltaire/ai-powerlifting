@@ -2,42 +2,39 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"powerlifting/assistant/internal/config"
 	"testing"
+
+	"powerlifting/assistant/internal/llm"
 )
 
-func TestReferenceClientNeverFallsBackToRegularGateway(t *testing.T) {
-	regularCalls, privateCalls := 0, 0
-	regular := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		regularCalls++
-		t.Error("ordinary gateway received a private request")
-	}))
-	defer regular.Close()
-	private := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		privateCalls++
+func TestPrivateEmbeddingsAlwaysSetZDRNoLogAndNoCache(t *testing.T) {
+	calls := 0
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		cache, _ := body["cache"].(map[string]any)
+		if body["no-log"] != true || cache["no-cache"] != true || cache["no-store"] != true {
+			t.Fatalf("missing ZDR isolation flags: %+v", body)
+		}
 		fmt.Fprint(w, `{"data":[{"index":0,"embedding":[1]}]}`)
 	}))
-	defer private.Close()
-	cfg := config.Config{LiteLLMBaseURL: regular.URL, ReferenceLiteLLMURL: private.URL, ReferenceLiteLLMKey: "private"}
-	client := referenceClient(cfg)
-	if _, err := client.EmbedPrivate(context.Background(), "embed", "secret"); err != nil {
+	defer gateway.Close()
+
+	client := llm.New(gateway.URL, "key")
+	if _, err := client.EmbedPrivate(context.Background(), "pl-reference-embed", "secret"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.EmbedPrivateBatch(context.Background(), "embed", []string{"secret"}); err != nil {
+	if _, err := client.EmbedPrivateBatch(context.Background(), "pl-reference-embed", []string{"secret"}); err != nil {
 		t.Fatal(err)
 	}
-	if regularCalls != 0 || privateCalls != 2 {
-		t.Fatalf("regular=%d private=%d", regularCalls, privateCalls)
-	}
-	cfg.ReferenceLiteLLMURL = regular.URL
-	if referenceClient(cfg) != nil {
-		t.Fatal("ordinary endpoint accepted as private")
-	}
-	cfg.ReferenceLiteLLMURL = ""
-	if referenceClient(cfg) != nil {
-		t.Fatal("missing endpoint accepted")
+	if calls != 2 {
+		t.Fatalf("expected 2 private embed calls, got %d", calls)
 	}
 }

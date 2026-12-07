@@ -50,7 +50,6 @@ func TestInboundChecksRunInTheSpecifiedOrder(t *testing.T) {
 		{"athlete scope conflict after access evaluation", "block_correlation_analysis", args(map[string]any{"pk": "someone_else"}), person(), 403, "ownership conflicts", true},
 		{"validation after scoping", "block_correlation_analysis", args(map[string]any{"block_key": 7}), person(), 422, "validation", true},
 		{"nested call without an execution", "block_correlation_analysis", args(nil), nested, 409, "Nested operation requires an active domain execution", true},
-		{"nested AI call without an active execution", "block_correlation_analysis", args(nil), func() auth.Caller { c := inCoachJob(person(), "", 0); c.Nested = true; return c }(), 409, "Active domain execution unavailable", true},
 	}
 	for _, tc := range cases {
 		before := len(h.access.calls)
@@ -66,7 +65,7 @@ func TestInboundChecksRunInTheSpecifiedOrder(t *testing.T) {
 			t.Errorf("%s: access evaluation = %v, want %v", tc.name, accessed, tc.accessed)
 		}
 	}
-	if h.coach.count() != 0 {
+	if h.gateway.count() != 0 {
 		t.Fatal("rejected requests must never reach the coach")
 	}
 }

@@ -61,23 +61,29 @@ spec:
             sleep 5
           done
           register() {
-            consumer="$1"; key="$2"; models="$3"; servers="$4"
+            consumer="$1"; key="$2"; models="$3"; servers="$4"; rpm="$5"; tpm="$6"
             status=$(curl -s -o /dev/null -w '%{http_code}' -G "$base/key/info" --data-urlencode "key=$key" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
             if [ "$status" = "200" ]; then
-              body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" '{key: $key, key_alias: $alias, models: $models, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
+              body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" --argjson rpm "$rpm" --argjson tpm "$tpm" '{key: $key, key_alias: $alias, models: $models, rpm_limit: $rpm, tpm_limit: $tpm, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
               status=$(curl -s -o /tmp/response -w '%{http_code}' "$base/key/update" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
               if [ "$status" = "200" ]; then echo "$consumer key updated"; return 0; fi
               cat /tmp/response >&2
               return 1
             fi
-            body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" '{key: $key, key_alias: $alias, models: $models, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
+            body=$(jq -n --arg key "$key" --arg alias "$consumer" --argjson models "$models" --argjson servers "$servers" --argjson rpm "$rpm" --argjson tpm "$tpm" '{key: $key, key_alias: $alias, models: $models, rpm_limit: $rpm, tpm_limit: $tpm, metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers}}')
             status=$(curl -s -o /tmp/response -w '%{http_code}' "$base/key/generate" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
             if [ "$status" = "200" ]; then echo "$consumer key registered"; return 0; fi
             if grep -qi "already exists\|already in use\|duplicate" /tmp/response; then echo "$consumer key already exists"; return 0; fi
             cat /tmp/response >&2
             return 1
           }
-          register assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background"]' "$LITELLM_ASSISTANT_MCP_SERVERS"
+          register assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background","pl-reference","pl-reference-embed"]' "$LITELLM_ASSISTANT_MCP_SERVERS" 120 400000
+          register analytics-ai "$KEY_ANALYTICS_AI" '["pl-analysis"]' '[]' 60 200000
+          register glossary "$KEY_GLOSSARY" '["pl-light","pl-background"]' '[]' 60 200000
+          register imports "$KEY_IMPORTS" '["pl-documents"]' '[]' 30 200000
+          register lift-profile "$KEY_LIFT_PROFILE" '["pl-light","pl-standard"]' '[]' 60 200000
+          register templates "$KEY_TEMPLATES" '["pl-analysis"]' '[]' 60 200000
+          register reference-ingest "$KEY_REFERENCE_INGEST" '["pl-reference-embed"]' '[]' 120 400000
         env:
         - name: LITELLM_MASTER_KEY
           valueFrom:
@@ -91,6 +97,36 @@ spec:
               key: LITELLM_API_KEY
         - name: LITELLM_ASSISTANT_MCP_SERVERS
           value: nolift:private:mcp_aliases_json
+        - name: KEY_ANALYTICS_AI
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-analytics-ai
+              key: LITELLM_API_KEY
+        - name: KEY_GLOSSARY
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-glossary
+              key: LITELLM_API_KEY
+        - name: KEY_IMPORTS
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-imports
+              key: LITELLM_API_KEY
+        - name: KEY_LIFT_PROFILE
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-lift-profile
+              key: LITELLM_API_KEY
+        - name: KEY_TEMPLATES
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-templates
+              key: LITELLM_API_KEY
+        - name: KEY_REFERENCE_INGEST
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-reference-ingest
+              key: LITELLM_API_KEY
         resources:
           requests:
             cpu: 10m

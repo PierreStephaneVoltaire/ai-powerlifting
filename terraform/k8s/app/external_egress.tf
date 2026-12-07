@@ -24,11 +24,11 @@ variable "waypoint_network_policy_enabled" {
 locals {
   litellm_openai_default_enabled = anytrue([for provider in values(var.litellm_providers) : provider.type == "openai" && provider.base_url == null])
   aws_workload_accounts = toset(concat(["ecr-refresher"], [for filename in fileset("${path.module}/../../../deploy/argocd/app", "*.yaml") : [
-    for document in split("\n---\n", file("${path.module}/../../../deploy/argocd/app/${filename}")) : yamldecode(document).spec.template.spec.serviceAccountName
-    if try(yamldecode(document).spec.template.metadata.labels["nolift.io/aws-workload"] == "true", false)
+    for document in split("\n---\n", file("${path.module}/../../../deploy/argocd/app/${filename}")) : try(yamldecode(document).spec.template.spec.serviceAccountName, yamldecode(document).spec.jobTemplate.spec.template.spec.serviceAccountName)
+    if try(yamldecode(document).spec.template.metadata.labels["nolift.io/aws-workload"] == "true", false) || try(yamldecode(document).spec.jobTemplate.spec.template.metadata.labels["nolift.io/aws-workload"] == "true", false)
   ]]...))
   required_external_callers = concat(
-    ["oauth2-proxy", "litellm", "pl-profile", "pl-coach-discord", "reference-litellm", "pl-prompt-cache-api"],
+    ["oauth2-proxy", "litellm", "pl-profile", "pl-coach-discord"],
     tolist(local.aws_workload_accounts),
     ["pl-analytics", "pl-program", "pl-sessions", "pl-competition", "pl-glossary", "pl-federation", "pl-goals", "pl-performance", "pl-weight-log", "pl-export", "pl-imports", "pl-lift-profiles", "pl-templates", "pl-videos", "ecr-refresher", "pl-analytics-ai", "pl-analytics-export", "pl-rankings", "pl-assistant", "powerlifting-app-backend"]
   )

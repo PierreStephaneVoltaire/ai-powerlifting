@@ -50,7 +50,7 @@ func correlate(ctx context.Context, env Env, reply *analyticsv1.CorrelationInput
 	if err != nil {
 		return nil, err
 	}
-	answer, err := ask(ctx, env.Infer, prompts.CorrelationSystem(), user, prompts.Tool("report_correlation_findings"))
+	answer, err := ask(ctx, env.Infer, "analytics-correlation", user, prompts.Tool("report_correlation_findings"))
 	if err != nil {
 		return nil, err
 	}

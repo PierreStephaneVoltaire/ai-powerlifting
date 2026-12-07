@@ -22,11 +22,6 @@ def operation_permission(name: str, arguments: dict) -> str | None:
         if not operation:
             operation = 'update' if arguments.get('master_id') and arguments.get('patch') is not None else 'complete' if arguments.get('master_id') and arguments.get('results') is not None else 'list'
         return 'competition:read' if operation == 'list' else 'competition:write' if operation in ('update', 'complete') else None
-    if name == 'domain_resume':
-        resumed = arguments.get('operation')
-        if resumed in ('domain_resume', 'generation_status'):
-            return None
-        return operation_permission(resumed, {})
     rule = permission_map().get(name)
     if not rule:
         return None

@@ -1,13 +1,14 @@
 package main
 
 import (
-	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	plotel "powerlifting/otel"
+	litellm "powerlifting/prompts"
 	"syscall"
 	"time"
 
@@ -18,11 +19,10 @@ import (
 	"powerlifting/glossary/internal/athlete"
 	"powerlifting/glossary/internal/auth"
 	"powerlifting/glossary/internal/cache"
-	"powerlifting/glossary/internal/coach"
 	"powerlifting/glossary/internal/config"
 	"powerlifting/glossary/internal/contract"
-	"powerlifting/glossary/internal/execution"
 	"powerlifting/glossary/internal/generic"
+	"powerlifting/glossary/internal/promptgate"
 	"powerlifting/glossary/internal/serve"
 	"powerlifting/glossary/internal/service"
 	"powerlifting/glossary/internal/store"
@@ -64,18 +64,17 @@ func run() error {
 	valkey := cache.Valkey{Client: redis.NewClient(options)}
 	httpClient := &http.Client{}
 	glossary := store.Dynamo{API: api, Table: cfg.GlossaryTable}
-	jobs := coach.HTTP{URL: cfg.CoachURL, Client: httpClient}
-	estimator := &generic.Estimator{Store: glossary, Coach: jobs, Interval: cfg.GenericInterval, Now: time.Now}
+	gateway := promptgate.New(litellm.FromEnv(cfg.AIModel), valkey)
+	estimator := &generic.Estimator{Store: glossary, Infer: gateway.For("", generic.Operation), Interval: cfg.GenericInterval, Now: time.Now}
 	svc, err := service.New(&service.Service{
-		Registry:   registry,
-		Access:     auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},
-		Store:      glossary,
-		Athletes:   athlete.Dynamo{API: api, HealthTable: cfg.HealthTable, SessionsTable: cfg.SessionsTable},
-		Coach:      jobs,
-		Executions: execution.New(cache.Prompts{Valkey: valkey, URL: cfg.PromptCacheURL, HTTP: httpClient, Now: time.Now}),
-		Generic:    estimator,
-		Cache:      valkey,
-		Now:        time.Now,
+		Registry: registry,
+		Access:   auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},
+		Store:    glossary,
+		Athletes: athlete.Dynamo{API: api, HealthTable: cfg.HealthTable, SessionsTable: cfg.SessionsTable},
+		Prompter: gateway,
+		Generic:  estimator,
+		Cache:    valkey,
+		Now:      time.Now,
 	})
 	if err != nil {
 		return err

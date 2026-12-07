@@ -3,7 +3,6 @@ package prompts
 import (
 	"encoding/json"
 	"os"
-	"strings"
 	"testing"
 )
 
@@ -104,19 +103,6 @@ func TestCorrelationUserMatchesJinja(t *testing.T) {
 	}
 }
 
-func TestSystemPromptsMatchJinjaLoader(t *testing.T) {
-	cases := map[string]string{
-		"correlation_system":            CorrelationSystem(),
-		"program_evaluation_system":     ProgramEvaluationSystem(),
-		"multi_block_comparison_system": MultiBlockSystem(),
-	}
-	for name, got := range cases {
-		if want := read(t, "testdata/"+name+".txt"); got != want {
-			t.Errorf("%s differs from the Python loader output", name)
-		}
-	}
-}
-
 func TestToolSchemasAreDefined(t *testing.T) {
 	for _, name := range []string{"report_correlation_findings", "report_program_evaluation", "report_block_evaluation", "submit_multi_block_comparison"} {
 		tool := Tool(name)
@@ -132,8 +118,5 @@ func TestTitleMatchesPython(t *testing.T) {
 		if got := Title(input); got != want {
 			t.Errorf("Title(%q) = %q want %q", input, got, want)
 		}
-	}
-	if strings.TrimSpace(CorrelationSystem()) == "" {
-		t.Fatal("empty system prompt")
 	}
 }
