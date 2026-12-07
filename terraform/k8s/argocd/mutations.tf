@@ -26,6 +26,7 @@ locals {
     userinfo_endpoint        = "https://${var.auth_domain}/application/o/userinfo/"
     litellm_checksum         = var.app_inputs.litellm_checksum
     litellm_prompts_checksum = var.app_inputs.litellm_prompts_checksum
+    litellm_skills_checksum  = var.app_inputs.litellm_skills_checksum
     litellm_keys_checksum    = var.app_inputs.litellm_keys_checksum
     tunnel_checksum          = var.network_inputs.tunnel_checksum
     litellm_image            = var.litellm_image

@@ -147,6 +147,8 @@ ci:
   - '.github/workflows/pull-requests.yml'
 kubernetes:
   - 'deploy/argocd/**'
+  - 'prompts/**'
+  - 'skills/**'
   - '.github/workflows/build-images.yml'
   - '.github/image-filters.yml'
   - 'scripts/ci_matrix.py'

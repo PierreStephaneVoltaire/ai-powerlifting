@@ -116,6 +116,9 @@ litellm_guardrails = {
   patterns       = []
 }
 
+litellm_reference_vector_store_enabled = true
+litellm_store_prompts_in_spend_logs    = true
+
 litellm_admins            = []
 argocd_domain             = ""
 argocd_admins             = []

@@ -20,6 +20,15 @@ func TestScopeIsDerivedFromPermissionsOverFullCatalog(t *testing.T) {
 	if len(Scope(nil)) != 0 {
 		t.Fatal("no permissions must give empty scope")
 	}
+	calcScope := Scope([]string{"calculations:read"})
+	for _, want := range []string{"estimate_1rm", "pct_of_max", "calculate_dots", "lb_to_kg", "kg_to_lb", "ipf_weight_classes", "days_until"} {
+		if !slices.Contains(calcScope, want) {
+			t.Errorf("calculation tool %q missing from scope", want)
+		}
+		if IsMutating(want) {
+			t.Errorf("calculation tool %q must be read-only", want)
+		}
+	}
 }
 
 func TestScopeIgnoresProfile(t *testing.T) {

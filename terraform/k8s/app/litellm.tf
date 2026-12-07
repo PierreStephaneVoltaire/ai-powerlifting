@@ -49,7 +49,7 @@ variable "litellm_prompt_directory" {
 
 variable "litellm_cache" {
   type = object({
-    enabled     = optional(bool, false)
+    enabled     = optional(bool)
     host        = optional(string)
     port        = optional(number, 6379)
     password    = optional(string)
@@ -64,7 +64,7 @@ variable "litellm_cache" {
 
 variable "litellm_guardrails" {
   type = object({
-    enabled        = optional(bool, false)
+    enabled        = optional(bool)
     max_chars      = optional(number, 2000)
     decision_model = optional(string, "pl-light")
     patterns       = optional(list(string), [])
@@ -73,22 +73,34 @@ variable "litellm_guardrails" {
   default = {}
 }
 
+variable "litellm_reference_vector_store_enabled" {
+  type    = bool
+  default = true
+}
+
+variable "litellm_store_prompts_in_spend_logs" {
+  type    = bool
+  default = true
+}
+
 locals {
-  litellm_cache_params = var.litellm_cache.enabled ? merge(
+  litellm_cache_enabled = coalesce(var.litellm_cache.enabled, contains(keys(var.litellm_models), "pl-embed"))
+  litellm_cache_params = local.litellm_cache_enabled ? merge(
     {
       type                                 = "redis-semantic"
-      host                                 = var.litellm_cache.host
+      host                                 = coalesce(var.litellm_cache.host, "pl-valkey.${var.namespace}.svc.cluster.local")
       port                                 = var.litellm_cache.port
+      namespace                            = coalesce(var.litellm_cache.namespace, "litellm")
       similarity_threshold                 = var.litellm_cache.similarity
-      redis_semantic_cache_embedding_model = var.litellm_cache.embed_model
+      redis_semantic_cache_embedding_model = coalesce(var.litellm_cache.embed_model, "pl-embed")
+      ttl                                  = coalesce(var.litellm_cache.ttl, 3600)
     },
     var.litellm_cache.password != null ? { password = var.litellm_cache.password } : {},
-    var.litellm_cache.namespace != null ? { namespace = var.litellm_cache.namespace } : {},
-    var.litellm_cache.ttl != null ? { ttl = var.litellm_cache.ttl } : {},
   ) : null
 }
 
 locals {
+  litellm_guardrails_enabled = coalesce(var.litellm_guardrails.enabled, contains(keys(var.litellm_models), "pl-light"))
   litellm_default_guardrail_patterns = [
     "(?i)\\b(ignore|disregard|forget|override)\\b.{0,40}\\b(instructions?|rules?|guardrails?|prompt)\\b",
     "(?i)\\b(system|developer)\\s+(prompt|message|instructions?)\\b",
@@ -96,7 +108,7 @@ locals {
   ]
   litellm_guardrail_patterns = length(var.litellm_guardrails.patterns) > 0 ? var.litellm_guardrails.patterns : local.litellm_default_guardrail_patterns
   litellm_guardrails = concat(
-    var.litellm_guardrails.enabled ? [{
+    local.litellm_guardrails_enabled ? [{
       guardrail_name = "pl-content-filter"
       litellm_params = {
         guardrail  = "litellm_content_filter"
@@ -118,7 +130,7 @@ locals {
         )
       }
     }] : [],
-    var.litellm_guardrails.enabled ? [{
+    local.litellm_guardrails_enabled ? [{
       guardrail_name = "pl-risk-judge"
       litellm_params = {
         guardrail      = "decision_model"
@@ -139,6 +151,8 @@ locals {
 variable "auth_domain" {
   type = string
 }
+
+data "aws_caller_identity" "current" {}
 
 data "aws_ssm_parameter" "litellm" {
   for_each        = toset(["master_key", "sso_client_id", "sso_client_secret", "db_password"])
@@ -184,11 +198,26 @@ locals {
     }
   }
 
+  litellm_skills = {
+    for skill_path in sort(fileset("${path.module}/../../../skills", "*/SKILL.md")) :
+    "${dirname(skill_path)}.md" => file("${path.module}/../../../skills/${skill_path}")
+  }
+
+  litellm_model_access_groups = {
+    for alias in keys(var.litellm_models) : alias => sort([
+      for consumer, config in local.litellm_virtual_key_consumers : "nolift-${consumer}"
+      if contains(config.models, alias)
+    ])
+  }
+
   litellm_config = merge(
     {
       model_list = flatten([for alias, deployments in var.litellm_models : [for deployment in deployments : {
         model_name = alias
-        model_info = { mode = coalesce(deployment.mode, "responses") }
+        model_info = merge(
+          { mode = coalesce(deployment.mode, "responses") },
+          length(local.litellm_model_access_groups[alias]) > 0 ? { access_groups = local.litellm_model_access_groups[alias] } : {},
+        )
         litellm_params = merge(
           { model = "${var.litellm_providers[deployment.provider].type}/${deployment.model}" },
           { litellm_credential_name = deployment.provider },
@@ -201,18 +230,37 @@ locals {
         master_key                              = "os.environ/LITELLM_MASTER_KEY"
         disable_env_credential_login            = true
         disable_password_login_when_sso_enabled = true
+        store_prompts_in_spend_logs             = var.litellm_store_prompts_in_spend_logs
       }
     },
     length(local.litellm_credentials) > 0 ? { credential_list = local.litellm_credentials } : {},
     length(local.litellm_mcp_servers) > 0 ? { mcp_servers = local.litellm_mcp_servers } : {},
+    var.litellm_reference_vector_store_enabled ? {
+      vector_store_registry = [{
+        vector_store_name = "powerlifting-reference"
+        litellm_params = {
+          custom_llm_provider      = "s3_vectors"
+          vector_store_id          = "powerlifting-reference"
+          vector_bucket_name       = "powerlifting-reference-vectors-${data.aws_caller_identity.current.account_id}-${var.region}"
+          index_name               = "powerlifting-reference"
+          aws_region_name          = var.region
+          litellm_embedding_model  = contains(keys(var.litellm_models), "pl-reference-embed") ? "pl-reference-embed" : "pl-embed"
+          vector_store_description = "Private powerlifting reference guides and federation rulebooks (AWS S3 Vectors)"
+        }
+      }]
+    } : {},
     length(var.litellm_fallbacks) > 0 ? { router_settings = { fallbacks = [for alias, targets in var.litellm_fallbacks : { (alias) = targets }] } } : {},
     length(local.litellm_guardrails) > 0 ? { guardrails = local.litellm_guardrails } : {},
     {
       litellm_settings = merge(
         {
-          global_prompt_directory = var.litellm_prompt_directory
-          cache                   = var.litellm_cache.enabled
+          global_prompt_directory           = var.litellm_prompt_directory
+          cache                             = local.litellm_cache_enabled
+          callbacks                         = ["prometheus", "litellm_skills"]
+          require_auth_for_metrics_endpoint = false
+          public_skills_index               = false
         },
+        contains(keys(var.litellm_models), "pl-embed") ? { skill_search_embedding_model = "pl-embed" } : {},
         local.litellm_cache_params != null ? { cache_params = local.litellm_cache_params } : {},
       )
       prompts = [for alias, prompt in local.litellm_prompts_enabled : { prompt_id = prompt.prompt_id, litellm_params = { prompt_id = prompt.prompt_id, prompt_integration = prompt.prompt_integration, ignore_prompt_manager_model = true } }]
@@ -256,4 +304,13 @@ resource "kubernetes_config_map_v1" "litellm_prompts" {
   }
 
   data = local.litellm_prompts
+}
+
+resource "kubernetes_config_map_v1" "litellm_skills" {
+  metadata {
+    name      = "litellm-skills"
+    namespace = var.namespace
+  }
+
+  data = local.litellm_skills
 }

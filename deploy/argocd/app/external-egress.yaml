@@ -608,5 +608,6 @@ spec:
   - from:
     - source:
         principals:
+        - cluster.local/ns/powerlifting/sa/litellm
         - cluster.local/ns/powerlifting/sa/pl-assistant
         - cluster.local/ns/powerlifting/sa/reference-ingest

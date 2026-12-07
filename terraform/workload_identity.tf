@@ -96,7 +96,7 @@ locals {
     "pl-analytics-export" = "lifetime/*"
     "pl-coach"            = "lifetime/*/latest.md"
   }
-  workload_identity_accounts = toset(concat(keys(local.workload_identity_tables), keys(local.workload_identity_s3), ["pl-assistant", "ecr-refresher", "reference-ingest"]))
+  workload_identity_accounts = toset(concat(keys(local.workload_identity_tables), keys(local.workload_identity_s3), ["pl-assistant", "ecr-refresher", "reference-ingest", "litellm"]))
 }
 
 resource "aws_s3_bucket" "workload_identity" {
@@ -251,6 +251,10 @@ resource "aws_iam_role_policy" "workload_identity" {
       }] : [],
       each.key == "reference-ingest" ? [{
         Effect   = "Allow", Action = ["s3vectors:QueryVectors", "s3vectors:PutVectors", "s3vectors:GetVectors", "s3vectors:DeleteVectors", "s3vectors:ListVectors"]
+        Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
+      }] : [],
+      each.key == "litellm" ? [{
+        Effect   = "Allow", Action = ["s3vectors:QueryVectors", "s3vectors:GetVectors", "s3vectors:ListVectors"]
         Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
       }] : [],
       flatten([for enabled in(each.key == "reference-ingest" ? [true] : []) : [{

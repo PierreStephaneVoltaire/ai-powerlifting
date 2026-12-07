@@ -6,6 +6,7 @@ output "manifest_inputs" {
     mcp_aliases_json                 = jsonencode(sort(keys(local.litellm_mcp_registry)))
     litellm_checksum                 = sha256(kubernetes_config_map_v1.litellm.data["config.yaml"])
     litellm_prompts_checksum         = sha256(jsonencode(local.litellm_prompts))
+    litellm_skills_checksum          = sha256(jsonencode(local.litellm_skills))
     litellm_keys_checksum            = local.litellm_virtual_key_registration
     external_service_entries_enabled = var.external_service_entries_enabled
     litellm_openai_default_enabled   = local.litellm_openai_default_enabled

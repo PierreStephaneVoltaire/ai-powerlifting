@@ -68,6 +68,7 @@ variable "app_inputs" {
     mcp_aliases_json                 = string
     litellm_checksum                 = string
     litellm_prompts_checksum         = string
+    litellm_skills_checksum          = optional(string, "")
     litellm_keys_checksum            = string
     external_service_entries_enabled = bool
     litellm_openai_default_enabled   = bool
