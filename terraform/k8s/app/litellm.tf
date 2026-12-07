@@ -85,18 +85,16 @@ variable "litellm_store_prompts_in_spend_logs" {
 
 locals {
   litellm_cache_enabled = coalesce(var.litellm_cache.enabled, contains(keys(var.litellm_models), "pl-embed"))
-  litellm_cache_params = local.litellm_cache_enabled ? merge(
-    {
-      type                                 = "redis-semantic"
-      host                                 = coalesce(var.litellm_cache.host, "pl-valkey.${var.namespace}.svc.cluster.local")
-      port                                 = var.litellm_cache.port
-      namespace                            = coalesce(var.litellm_cache.namespace, "litellm")
-      similarity_threshold                 = var.litellm_cache.similarity
-      redis_semantic_cache_embedding_model = coalesce(var.litellm_cache.embed_model, "pl-embed")
-      ttl                                  = coalesce(var.litellm_cache.ttl, 3600)
-    },
-    var.litellm_cache.password != null ? { password = var.litellm_cache.password } : {},
-  ) : null
+  litellm_cache_host    = coalesce(var.litellm_cache.host, "pl-valkey.${var.namespace}.svc.cluster.local")
+  litellm_cache_url     = var.litellm_cache.password != null ? "redis://:${var.litellm_cache.password}@${local.litellm_cache_host}:${var.litellm_cache.port}" : "redis://${local.litellm_cache_host}:${var.litellm_cache.port}"
+  litellm_cache_params = local.litellm_cache_enabled ? {
+    type                                 = "redis-semantic"
+    redis_url                            = local.litellm_cache_url
+    namespace                            = coalesce(var.litellm_cache.namespace, "litellm")
+    similarity_threshold                 = var.litellm_cache.similarity
+    redis_semantic_cache_embedding_model = coalesce(var.litellm_cache.embed_model, "pl-embed")
+    ttl                                  = coalesce(var.litellm_cache.ttl, 3600)
+  } : null
 }
 
 locals {
