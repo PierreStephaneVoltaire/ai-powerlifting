@@ -1,0 +1,16 @@
+{
+  "block-pr-merge": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/block-pr-merge.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

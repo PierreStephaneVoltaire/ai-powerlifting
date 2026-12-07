@@ -46,7 +46,7 @@ describe`, `kubectl get events`, and AWS resources first. Live cluster is the
    Otherwise give the operator the command. Read-only kubectl and `terraform
 fmt/validate/plan` are fine.
 3. **Never delete AWS resources.** Give the operator the command.
-4. **No git operations on `master`.** Committing, pushing, and opening or merging PRs from non-`master` branches is allowed; never commit to or push `master` directly (give the operator the command if a direct `master` operation is needed).
+4. **No git operations on `master` and never merge PRs.** Committing, pushing, and opening PRs from non-`master` branches is allowed; never commit to or push `master` directly, and never merge pull requests (hand merges to the operator).
 5. **Code first; don't over-plan.** Start implementing. Plan part 1 → implement →
    plan part 2 → implement. No hours of planning before code.
 6. **No comments in code.** Self-documenting code; default zero comments.
