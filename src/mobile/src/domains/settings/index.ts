@@ -30,6 +30,7 @@ export {
 } from './api'
 export {
   useDevicePrefs,
+  useWeightUnit,
   getDevicePrefs,
   subscribeDevicePrefs,
   hydrateDevicePrefs,

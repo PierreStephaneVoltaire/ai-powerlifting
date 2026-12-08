@@ -8,8 +8,10 @@ import { LiftPill } from '@/ui/lift-pill'
 import { NativeChart } from '@/ui/native-chart'
 import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import { formatSignedRate, formatWeight, type BigThreeLift } from './model'
-import type { AthleteGoal, MuscleGroup, Phase } from '@powerlifting/types'
-import type { WeeklyAnalysisPayload } from './api'
+import { formatWeightWithUnit, toDisplayWeight } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
+import type { AthleteGoal, MuscleGroup, Phase, UserCompetition } from '@powerlifting/types'
+import type { RankingPercentileResult, WeeklyAnalysisPayload } from './api'
 
 export interface SectionHeaderProps {
   title: string
@@ -22,23 +24,25 @@ export function SectionHeader({ title, onEdit, meta }: SectionHeaderProps) {
   return (
     <View style={styles.sectionHeader}>
       <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{title}</Text>
-      {meta ? (
-        <Text style={[styles.sectionMeta, { color: colors.textMuted }, tabularNums]} numberOfLines={1}>
-          {meta}
-        </Text>
-      ) : null}
-      {onEdit ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.edit')}
-          testID={`dashboard-section-edit-${title}`}
-          onPress={onEdit}
-          style={({ pressed }) => [styles.editButton, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <AppIcon ios="slider.horizontal.3" android="edit" size={13} color={colors.accent} />
-          <Text style={[styles.editText, { color: colors.accent }]}>{t('common.edit')}</Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.sectionHeaderRight}>
+        {meta ? (
+          <Text style={[styles.sectionMeta, { color: colors.textMuted }, tabularNums]} numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
+        {onEdit ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.edit')}
+            testID={`dashboard-section-edit-${title}`}
+            onPress={onEdit}
+            style={({ pressed }) => [styles.editButton, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            <AppIcon ios="slider.horizontal.3" android="edit" size={13} color={colors.accent} />
+            <Text style={[styles.editText, { color: colors.accent }]}>{t('common.edit')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   )
 }
@@ -78,22 +82,23 @@ export interface BodyweightSectionProps {
 
 export function BodyweightSection({ latestWeightKg, weightClassKg, entries, onEdit, editable }: BodyweightSectionProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const classProgress = weightClassKg > 0 ? Math.min(100, (latestWeightKg / weightClassKg) * 100) : 0
   const recent = [...entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   const trendData = [...entries]
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((entry) => ({ x: entry.date, y: entry.kg }))
+    .map((entry) => ({ x: entry.date, y: toDisplayWeight(entry.kg, unit) }))
   const trendReference = weightClassKg > 0
-    ? [{ value: weightClassKg, dashed: true, label: t('dashboard.weightClass') }]
+    ? [{ value: toDisplayWeight(weightClassKg, unit), dashed: true, label: t('dashboard.weightClass') }]
     : undefined
   return (
     <SurfaceCard testID="dashboard-bodyweight">
       <SectionHeader title={t('dashboard.bodyweight')} onEdit={editable ? onEdit : undefined} />
       <Text style={[styles.bigNumber, { color: colors.textPrimary }, tabularNums]}>
-        {`${formatWeight(latestWeightKg)} kg`}
+        {formatWeightWithUnit(latestWeightKg, unit)}
       </Text>
       <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>
-        {`${t('dashboard.weightClass')} ${weightClassKg > 0 ? weightClassKg : '--'} kg`}
+        {`${t('dashboard.weightClass')} ${weightClassKg > 0 ? formatWeightWithUnit(weightClassKg, unit) : '--'}`}
       </Text>
       <View style={[styles.track, { backgroundColor: colors.bgElevated }]}>
         <View style={[styles.fill, { width: `${classProgress}%`, backgroundColor: colors.accent }]} />
@@ -118,11 +123,140 @@ export function BodyweightSection({ latestWeightKg, weightClassKg, entries, onEd
           {recent.map((entry) => (
             <View key={entry.date} style={styles.rowBetween}>
               <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{entry.date}</Text>
-              <Text style={[styles.body, { color: colors.textPrimary }, tabularNums]}>{formatWeight(entry.kg)}</Text>
+              <Text style={[styles.body, { color: colors.textPrimary }, tabularNums]}>{formatWeightWithUnit(entry.kg, unit)}</Text>
             </View>
           ))}
         </View>
       ) : null}
+    </SurfaceCard>
+  )
+}
+
+export interface UpcomingCompetitionsSectionProps {
+  competitions: UserCompetition[]
+  daysUntilDate: (dateStr: string) => number
+  onOpenAll: () => void
+}
+
+export function UpcomingCompetitionsSection({
+  competitions,
+  daysUntilDate,
+  onOpenAll,
+}: UpcomingCompetitionsSectionProps) {
+  const colors = useThemeColors()
+  return (
+    <SurfaceCard testID="dashboard-upcoming-competitions">
+      <SectionHeader title={t('nav.competitions')} onEdit={onOpenAll} />
+      {competitions.length === 0 ? (
+        <Text style={[styles.body, { color: colors.textSecondary }]}>{t('common.empty')}</Text>
+      ) : (
+        competitions.slice(0, 4).map((comp) => {
+          const days = daysUntilDate(comp.start_date)
+          const confirmed = comp.user_status === 'confirmed'
+          return (
+            <View key={comp.master_id} style={styles.rowBetween}>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {comp.name}
+                </Text>
+                <Text style={[styles.meta, { color: colors.textMuted }, tabularNums]} numberOfLines={1}>
+                  {comp.start_date}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View
+                  style={{
+                    borderRadius: 999,
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                    backgroundColor: confirmed ? colors.accentBlueDim : colors.bgElevated,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: confirmed ? colors.accent : colors.textSecondary,
+                      fontSize: 11,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {comp.user_status}
+                  </Text>
+                </View>
+                <Text style={[styles.meta, { color: colors.textSecondary, fontWeight: '700' }, tabularNums]}>
+                  {`${days}d`}
+                </Text>
+              </View>
+            </View>
+          )
+        })
+      )}
+    </SurfaceCard>
+  )
+}
+
+export interface PercentileRankingsSectionProps {
+  result: RankingPercentileResult | null
+  onOpenRankings: () => void
+}
+
+export function PercentileRankingsSection({ result, onOpenRankings }: PercentileRankingsSectionProps) {
+  const colors = useThemeColors()
+  if (!result) return null
+  const lifts: { key: 'squat' | 'bench' | 'deadlift'; labelKey: StringKey; color: string }[] = [
+    { key: 'squat', labelKey: 'publicProfile.squat', color: colors.liftSquat },
+    { key: 'bench', labelKey: 'publicProfile.bench', color: colors.liftBench },
+    { key: 'deadlift', labelKey: 'publicProfile.deadlift', color: colors.liftDeadlift },
+  ]
+  const scopes: { key: 'global' | 'national' | 'regional'; labelKey: StringKey }[] = [
+    { key: 'global', labelKey: 'rankings.global' },
+    { key: 'national', labelKey: 'rankings.national' },
+    { key: 'regional', labelKey: 'rankings.regional' },
+  ]
+  const hasAny = lifts.some(({ key }) =>
+    scopes.some(({ key: scope }) => typeof result[scope]?.[key] === 'number'),
+  )
+  if (!hasAny) return null
+
+  return (
+    <SurfaceCard testID="dashboard-percentile-rankings">
+      <SectionHeader
+        title={t('rankings.title')}
+        meta={result.weight_class_label ?? undefined}
+        onEdit={onOpenRankings}
+      />
+      {lifts.map(({ key, labelKey, color }) => {
+        const rows = scopes
+          .map(({ key: scope, labelKey: scopeLabel }) => ({
+            scope,
+            scopeLabel,
+            value: result[scope]?.[key] ?? null,
+          }))
+          .filter((row): row is { scope: 'global' | 'national' | 'regional'; scopeLabel: StringKey; value: number } => typeof row.value === 'number')
+        if (rows.length === 0) return null
+        return (
+          <View key={key} style={{ gap: 6, paddingTop: 4 }}>
+            <Text style={[styles.subLabel, { color }]}>{t(labelKey)}</Text>
+            {rows.map((row) => (
+              <View key={row.scope} style={styles.muscleRow}>
+                <Text style={[styles.meta, { color: colors.textSecondary, width: 68 }]} numberOfLines={1}>
+                  {t(row.scopeLabel)}
+                </Text>
+                <View style={[styles.muscleTrack, { backgroundColor: colors.bgElevated }]}>
+                  <View
+                    style={[
+                      styles.fill,
+                      { width: `${Math.min(100, Math.max(0, row.value))}%`, backgroundColor: color },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.meta, { color: colors.textPrimary, fontWeight: '700', width: 46, textAlign: 'right' }, tabularNums]}>
+                  {`${row.value.toFixed(0)}%`}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )
+      })}
     </SurfaceCard>
   )
 }
@@ -413,8 +547,13 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
-  sectionMeta: {
+  sectionHeaderRight: {
     marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionMeta: {
     fontSize: 11,
     fontWeight: '600',
   },

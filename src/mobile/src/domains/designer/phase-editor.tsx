@@ -108,8 +108,8 @@ export function PhaseEditorModal({ visible, isNew, block, initial, onClose, onSa
   }
 
   return (
-      <BottomSheet index={visible ? 0 : -1} snapPoints={['85%']} onClose={onClose}>
-        <View testID="phase-editor" style={styles.sheet}>
+      <BottomSheet index={visible ? 0 : -1} snapPoints={['85%']} onClose={onClose} backgroundStyle={{ backgroundColor: colors.bgSurface }}>
+        <View testID="phase-editor" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {isNew ? t('designer.phases.addTitle') : t('designer.phases.editTitle')}
           </Text>
@@ -213,8 +213,8 @@ interface PhaseDeleteConfirmProps {
 export function PhaseDeleteConfirm({ visible, phaseName, pending, onCancel, onConfirm }: PhaseDeleteConfirmProps) {
   const colors = useThemeColors()
   return (
-      <BottomSheet index={visible ? 0 : -1} snapPoints={['40%']} onClose={onCancel}>
-        <View testID="phase-delete-confirm" style={styles.sheet}>
+      <BottomSheet index={visible ? 0 : -1} snapPoints={['40%']} onClose={onCancel} backgroundStyle={{ backgroundColor: colors.bgSurface }}>
+        <View testID="phase-delete-confirm" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>{t('designer.phases.deleteTitle')}</Text>
           <Text style={[styles.message, { color: colors.textSecondary }]}>
             {t('designer.phases.deleteMessage').replace('{name}', phaseName)}

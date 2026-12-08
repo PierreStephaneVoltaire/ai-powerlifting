@@ -1,10 +1,15 @@
 import type { Phase, PlannedExercise, Program, Session } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
+import { formatWeightWithUnit, type WeightUnit } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { sessionDateIndex } from '@/domains/sessions/api'
+import { AppIcon } from '@/ui/app-icon'
+import { DropdownSelect } from '@/ui/dropdown-select'
 import {
   designerCreateSession,
   designerDeleteSession,
@@ -21,7 +26,7 @@ function phaseOf(program: Program | null, week: number, block: string): Phase | 
   return phases.find(phase => week >= phase.start_week && week <= phase.end_week) ?? null
 }
 
-function prescriptionText(exercise: PlannedExercise): string {
+function prescriptionText(exercise: PlannedExercise, weightUnit: WeightUnit): string {
   const unit = exercise.rep_unit === 'minutes' ? ' min' : exercise.rep_unit === 'seconds' ? ' sec' : ''
   const reps = exercise.rep_mode === 'amrap'
     ? 'AMRAP'
@@ -33,7 +38,7 @@ function prescriptionText(exercise: PlannedExercise): string {
   const load = exercise.load_source === 'rpe'
     ? `RPE ${exercise.rpe_target ?? '-'}`
     : exercise.kg != null
-      ? `${exercise.kg} kg`
+      ? formatWeightWithUnit(exercise.kg, weightUnit)
       : ''
   return `${exercise.sets} x ${reps}${load ? ` @ ${load}` : ''}`.trim()
 }
@@ -47,6 +52,7 @@ function statusKey(status: Session['status'], completed: boolean): StringKey {
 
 export function DesignerSessionsView() {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const { readOnly, selectedAthlete } = useEntry()
   const params = useLocalSearchParams()
   const weekParam = typeof params.week === 'string' ? Number(params.week) : Number(params.week?.[0])
@@ -93,9 +99,19 @@ export function DesignerSessionsView() {
 
   const resolvedWeek = useMemo(() => {
     if (Number.isFinite(weekParam) && weekParam > 0) return Math.min(weekParam, totalWeeks)
-    const calculated = trainingWeekForDate(isoToday(), program?.meta?.program_start, weekStartDay)
+    const todayIso = isoToday()
+    const currentSessions = (program?.sessions ?? []).filter(
+      session => (session.block ?? 'current') === block && typeof session.week_number === 'number' && session.week_number > 0,
+    )
+    if (currentSessions.length > 0) {
+      const sorted = [...currentSessions].sort((a, b) => a.date.localeCompare(b.date))
+      const upcoming = sorted.find(session => session.date >= todayIso)
+      const closest = upcoming ?? sorted[sorted.length - 1]
+      if (closest?.week_number) return Math.min(closest.week_number, totalWeeks)
+    }
+    const calculated = trainingWeekForDate(todayIso, program?.meta?.program_start, weekStartDay)
     return Math.min(calculated, totalWeeks)
-  }, [weekParam, totalWeeks, program, weekStartDay])
+  }, [weekParam, totalWeeks, program, weekStartDay, block])
 
   const effectiveWeek = week ?? resolvedWeek
   const weekStart = programWeekStartDate(program?.meta?.program_start, effectiveWeek, weekStartDay)
@@ -107,20 +123,14 @@ export function DesignerSessionsView() {
     )
   }, [program, effectiveWeek, block])
 
-  const globalIndexOf = useCallback((session: Session): number => {
-    if (session.id) {
-      const byId = (program?.sessions ?? []).findIndex(candidate => candidate.id === session.id)
-      if (byId >= 0) return byId
-    }
-    return (program?.sessions ?? []).findIndex(
-      candidate => candidate.date === session.date && candidate.week_number === session.week_number && candidate.day === session.day,
-    )
+  const dateIndexOf = useCallback((session: Session): number => {
+    return sessionDateIndex(program?.sessions ?? [], session)
   }, [program])
 
   function openEditor(session?: Session) {
     if (readOnly) return
     setEditingSession(session ?? null)
-    setEditingIndex(session ? globalIndexOf(session) : -1)
+    setEditingIndex(session ? dateIndexOf(session) : -1)
     setEditorKey(previous => previous + 1)
     setEditorVisible(true)
   }
@@ -204,20 +214,23 @@ export function DesignerSessionsView() {
     }
   }
 
+  const weekDropdownOptions = useMemo(
+    () =>
+      Array.from({ length: totalWeeks }, (_, index) => {
+        const w = index + 1
+        const phase = phaseOf(program, w, block)
+        return {
+          value: String(w),
+          label: `${t('designer.sessions.week')} ${w}`,
+          subtitle: phase?.name ?? undefined,
+        }
+      }),
+    [totalWeeks, program, block],
+  )
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]} testID="designer-sessions-view">
-      <ScrollView contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
-        <View style={styles.header}>
-          <Text style={[styles.heading, { color: colors.textPrimary }]}>{t('designer.sessions.title')}</Text>
-          <Pressable
-            accessibilityRole="button"
-            testID="designer-sessions-back"
-            onPress={() => { router.back() }}
-            style={({ pressed }) => [styles.backButton, { borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 }]}
-          >
-            <Text style={[styles.backText, { color: colors.accent }]}>{t('common.back')}</Text>
-          </Pressable>
-        </View>
+      <ScrollView contentContainerStyle={styles.scroll}>
         {readOnly ? <DesignerBanner tone="info" title={t('designer.readOnly')} testID="designer-sessions-read-only" /> : null}
         {banner ? <DesignerBanner tone="warning" title={t(banner)} testID="designer-sessions-banner" /> : null}
         {loading ? (
@@ -232,29 +245,55 @@ export function DesignerSessionsView() {
           <>
             <DesignerCard testID="designer-sessions-week-card" style={styles.weekCard}>
               <View style={styles.weekNav}>
-                <DesignerButton
-                  label={t('designer.sessions.prevWeek')}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('designer.sessions.prevWeek')}
                   testID="designer-sessions-prev-week"
                   disabled={effectiveWeek <= 1}
                   onPress={() => { setWeek(effectiveWeek - 1) }}
-                  buttonStyle={styles.weekButton}
-                />
+                  style={({ pressed }) => [
+                    styles.weekArrowButton,
+                    {
+                      backgroundColor: colors.bgElevated,
+                      borderColor: colors.borderSubtle,
+                      opacity: effectiveWeek <= 1 ? 0.35 : pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <AppIcon ios="chevron.left" android="chevron_left" size={18} color={colors.accent} />
+                </Pressable>
                 <View style={styles.weekLabelWrap}>
                   <Text style={[styles.weekLabel, { color: colors.textPrimary }]}>
                     {`${t('designer.sessions.week')} ${effectiveWeek}`}
                   </Text>
-                  <Text style={[styles.weekDates, { color: colors.textSecondary }, tabularNums]}>
+                  <Text style={[styles.weekDates, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
                     {`${weekStart} → ${addDaysIso(weekStart, 6)}`}
                   </Text>
                 </View>
-                <DesignerButton
-                  label={t('designer.sessions.nextWeek')}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('designer.sessions.nextWeek')}
                   testID="designer-sessions-next-week"
                   disabled={effectiveWeek >= totalWeeks}
                   onPress={() => { setWeek(effectiveWeek + 1) }}
-                  buttonStyle={styles.weekButton}
-                />
+                  style={({ pressed }) => [
+                    styles.weekArrowButton,
+                    {
+                      backgroundColor: colors.bgElevated,
+                      borderColor: colors.borderSubtle,
+                      opacity: effectiveWeek >= totalWeeks ? 0.35 : pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <AppIcon ios="chevron.right" android="chevron_right" size={18} color={colors.accent} />
+                </Pressable>
               </View>
+              <DropdownSelect
+                value={String(effectiveWeek)}
+                options={weekDropdownOptions}
+                onChange={(val) => setWeek(Number(val))}
+                testID="designer-sessions-week-select"
+              />
               <View style={styles.tagRow}>
                 <View style={[styles.tag, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle }]}>
                   <Text style={[styles.tagText, { color: colors.textSecondary }, tabularNums]}>{`W${effectiveWeek}`}</Text>
@@ -307,7 +346,7 @@ export function DesignerSessionsView() {
                             style={[styles.prescriptionLine, { color: colors.textSecondary }, tabularNums]}
                             numberOfLines={1}
                           >
-                            {`${exercise.name} — ${prescriptionText(exercise)}`}
+                            {`${exercise.name} — ${prescriptionText(exercise, unit)}`}
                           </Text>
                         ))}
                       </View>
@@ -387,13 +426,19 @@ const styles = StyleSheet.create({
   weekNav: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  weekButton: {
-    flex: 1,
+  weekArrowButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weekLabelWrap: {
-    flex: 1.4,
+    flex: 1,
+    minWidth: 0,
     alignItems: 'center',
     gap: 2,
   },

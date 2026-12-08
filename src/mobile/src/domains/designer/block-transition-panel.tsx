@@ -2,6 +2,7 @@ import type { BlockTransitionInput, Program, TrainingBlock, WeekStartDay } from 
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { DropdownSelect } from '@/ui/dropdown-select'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { transitionBlock } from './api'
@@ -220,28 +221,19 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
               <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
                 {form.action === 'rename' && blocks.length > 0 ? (
                   <>
-                    <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('designer.blocks.blockLabel')}</Text>
-                    <View style={styles.chipRow}>
-                      {blocks.map(block => (
-                        <Pressable
-                          key={blockIdOf(block)}
-                          accessibilityRole="button"
-                          testID={`block-transition-rename-target-${blockIdOf(block)}`}
-                          onPress={() => setForm(previous => previous ? { ...previous, blockId: blockIdOf(block), name: block.name } : previous)}
-                          style={[
-                            styles.chip,
-                            {
-                              backgroundColor: form.blockId === blockIdOf(block) ? colors.accent : colors.bgElevated,
-                              borderColor: colors.borderSubtle,
-                            },
-                          ]}
-                        >
-                          <Text style={[styles.chipText, { color: form.blockId === blockIdOf(block) ? colors.onAccent : colors.textPrimary }]}>
-                            {block.name}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
+                    <DropdownSelect
+                      label={t('designer.blocks.blockLabel')}
+                      value={form.blockId}
+                      options={blocks.map(block => ({
+                        value: blockIdOf(block),
+                        label: block.name || blockIdOf(block),
+                      }))}
+                      onChange={(nextId) => {
+                        const found = blocks.find(block => blockIdOf(block) === nextId)
+                        setForm(previous => previous ? { ...previous, blockId: nextId, name: found?.name ?? previous.name } : previous)
+                      }}
+                      testID="block-transition-rename-target"
+                    />
                     <DesignerInput
                       label={t('designer.blocks.blockName')}
                       value={form.name}

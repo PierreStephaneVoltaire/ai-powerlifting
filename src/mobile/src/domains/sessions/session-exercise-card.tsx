@@ -1,8 +1,9 @@
 import type { Exercise, ExerciseSetData, SetStatus } from '@powerlifting/types'
-import { Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
+import { formatWeightWithUnit, type WeightUnit } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
 import { useThemeColors, tabularNums, type ThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
@@ -40,9 +41,9 @@ function statusPalette(status: SetStatus, colors: ThemeColors): { background: st
   return { background: 'transparent', text: colors.textMuted }
 }
 
-function formatTarget(exercise: Exercise): string {
+function formatTarget(exercise: Exercise, unit: WeightUnit): string {
   const parts: string[] = [`${exercise.sets} × ${exercise.reps ?? '--'}`]
-  if (exercise.kg !== null && exercise.kg !== undefined) parts.push(`@ ${exercise.kg} kg`)
+  if (exercise.kg !== null && exercise.kg !== undefined) parts.push(`@ ${formatWeightWithUnit(exercise.kg, unit)}`)
   if (exercise.rpe_target !== null && exercise.rpe_target !== undefined) parts.push(`RPE ${exercise.rpe_target}`)
   return parts.join(' · ')
 }
@@ -61,7 +62,7 @@ export function SessionExerciseCard({
   onAutoRegulatePress,
 }: SessionExerciseCardProps) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
+  const { unit } = useWeightUnit()
   const setData = normalizeSetData(exercise)
   const statuses = normalizeSetStatuses(exercise, sessionCompleted)
   const failedReasons = normalizeFailedSetReasons(exercise, statuses)
@@ -81,7 +82,7 @@ export function SessionExerciseCard({
             {exercise.name}
           </Text>
           <Text style={[styles.target, { color: colors.textSecondary }, tabularNums]}>
-            {formatTarget(exercise)}
+            {formatTarget(exercise, unit)}
           </Text>
         </View>
         {onAutoRegulatePress ? (
@@ -111,10 +112,10 @@ export function SessionExerciseCard({
       </View>
 
       <View style={styles.gridHeader}>
-        <Text style={[styles.gridColumn, styles.gridColumnNarrow, { color: colors.textMuted }]}>
+        <Text style={[styles.gridColumn, styles.gridColumnNarrow, { color: colors.textMuted }]} numberOfLines={1}>
           {t('sessions.setLabel')}
         </Text>
-        <Text style={[styles.gridColumn, { color: colors.textMuted }]}>{t('sessions.weightLabel')}</Text>
+        <Text style={[styles.gridColumn, styles.gridColumnWeight, { color: colors.textMuted }]}>{unit}</Text>
         <Text style={[styles.gridColumn, { color: colors.textMuted }]}>{t('sessions.repsLabel')}</Text>
         <Text style={[styles.gridColumn, { color: colors.textMuted }]}>{t('sessions.rpeLabel')}</Text>
         <Text style={[styles.gridColumn, styles.gridColumnStatus, { color: colors.textMuted }]}>
@@ -122,7 +123,6 @@ export function SessionExerciseCard({
         </Text>
       </View>
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       {setData.map((set, setIndex) => {
         const status = statuses[setIndex] ?? 'pending'
         const shownStatus = displaySetStatus(status, sessionCompleted)
@@ -158,8 +158,8 @@ export function SessionExerciseCard({
                 keyboardType="decimal-pad"
                 placeholder="--"
                 placeholderTextColor={colors.textMuted}
-                accessibilityLabel={`${t('sessions.weightLabel')} ${setIndex + 1}`}
-                style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }, tabularNums]}
+                accessibilityLabel={`${unit} ${setIndex + 1}`}
+                style={[styles.input, styles.inputWeight, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }, tabularNums]}
               />
               <TextInput
                 value={draftFor(`${exerciseIndex}:${setIndex}:reps`)}
@@ -222,7 +222,6 @@ export function SessionExerciseCard({
           </View>
         )
       })}
-      </Host>
 
       {statuses.some(status => status === 'failed') ? (
         <View style={styles.failedRow}>
@@ -271,19 +270,28 @@ const styles = StyleSheet.create({
   },
   gridHeader: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
+    paddingHorizontal: 4,
   },
   gridColumn: {
     flex: 1,
+    minWidth: 0,
     fontSize: 11,
     fontWeight: '600',
     textAlign: 'center',
   },
   gridColumnNarrow: {
-    flex: 0.5,
+    flex: undefined,
+    flexGrow: 0,
+    flexShrink: 0,
+    width: 30,
+  },
+  gridColumnWeight: {
+    flex: 1.35,
   },
   gridColumnStatus: {
-    flex: 1.2,
+    flex: 1.3,
+    minWidth: 0,
     justifyContent: 'center',
   },
   setBlock: {
@@ -292,17 +300,17 @@ const styles = StyleSheet.create({
   setRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     borderRadius: 10,
     borderCurve: 'continuous',
     paddingHorizontal: 4,
     paddingVertical: 4,
   },
   statusBadge: {
-    minHeight: 30,
+    minHeight: 34,
     borderRadius: 9,
     borderCurve: 'continuous',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 6,
     justifyContent: 'center',
     alignItems: 'center',
@@ -318,13 +326,17 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    minHeight: 44,
+    minWidth: 0,
+    minHeight: 40,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    fontSize: 15,
+    paddingHorizontal: 4,
+    fontSize: 14,
     textAlign: 'center',
+  },
+  inputWeight: {
+    flex: 1.35,
   },
   failedRow: {
     paddingTop: 2,

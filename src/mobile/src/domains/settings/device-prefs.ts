@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store'
 export type WeightUnit = 'kg' | 'lb'
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type AppLanguagePreference = 'system' | 'en' | 'fr'
-export type SessionsViewPreference = 'agenda' | 'month' | 'compact'
+export type SessionsViewPreference = 'calendar' | 'compact'
 export type CalculationSex = 'male' | 'female'
 
 export interface DevicePrefs {
@@ -30,7 +30,7 @@ const DEFAULT_PREFS: DevicePrefs = {
   plateInventoryLb: [],
   theme: 'system',
   language: 'system',
-  defaultSessionsView: 'agenda',
+  defaultSessionsView: 'calendar',
   calculationSex: null,
 }
 
@@ -78,9 +78,7 @@ export async function hydrateDevicePrefs(): Promise<void> {
       theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : 'system',
       language: parsed.language === 'en' || parsed.language === 'fr' ? parsed.language : 'system',
       defaultSessionsView:
-        parsed.defaultSessionsView === 'month' || parsed.defaultSessionsView === 'compact'
-          ? parsed.defaultSessionsView
-          : 'agenda',
+        parsed.defaultSessionsView === 'compact' ? 'compact' : 'calendar',
       calculationSex: parsed.calculationSex === 'male' || parsed.calculationSex === 'female' ? parsed.calculationSex : null,
     }
     emit()
@@ -127,4 +125,17 @@ export function setCalculationSex(sex: CalculationSex | null): void {
 
 export function useDevicePrefs(): DevicePrefs {
   return useSyncExternalStore(subscribeDevicePrefs, getDevicePrefs, getDevicePrefs)
+}
+
+export function useWeightUnit(): {
+  unit: WeightUnit
+  setWeightUnit: (unit: WeightUnit) => void
+  toggleWeightUnit: () => void
+} {
+  const { unit } = useDevicePrefs()
+  return {
+    unit,
+    setWeightUnit: setUnit,
+    toggleWeightUnit: () => setUnit(unit === 'kg' ? 'lb' : 'kg'),
+  }
 }

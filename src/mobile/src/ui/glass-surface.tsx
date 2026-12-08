@@ -34,6 +34,7 @@ export function GlassSurface({
   const [glassUsable] = useState(canUseLiquidGlass)
 
   useEffect(() => {
+    if (!glassUsable || typeof AccessibilityInfo.isReduceTransparencyEnabled !== 'function') return
     let active = true
     void AccessibilityInfo.isReduceTransparencyEnabled().then((enabled) => {
       if (active) setReduceTransparency(enabled)
@@ -45,7 +46,7 @@ export function GlassSurface({
       active = false
       subscription.remove()
     }
-  }, [])
+  }, [glassUsable])
 
   if (glassUsable && !reduceTransparency) {
     return (

@@ -1,10 +1,11 @@
 import type { Exercise, MuscleGroup, Program, Session } from '@powerlifting/types'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, useColorScheme, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { type ThemeColors, tabularNums } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
+import { DropdownSelect } from '@/ui/dropdown-select'
 import { NativeChart } from '@/ui/native-chart'
 import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import { Card, CardTitle } from '@/domains/analysis/ui'
@@ -429,37 +430,17 @@ function ReadOnlyAnalysis({ athlete, colors }: ReadOnlyAnalysisProps) {
 
   return (
     <View style={{ gap: 14 }} testID='profile-analysis'>
-      {blocks.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 8 }}>
-          {blocks.map(block => {
-            const active = block.blockKey === selectedBlockKey
-            const label = block.isCurrent ? t('publicProfile.currentBlock') : block.label || block.block
-            return (
-              <Pressable
-                key={block.blockKey}
-                accessibilityRole='button'
-                accessibilityState={{ selected: active }}
-                testID={`profile-block-${block.blockKey}`}
-                onPress={() => setSelectedBlockKey(block.blockKey)}
-                style={({ pressed }) => ({
-                  minHeight: 34,
-                  paddingHorizontal: 12,
-                  borderRadius: 999,
-                  justifyContent: 'center',
-                  backgroundColor: active ? colors.accent : colors.bgElevated,
-                  opacity: pressed ? 0.8 : 1,
-                })}
-              >
-                <Text
-                  numberOfLines={1}
-                  style={{ color: active ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '600' }}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            )
-          })}
-        </ScrollView>
+      {blocks.length > 1 && activeBlockKey ? (
+        <DropdownSelect
+          label={t('publicProfile.allBlocks')}
+          value={activeBlockKey}
+          options={blocks.map(block => ({
+            value: block.blockKey,
+            label: block.isCurrent ? t('publicProfile.currentBlock') : block.label || block.block,
+          }))}
+          onChange={setSelectedBlockKey}
+          testID='profile-block-select'
+        />
       ) : null}
 
       {loadingBundle ? (

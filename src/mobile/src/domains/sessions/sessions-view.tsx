@@ -1,6 +1,6 @@
 import type { Program, Session } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, router, Stack } from 'expo-router'
+import { Link, router, Stack, type Href } from 'expo-router'
 import {
   ActivityIndicator,
   Alert,
@@ -21,7 +21,10 @@ import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
-import { createSession, deleteSession, fetchProgram, rescheduleSession } from './api'
+import { createSession, deleteSession, fetchProgram, rescheduleSession, sessionDateIndex } from './api'
+import { useDevicePrefs } from '@/domains/settings'
+import { DropdownSelect } from '@/ui/dropdown-select'
+import { blockName } from '@/domains/biometrics'
 import { phaseColor } from './phases'
 import {
   availableBlocks,
@@ -34,14 +37,12 @@ import {
 } from './agenda-model'
 import { dayName, formatIsoDate, isoToday, parseIsoDate } from './dates'
 
-export type SessionsView = 'Agenda' | 'Compact' | 'Month'
+export type SessionsView = 'Calendar' | 'Compact'
 
-const VIEW_OPTIONS: SessionsView[] = ['Agenda', 'Compact', 'Month']
+const VIEW_OPTIONS: SessionsView[] = ['Calendar', 'Compact']
 
 const TOOLBAR_PLUS_ICON =
   Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'plus'
-const TOOLBAR_MENU_ICON =
-  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'line.3.horizontal.decrease.circle'
 
 function countUniqueExercises(session: Session): number {
   const entries = session.exercises.length > 0 ? session.exercises : session.planned_exercises ?? []
@@ -62,10 +63,10 @@ function isValidIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parseIsoDate(value).getTime())
 }
 
-function sessionRouteFor(session: Session, sessions: Session[]): string {
-  const index = sessions.indexOf(session)
-  if (session.id) return `/session/${encodeURIComponent(session.date)}?session=${encodeURIComponent(session.id)}`
-  return `/session/${encodeURIComponent(session.date)}/${index >= 0 ? index : 0}`
+function sessionRouteFor(session: Session, sessions: Session[]): Href {
+  const index = sessionDateIndex(sessions, session)
+  if (session.id) return `/session/${encodeURIComponent(session.date)}?session=${encodeURIComponent(session.id)}` as Href
+  return `/session/${encodeURIComponent(session.date)}/${index}` as Href
 }
 
 interface SessionRowProps {
@@ -372,11 +373,12 @@ export interface SessionsViewContainerProps {
 export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsViewContainerProps) {
   const colors = useThemeColors()
   const colorScheme = useColorScheme()
+  const { defaultSessionsView } = useDevicePrefs()
   const { readOnly, refresh: refreshEntry, selectedAthlete } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
-  const [view, setView] = useState<SessionsView>('Agenda')
+  const [view, setView] = useState<SessionsView>(() => (defaultSessionsView === 'compact' ? 'Compact' : 'Calendar'))
   const [block, setBlock] = useState('current')
   const [expandedWeeks, setExpandedWeeks] = useState<Set<number>>(new Set())
   const [monthStart, setMonthStart] = useState(() => monthStartOf(new Date().toISOString().slice(0, 10)))
@@ -467,7 +469,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
     setCreating(true)
     setCreateError(null)
     try {
-      const index = program.sessions.indexOf(target)
+      const index = sessionDateIndex(program.sessions, target)
       await rescheduleSession(target.date, index, newDate, dayName(newDate), target.id)
       const refreshed = await fetchProgram()
       setProgram(refreshed)
@@ -488,7 +490,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
         onPress: () => {
           void (async () => {
             try {
-              await deleteSession(session.date, sessions.indexOf(session), session.id)
+              await deleteSession(session.date, sessionDateIndex(sessions, session), session.id)
               reload()
             } catch {
               Alert.alert(t('sessions.deleteFailed'))
@@ -597,14 +599,6 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
 
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <Stack.Screen
-        options={{
-          headerTransparent: true,
-          headerLargeTitleEnabled: true,
-          headerShadowVisible: false,
-          headerLargeTitleShadowVisible: false,
-        }}
-      />
       <Stack.Toolbar placement="right">
         {!readOnly ? (
           <Stack.Toolbar.Button
@@ -613,59 +607,42 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
             onPress={openAddSession}
           />
         ) : null}
-        {blocks.length > 1 ? (
-          <Stack.Toolbar.Menu icon={TOOLBAR_MENU_ICON} accessibilityLabel={t('sessions.block')} title={t('sessions.block')}>
-            <Stack.Toolbar.Menu inline title={t('sessions.block')}>
-              {blocks.map(value => (
-                <Stack.Toolbar.MenuAction key={value} isOn={value === effectiveBlock} onPress={() => setBlock(value)}>
-                  {value}
-                </Stack.Toolbar.MenuAction>
-              ))}
-            </Stack.Toolbar.Menu>
-          </Stack.Toolbar.Menu>
-        ) : null}
       </Stack.Toolbar>
       <View style={styles.headerBlock}>
         <ReadOnlyBanner />
         <View style={styles.viewSwitcherWrap}>
           <SegmentedControl
             values={VIEW_OPTIONS}
-            selectedIndex={VIEW_OPTIONS.indexOf(view)}
+            selectedIndex={Math.max(0, VIEW_OPTIONS.indexOf(view))}
             tintColor={colors.accent}
             appearance={colorScheme === 'dark' ? 'dark' : 'light'}
-            onValueChange={value => setView(value as SessionsView)}
+            onChange={event => {
+              const next = VIEW_OPTIONS[event.nativeEvent.selectedSegmentIndex]
+              if (next) setView(next)
+            }}
             accessibilityLabel={t('sessions.viewLabel')}
             testID="sessions-view-switcher"
           />
+          {blocks.length > 1 ? (
+            <DropdownSelect
+              value={effectiveBlock}
+              options={blocks.map(value => ({
+                value,
+                label: value === 'current' ? t('designer.blocks.currentBlock') : blockName(program, value),
+              }))}
+              onChange={setBlock}
+              testID="sessions-block-select"
+            />
+          ) : null}
         </View>
       </View>
 
       {sessions.length === 0 ? (
-        <SurfaceCard style={[styles.card, styles.scrollHeaderInset]}>
+        <SurfaceCard style={styles.card}>
           <Text style={{ color: colors.textSecondary, fontSize: 14 }}>{t('sessions.agendaEmpty')}</Text>
         </SurfaceCard>
-      ) : view === 'Agenda' ? (
-        <ScrollView contentContainerStyle={[styles.list, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
-          {Array.from(weeks.entries()).map(([week, weekSessions]) => (
-            <View key={week} style={styles.weekGroup}>
-              <Text style={[styles.weekHeading, { color: colors.textSecondary }, tabularNums]}>
-                {`${t('sessions.week')} ${week}${weekSessions[0]?.phase?.name ? ` · ${weekSessions[0].phase.name}` : ''}`}
-              </Text>
-              {weekSessions.map(session => (
-                <SessionRow
-                  key={session.id ?? `${session.date}-${session.week_number}`}
-                  session={session}
-                  color={session.phase ? phaseColor(session.phase, program.phases) : '#94a3b8'}
-                  sessions={sessions}
-                  onRequestReschedule={requestReschedule}
-                  onRequestDelete={requestDeleteSession}
-                />
-              ))}
-            </View>
-          ))}
-        </ScrollView>
       ) : view === 'Compact' ? (
-        <ScrollView contentContainerStyle={[styles.list, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={styles.list}>
           {Array.from(weeks.entries()).map(([week, weekSessions]) => (
             <CompactWeekGroup
               key={week}
@@ -680,7 +657,7 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
           ))}
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={[styles.monthContainer, styles.scrollHeaderInset]} contentInsetAdjustmentBehavior="automatic">
+        <ScrollView contentContainerStyle={styles.monthContainer}>
           <View style={styles.monthNav}>
             <Pressable
               accessibilityRole="button"
@@ -766,17 +743,18 @@ const styles = StyleSheet.create({
   viewSwitcherWrap: {
     paddingHorizontal: 16,
     paddingVertical: 10,
+    gap: 10,
   },
   list: {
     padding: 16,
-    gap: 20,
+    gap: 16,
     paddingBottom: 48,
   },
   headerBlock: {
-    paddingTop: 104,
+    paddingTop: 4,
   },
   scrollHeaderInset: {
-    paddingTop: 88,
+    paddingTop: 8,
   },
   card: {
     margin: 16,

@@ -6,6 +6,7 @@ import type { MuscleGroup, Program } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { useWeightUnit } from '@/domains/settings'
 import { NativeChart } from '@/ui/native-chart'
 import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import {
@@ -148,6 +149,7 @@ function e1rmDelta(weekly: WeeklyE1rmRow[], lift: ChartLift): number | null {
 export function AnalysisView() {
   const colors = useThemeColors()
   const colorScheme = useColorScheme()
+  const { unit, toggleWeightUnit } = useWeightUnit()
   const { readOnly } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [programError, setProgramError] = useState<string | null>(null)
@@ -318,6 +320,7 @@ export function AnalysisView() {
   }, [])
 
   useEffect(() => {
+    if (!program) return
     let active = true
     let queueSettled = false
     const timers = pollTimers.current
@@ -422,7 +425,7 @@ export function AnalysisView() {
       active = false
       clearTimers()
     }
-  }, [analysisKey, asOfDate, refreshNonce])
+  }, [program, analysisKey, asOfDate, refreshNonce])
 
   useEffect(() => {
     if (loadingSections && Object.keys(sectionPayloads).length > 0) {
@@ -454,13 +457,14 @@ export function AnalysisView() {
   }, [weeksMode])
 
   useEffect(() => {
+    if (!program) return
     let active = true
     void (async () => {
       if (!active) return
       await loadAiReports(false)
     })()
     return () => { active = false }
-  }, [loadAiReports])
+  }, [program, loadAiReports])
 
   const handleRegenerate = async () => {
     setRegenerating(true)
@@ -495,17 +499,21 @@ export function AnalysisView() {
       contentContainerStyle={styles.content}
     >
       <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{t('analysis.title')}</Text>
         <View style={styles.row}>
           <LinkButton
             label={t('analysis.maxesTab')}
             testID="analysis-maxes-link"
-            onPress={() => router.push('/analysis/maxes')}
+            onPress={() => router.push('/maxes')}
           />
           <LinkButton
             label={t('analysis.rankingsTab')}
             testID="analysis-rankings-link"
-            onPress={() => router.push('/analysis/rankings')}
+            onPress={() => router.push('/rankings')}
+          />
+          <LinkButton
+            label={unit.toUpperCase()}
+            testID="analysis-unit-toggle"
+            onPress={toggleWeightUnit}
           />
         </View>
       </View>
@@ -609,7 +617,6 @@ export function AnalysisView() {
       {data ? (
         <>
           <AlertsStrip alerts={data.alerts} />
-          <FlagsCard flags={data.flags} />
           <E1rmCard data={data} />
           <ComplianceCard data={data} sessionsAnalyzed={data.sessions_analyzed} />
           <FatigueCard data={data} />
@@ -752,6 +759,7 @@ export function AnalysisView() {
             canRefresh={!readOnly}
             onRefresh={() => { void loadAiReports(true) }}
           />
+          <FlagsCard flags={data.flags} />
           <Muted style={tabularNums}>
             {t('analysis.footer', {
               weeks: effectiveWindow.weekStart === effectiveWindow.weekEnd

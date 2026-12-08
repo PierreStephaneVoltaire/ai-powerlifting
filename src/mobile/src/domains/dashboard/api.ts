@@ -1,4 +1,4 @@
-import type { AthleteGoal, Program, WeightEntry } from '@powerlifting/types'
+import type { AthleteGoal, Program, UserCompetition, WeightEntry } from '@powerlifting/types'
 import { nativeFetch } from '@/domains/auth'
 
 export interface WeightLogResponse {
@@ -120,6 +120,11 @@ export async function fetchDashboardProfile(signal?: AbortSignal): Promise<Dashb
 
 export async function fetchGoals(signal?: AbortSignal): Promise<AthleteGoal[]> {
   const response = await nativeFetch<AthleteGoal[]>('/goals', { signal })
+  return Array.isArray(response) ? response : []
+}
+
+export async function fetchUpcomingCompetitions(signal?: AbortSignal): Promise<UserCompetition[]> {
+  const response = await nativeFetch<UserCompetition[]>('/competitions', { signal })
   return Array.isArray(response) ? response : []
 }
 

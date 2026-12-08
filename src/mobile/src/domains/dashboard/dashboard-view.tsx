@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Stack, router } from 'expo-router'
-import type { AthleteGoal, Program, WeightEntry } from '@powerlifting/types'
+import type { AthleteGoal, Program, UserCompetition, WeightEntry } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
 import { runExport } from '@/domains/exports'
 import type { ExportFormat } from '@/domains/exports'
+import { fromDisplayWeight, toDisplayWeight } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
 import {
   fetchAnalysisManifest,
   fetchAnalysisSection,
   fetchDashboardProfile,
+  fetchDashboardSettings,
   fetchGoals,
   fetchProgram,
+  fetchRankingPercentile,
+  fetchUpcomingCompetitions,
   fetchWeightLog,
   queueAnalysisSections,
   updateBodyWeight,
@@ -21,7 +26,7 @@ import {
   updateMetaFields,
   updateTargetMaxes,
 } from './api'
-import type { AnalysisSectionStatus, DashboardProfile, WeeklyAnalysisPayload } from './api'
+import type { AnalysisSectionStatus, DashboardProfile, DashboardSettings, RankingPercentileResult, WeeklyAnalysisPayload } from './api'
 import {
   activeBlockId,
   blockLabel,
@@ -34,13 +39,13 @@ import {
   daysUntil,
   findNextWorkout,
   latestWeightKg,
+  matchesActiveBlock,
   parseOptionalWeight,
   parseWeightDraft,
   phaseState,
   phasesForBlock,
   plannedExercises,
   resolveTrainingWeek,
-  sessionBlock,
   today,
 } from './model'
 import type { BigThreeLift } from './model'
@@ -52,8 +57,10 @@ import {
   LiftBreakdownSection,
   MuscleWorkloadSection,
   MeasurementsSection,
+  PercentileRankingsSection,
   PhasesSection,
   ProfileSection,
+  UpcomingCompetitionsSection,
   WellnessSection,
 } from './dashboard-sections'
 import { MaxesEditSheet, MeasurementsEditSheet, WeightEditSheet } from './edit-sheets'
@@ -188,6 +195,7 @@ export interface DashboardViewProps {
 
 export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps) {
   const colors = useThemeColors()
+  const { unit, toggleWeightUnit } = useWeightUnit()
   const { readOnly, refresh: refreshEntry, selectedAthlete, access, activeRole, roster, selectAthlete } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [programLoading, setProgramLoading] = useState(true)
@@ -195,6 +203,8 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   const [weightLog, setWeightLog] = useState<WeightEntry[]>([])
   const [profile, setProfile] = useState<DashboardProfile | null>(null)
   const [goals, setGoals] = useState<AthleteGoal[]>([])
+  const [competitions, setCompetitions] = useState<UserCompetition[]>([])
+  const [rankingPercentile, setRankingPercentile] = useState<RankingPercentileResult | null>(null)
   const [sectionPayloads, setSectionPayloads] = useState<SectionPayloads>({})
   const [analysisFailed, setAnalysisFailed] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
@@ -222,17 +232,19 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
       setProgramLoading(true)
       setProgramError(false)
       try {
-        const [loadedProgram, loadedWeightLog, loadedProfile, loadedGoals] = await Promise.all([
+        const [loadedProgram, loadedWeightLog, loadedProfile, loadedGoals, loadedComps] = await Promise.all([
           fetchProgram(),
           fetchWeightLog().catch(() => [] as WeightEntry[]),
           fetchDashboardProfile().catch(() => null as DashboardProfile | null),
           fetchGoals().catch(() => [] as AthleteGoal[]),
+          fetchUpcomingCompetitions().catch(() => [] as UserCompetition[]),
         ])
         if (!active) return
         setProgram(loadedProgram)
         setWeightLog(loadedWeightLog)
         setProfile(loadedProfile)
         setGoals(loadedGoals)
+        setCompetitions(loadedComps)
       } catch {
         if (active) setProgramError(true)
       } finally {
@@ -252,11 +264,11 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   )
 
   const blockSessions = useMemo(
-    () => (program ? program.sessions.filter((session) => sessionBlock(session) === blockId) : []),
+    () => (program ? program.sessions.filter((session) => matchesActiveBlock(session.block, blockId)) : []),
     [program, blockId],
   )
 
-  const maxes = useMemo(() => computeBlockMaxes(blockSessions), [blockSessions])
+  const maxes = useMemo(() => computeBlockMaxes(blockSessions, blockId), [blockSessions, blockId])
 
   const e1rms = useMemo(
     () => computeLiftE1rms(blockSessions, blockId, program?.meta.e1rm_rpe_table ?? 'rts'),
@@ -264,8 +276,16 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   )
 
   const nextWorkout = useMemo(
-    () => (program ? findNextWorkout(blockSessions, todayStr) : null),
-    [program, blockSessions, todayStr],
+    () => (program ? findNextWorkout(blockSessions, todayStr, blockId) : null),
+    [program, blockSessions, todayStr, blockId],
+  )
+
+  const upcomingCompetitions = useMemo(
+    () =>
+      competitions
+        .filter((comp) => (comp.user_status === 'confirmed' || comp.user_status === 'optional') && comp.start_date >= todayStr)
+        .sort((a, b) => a.start_date.localeCompare(b.start_date)),
+    [competitions, todayStr],
   )
 
   const weekStartDay = useMemo(() => blockWeekStartDay(program?.meta.blocks, blockId), [program, blockId])
@@ -345,6 +365,33 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     }
   }, [program, todayStr])
 
+  useEffect(() => {
+    let active = true
+    if (!program) return
+    const hasLifts = maxes.squat > 0 || maxes.bench > 0 || maxes.deadlift > 0
+    if (!hasLifts || latestWeight <= 0) return
+    void (async () => {
+      try {
+        const settings = await fetchDashboardSettings().catch((): DashboardSettings => ({}))
+        if (!active) return
+        const result = await fetchRankingPercentile({
+          squat_kg: maxes.squat > 0 ? maxes.squat : undefined,
+          bench_kg: maxes.bench > 0 ? maxes.bench : undefined,
+          deadlift_kg: maxes.deadlift > 0 ? maxes.deadlift : undefined,
+          bodyweight_kg: latestWeight,
+          sex_code: program.meta.sex === 'female' ? 'F' : 'M',
+          country: settings.ranking_country ?? undefined,
+          region: settings.ranking_region ?? undefined,
+          age_class: settings.age_class ?? undefined,
+        })
+        if (active) setRankingPercentile(result)
+      } catch {
+        if (active) setRankingPercentile(null)
+      }
+    })()
+    return () => { active = false }
+  }, [program, maxes.squat, maxes.bench, maxes.deadlift, latestWeight])
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
     await refreshEntry().catch(() => undefined)
@@ -382,13 +429,13 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   const startEditingMaxes = useCallback(() => {
     if (!program) return
     setMaxDrafts({
-      squat: program.meta.target_squat_kg > 0 ? String(program.meta.target_squat_kg) : '',
-      bench: program.meta.target_bench_kg > 0 ? String(program.meta.target_bench_kg) : '',
-      deadlift: program.meta.target_dl_kg > 0 ? String(program.meta.target_dl_kg) : '',
+      squat: program.meta.target_squat_kg > 0 ? String(toDisplayWeight(program.meta.target_squat_kg, unit)) : '',
+      bench: program.meta.target_bench_kg > 0 ? String(toDisplayWeight(program.meta.target_bench_kg, unit)) : '',
+      deadlift: program.meta.target_dl_kg > 0 ? String(toDisplayWeight(program.meta.target_dl_kg, unit)) : '',
     })
     setSaveError(null)
     setEditingMaxes(true)
-  }, [program])
+  }, [program, unit])
 
   const saveMaxes = useCallback(async () => {
     const squat = parseWeightDraft(maxDrafts.squat)
@@ -401,7 +448,11 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     setSaving(true)
     setSaveError(null)
     try {
-      await updateTargetMaxes({ squat_kg: squat, bench_kg: bench, deadlift_kg: deadlift })
+      await updateTargetMaxes({
+        squat_kg: fromDisplayWeight(squat, unit),
+        bench_kg: fromDisplayWeight(bench, unit),
+        deadlift_kg: fromDisplayWeight(deadlift, unit),
+      })
       setEditingMaxes(false)
       setReloadKey((key) => key + 1)
     } catch {
@@ -409,25 +460,25 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     } finally {
       setSaving(false)
     }
-  }, [maxDrafts])
+  }, [maxDrafts, unit])
 
   const startEditingWeight = useCallback(() => {
     if (!program) return
-    setWeightDraft(latestWeight > 0 ? String(latestWeight) : '')
+    setWeightDraft(latestWeight > 0 ? String(toDisplayWeight(latestWeight, unit)) : '')
     setSaveError(null)
     setEditingWeight(true)
-  }, [program, latestWeight])
+  }, [program, latestWeight, unit])
 
   const saveWeight = useCallback(async () => {
-    const weightKg = parseWeightDraft(weightDraft)
-    if (weightKg === null || weightKg <= 0) {
+    const weight = parseWeightDraft(weightDraft)
+    if (weight === null || weight <= 0) {
       setSaveError(t('dashboard.invalidValue'))
       return
     }
     setSaving(true)
     setSaveError(null)
     try {
-      await updateBodyWeight(weightKg)
+      await updateBodyWeight(fromDisplayWeight(weight, unit))
       setEditingWeight(false)
       setReloadKey((key) => key + 1)
     } catch {
@@ -435,7 +486,7 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
     } finally {
       setSaving(false)
     }
-  }, [weightDraft])
+  }, [weightDraft, unit])
 
   const startEditingMeasurements = useCallback(() => {
     if (!program) return
@@ -549,8 +600,13 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
 
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <Stack.Screen options={{ headerTransparent: true, headerLargeTitleEnabled: true, headerShadowVisible: false, headerLargeTitleShadowVisible: false }} />
       <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          accessibilityLabel={t('settings.unit')}
+          onPress={toggleWeightUnit}
+        >
+          {unit.toUpperCase()}
+        </Stack.Toolbar.Button>
         <Stack.Toolbar.Menu
           icon={Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'square.and.arrow.up'}
           accessibilityLabel={t('dashboard.exportsMenu')}
@@ -599,6 +655,28 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
         }
       >
         <ReadOnlyBanner />
+        <View style={styles.unitRow}>
+          <Pressable
+            accessibilityRole="button"
+            testID="dashboard-unit-toggle"
+            onPress={toggleWeightUnit}
+            style={({ pressed }) => [
+              styles.unitPill,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.borderSubtle,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
+              {t('settings.unit')}:
+            </Text>
+            <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '800' }}>
+              {unit.toUpperCase()}
+            </Text>
+          </Pressable>
+        </View>
         {exportError ? (
           <Text style={[styles.body, { color: colors.destructive }]} testID="dashboard-export-error">
             {exportError}
@@ -623,6 +701,7 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
         />
 
         <BigThreeCards
+          actuals={maxes}
           e1rms={e1rms}
           targets={{
             squat: program.meta.target_squat_kg,
@@ -631,6 +710,17 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           }}
           onEdit={startEditingMaxes}
           editable={!readOnly}
+        />
+
+        <UpcomingCompetitionsSection
+          competitions={upcomingCompetitions}
+          daysUntilDate={(dateStr) => daysUntil(dateStr, todayStr)}
+          onOpenAll={() => router.push('/designer/competitions')}
+        />
+
+        <PercentileRankingsSection
+          result={rankingPercentile}
+          onOpenRankings={() => router.push('/rankings')}
         />
 
         <KpiStrip
@@ -784,5 +874,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  unitRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  unitPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    minHeight: 34,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
 })

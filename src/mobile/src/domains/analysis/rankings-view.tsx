@@ -7,10 +7,10 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { router } from 'expo-router'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
+import { computeBlockMaxes, activeBlockId } from '@/domains/dashboard/model'
 import { DASH, formatNumber } from './format'
 import { analyzeStats, fetchProgram, fetchRankingPercentile, fetchStatCategories } from './api'
 import { Badge, Card, CardTitle, Chip, LinkButton, Muted, Row } from './ui'
@@ -330,7 +330,17 @@ export function RankingsView() {
     void (async () => {
       try {
         const program = await fetchProgram()
-        if (active && program.meta?.sex === 'female') setSexCode('F')
+        if (!active) return
+        if (program.meta?.sex === 'female') setSexCode('F')
+        const blockId = activeBlockId(program.meta?.blocks, program.meta?.current_block_id)
+        const maxes = computeBlockMaxes(program.sessions ?? [], blockId)
+        const round1 = (value: number) => String(Math.round(value * 10) / 10)
+        setInputs((prev) => ({
+          squat: prev.squat || (maxes.squat > 0 ? round1(maxes.squat) : ''),
+          bench: prev.bench || (maxes.bench > 0 ? round1(maxes.bench) : ''),
+          deadlift: prev.deadlift || (maxes.deadlift > 0 ? round1(maxes.deadlift) : ''),
+          bodyweight: prev.bodyweight || (program.meta?.current_body_weight_kg > 0 ? round1(program.meta.current_body_weight_kg) : ''),
+        }))
       } catch {
         if (active) setSexCode('M')
       }
@@ -344,14 +354,6 @@ export function RankingsView() {
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
       contentContainerStyle={styles.content}
     >
-      <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{t('rankings.title')}</Text>
-        <LinkButton
-          label={t('analysis.backToAnalysis')}
-          testID="rankings-back-link"
-          onPress={() => router.back()}
-        />
-      </View>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('rankings.subtitle')}</Text>
 
       {categoriesState?.loading ? (
@@ -560,8 +562,8 @@ export function RankingsView() {
         </Card>
       ) : null}
 
-        <BottomSheet index={sheetOpen ? 0 : -1} snapPoints={['85%']} onClose={() => setSheetOpen(false)}>
-          <View style={styles.sheet} testID="rankings-filter-sheet">
+        <BottomSheet index={sheetOpen ? 0 : -1} snapPoints={['85%']} onClose={() => setSheetOpen(false)} backgroundStyle={{ backgroundColor: colors.bgSurface }}>
+          <View style={[styles.sheet, { backgroundColor: colors.bgSurface }]} testID="rankings-filter-sheet">
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('rankings.filters')}</Text>
               <LinkButton

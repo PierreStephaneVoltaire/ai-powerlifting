@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import { discoveryUrl, refreshOidcToken, type OidcTokenResult } from './oidc'
 
@@ -15,6 +16,13 @@ export function setAccessToken(token: string | null): void {
 }
 
 export async function storeRefreshToken(token: string | null): Promise<void> {
+  if (Platform.OS === 'web') {
+    const storage = globalThis.localStorage
+    if (!storage) return
+    if (token === null) storage.removeItem(REFRESH_TOKEN_KEY)
+    else storage.setItem(REFRESH_TOKEN_KEY, token)
+    return
+  }
   if (token === null) {
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY)
     return
@@ -23,6 +31,13 @@ export async function storeRefreshToken(token: string | null): Promise<void> {
 }
 
 export async function loadRefreshToken(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    try {
+      return globalThis.localStorage?.getItem(REFRESH_TOKEN_KEY) ?? null
+    } catch {
+      return null
+    }
+  }
   try {
     return await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)
   } catch {

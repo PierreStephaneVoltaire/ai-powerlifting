@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
+import { useWeightUnit } from '@/domains/settings'
 
 export interface MaxesEditSheetProps {
   open: boolean
@@ -21,13 +22,14 @@ const LIFT_LABELS = {
 
 export function MaxesEditSheet({ open, onDismiss, drafts, onChange, onSave, saving, error }: MaxesEditSheetProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   return (
-      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} testID="dashboard-maxes-sheet">
-        <View style={[styles.sheetColumn, { gap: 14 }]}>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} backgroundStyle={{ backgroundColor: colors.bgSurface }} testID="dashboard-maxes-sheet">
+        <View style={[styles.sheetColumn, { gap: 14, backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('dashboard.targets')}</Text>
           {(['squat', 'bench', 'deadlift'] as const).map((lift) => (
             <View key={lift} style={{ gap: 6 }}>
-              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t(LIFT_LABELS[lift])}</Text>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{`${t(LIFT_LABELS[lift])} (${unit})`}</Text>
               <TextInput
                 accessibilityLabel={t(LIFT_LABELS[lift])}
                 testID={`dashboard-input-target-${lift}`}
@@ -35,7 +37,7 @@ export function MaxesEditSheet({ open, onDismiss, drafts, onChange, onSave, savi
                 onChangeText={(value) => onChange(lift, value)}
                 keyboardType="decimal-pad"
                 style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-                placeholder="kg"
+                placeholder={unit}
                 placeholderTextColor={colors.textMuted}
               />
             </View>
@@ -66,10 +68,11 @@ export interface WeightEditSheetProps {
 
 export function WeightEditSheet({ open, onDismiss, draft, onChange, onSave, saving, error }: WeightEditSheetProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   return (
-      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} testID="dashboard-weight-sheet">
-        <View style={[styles.sheetColumn, { gap: 14 }]}>
-          <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('dashboard.bodyweight')}</Text>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} backgroundStyle={{ backgroundColor: colors.bgSurface }} testID="dashboard-weight-sheet">
+        <View style={[styles.sheetColumn, { gap: 14, backgroundColor: colors.bgSurface }]}>
+          <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{`${t('dashboard.bodyweight')} (${unit})`}</Text>
           <TextInput
             accessibilityLabel={t('dashboard.bodyweight')}
             testID="dashboard-input-body-weight"
@@ -77,7 +80,7 @@ export function WeightEditSheet({ open, onDismiss, draft, onChange, onSave, savi
             onChangeText={onChange}
             keyboardType="decimal-pad"
             style={[styles.inputLarge, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-            placeholder="kg"
+            placeholder={unit}
             placeholderTextColor={colors.textMuted}
           />
           {error ? <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text> : null}
@@ -148,8 +151,8 @@ export function MeasurementsEditSheet({
 }: MeasurementsEditSheetProps) {
   const colors = useThemeColors()
   return (
-      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} testID="dashboard-measurements-sheet">
-        <View style={[styles.sheetColumn, { gap: 14 }]}>
+      <BottomSheet index={open ? 0 : -1} snapPoints={['70%']} onClose={onDismiss} backgroundStyle={{ backgroundColor: colors.bgSurface }} testID="dashboard-measurements-sheet">
+        <View style={[styles.sheetColumn, { gap: 14, backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('dashboard.anthropometrics')}</Text>
           <View style={{ gap: 6 }}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('dashboard.height')}</Text>

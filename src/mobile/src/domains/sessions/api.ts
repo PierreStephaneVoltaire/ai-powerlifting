@@ -205,6 +205,20 @@ export async function fetchExercisePRs(
   return result.records ?? []
 }
 
+export function sessionDateIndex(
+  sessions: Pick<Session, 'id' | 'date'>[],
+  target: Pick<Session, 'id' | 'date'>,
+): number {
+  const dated = sessions.filter((session) => session.date === target.date)
+  if (dated.length === 0) return 0
+  if (target.id) {
+    const byId = dated.findIndex((session) => session.id === target.id)
+    if (byId >= 0) return byId
+  }
+  const byRef = dated.indexOf(target)
+  return byRef >= 0 ? byRef : 0
+}
+
 export function sessionIndexForRoute(
   sessions: Pick<Session, 'id' | 'date'>[],
   date: string,
@@ -212,12 +226,14 @@ export function sessionIndexForRoute(
   id?: string | null,
 ): number {
   if (id) return sessions.findIndex((session) => session.id === id)
+  const matches = sessions.flatMap((session, position) => (session.date === date ? [position] : []))
   if (index !== undefined) {
     if (!/^\d+$/.test(index)) return -1
     const parsed = Number(index)
-    return sessions[parsed]?.date === date ? parsed : -1
+    if (sessions[parsed]?.date === date) return parsed
+    if (parsed >= 0 && parsed < matches.length) return matches[parsed]
+    return -1
   }
-  const matches = sessions.flatMap((session, position) => (session.date === date ? [position] : []))
   return matches.length === 1 ? matches[0] : -1
 }
 
