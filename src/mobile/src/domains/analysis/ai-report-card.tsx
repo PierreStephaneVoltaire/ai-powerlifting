@@ -1,6 +1,8 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useThemeColors } from '@/theme/colors'
 import { t } from '@/i18n/strings'
+import { AppIcon } from '@/ui/app-icon'
 import { Badge, Card, CardTitle, LinkButton, Muted } from './ui'
 import type { CorrelationReport, ProgramEvaluationReport } from './types'
 

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useWeightUnit } from '@/domains/settings'
 import { t, type StringKey } from '@/i18n/strings'
@@ -27,7 +28,10 @@ function readinessZoneLabelKey(zone: string): StringKey {
 
 export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
   const colors = useThemeColors()
+  const [expanded, setExpanded] = useState(false)
   if (alerts.length === 0) return null
+  const visible = expanded ? alerts : alerts.slice(0, 2)
+  const remaining = alerts.length - visible.length
   return (
     <Card testID="analysis-alerts">
       <View style={styles.rowBetween}>
@@ -55,6 +59,17 @@ export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
           </View>
         )
       })}
+      {alerts.length > 2 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExpanded((value) => !value)}
+          style={{ paddingTop: 4 }}
+        >
+          <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>
+            {expanded ? t('common.close') : `+${remaining}`}
+          </Text>
+        </Pressable>
+      ) : null}
     </Card>
   )
 }
@@ -448,6 +463,8 @@ export function BanisterCard({ data }: { data: WeeklyAnalysis }) {
 }
 
 export function FlagsCard({ flags }: { flags: string[] }) {
+  const colors = useThemeColors()
+  const [open, setOpen] = useState(false)
   if (flags.length === 0) return null
   return (
     <Card testID="analysis-flags">
