@@ -46,7 +46,8 @@
           "photosPermission": "NoLift uses your photo library to upload training videos.",
           "cameraPermission": "NoLift uses your camera to record training videos."
         }
-      ]
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -10,6 +10,7 @@ import { runExport } from '@/domains/exports'
 import type { ExportFormat } from '@/domains/exports'
 import { fromDisplayWeight, toDisplayWeight } from '@/lib/units'
 import { useWeightUnit } from '@/domains/settings'
+import { calculateIpfGl } from '@/lib/ipf-gl'
 import {
   fetchAnalysisManifest,
   fetchAnalysisSection,
@@ -55,6 +56,7 @@ import {
   BodyweightSection,
   GoalsSection,
   LiftBreakdownSection,
+  LiftProfilesSection,
   MuscleWorkloadSection,
   MeasurementsSection,
   PercentileRankingsSection,
@@ -70,13 +72,6 @@ const DASHBOARD_ANALYSIS_SECTIONS = ['overview', 'fatigue_readiness', 'workload'
 const MAX_VISIBLE_EXERCISES = 3
 const POLL_DELAY_MS = 2000
 const MAX_POLL_ATTEMPTS = 3
-
-const IPF_GL_COEFFICIENTS = {
-  classic_powerlifting: {
-    male: { a: 1199.72839, b: 1025.18162, c: 0.00921 },
-    female: { a: 610.32796, b: 1045.59282, c: 0.03048 },
-  },
-} as const
 
 const DOTS_COEFFICIENTS = {
   male: { a: -307.75076, b: 24.0900756, c: -0.1918759221, d: 0.0007391293, e: -1.093e-06 },
@@ -173,14 +168,6 @@ function calculateDots(totalKg: number, bodyweightKg: number, sex: 'male' | 'fem
   const denominator = c.a + c.b * bodyweightKg + c.c * bodyweightKg ** 2 + c.d * bodyweightKg ** 3 + c.e * bodyweightKg ** 4
   if (Math.abs(denominator) < 1e-12) return null
   return Number(((500 * totalKg) / denominator).toFixed(2))
-}
-
-function calculateIpfGl(resultKg: number, bodyweightKg: number, sex: 'male' | 'female'): number | null {
-  if (!Number.isFinite(resultKg) || resultKg <= 0 || !Number.isFinite(bodyweightKg) || bodyweightKg <= 0) return null
-  const coeff = IPF_GL_COEFFICIENTS.classic_powerlifting[sex]
-  const denominator = coeff.a - coeff.b * Math.exp(-coeff.c * bodyweightKg)
-  if (Math.abs(denominator) < 1e-12) return null
-  return Number(((resultKg * 100) / denominator).toFixed(2))
 }
 
 const EXPORT_FORMATS: { format: ExportFormat; labelKey: StringKey }[] = [
@@ -689,6 +676,17 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           </View>
         ) : null}
 
+        {profile ? (
+          <ProfileSection
+            displayName={profile.display_name}
+            federation={profile.federation ?? program.meta.federation}
+            weightClassKg={program.meta.weight_class_kg}
+            practicingFor={profile.practicing_for ?? null}
+            bio={profile.bio ?? null}
+            onPress={() => router.push('/profile')}
+          />
+        ) : null}
+
         <ActiveHero
           blockName={blockLabel(program.meta.blocks, blockId) ?? blockId}
           phaseName={phaseName}
@@ -700,6 +698,12 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           onStart={openNextWorkout}
         />
 
+        <UpcomingCompetitionsSection
+          competitions={upcomingCompetitions}
+          daysUntilDate={(dateStr) => daysUntil(dateStr, todayStr)}
+          onOpenAll={() => router.push('/designer/competitions')}
+        />
+
         <BigThreeCards
           actuals={maxes}
           e1rms={e1rms}
@@ -709,37 +713,6 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
             deadlift: program.meta.target_dl_kg,
           }}
           onEdit={startEditingMaxes}
-          editable={!readOnly}
-        />
-
-        <UpcomingCompetitionsSection
-          competitions={upcomingCompetitions}
-          daysUntilDate={(dateStr) => daysUntil(dateStr, todayStr)}
-          onOpenAll={() => router.push('/designer/competitions')}
-        />
-
-        <PercentileRankingsSection
-          result={rankingPercentile}
-          onOpenRankings={() => router.push('/rankings')}
-        />
-
-        <KpiStrip
-          fatigueIndex={typeof analysisPayload?.fatigue_index === 'number' ? analysisPayload.fatigue_index : null}
-          readinessLabel={t(fatigueStateLabel(typeof analysisPayload?.fatigue_index === 'number' ? analysisPayload.fatigue_index : null))}
-          bodyweightKg={latestWeight > 0 ? latestWeight : null}
-          trendDeltaKg={weightTrend.deltaKg}
-          trendDirection={weightTrend.direction}
-          dots={dots}
-          ipfGl={ipfGl}
-        />
-
-        <GoalsSection goals={goals} />
-
-        <BodyweightSection
-          latestWeightKg={latestWeight}
-          weightClassKg={program.meta.weight_class_kg}
-          entries={weightLog}
-          onEdit={startEditingWeight}
           editable={!readOnly}
         />
 
@@ -755,20 +728,35 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           rpeSaving={rpeSaving}
         />
 
-        {profile ? (
-          <ProfileSection
-            displayName={profile.display_name}
-            federation={profile.federation ?? program.meta.federation}
-            weightClassKg={program.meta.weight_class_kg}
-            practicingFor={profile.practicing_for ?? null}
-            bio={profile.bio ?? null}
-          />
-        ) : null}
+        <PercentileRankingsSection
+          result={rankingPercentile}
+          onOpenRankings={() => router.push('/rankings')}
+        />
+
+        <BodyweightSection
+          latestWeightKg={latestWeight}
+          weightClassKg={program.meta.weight_class_kg}
+          entries={weightLog}
+          onEdit={startEditingWeight}
+          editable={!readOnly}
+        />
+
+        <GoalsSection goals={goals} />
 
         <WellnessSection
           overallAverage={wellness.overallAverage}
           metricAverages={wellness.metricAverages}
           metricLabelKeys={Object.fromEntries(WELLNESS_METRICS.map(({ key, labelKey }) => [key, labelKey])) as Record<string, StringKey>}
+        />
+
+        <KpiStrip
+          fatigueIndex={typeof analysisPayload?.fatigue_index === 'number' ? analysisPayload.fatigue_index : null}
+          readinessLabel={t(fatigueStateLabel(typeof analysisPayload?.fatigue_index === 'number' ? analysisPayload.fatigue_index : null))}
+          bodyweightKg={latestWeight > 0 ? latestWeight : null}
+          trendDeltaKg={weightTrend.deltaKg}
+          trendDirection={weightTrend.direction}
+          dots={dots}
+          ipfGl={ipfGl}
         />
 
         <LiftBreakdownSection
@@ -777,13 +765,19 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
           fallbackMaxes={maxes}
         />
 
-        <MuscleWorkloadSection entries={muscleWorkload} analysisWeeks={analysisPayload?.muscle_volume?.weeks ?? 1} />
-
         <PhasesSection
           phases={blockPhases}
           currentWeek={currentWeek}
           phaseStateFor={(phase) => phaseState(phase, currentWeek)}
+          onEdit={!readOnly ? () => router.push('/designer/phases') : undefined}
         />
+
+        <LiftProfilesSection
+          profiles={program.lift_profiles ?? []}
+          onOpenLift={(lift) => router.push(`/lift-profiles/${lift}`)}
+        />
+
+        <MuscleWorkloadSection entries={muscleWorkload} analysisWeeks={analysisPayload?.muscle_volume?.weeks ?? 1} />
 
         {saveError ? (
           <Text style={[styles.body, { color: colors.destructive }]} testID="dashboard-save-error">

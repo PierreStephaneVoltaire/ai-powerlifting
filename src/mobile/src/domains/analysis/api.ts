@@ -105,7 +105,7 @@ interface GenerationRecord {
 
 const GENERATION_TERMINAL_FAILURES = new Set(['failed', 'cancelled', 'uncertain'])
 
-async function resolveReport<T>(value: T, cacheOnly: boolean, signal?: AbortSignal): Promise<T> {
+export async function resolveReport<T>(value: T, cacheOnly: boolean, signal?: AbortSignal): Promise<T> {
   const reference = value as T & GenerationReference
   if (!reference?.generation_id || reference.cache_miss || cacheOnly) return value
   for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -205,6 +205,12 @@ export async function fetchProgramEvaluation(
   })
   const data = await nativeFetch<unknown>(`/analytics/program-evaluation?${params.toString()}`, { signal })
   return normalizeProgramEvaluation(await resolveReport(data, cacheOnly, signal))
+}
+
+export async function fetchBlockProgramEvaluation(blockKey: string, refresh = false, cacheOnly = false): Promise<ProgramEvaluationReport> {
+  const params = new URLSearchParams({ refresh: String(refresh), cacheOnly: String(cacheOnly) })
+  const data = await nativeFetch<unknown>(`/analytics/blocks/${encodeURIComponent(blockKey)}/program-evaluation?${params.toString()}`)
+  return normalizeProgramEvaluation(await resolveReport(data, cacheOnly))
 }
 
 export async function fetchMaxesCurrent(signal?: AbortSignal): Promise<MaxesCurrentResponse> {

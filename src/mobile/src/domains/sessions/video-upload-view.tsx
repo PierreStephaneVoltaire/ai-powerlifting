@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { launchCameraAsync, launchImageLibraryAsync, MediaTypeOptions, requestCameraPermissionsAsync, requestMediaLibraryPermissionsAsync } from 'expo-image-picker'
 import { File } from 'expo-file-system'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { isValidVideoType, MAX_VIDEO_BYTES, uploadVideo } from './media-api'
@@ -89,40 +89,31 @@ export function VideoUploadView({ sessionDate, sessionId, disabled = false, onUp
     }
   }, [busy, sessionDate, sessionId, onUploaded])
 
+  const chooseSource = () => {
+    Alert.alert(t('sessions.videoUpload'), undefined, [
+      { text: t('sessions.videoUpload'), onPress: () => { void pickAndUpload('library') } },
+      { text: t('sessions.videoRecord'), onPress: () => { void pickAndUpload('camera') } },
+      { text: t('common.cancel'), style: 'cancel' },
+    ])
+  }
+
   return (
     <View style={styles.container}>
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          testID="session-video-upload"
-          disabled={busy || disabled}
-          onPress={() => { void pickAndUpload('library') }}
-          style={({ pressed }) => [
-            styles.pickButton,
-            {
-              backgroundColor: colors.accent,
-              opacity: busy || disabled ? 0.5 : pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          <Text style={{ color: colors.onAccent, fontSize: 14, fontWeight: '700' }}>{t('sessions.videoUpload')}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          testID="session-video-record"
-          disabled={busy || disabled}
-          onPress={() => { void pickAndUpload('camera') }}
-          style={({ pressed }) => [
-            styles.pickButton,
-            {
-              backgroundColor: colors.bgElevated,
-              opacity: busy || disabled ? 0.5 : pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>{t('sessions.videoRecord')}</Text>
-        </Pressable>
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        testID="session-video-upload"
+        disabled={busy || disabled}
+        onPress={chooseSource}
+        style={({ pressed }) => [
+          styles.pickButton,
+          {
+            backgroundColor: colors.accent,
+            opacity: busy || disabled ? 0.5 : pressed ? 0.85 : 1,
+          },
+        ]}
+      >
+        <Text style={{ color: colors.onAccent, fontSize: 14, fontWeight: '700' }}>{t('sessions.videoUpload')}</Text>
+      </Pressable>
       {busy && progress !== null ? (
         <View style={[styles.progressCard, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
           <View style={styles.progressRow}>
@@ -152,7 +143,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   pickButton: {
-    flex: 1,
     minHeight: 44,
     borderRadius: 12,
     justifyContent: 'center',

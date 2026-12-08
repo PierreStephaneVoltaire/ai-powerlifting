@@ -190,3 +190,7 @@ export function buildAnalysisWindow(
     currentWeek,
   }
 }
+
+export function trainingWeekStartForDate(date: string, programStart: string | undefined, weekStartDay: WeekStartDay): string {
+  return programWeekStartDate(programStart, trainingWeekForDate(date, programStart, weekStartDay), weekStartDay)
+}

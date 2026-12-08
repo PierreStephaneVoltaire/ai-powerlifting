@@ -1,8 +1,11 @@
 import { Stack } from 'expo-router'
 import { t, type StringKey } from '@/i18n/strings'
 import { useStackScreenOptions } from '@/theme/navigation'
+import { MainMenuButton } from '@/ui/main-menu'
 
 export const unstable_settings = { anchor: 'analysis' }
+
+const ROOT = 'analysis'
 
 const TITLES: Record<string, StringKey> = {
   analysis: 'nav.analysis',
@@ -16,7 +19,7 @@ export default function AnalysisLayout() {
   return (
     <Stack screenOptions={screenOptions}>
       {Object.entries(TITLES).map(([name, key]) => (
-        <Stack.Screen key={name} name={name} options={{ title: t(key) }} />
+        <Stack.Screen key={name} name={name} options={{ title: t(key), ...(name === ROOT ? { headerRight: () => <MainMenuButton /> } : {}) }} />
       ))}
     </Stack>
   )

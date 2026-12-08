@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -10,7 +9,7 @@ import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import { formatSignedRate, formatWeight, type BigThreeLift } from './model'
 import { formatWeightWithUnit, toDisplayWeight } from '@/lib/units'
 import { useWeightUnit } from '@/domains/settings'
-import type { AthleteGoal, MuscleGroup, Phase, UserCompetition } from '@powerlifting/types'
+import type { AthleteGoal, LiftProfile, MuscleGroup, Phase, UserCompetition } from '@powerlifting/types'
 import type { RankingPercentileResult, WeeklyAnalysisPayload } from './api'
 
 export interface SectionHeaderProps {
@@ -454,25 +453,23 @@ export interface PhasesSectionProps {
   phases: Phase[]
   currentWeek: number
   phaseStateFor: (phase: Phase) => 'completed' | 'current' | 'upcoming'
+  onEdit?: () => void
 }
 
-export function PhasesSection({ phases, currentWeek, phaseStateFor }: PhasesSectionProps) {
+export function PhasesSection({ phases, currentWeek, phaseStateFor, onEdit }: PhasesSectionProps) {
   const colors = useThemeColors()
-  const [open, setOpen] = useState(false)
   if (phases.length === 0) {
     return (
       <SurfaceCard testID="dashboard-phases">
-        <SectionHeader title={t('dashboard.phases')} meta={`${t('dashboard.week')} ${currentWeek}`} />
+        <SectionHeader title={t('dashboard.phases')} onEdit={onEdit} meta={`${t('dashboard.week')} ${currentWeek}`} />
         <Text style={[styles.body, { color: colors.textSecondary }]}>{t('dashboard.noPhases')}</Text>
       </SurfaceCard>
     )
   }
-  const visible = open ? phases : phases.filter((phase) => phaseStateFor(phase) === 'current')
-  const shown = visible.length > 0 ? visible : phases.slice(0, 1)
   return (
     <SurfaceCard testID="dashboard-phases">
-      <SectionHeader title={t('dashboard.phases')} meta={`${t('dashboard.week')} ${currentWeek}`} />
-      {shown.map((phase) => {
+      <SectionHeader title={t('dashboard.phases')} onEdit={onEdit} meta={`${t('dashboard.week')} ${currentWeek}`} />
+      {phases.map((phase) => {
         const state = phaseStateFor(phase)
         return (
           <View key={`${phase.name}-${phase.start_week}`} testID={`dashboard-phase-${state}`} style={styles.phaseRow}>
@@ -492,16 +489,73 @@ export function PhasesSection({ phases, currentWeek, phaseStateFor }: PhasesSect
           </View>
         )
       })}
-      <Pressable
-        accessibilityRole="button"
-        testID="dashboard-phases-toggle"
-        onPress={() => setOpen((previous) => !previous)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-      >
-        <Text style={[styles.meta, { color: colors.accent, fontWeight: '700' }]}>
-          {open ? t('common.close') : t('common.showMore')}
-        </Text>
-      </Pressable>
+    </SurfaceCard>
+  )
+}
+
+export interface LiftProfilesSectionProps {
+  profiles: LiftProfile[]
+  onOpenLift: (lift: 'squat' | 'bench' | 'deadlift') => void
+}
+
+const LIFT_PROFILE_ORDER: ('squat' | 'bench' | 'deadlift')[] = ['squat', 'bench', 'deadlift']
+
+const LIFT_PROFILE_LABEL_KEYS = {
+  squat: 'dashboard.lift.squat' as const as StringKey,
+  bench: 'dashboard.lift.bench' as const as StringKey,
+  deadlift: 'dashboard.lift.deadlift' as const as StringKey,
+}
+
+export function LiftProfilesSection({ profiles, onOpenLift }: LiftProfilesSectionProps) {
+  const colors = useThemeColors()
+  const byLift = new Map<string, LiftProfile>()
+  for (const profile of profiles) byLift.set(profile.lift, profile)
+  return (
+    <SurfaceCard testID="dashboard-lift-profiles">
+      <SectionHeader title={t('liftProfiles.heading')} />
+      {LIFT_PROFILE_ORDER.map((lift) => {
+        const profile = byLift.get(lift)
+        const optionEntries = Object.entries(profile?.options ?? {}).filter(([, value]) => Boolean(value))
+        const liftColor = lift === 'squat' ? colors.liftSquat : lift === 'bench' ? colors.liftBench : colors.liftDeadlift
+        return (
+          <Pressable
+            key={lift}
+            accessibilityRole="button"
+            testID={`dashboard-lift-profile-${lift}`}
+            onPress={() => onOpenLift(lift)}
+            style={({ pressed }) => [
+              styles.liftProfileRow,
+              {
+                backgroundColor: colors.bgElevated,
+                borderColor: colors.borderSubtle,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <View style={{ flex: 1, gap: 4 }}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.subLabel, { color: liftColor }]}>{t(LIFT_PROFILE_LABEL_KEYS[lift])}</Text>
+                {profile?.volume_tolerance ? (
+                  <Text style={[styles.meta, { color: colors.textMuted }]}>{`${profile.volume_tolerance} volume`}</Text>
+                ) : null}
+              </View>
+              {optionEntries.length > 0 ? (
+                <Text style={[styles.meta, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {optionEntries.map(([key, value]) => `${key.replace(/_/g, ' ')}: ${String(value).replace(/_/g, ' ')}`).join(' · ')}
+                </Text>
+              ) : (
+                <Text style={[styles.meta, { color: colors.textMuted }]}>{t('common.edit')}</Text>
+              )}
+              {profile?.notes ? (
+                <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+                  {profile.notes}
+                </Text>
+              ) : null}
+            </View>
+            <AppIcon ios="chevron.right" android="chevron_right" size={16} color={colors.textMuted} />
+          </Pressable>
+        )
+      })}
     </SurfaceCard>
   )
 }
@@ -512,25 +566,37 @@ export interface ProfileSectionProps {
   weightClassKg: number
   practicingFor: string | null
   bio: string | null
+  onPress?: () => void
 }
 
-export function ProfileSection({ displayName, federation, weightClassKg, practicingFor, bio }: ProfileSectionProps) {
+export function ProfileSection({ displayName, federation, weightClassKg, practicingFor, bio, onPress }: ProfileSectionProps) {
   const colors = useThemeColors()
-  return (
+  const content = (
     <SurfaceCard testID="dashboard-profile">
       <SectionHeader title={t('dashboard.profile')} />
-      <Text style={[styles.strong, { color: colors.textPrimary }]} numberOfLines={1}>
-        {displayName}
-      </Text>
-      <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>
-        {`${federation}${weightClassKg > 0 ? ` · ${weightClassKg} kg` : ''}${practicingFor ? ` · ${practicingFor}` : ''}`}
-      </Text>
+      <View style={styles.rowBetween}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.strong, { color: colors.textPrimary }]} numberOfLines={1}>
+            {displayName}
+          </Text>
+          <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>
+            {`${federation}${weightClassKg > 0 ? ` · ${weightClassKg} kg` : ''}${practicingFor ? ` · ${practicingFor}` : ''}`}
+          </Text>
+        </View>
+        {onPress ? <AppIcon ios="chevron.right" android="chevron_right" size={16} color={colors.textMuted} /> : null}
+      </View>
       {bio ? (
         <Text style={[styles.body, { color: colors.textSecondary }]} numberOfLines={2}>
           {bio}
         </Text>
       ) : null}
     </SurfaceCard>
+  )
+  if (!onPress) return content
+  return (
+    <Pressable accessibilityRole="button" testID="dashboard-profile-link" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
+      {content}
+    </Pressable>
   )
 }
 
@@ -667,5 +733,13 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
+  },
+  liftProfileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
   },
 })

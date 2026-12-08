@@ -1,8 +1,11 @@
 import { Stack } from 'expo-router'
 import { t, type StringKey } from '@/i18n/strings'
 import { useStackScreenOptions } from '@/theme/navigation'
+import { MainMenuButton } from '@/ui/main-menu'
 
 export const unstable_settings = { anchor: 'sessions' }
+
+const ROOT = 'sessions'
 
 const TITLES: Record<string, StringKey> = {
   sessions: 'nav.sessions',
@@ -19,7 +22,7 @@ export default function SessionsLayout() {
   return (
     <Stack screenOptions={screenOptions}>
       {Object.entries(TITLES).map(([name, key]) => (
-        <Stack.Screen key={name} name={name} options={{ title: t(key) }} />
+        <Stack.Screen key={name} name={name} options={{ title: t(key), ...(name === ROOT ? { headerRight: () => <MainMenuButton /> } : {}) }} />
       ))}
     </Stack>
   )

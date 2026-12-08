@@ -16,6 +16,7 @@ import {
   type AssistantJob,
   type AssistantProposal,
   type AssistantScope,
+  type AssistantContext,
 } from './api'
 import { AssistantProposalCard } from './proposal-card'
 import { AssistantProgress } from './assistant-progress'
@@ -44,12 +45,13 @@ function formatDate(value: string): string {
 export interface AssistantViewProps {
   onApplied?: () => void
   testID?: string
+  context?: AssistantContext
 }
 
-export function AssistantView({ onApplied, testID = 'assistant-view' }: AssistantViewProps) {
+export function AssistantView({ onApplied, testID = 'assistant-view', context }: AssistantViewProps) {
   const colors = useThemeColors()
   const { readOnly } = useEntry()
-  const [scope, setScope] = useState<AssistantScope>('general')
+  const [scope, setScope] = useState<AssistantScope>(context?.session_date ? 'session-design' : 'general')
   const [conversation, setConversation] = useState<AssistantConversation | null>(null)
   const [conversations, setConversations] = useState<AssistantConversation[] | null>(null)
   const [turns, setTurns] = useState<AssistantHistoryTurn[]>([])
@@ -197,7 +199,7 @@ export function AssistantView({ onApplied, testID = 'assistant-view' }: Assistan
     setSending(true)
     setHistoryError(null)
     try {
-      const submitted = await submitTurn(scope, text, {})
+      const submitted = await submitTurn(scope, text, context ?? {})
       setMessage('')
       setJob(submitted)
     } catch (error) {
@@ -205,7 +207,7 @@ export function AssistantView({ onApplied, testID = 'assistant-view' }: Assistan
     } finally {
       setSending(false)
     }
-  }, [message, sending, job, scope])
+  }, [message, sending, job, scope, context])
 
   const updateProposal = useCallback((next: AssistantProposal) => {
     setJob(current => (current

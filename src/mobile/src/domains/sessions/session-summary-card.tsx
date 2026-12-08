@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
+import { useWeightUnit } from '@/domains/settings'
 
 export interface SessionSummaryCardProps {
   disabled: boolean
@@ -11,6 +12,8 @@ export interface SessionSummaryCardProps {
 
 export function SessionSummaryCard({ disabled, draftFor, onDraftChange, onNotesHelperPress }: SessionSummaryCardProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
+  const bodyWeightLabel = `${t('publicProfile.bodyweightLabel')} (${unit})`
 
   return (
     <View
@@ -34,7 +37,7 @@ export function SessionSummaryCard({ disabled, draftFor, onDraftChange, onNotesH
           />
         </View>
         <View style={styles.metricField}>
-          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('sessions.bodyWeightKg')}</Text>
+          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{bodyWeightLabel}</Text>
           <TextInput
             value={draftFor('session:body_weight_kg')}
             onChangeText={text => onDraftChange('session:body_weight_kg', text)}
@@ -42,7 +45,7 @@ export function SessionSummaryCard({ disabled, draftFor, onDraftChange, onNotesH
             keyboardType="decimal-pad"
             placeholder="--"
             placeholderTextColor={colors.textMuted}
-            accessibilityLabel={t('sessions.bodyWeightKg')}
+            accessibilityLabel={bodyWeightLabel}
             testID="session-body-weight"
             style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
           />

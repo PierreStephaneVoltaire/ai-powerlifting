@@ -1,5 +1,6 @@
 import type { Exercise, ExerciseSetData, SetStatus } from '@powerlifting/types'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useState } from 'react'
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
 import { formatWeightWithUnit, type WeightUnit } from '@/lib/units'
@@ -7,7 +8,9 @@ import { useWeightUnit } from '@/domains/settings'
 import { useThemeColors, tabularNums, type ThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
+import { DropdownSelect } from '@/ui/dropdown-select'
 import { normalizeFailedSetReasons, normalizeSetData, normalizeSetStatuses } from './api'
+import { draftSetIndexes, hasStraightSets } from './set-data'
 import { failedSetReasonSummary, FAILED_SET_REASON_LABEL_KEYS, SET_STATUS_LABEL_KEYS, SET_STATUS_ORDER, displaySetStatus } from './set-status-model'
 
 export interface SessionExerciseCardProps {
@@ -22,6 +25,25 @@ export interface SessionExerciseCardProps {
   onRequestReasons: (exerciseIndex: number, setIndex: number) => void
   onHistoryPress?: () => void
   onAutoRegulatePress?: () => void
+  onToolkitPress?: () => void
+  onAssistantPress?: () => void
+  onNameChange?: (exerciseIndex: number, name: string) => void
+  exerciseNames?: string[]
+  onSetsChange?: (exerciseIndex: number, sets: number) => void
+  onRepModeChange?: (exerciseIndex: number, mode: RepMode) => void
+  onNotesChange?: (exerciseIndex: number, notes: string) => void
+  onMove?: (exerciseIndex: number, direction: -1 | 1) => void
+  onRemove?: (exerciseIndex: number) => void
+  isFirst?: boolean
+  isLast?: boolean
+}
+
+export type RepMode = 'reps' | 'amrap' | 'minutes' | 'seconds'
+
+function currentRepMode(exercise: Exercise): RepMode {
+  if (exercise.rep_mode === 'amrap') return 'amrap'
+  if (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds') return exercise.rep_unit
+  return 'reps'
 }
 
 type Discipline = 'squat' | 'bench' | 'deadlift'
@@ -78,7 +100,20 @@ export function SessionExerciseCard({
   onRequestReasons,
   onHistoryPress,
   onAutoRegulatePress,
+  onToolkitPress,
+  onAssistantPress,
+  onNameChange,
+  exerciseNames = [],
+  onSetsChange,
+  onRepModeChange,
+  onNotesChange,
+  onMove,
+  onRemove,
+  isFirst = false,
+  isLast = false,
 }: SessionExerciseCardProps) {
+  const [editingName, setEditingName] = useState(false)
+  const [straight, setStraight] = useState(() => hasStraightSets(normalizeSetData(exercise)))
   const colors = useThemeColors()
   const { unit } = useWeightUnit()
   const setData = normalizeSetData(exercise)
@@ -96,9 +131,30 @@ export function SessionExerciseCard({
       <View style={styles.cardHeader}>
         <View style={[styles.disciplineDot, { backgroundColor: disciplineColor }]} />
         <View style={styles.headerText}>
-          <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={2}>
-            {exercise.name}
-          </Text>
+          {onNameChange && !disabled ? (
+            <TextInput
+              value={exercise.name}
+              onChangeText={text => onNameChange(exerciseIndex, text)}
+              onFocus={() => setEditingName(true)}
+              onBlur={() => setEditingName(false)}
+              placeholder={t('sessions.exerciseNamePlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              testID={`exercise-name-${exerciseIndex}`}
+              style={[styles.exerciseName, styles.nameInput, { color: colors.textPrimary }]}
+            />
+          ) : (
+            <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={2}>
+              {exercise.name}
+            </Text>
+          )}
+          {editingName && exercise.name.trim() ? exerciseNames
+            .filter(name => name.toLowerCase().includes(exercise.name.trim().toLowerCase()) && name.toLowerCase() !== exercise.name.trim().toLowerCase())
+            .slice(0, 5)
+            .map(name => (
+              <Pressable key={name} accessibilityRole="button" onPress={() => { onNameChange?.(exerciseIndex, name); setEditingName(false) }}>
+                <Text style={{ color: colors.accent, paddingVertical: 8 }}>{name}</Text>
+              </Pressable>
+            )) : null}
           <Text style={[styles.target, { color: colors.textSecondary }, tabularNums]}>
             {formatTarget(exercise, unit)}
           </Text>
@@ -115,6 +171,16 @@ export function SessionExerciseCard({
             <AppIcon ios="slider.horizontal.3" android="tune" size={17} color={colors.accent} />
           </Pressable>
         ) : null}
+        {onToolkitPress ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('sessions.toolkit')} onPress={onToolkitPress} hitSlop={6} style={styles.historyButton}>
+            <AppIcon ios="wrench.and.screwdriver" android="build" size={17} color={colors.accent} />
+          </Pressable>
+        ) : null}
+        {onAssistantPress ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('more.assistant')} onPress={onAssistantPress} hitSlop={6} style={styles.historyButton}>
+            <AppIcon ios="sparkles" android="auto_awesome" size={17} color={colors.accent} />
+          </Pressable>
+        ) : null}
         {onHistoryPress ? (
           <Pressable
             accessibilityRole="button"
@@ -127,7 +193,101 @@ export function SessionExerciseCard({
             <AppIcon ios="clock.arrow.circlepath" android="history" size={17} color={colors.accent} />
           </Pressable>
         ) : null}
+        {!disabled && onMove ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('sessions.moveUp')}
+            testID={`exercise-move-up-${exerciseIndex}`}
+            disabled={isFirst}
+            onPress={() => onMove(exerciseIndex, -1)}
+            hitSlop={6}
+            style={[styles.historyButton, { opacity: isFirst ? 0.3 : 1 }]}
+          >
+            <AppIcon ios="chevron.up" android="expand_less" size={17} color={colors.textSecondary} />
+          </Pressable>
+        ) : null}
+        {!disabled && onMove ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('sessions.moveDown')}
+            testID={`exercise-move-down-${exerciseIndex}`}
+            disabled={isLast}
+            onPress={() => onMove(exerciseIndex, 1)}
+            hitSlop={6}
+            style={[styles.historyButton, { opacity: isLast ? 0.3 : 1 }]}
+          >
+            <AppIcon ios="chevron.down" android="expand_more" size={17} color={colors.textSecondary} />
+          </Pressable>
+        ) : null}
+        {!disabled && onRemove ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.delete')}
+            testID={`exercise-remove-${exerciseIndex}`}
+            onPress={() => {
+              Alert.alert(t('sessions.removeExerciseTitle'), exercise.name || undefined, [
+                { text: t('common.cancel'), style: 'cancel' },
+                { text: t('common.yesDelete'), style: 'destructive', onPress: () => onRemove(exerciseIndex) },
+              ])
+            }}
+            hitSlop={6}
+            style={styles.historyButton}
+          >
+            <AppIcon ios="trash" android="delete" size={17} color={colors.destructive} />
+          </Pressable>
+        ) : null}
       </View>
+      {!disabled && exercise.sets > 1 ? (
+        <Pressable accessibilityRole="button" onPress={() => setStraight(previous => !previous)} style={{ paddingVertical: 8 }} testID={`exercise-layout-${exerciseIndex}`}>
+          <Text style={{ color: colors.accent }}>{straight ? t('sessions.straightSets') : t('sessions.perSet')}</Text>
+        </Pressable>
+      ) : null}
+
+      {!disabled && (onSetsChange || onRepModeChange) ? (
+        <View style={styles.controlsRow}>
+          {onSetsChange ? (
+            <View style={styles.stepper}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('sessions.removeSet')}
+                testID={`exercise-sets-minus-${exerciseIndex}`}
+                disabled={exercise.sets <= 1}
+                onPress={() => onSetsChange(exerciseIndex, exercise.sets - 1)}
+                style={[styles.stepButton, { backgroundColor: colors.bgElevated, opacity: exercise.sets <= 1 ? 0.4 : 1 }]}
+              >
+                <Text style={[styles.stepText, { color: colors.textPrimary }]}>−</Text>
+              </Pressable>
+              <Text style={[styles.stepValue, { color: colors.textPrimary }, tabularNums]}>
+                {`${exercise.sets} ${t('sessions.setsShort')}`}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('sessions.addSet')}
+                testID={`exercise-sets-plus-${exerciseIndex}`}
+                onPress={() => onSetsChange(exerciseIndex, exercise.sets + 1)}
+                style={[styles.stepButton, { backgroundColor: colors.bgElevated }]}
+              >
+                <Text style={[styles.stepText, { color: colors.textPrimary }]}>+</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {onRepModeChange ? (
+            <View style={styles.modeWrap}>
+              <DropdownSelect<RepMode>
+                value={currentRepMode(exercise)}
+                options={[
+                  { value: 'reps', label: t('sessions.repModeReps') },
+                  { value: 'amrap', label: t('sessions.repModeAmrap') },
+                  { value: 'minutes', label: t('sessions.repModeMinutes') },
+                  { value: 'seconds', label: t('sessions.repModeSeconds') },
+                ]}
+                onChange={mode => onRepModeChange(exerciseIndex, mode)}
+                testID={`exercise-rep-mode-${exerciseIndex}`}
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.gridHeader}>
         <Text style={[styles.gridColumn, styles.gridColumnNarrow, { color: colors.textMuted }]} numberOfLines={1}>
@@ -171,7 +331,7 @@ export function SessionExerciseCard({
               </Text>
               <TextInput
                 value={draftFor(`${exerciseIndex}:${setIndex}:kg`)}
-                onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:kg`, text)}
+                onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:kg`, text)) }}
                 editable={!disabled}
                 keyboardType="decimal-pad"
                 placeholder="--"
@@ -181,7 +341,7 @@ export function SessionExerciseCard({
               />
               <TextInput
                 value={draftFor(`${exerciseIndex}:${setIndex}:reps`)}
-                onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:reps`, text)}
+                onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:reps`, text)) }}
                 editable={!disabled}
                 keyboardType="number-pad"
                 placeholder="--"
@@ -191,7 +351,7 @@ export function SessionExerciseCard({
               />
               <TextInput
                 value={draftFor(`${exerciseIndex}:${setIndex}:rpe`)}
-                onChangeText={text => onDraftChange(`${exerciseIndex}:${setIndex}:rpe`, text)}
+                onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:rpe`, text)) }}
                 editable={!disabled}
                 keyboardType="decimal-pad"
                 placeholder="--"
@@ -240,6 +400,19 @@ export function SessionExerciseCard({
           </View>
         )
       })}
+
+      {onNotesChange ? (
+        <TextInput
+          value={exercise.notes ?? ''}
+          onChangeText={text => onNotesChange(exerciseIndex, text)}
+          editable={!disabled}
+          multiline
+          placeholder={t('sessions.exerciseNotesPlaceholder')}
+          placeholderTextColor={colors.textMuted}
+          testID={`exercise-notes-${exerciseIndex}`}
+          style={[styles.notesInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+        />
+      ) : null}
 
       {statuses.some(status => status === 'failed') ? (
         <View style={styles.failedRow}>
@@ -355,6 +528,48 @@ const styles = StyleSheet.create({
   },
   inputWeight: {
     flex: 1.35,
+  },
+  nameInput: {
+    padding: 0,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stepButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepText: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  stepValue: {
+    minWidth: 52,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  modeWrap: {
+    flex: 1,
+  },
+  notesInput: {
+    minHeight: 40,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    textAlignVertical: 'top',
   },
   failedRow: {
     paddingTop: 2,

@@ -1,8 +1,6 @@
-import { useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useThemeColors } from '@/theme/colors'
 import { t } from '@/i18n/strings'
-import { AppIcon } from '@/ui/app-icon'
 import { Badge, Card, CardTitle, LinkButton, Muted } from './ui'
 import type { CorrelationReport, ProgramEvaluationReport } from './types'
 
@@ -24,66 +22,25 @@ function cleanMarkdown(text: string): string {
     .trim()
 }
 
-function CollapsibleText({ text, color }: { text: string; color: string }) {
-  const colors = useThemeColors()
-  const cleaned = cleanMarkdown(text)
-  const isLong = cleaned.length > 260
-  const [expanded, setExpanded] = useState(false)
-  if (!cleaned) return null
-  return (
-    <View style={{ gap: 4 }}>
-      <Text
-        style={[styles.bodyText, { color }]}
-        numberOfLines={!expanded && isLong ? 4 : undefined}
-      >
-        {cleaned}
-      </Text>
-      {isLong ? (
-        <Pressable accessibilityRole="button" onPress={() => setExpanded((value) => !value)}>
-          <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>
-            {expanded ? t('common.close') : t('common.continue')}
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
-  )
-}
-
 function SectionBlock({
   title,
   count,
-  defaultOpen = true,
   children,
 }: {
   title: string
   count?: number
-  defaultOpen?: boolean
   children: React.ReactNode
 }) {
   const colors = useThemeColors()
-  const [open, setOpen] = useState(defaultOpen)
   return (
     <View style={[styles.subCard, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
-        style={styles.rowBetween}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-          <Text style={[styles.subTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-            {title}
-          </Text>
-          {count !== undefined ? <Badge label={String(count)} tone="muted" /> : null}
-        </View>
-        <AppIcon
-          ios={open ? 'chevron.up' : 'chevron.down'}
-          android={open ? 'expand_less' : 'expand_more'}
-          size={13}
-          color={colors.textMuted}
-        />
-      </Pressable>
-      {open ? <View style={styles.subBody}>{children}</View> : null}
+      <View style={styles.rowBetween}>
+        <Text style={[styles.subTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {count !== undefined ? <Badge label={String(count)} tone="muted" /> : null}
+      </View>
+      <View style={styles.subBody}>{children}</View>
     </View>
   )
 }
@@ -144,11 +101,13 @@ export function AiReportCard({
               ) : (
                 <View style={styles.reportBody}>
                   {evaluation.summary ? (
-                    <CollapsibleText text={evaluation.summary} color={colors.textSecondary} />
+                    <Text style={[styles.bodyText, { color: colors.textSecondary }]}>
+                      {cleanMarkdown(evaluation.summary)}
+                    </Text>
                   ) : null}
 
                   {evaluation.what_is_working.length > 0 ? (
-                    <SectionBlock title="Working" count={evaluation.what_is_working.length} defaultOpen>
+                    <SectionBlock title="Working" count={evaluation.what_is_working.length}>
                       {evaluation.what_is_working.map((item, index) => (
                         <View key={`working-${index}`} style={styles.bulletRow}>
                           <Text style={{ color: colors.statusCompleted, fontWeight: '800' }}>+</Text>
@@ -161,7 +120,7 @@ export function AiReportCard({
                   ) : null}
 
                   {evaluation.what_is_not_working.length > 0 ? (
-                    <SectionBlock title="Needs attention" count={evaluation.what_is_not_working.length} defaultOpen>
+                    <SectionBlock title="Needs attention" count={evaluation.what_is_not_working.length}>
                       {evaluation.what_is_not_working.map((item, index) => (
                         <View key={`blocked-${index}`} style={styles.bulletRow}>
                           <Text style={{ color: colors.statusFailed, fontWeight: '800' }}>−</Text>
@@ -174,7 +133,7 @@ export function AiReportCard({
                   ) : null}
 
                   {evaluation.small_changes.length > 0 ? (
-                    <SectionBlock title="Suggested adjustments" count={evaluation.small_changes.length} defaultOpen={false}>
+                    <SectionBlock title="Suggested adjustments" count={evaluation.small_changes.length}>
                       {evaluation.small_changes.map((item, index) => (
                         <View key={`change-${index}`} style={[styles.finding, { borderTopColor: colors.borderSubtle }]}>
                           <View style={styles.rowBetween}>
@@ -195,8 +154,10 @@ export function AiReportCard({
                   ) : null}
 
                   {evaluation.conclusion ? (
-                    <SectionBlock title="Conclusion" defaultOpen={false}>
-                      <CollapsibleText text={evaluation.conclusion} color={colors.textPrimary} />
+                    <SectionBlock title="Conclusion">
+                      <Text style={[styles.bodyText, { color: colors.textPrimary }]}>
+                        {cleanMarkdown(evaluation.conclusion)}
+                      </Text>
                     </SectionBlock>
                   ) : null}
                 </View>
@@ -221,10 +182,12 @@ export function AiReportCard({
               ) : (
                 <View style={styles.reportBody}>
                   {correlation.summary ? (
-                    <CollapsibleText text={correlation.summary} color={colors.textSecondary} />
+                    <Text style={[styles.bodyText, { color: colors.textSecondary }]}>
+                      {cleanMarkdown(correlation.summary)}
+                    </Text>
                   ) : null}
                   {correlation.findings.length > 0 ? (
-                    <SectionBlock title="Findings" count={correlation.findings.length} defaultOpen={false}>
+                    <SectionBlock title="Findings" count={correlation.findings.length}>
                       {correlation.findings.map((finding, index) => (
                         <View key={index} style={[styles.finding, { borderTopColor: colors.borderSubtle }]}>
                           <Text style={[styles.valueText, { color: colors.textPrimary }]}>

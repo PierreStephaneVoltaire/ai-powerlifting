@@ -1,12 +1,12 @@
 import type { VideoLibraryItem, VideoSort } from '@powerlifting/types'
 import { Image } from 'expo-image'
-import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useMemo, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { getMediaUrl } from '@/api/media'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
+import { VideoPlayerModal } from '@/ui/video-player-modal'
 
 type LiftFilter = 'all' | 'squat' | 'bench' | 'deadlift' | 'other'
 
@@ -94,6 +94,7 @@ export function PublicVideosSection({ videos, athletePk }: PublicVideosSectionPr
   const [filter, setFilter] = useState<LiftFilter>('all')
   const [sort, setSort] = useState<VideoSort>('newest')
   const [visible, setVisible] = useState(PAGE_SIZE)
+  const [player, setPlayer] = useState<{ uri: string; title: string; subtitle: string } | null>(null)
 
   const filtered = useMemo(() => {
     const matched = videos.filter(item => matchesLiftFilter(item, filter))
@@ -109,13 +110,11 @@ export function PublicVideosSection({ videos, athletePk }: PublicVideosSectionPr
       Alert.alert(t('sessions.videoOpenFailed'))
       return
     }
-    try {
-      await WebBrowser.openBrowserAsync(url, {
-        presentationStyle: WebBrowser.WebBrowserPresentationStyle.FULL_SCREEN,
-      })
-    } catch {
-      Alert.alert(t('sessions.videoOpenFailed'))
-    }
+    setPlayer({
+      uri: url,
+      title: item.video.exercise_name || t('publicProfile.liftVideos'),
+      subtitle: [item.session_date, item.day].filter(Boolean).join(' · '),
+    })
   }, [athletePk])
 
   const countLabel =
@@ -316,6 +315,13 @@ export function PublicVideosSection({ videos, athletePk }: PublicVideosSectionPr
           </Text>
         </Pressable>
       ) : null}
+      <VideoPlayerModal
+        visible={player !== null}
+        uri={player?.uri ?? null}
+        title={player?.title}
+        subtitle={player?.subtitle}
+        onClose={() => setPlayer(null)}
+      />
     </View>
   )
 }

@@ -16,6 +16,7 @@ export interface PlateLoadoutViewProps {
   visible: boolean
   onClose: () => void
   initialTargetKg: number | null
+  barbell?: boolean
 }
 
 function plateLabel(plateKg: number, unit: 'kg' | 'lb'): string {
@@ -27,10 +28,10 @@ function defaultBarText(unit: 'kg' | 'lb'): string {
   return unit === 'kg' ? '20' : '45'
 }
 
-export function PlateLoadoutView({ visible, onClose, initialTargetKg }: PlateLoadoutViewProps) {
+export function PlateLoadoutView({ visible, onClose, initialTargetKg, barbell = true }: PlateLoadoutViewProps) {
   const colors = useThemeColors()
   const [targetText, setTargetText] = useState(() => (initialTargetKg != null ? String(initialTargetKg) : ''))
-  const [barText, setBarText] = useState('20')
+  const [barText, setBarText] = useState(barbell ? '20' : '0')
   const [unit, setUnit] = useState<'kg' | 'lb'>('kg')
 
   const switchUnit = (next: 'kg' | 'lb') => {
@@ -38,7 +39,7 @@ export function PlateLoadoutView({ visible, onClose, initialTargetKg }: PlateLoa
     const currentTarget = parseWeightInput(targetText)
     const currentBar = parseWeightInput(barText)
     setUnit(next)
-    setBarText(defaultBarText(next))
+    setBarText(barbell ? defaultBarText(next) : '0')
     if (currentTarget != null && currentTarget > 0) {
       setTargetText(next === 'lb' ? String(kgToLb(currentTarget)) : String(Math.round(lbToKg(currentTarget) * 10) / 10))
     }

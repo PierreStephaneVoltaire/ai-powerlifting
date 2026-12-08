@@ -1,6 +1,4 @@
-import { useState } from 'react'
-import { Collapsible, Column, Host, RNHostView } from '@expo/ui'
-import { ScrollView, Text as RNText, useColorScheme, View } from 'react-native'
+import { ScrollView, Text as RNText, View } from 'react-native'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
 import { t, type StringKey } from '@/i18n/strings'
@@ -91,45 +89,28 @@ function BuiltCard({ icon, title, body, colors }: BuiltCardProps) {
 interface FormulaBlockProps {
   formula: FormulaDescription
   colors: ThemeColors
-  open: boolean
-  onToggle: () => void
 }
 
-function FormulaBlock({ formula, colors, open, onToggle }: FormulaBlockProps) {
-  const colorScheme = useColorScheme()
+function FormulaBlock({ formula, colors }: FormulaBlockProps) {
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-      <Collapsible
-        isOpen={open}
-        onOpenChange={onToggle}
-        label={formula.title}
-        labelStyle={{ fontSize: 14, fontWeight: '600', color: colors.textPrimary }}
+    <View style={{ paddingVertical: 12, gap: 12 }}>
+      <RNText style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600' }}>{formula.title}</RNText>
+      <RNText style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>{formula.summary}</RNText>
+      <View
+        style={{
+          borderRadius: 10,
+          borderCurve: 'continuous',
+          backgroundColor: colors.bgElevated,
+          borderLeftWidth: 3,
+          borderLeftColor: colors.accent,
+          padding: 12,
+        }}
       >
-        <Column spacing={12}>
-          <RNHostView>
-            <RNText style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>{formula.summary}</RNText>
-          </RNHostView>
-          <RNHostView>
-            <View
-              style={{
-                borderRadius: 10,
-                borderCurve: 'continuous',
-                backgroundColor: colors.bgElevated,
-                borderLeftWidth: 3,
-                borderLeftColor: colors.accent,
-                padding: 12,
-              }}
-            >
-              <RNText
-                selectable
-                style={{ color: colors.textPrimary, fontSize: 12, lineHeight: 18, fontFamily: 'Courier' }}
-              >
-                {formula.formula}
-              </RNText>
-            </View>
-          </RNHostView>
-          <RNHostView>
-            <View style={{ gap: 6 }}>
+        <RNText selectable style={{ color: colors.textPrimary, fontSize: 12, lineHeight: 18, fontFamily: 'Courier' }}>
+          {formula.formula}
+        </RNText>
+      </View>
+      <View style={{ gap: 6 }}>
               <RNText style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase' }}>
                 {t('about.variables')}
               </RNText>
@@ -141,11 +122,9 @@ function FormulaBlock({ formula, colors, open, onToggle }: FormulaBlockProps) {
                   </RNText>
                 </View>
               ))}
-            </View>
-          </RNHostView>
-          {formula.thresholds ? (
-            <RNHostView>
-              <View style={{ gap: 6 }}>
+      </View>
+      {formula.thresholds ? (
+        <View style={{ gap: 6 }}>
                 <RNText
                   style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase' }}
                 >
@@ -159,12 +138,9 @@ function FormulaBlock({ formula, colors, open, onToggle }: FormulaBlockProps) {
                     </RNText>
                   </View>
                 ))}
-              </View>
-            </RNHostView>
-          ) : null}
-        </Column>
-      </Collapsible>
-    </Host>
+        </View>
+      ) : null}
+    </View>
   )
 }
 
@@ -175,7 +151,6 @@ interface FamilySectionProps {
 }
 
 function FamilySection({ family, titleKey, colors }: FamilySectionProps) {
-  const [openIds, setOpenIds] = useState<Record<string, boolean>>({})
   const formulas = formulasByFamily(family)
 
   return (
@@ -185,15 +160,7 @@ function FamilySection({ family, titleKey, colors }: FamilySectionProps) {
       </RNText>
       <SurfaceCard style={{ paddingVertical: 4, gap: 0 }} testID={`about-formulas-${family}`}>
         {formulas.map(formula => (
-          <FormulaBlock
-            key={formula.id}
-            formula={formula}
-            colors={colors}
-            open={openIds[formula.id] ?? false}
-            onToggle={() =>
-              setOpenIds(previous => ({ ...previous, [formula.id]: !(previous[formula.id] ?? false) }))
-            }
-          />
+          <FormulaBlock key={formula.id} formula={formula} colors={colors} />
         ))}
       </SurfaceCard>
     </View>
