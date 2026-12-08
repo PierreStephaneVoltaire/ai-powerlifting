@@ -4,7 +4,7 @@ import { useLocation } from 'react-router'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import SettingsDrawer from './SettingsDrawer'
-import AssistantDrawer from '@/components/assistant/AssistantDrawer'
+import AssistantChat from '@/components/assistant/AssistantChat'
 import ReadOnlyBanner from '@/components/shared/ReadOnlyBanner'
 import RestTimerManager from '@/components/sessions/RestTimerManager'
 import { useAuth } from '@/auth/AuthProvider'
@@ -121,7 +121,7 @@ export default function AppShell({ children }: AppShellProps) {
 
       <SettingsDrawer />
       {user && (
-        <AssistantDrawer
+        <AssistantChat
           opened={drawerOpen && drawerType === 'assistant'}
           onClose={closeDrawer}
           scope="general"

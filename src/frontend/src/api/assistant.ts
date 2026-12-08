@@ -134,3 +134,8 @@ export async function rejectProposal(id: string): Promise<AssistantProposal> {
   const response = await api.post<AssistantProposal>(`/assistant/proposals/${encodeURIComponent(id)}/reject`, {})
   return response.data
 }
+
+export function errorMessage(error: unknown): string {
+  const body = (error as { response?: { data?: { detail?: string; error?: string } } })?.response?.data
+  return body?.detail || body?.error || (error as Error)?.message || 'Request failed'
+}

@@ -225,6 +225,14 @@
     "cancelRequest": "Annuler l'invitation"
   },
   "assistant": {
+    "working": "En cours",
+    "thinking": "Réflexion",
+    "you": "Vous",
+    "loading": "Chargement de la conversation",
+    "conversations": "Conversations",
+    "general": "Discussion générale",
+    "conversationsError": "Impossible de charger les conversations.",
+    "discordEmpty": "Cette conversation ne contient pas encore de messages.",
     "title": "Assistant",
     "globalChat": "Chat assistant global",
     "empty": "Posez une question sur votre entraînement, vos compétitions ou votre programme.",
