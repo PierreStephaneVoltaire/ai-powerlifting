@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native'
-import { Host } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { router } from 'expo-router'
 import type { MuscleGroup, Program } from '@powerlifting/types'
@@ -512,17 +511,17 @@ export function AnalysisView() {
       </View>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('analysis.subtitle')}</Text>
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-        <SegmentedControl
-          testID="analysis-mode-toggle"
-          values={MODE_OPTIONS.map((option) => t(option.labelKey))}
-          selectedIndex={MODE_OPTIONS.findIndex((option) => option.mode === mode)}
-          onChange={(event) => {
-            const option = MODE_OPTIONS[event.nativeEvent.selectedSegmentIndex]
-            if (option) setMode(option.mode)
-          }}
-        />
-      </Host>
+      <SegmentedControl
+        testID="analysis-mode-toggle"
+        values={MODE_OPTIONS.map((option) => t(option.labelKey))}
+        selectedIndex={MODE_OPTIONS.findIndex((option) => option.mode === mode)}
+        tintColor={colors.accent}
+        appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+        onChange={(event) => {
+          const option = MODE_OPTIONS[event.nativeEvent.selectedSegmentIndex]
+          if (option) setMode(option.mode)
+        }}
+      />
 
       <Card testID="analysis-window-card">
         <Text style={[styles.cardLabel, { color: colors.textPrimary }]}>{t('analysis.window')}</Text>
@@ -626,18 +625,17 @@ export function AnalysisView() {
               {e1rmChart ? (
                 <Card testID="analysis-e1rm-chart-card">
                   <CardTitle>{t('analysis.weeklyE1rmChart')}</CardTitle>
-                  <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-                    <SegmentedControl
-                      testID="analysis-e1rm-lift-toggle"
-                      values={WEEKLY_CHART_LIFTS.map((lift) => t(LIFT_LABEL_KEYS[lift]))}
-                      selectedIndex={WEEKLY_CHART_LIFTS.indexOf(chartLift)}
-                      tintColor={liftColor}
-                      onChange={(event) => {
-                        const lift = WEEKLY_CHART_LIFTS[event.nativeEvent.selectedSegmentIndex]
-                        if (lift) setChartLift(lift)
-                      }}
-                    />
-                  </Host>
+                  <SegmentedControl
+                    testID="analysis-e1rm-lift-toggle"
+                    values={WEEKLY_CHART_LIFTS.map((lift) => t(LIFT_LABEL_KEYS[lift]))}
+                    selectedIndex={WEEKLY_CHART_LIFTS.indexOf(chartLift)}
+                    tintColor={liftColor}
+                    appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+                    onChange={(event) => {
+                      const lift = WEEKLY_CHART_LIFTS[event.nativeEvent.selectedSegmentIndex]
+                      if (lift) setChartLift(lift)
+                    }}
+                  />
                   <Row style={styles.chartHeader}>
                     <Muted style={tabularNums}>
                       {t('analysis.latest')}: {e1rmChart.latest != null ? formatKg(e1rmChart.latest) : '--'}

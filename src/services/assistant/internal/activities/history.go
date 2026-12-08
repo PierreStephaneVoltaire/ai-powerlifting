@@ -70,6 +70,7 @@ func (d *Deps) History(ctx context.Context, in HistoryInput) (HistoryOutput, err
 		turns = turns[:historyTurnLimit]
 		nextBefore = turns[len(turns)-1].ID
 	}
+	ids := make([]string, 0, len(turns))
 	var kept [][]llm.Message
 	var permissions []string
 	shared := false
@@ -90,6 +91,9 @@ func (d *Deps) History(ctx context.Context, in HistoryInput) (HistoryOutput, err
 			pair[1].Content += "\n\nEarlier proposal (context only; read the current state before retrying): " + proposal.Operation + ", state=" + string(proposal.State) + ", arguments=" + string(proposal.Arguments)
 			permissions = visibility.Union(permissions, []string{tools.Permission(proposal.Operation)})
 		}
+		if in.IncludeIDs {
+			ids = append(ids, turn.ID)
+		}
 		kept = append(kept, pair)
 		permissions = visibility.Union(permissions, turn.RequiredPermissions)
 	}
@@ -98,5 +102,5 @@ func (d *Deps) History(ctx context.Context, in HistoryInput) (HistoryOutput, err
 	for _, pair := range kept {
 		messages = append(messages, pair...)
 	}
-	return HistoryOutput{Messages: messages, Turns: len(kept), Permissions: permissions, Shared: shared, NextBefore: nextBefore}, nil
+	return HistoryOutput{TurnIDs: ids, Messages: messages, Turns: len(kept), Permissions: permissions, Shared: shared, NextBefore: nextBefore}, nil
 }

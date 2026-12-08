@@ -1,7 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useAuthRequest, useAutoDiscovery, exchangeCodeAsync, revokeAsync, TokenTypeHint } from 'expo-auth-session'
+import { useAuthRequest, useAutoDiscovery } from 'expo-auth-session'
+import * as WebBrowser from 'expo-web-browser'
 import { apiOrigin } from '@/api/env'
-import { authClientId, authScopes, issuerUrl, redirectUri } from './oidc'
+import {
+  authClientId,
+  authScopes,
+  exchangeAuthorizationCode,
+  issuerUrl,
+  redirectUri,
+  revokeOidcToken,
+} from './oidc'
 import {
   clearTokens,
   getAccessToken,
@@ -12,7 +20,11 @@ import {
 } from './token-store'
 import { nativeFetch } from './client'
 
+WebBrowser.maybeCompleteAuthSession()
+
 export type SessionStatus = 'restoring' | 'signed-out' | 'signed-in'
+
+export type SignInOutcome = 'signed-in' | 'cancelled'
 
 export interface SessionUser {
   person_pk: string
@@ -34,24 +46,22 @@ async function hydrate(): Promise<SessionUser | null> {
 export interface SessionState {
   status: SessionStatus
   user: SessionUser | null
-  signIn: () => Promise<void>
+  signingIn: boolean
+  signIn: () => Promise<SignInOutcome>
   signUp: () => Promise<void>
   signOut: () => Promise<void>
 }
 
 const SessionContext = createContext<SessionState | null>(null)
 
-interface PendingAuth {
-  resolve: (user: SessionUser | null) => void
-}
-
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>('restoring')
   const [user, setUser] = useState<SessionUser | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
   const discovery = useAutoDiscovery(issuerUrl)
-  const pending = useRef<PendingAuth | null>(null)
+  const authInFlightRef = useRef(false)
 
-  const [request, response, promptAsync] = useAuthRequest(
+  const [request, , promptAsync] = useAuthRequest(
     {
       clientId: authClientId,
       redirectUri,
@@ -89,60 +99,58 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { active = false }
   }, [])
 
-  useEffect(() => {
-    if (!response) return
-    const waiter = pending.current
-    if (response.type !== 'success') {
-      pending.current = null
-      waiter?.resolve(null)
-      return
+  const signIn = useCallback(async (): Promise<SignInOutcome> => {
+    if (authInFlightRef.current) return 'cancelled'
+    if (!request || !discovery?.tokenEndpoint) {
+      throw new Error('Authentication service is still initializing. Please try again.')
     }
-    if (!request) return
-    const params = response.params as Record<string, unknown>
-    const code = typeof params.code === 'string' ? params.code : null
-    if (!code) {
-      pending.current = null
-      waiter?.resolve(null)
-      return
-    }
-    ;(async () => {
-      try {
-        const tokenResponse = await exchangeCodeAsync(
-          { clientId: authClientId, code, redirectUri, scopes: authScopes, extraParams: { code_verifier: request.codeVerifier ?? '' } },
-          { tokenEndpoint: discovery?.tokenEndpoint ?? '' },
-        )
-        setAccessToken(tokenResponse.accessToken)
-        if (tokenResponse.refreshToken) await storeRefreshToken(tokenResponse.refreshToken)
-        const hydrated = await hydrate()
-        setUser(hydrated)
-        setStatus(hydrated ? 'signed-in' : 'signed-out')
-        waiter?.resolve(hydrated)
-      } catch {
+    authInFlightRef.current = true
+    setSigningIn(true)
+    try {
+      const authResult = await promptAsync()
+      if (authResult.type === 'cancel' || authResult.type === 'dismiss' || authResult.type === 'locked') {
+        return 'cancelled'
+      }
+      if (authResult.type === 'error') {
+        const detail =
+          authResult.error?.message ||
+          (typeof authResult.params?.error_description === 'string' ? authResult.params.error_description : null) ||
+          'Sign-in failed'
+        throw new Error(detail)
+      }
+      if (authResult.type !== 'success') return 'cancelled'
+      const code = typeof authResult.params?.code === 'string' ? authResult.params.code : null
+      if (!code) throw new Error('Authorization response missing code')
+      const tokens = await exchangeAuthorizationCode({
+        tokenEndpoint: discovery.tokenEndpoint,
+        code,
+        codeVerifier: request.codeVerifier ?? '',
+      })
+      setAccessToken(tokens.accessToken)
+      if (tokens.refreshToken) await storeRefreshToken(tokens.refreshToken)
+      const hydrated = await hydrate()
+      if (!hydrated) {
         await clearTokens()
         setStatus('signed-out')
-        waiter?.resolve(null)
-      } finally {
-        pending.current = null
+        throw new Error('Could not verify your account session')
       }
-    })()
-  }, [response, request, discovery])
-
-  const signIn = useCallback(async () => {
-    if (!request) throw new Error('OIDC discovery is not ready')
-    const result = await new Promise<SessionUser | null>((resolve) => {
-      pending.current = { resolve }
-      void promptAsync()
-    })
-    if (result) {
-      setUser(result)
+      setUser(hydrated)
       setStatus('signed-in')
+      return 'signed-in'
+    } catch (error) {
+      await clearTokens()
+      setUser(null)
+      setStatus('signed-out')
+      throw error
+    } finally {
+      authInFlightRef.current = false
+      setSigningIn(false)
     }
-  }, [request, promptAsync])
+  }, [request, discovery, promptAsync])
 
   const signUp = useCallback(async () => {
     const url = `${apiOrigin}/api/auth/signup`
-    const { openBrowserAsync } = await import('expo-web-browser')
-    await openBrowserAsync(url)
+    await WebBrowser.openBrowserAsync(url)
   }, [])
 
   const signOut = useCallback(async () => {
@@ -150,13 +158,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const refreshToken = await loadRefreshToken()
       const access = getAccessToken()
       if (discovery?.revocationEndpoint && (refreshToken || access)) {
-        await revokeAsync(
-          { clientId: authClientId, token: refreshToken || access || '', tokenTypeHint: refreshToken ? TokenTypeHint.RefreshToken : TokenTypeHint.AccessToken },
-          { revocationEndpoint: discovery.revocationEndpoint },
-        )
+        await revokeOidcToken({
+          revocationEndpoint: discovery.revocationEndpoint,
+          token: refreshToken || access || '',
+          tokenTypeHint: refreshToken ? 'refresh_token' : 'access_token',
+        })
       }
     } catch {
-      // revocation is best-effort; local cleanup still proceeds
+      void 0
     }
     await clearTokens()
     setUser(null)
@@ -164,8 +173,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [discovery])
 
   const value = useMemo<SessionState>(
-    () => ({ status, user, signIn, signUp, signOut }),
-    [status, user, signIn, signUp, signOut],
+    () => ({ status, user, signingIn, signIn, signUp, signOut }),
+    [status, user, signingIn, signIn, signUp, signOut],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

@@ -1,5 +1,6 @@
 import type { Program } from '@powerlifting/types'
 import { apiRequest } from '@/api/http'
+import type { WeeklyAnalysis } from '@/domains/analysis/types'
 
 export interface ProgramBlockIndexEntry {
   blockKey: string
@@ -16,21 +17,6 @@ export interface ProgramBlockIndexEntry {
   totalSessions: number
 }
 
-export interface WeeklyLiftTrend {
-  progression_rate_kg_per_week?: number | null
-  volume_change_pct?: number | null
-  intensity_change_pct?: number | null
-  failed_sets?: number
-  rpe_trend?: string
-}
-
-export interface WeeklyAnalysis {
-  week: number
-  block: string
-  lifts: Record<string, WeeklyLiftTrend>
-  fatigue_index: number | null
-}
-
 export interface BlockStrengthSummary {
   squat?: number | null
   bench?: number | null
@@ -40,6 +26,9 @@ export interface BlockStrengthSummary {
 }
 
 export interface BlockHistoricalSummary {
+  startStrength?: BlockStrengthSummary | null
+  endStrength?: BlockStrengthSummary | null
+  strengthDelta?: BlockStrengthSummary | null
   analyticsSummary: {
     sessionsAnalyzed: number
     compliancePct: number | null

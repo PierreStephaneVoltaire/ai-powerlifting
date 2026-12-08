@@ -797,6 +797,14 @@ runs the coordinator model. The coordinator either answers or delegates to
 child workflows; there is no classifier gate in front of it. Writes can only
 be proposals, which wait for a person.
 
+Private web conversations support two history commands. After confirmation,
+`/clear` archives the turns for the selected Person, Athlete, and scope.
+`/compact` runs a tool-free summary workflow over pages of accessible history.
+The summary inherits the permissions of its sources. PostgreSQL publishes the
+summary and archives those sources in one transaction. The transcript, sidebar
+labels, and future model history exclude archived turns. Audit records and
+training data are retained. Shared Discord history remains read-only in the portal.
+
 ```mermaid
 sequenceDiagram
   participant C as Drawer or Discord

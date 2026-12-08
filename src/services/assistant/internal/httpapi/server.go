@@ -105,6 +105,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/conversations", s.listConversations)
 	mux.HandleFunc("POST /v1/conversations/{conversation_id}/turns", s.createTurn)
 	mux.HandleFunc("GET /v1/conversations/{conversation_id}/history", s.history)
+	mux.HandleFunc("POST /v1/conversations/{conversation_id}/clear", s.clearHistory)
 	mux.HandleFunc("GET /v1/jobs/{id}", s.job(false))
 	mux.HandleFunc("GET /v1/jobs/{id}/result", s.job(true))
 	mux.HandleFunc("POST /v1/jobs/{id}/cancel", s.cancel)

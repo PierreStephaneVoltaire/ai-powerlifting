@@ -26,3 +26,18 @@ func TestTurnRequiresAIEntitlement(t *testing.T) {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
 }
+
+func TestClearRejectsOtherConversations(t *testing.T) {
+	server := &Server{AllowedCallers: []string{"backend"}}
+	for _, ref := range []string{"powerlifting:other:web:person:general", "powerlifting:athlete:web:peer:general", "powerlifting:athlete:discord:channel"} {
+		req := httptest.NewRequest("POST", "/v1/conversations/"+ref+"/clear", nil)
+		req.Header.Set("X-PL-Source-Principal", "spiffe://cluster.local/ns/powerlifting/sa/backend")
+		req.Header.Set("X-Person-Pk", "person")
+		req.Header.Set("X-Athlete-Pk", "athlete")
+		response := httptest.NewRecorder()
+		server.Handler().ServeHTTP(response, req)
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("%s: %d", ref, response.Code)
+		}
+	}
+}

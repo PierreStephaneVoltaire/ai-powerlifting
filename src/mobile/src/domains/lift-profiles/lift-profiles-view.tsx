@@ -8,7 +8,6 @@ import {
   View,
   useColorScheme,
 } from 'react-native'
-import { Host } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { router, useLocalSearchParams } from 'expo-router'
 import type { LiftProfile } from '@powerlifting/types'
@@ -206,18 +205,17 @@ export function LiftProfilesView() {
   }, [missing.length, discipline, profile, patchProfile])
 
   const segment = (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-      <SegmentedControl
-        testID="lift-profile-segment"
-        values={LIFT_PROFILE_DISCIPLINES.map((item) => t(DISCIPLINE_KEY[item]))}
-        selectedIndex={Math.max(0, LIFT_PROFILE_DISCIPLINES.indexOf(discipline))}
-        tintColor={colors.accent}
-        onChange={(event) => {
-          const item = LIFT_PROFILE_DISCIPLINES[event.nativeEvent.selectedSegmentIndex]
-          if (item && item !== discipline) router.replace('/lift-profiles/' + item)
-        }}
-      />
-    </Host>
+    <SegmentedControl
+      testID="lift-profile-segment"
+      values={LIFT_PROFILE_DISCIPLINES.map((item) => t(DISCIPLINE_KEY[item]))}
+      selectedIndex={Math.max(0, LIFT_PROFILE_DISCIPLINES.indexOf(discipline))}
+      tintColor={colors.accent}
+      appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+      onChange={(event) => {
+        const item = LIFT_PROFILE_DISCIPLINES[event.nativeEvent.selectedSegmentIndex]
+        if (item && item !== discipline) router.replace('/lift-profiles/' + item)
+      }}
+    />
   )
 
   return (

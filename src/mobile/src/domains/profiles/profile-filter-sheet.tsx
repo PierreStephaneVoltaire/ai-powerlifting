@@ -4,7 +4,6 @@ import {
   Button,
   Column,
   Host,
-  List,
   ListItem,
   Picker,
   Row,
@@ -187,7 +186,7 @@ export function ProfileFilterSheet({
                 ) : tagOptions.length === 0 ? (
                   <OptionsMessage kind='empty' onRetry={onRetryOptions} />
                 ) : (
-                  <List testID='filter-tags'>
+                  <Column spacing={8} testID='filter-tags'>
                     {tagOptions.map(tag => (
                       <ToggleRow
                         key={tag}
@@ -197,7 +196,7 @@ export function ProfileFilterSheet({
                         onToggle={() => toggleValue('tags', tag)}
                       />
                     ))}
-                  </List>
+                  </Column>
                 )}
               </Column>
 
@@ -208,7 +207,7 @@ export function ProfileFilterSheet({
                 ) : federationOptions.length === 0 ? (
                   <OptionsMessage kind='empty' onRetry={onRetryOptions} />
                 ) : (
-                  <List testID='filter-federations'>
+                  <Column spacing={8} testID='filter-federations'>
                     {federationOptions.map(option => (
                       <ToggleRow
                         key={option.value}
@@ -218,7 +217,7 @@ export function ProfileFilterSheet({
                         onToggle={() => toggleValue('federations', option.value)}
                       />
                     ))}
-                  </List>
+                  </Column>
                 )}
               </Column>
             </Column>

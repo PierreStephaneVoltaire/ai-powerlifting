@@ -1,89 +1,85 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useSession } from '@/domains/auth/session'
 import { useThemeColors } from '@/theme/colors'
 
-type HandoffState = 'idle' | 'opened' | 'failed'
-
 export function LoginView() {
   const colors = useThemeColors()
-  const { signIn, signUp } = useSession()
-  const [handoff, setHandoff] = useState<HandoffState>('idle')
+  const { signIn, signUp, signingIn } = useSession()
+  const [failed, setFailed] = useState(false)
 
-  const handle = async (action: () => Promise<void>) => {
+  const handleSignIn = async () => {
+    setFailed(false)
     try {
-      await action()
-      setHandoff('opened')
+      await signIn()
     } catch {
-      setHandoff('failed')
+      setFailed(true)
+    }
+  }
+
+  const handleSignUp = async () => {
+    setFailed(false)
+    try {
+      await signUp()
+    } catch {
+      setFailed(true)
     }
   }
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bgBase }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
+      contentContainerStyle={{ padding: 20, gap: 16 }}
       keyboardShouldPersistTaps="handled"
       contentInsetAdjustmentBehavior="automatic"
     >
       <View
         style={{
-          gap: 16,
-          padding: 24,
+          gap: 14,
+          padding: 20,
           borderRadius: 16,
           borderWidth: 1,
           borderColor: colors.borderSubtle,
           backgroundColor: colors.bgSurface,
-          alignItems: 'center',
         }}
       >
-        <Text style={{ color: colors.textPrimary, fontSize: 22, fontWeight: '700', textAlign: 'center' }}>
+        <Text style={{ color: colors.textPrimary, fontSize: 20, fontWeight: '700' }}>
           {t('login.heading')}
         </Text>
-        <Text style={{ color: colors.textSecondary, fontSize: 14, textAlign: 'center' }}>
+        <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20 }}>
           {t('login.subtitle')}
         </Text>
 
-        {handoff === 'opened' ? (
-          <View
-            style={{
-              width: '100%',
-              gap: 4,
-              padding: 12,
-              borderRadius: 12,
-              backgroundColor: colors.accentBlueDim,
-            }}
-          >
-            <Text style={{ color: colors.accent, fontSize: 14, fontWeight: '700' }}>
-              {t('login.openedBrowser')}
-            </Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('login.browserHint')}</Text>
-          </View>
-        ) : null}
-
-        {handoff === 'failed' ? (
-          <Text style={{ color: colors.destructive, fontSize: 13, textAlign: 'center' }}>{t('login.failed')}</Text>
+        {failed ? (
+          <Text style={{ color: colors.destructive, fontSize: 13 }}>{t('login.failed')}</Text>
         ) : null}
 
         <Pressable
-          onPress={() => void handle(signIn)}
+          onPress={() => void handleSignIn()}
+          disabled={signingIn}
           accessibilityRole="button"
           style={({ pressed }) => ({
             width: '100%',
             minHeight: 48,
             borderRadius: 12,
+            flexDirection: 'row',
+            gap: 8,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.accent,
-            opacity: pressed ? 0.85 : 1,
+            opacity: signingIn ? 0.65 : pressed ? 0.85 : 1,
           })}
         >
-          <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>{t('nav.signIn')}</Text>
+          {signingIn ? <ActivityIndicator size="small" color={colors.onAccent} /> : null}
+          <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>
+            {signingIn ? t('login.signingIn') : t('nav.signIn')}
+          </Text>
         </Pressable>
 
         <Pressable
-          onPress={() => void handle(signUp)}
+          onPress={() => void handleSignUp()}
+          disabled={signingIn}
           accessibilityRole="button"
           style={({ pressed }) => ({
             width: '100%',
@@ -94,7 +90,7 @@ export function LoginView() {
             borderWidth: 1,
             borderColor: colors.borderSubtle,
             backgroundColor: colors.bgElevated,
-            opacity: pressed ? 0.85 : 1,
+            opacity: signingIn ? 0.65 : pressed ? 0.85 : 1,
           })}
         >
           <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>{t('nav.signUp')}</Text>

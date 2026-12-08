@@ -225,6 +225,10 @@
     "cancelRequest": "Annuler l'invitation"
   },
   "assistant": {
+    "commands": "Commandes de discussion",
+    "compact": "Résumer les messages précédents",
+    "clear": "Repartir avec une conversation vide",
+    "confirmClear": "Effacer cette conversation et recommencer ? Les messages précédents seront retirés de la discussion et de son contexte.",
     "working": "En cours",
     "thinking": "Réflexion",
     "you": "Vous",

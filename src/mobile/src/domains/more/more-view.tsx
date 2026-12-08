@@ -67,7 +67,7 @@ export function MoreView() {
   }
 
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} style={{ flex: 1 }}>
       <List testID='more-view'>
         {rows.map(row => {
           const path = row.path

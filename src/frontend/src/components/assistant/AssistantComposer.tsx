@@ -1,7 +1,9 @@
 import { Button } from '@openai/apps-sdk-ui/components/Button'
 import { Textarea } from '@openai/apps-sdk-ui/components/Textarea'
+import { Menu } from '@mantine/core'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Square } from 'lucide-react'
+import { ArrowUp, Square, Slash } from 'lucide-react'
 
 interface AssistantComposerProps {
   value: string
@@ -22,6 +24,7 @@ export default function AssistantComposer({
   sending = false,
   running = false,
 }: AssistantComposerProps) {
+  const input = useRef<HTMLTextAreaElement>(null)
   const { t } = useTranslation()
   const placeholder = t('assistant.placeholder')
   const action = t(running ? 'common.stop' : 'common.send')
@@ -29,7 +32,23 @@ export default function AssistantComposer({
 
   return (
     <div className="assistant-composer">
+      <Menu position="top-start" returnFocus={false}>
+        <Menu.Target>
+          <Button aria-label={t('assistant.commands')} title={t('assistant.commands')} uniform
+            variant="ghost" color="secondary" disabled={disabled || sending || running}>
+            <Slash size={16} aria-hidden="true" />
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {(['compact', 'clear'] as const).map(command =>
+            <Menu.Item key={command} onClick={() => { onChange(`/${command}`); input.current?.focus() }}>
+              <strong>/{command}</strong> · {t(`assistant.${command}`)}
+            </Menu.Item>
+          )}
+        </Menu.Dropdown>
+      </Menu>
       <Textarea
+        ref={input}
         aria-label={placeholder}
         autoResize
         rows={1}

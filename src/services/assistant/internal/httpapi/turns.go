@@ -109,13 +109,18 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "conversation store unavailable")
 		return
 	}
+	compact := !ref.Shared && strings.TrimSpace(request.Messages[len(request.Messages)-1].Content) == "/compact"
 	raw, _ := json.Marshal(request)
-	if err := s.Store.InsertTurn(r.Context(), store.Turn{ID: jobID, ConversationID: ref.ID, PersonPK: caller.Person, WorkflowID: jobID, Status: "queued", Request: raw}); err != nil {
+	if err := s.Store.InsertTurn(r.Context(), store.Turn{Compact: compact, ID: jobID, ConversationID: ref.ID, PersonPK: caller.Person, WorkflowID: jobID, Status: "queued", Request: raw}); err != nil {
+		if errors.Is(err, store.ErrConversationBusy) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		s.Log.Error("insert turn", "error", err)
 		writeError(w, http.StatusServiceUnavailable, "conversation store unavailable")
 		return
 	}
-	input := workflow.TurnInput{TurnID: jobID, ConversationID: ref.ID, Person: caller.Person, Athlete: ref.Athlete, Surface: request.Surface, Messages: request.Messages, Context: request.Context}
+	input := workflow.TurnInput{Compact: compact, TurnID: jobID, ConversationID: ref.ID, Person: caller.Person, Athlete: ref.Athlete, Surface: request.Surface, Messages: request.Messages, Context: request.Context}
 	if err := s.Engine.Schedule(r.Context(), jobID, input); err != nil {
 		s.Log.Error("schedule workflow", "error", err)
 		_ = s.Store.CompleteTurn(r.Context(), store.Completion{TurnID: jobID, Status: "failed", Error: "workflow engine unavailable"})

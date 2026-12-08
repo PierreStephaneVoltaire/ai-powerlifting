@@ -38,6 +38,7 @@ export interface AssistantProgress {
 }
 
 export interface AssistantJob {
+  compact?: boolean
   id: string
   job_id: string
   status: 'queued' | 'starting' | 'running' | 'succeeded' | 'failed' | 'cancel_requested' | 'cancelled' | 'uncertain'
@@ -71,6 +72,20 @@ export function isTerminal(status: string): boolean {
 
 function scopePath(scope: AssistantScope): string {
   return `/assistant/conversations/${encodeURIComponent(scope)}`
+}
+
+export function notifyHistoryChanged(scope: AssistantScope) {
+  window.dispatchEvent(new Event(`assistant-history-changed:${scope}`))
+}
+
+export function onHistoryChanged(scope: AssistantScope, refresh: () => void) {
+  const event = `assistant-history-changed:${scope}`
+  window.addEventListener(event, refresh)
+  return () => window.removeEventListener(event, refresh)
+}
+
+export async function clearConversation(scope: AssistantScope): Promise<void> {
+  await api.post(`${scopePath(scope)}/clear`)
 }
 
 export async function submitTurn(scope: AssistantScope, message: string, context: AssistantContext): Promise<AssistantJob> {

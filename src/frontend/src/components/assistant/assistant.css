@@ -11,6 +11,7 @@
 .assistant-transcript {
   flex: 1;
   min-width: 0;
+  min-height: 0;
 }
 
 .assistant-drawer-body {
@@ -100,7 +101,9 @@
 
 .assistant-workspace {
   display: flex;
-  height: calc(var(--app-viewport-height, 100dvh) - 7rem);
+  flex: 1;
+  min-height: 0;
+  height: auto;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -164,7 +167,6 @@
 @media (max-width: 62em) {
   .assistant-workspace {
     flex-direction: column;
-    height: calc(var(--app-viewport-height, 100dvh) - 10rem - env(safe-area-inset-bottom));
   }
 
   .assistant-sidebar {
@@ -192,4 +194,26 @@
     background: var(--color-surface);
     border-radius: var(--radius-lg);
   }
+}
+
+.mantine-AppShell-root:has(.assistant-workspace) {
+  height: var(--app-viewport-height, 100dvh);
+}
+
+.mantine-AppShell-main:has(.assistant-workspace) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: var(--mantine-spacing-md) !important;
+}
+
+@media (max-width: 61.999em) {
+  .mantine-AppShell-main:has(.assistant-workspace) {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-xs)) !important;
+  }
+}
+
+.assistant-drawer {
+  max-height: var(--app-viewport-height, 100dvh);
 }

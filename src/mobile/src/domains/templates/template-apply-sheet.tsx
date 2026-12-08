@@ -1,7 +1,6 @@
 import type { ApplyTemplatePreview, ApplyTemplateTarget } from './templates-api'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import * as Crypto from 'expo-crypto'
@@ -129,18 +128,17 @@ export function ApplyTemplateSheet({
 
             <View style={styles.fieldGroup}>
               <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('templates.applyWhere')}</Text>
-              <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-                <SegmentedControl
-                  testID="template-apply-target"
-                  values={TARGETS.map(option => targetLabel(option))}
-                  selectedIndex={Math.max(0, TARGETS.indexOf(target))}
-                  tintColor={colors.accent}
-                  onChange={event => {
-                    const option = TARGETS[event.nativeEvent.selectedSegmentIndex]
-                    if (option) setTarget(option)
-                  }}
-                />
-              </Host>
+              <SegmentedControl
+                testID="template-apply-target"
+                values={TARGETS.map(option => targetLabel(option))}
+                selectedIndex={Math.max(0, TARGETS.indexOf(target))}
+                tintColor={colors.accent}
+                appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+                onChange={event => {
+                  const option = TARGETS[event.nativeEvent.selectedSegmentIndex]
+                  if (option) setTarget(option)
+                }}
+              />
             </View>
 
             <NumericField

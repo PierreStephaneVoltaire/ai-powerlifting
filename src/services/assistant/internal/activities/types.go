@@ -98,12 +98,14 @@ type ReferenceLookupInput struct {
 type ReferenceLookupOutput = agent.ReferenceLookupOutput
 
 type HistoryInput struct {
+	IncludeIDs     bool            `json:"include_ids,omitempty"`
 	Identity       access.Identity `json:"identity"`
 	ConversationID string          `json:"conversation_id"`
 	TurnID         string          `json:"turn_id"`
 }
 
 type HistoryOutput struct {
+	TurnIDs     []string      `json:"turn_ids,omitempty"`
 	Messages    []llm.Message `json:"messages"`
 	Turns       int           `json:"turns"`
 	Permissions []string      `json:"permissions"`
@@ -206,6 +208,7 @@ type DeliverOutput struct {
 }
 
 type DeliverInput struct {
+	CompactedTurns []string `json:"compacted_turns,omitempty"`
 	Person         string   `json:"person"`
 	TurnID         string   `json:"turn_id"`
 	ConversationID string   `json:"conversation_id"`

@@ -12,7 +12,6 @@ import {
   useColorScheme,
   View,
 } from 'react-native'
-import { Host } from '@expo/ui'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
@@ -629,15 +628,15 @@ export function SessionsViewContainer({ testID = 'sessions-view' }: SessionsView
       <View style={styles.headerBlock}>
         <ReadOnlyBanner />
         <View style={styles.viewSwitcherWrap}>
-          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-            <SegmentedControl
-              values={VIEW_OPTIONS}
-              selectedIndex={VIEW_OPTIONS.indexOf(view)}
-              onValueChange={value => setView(value as SessionsView)}
-              accessibilityLabel={t('sessions.viewLabel')}
-              testID="sessions-view-switcher"
-            />
-          </Host>
+          <SegmentedControl
+            values={VIEW_OPTIONS}
+            selectedIndex={VIEW_OPTIONS.indexOf(view)}
+            tintColor={colors.accent}
+            appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+            onValueChange={value => setView(value as SessionsView)}
+            accessibilityLabel={t('sessions.viewLabel')}
+            testID="sessions-view-switcher"
+          />
         </View>
       </View>
 

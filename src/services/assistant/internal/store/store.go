@@ -113,6 +113,7 @@ func (s *Store) IsParticipant(ctx context.Context, conversationID, person string
 }
 
 type Turn struct {
+	Compact             bool            `json:"-"`
 	ID                  string          `json:"id"`
 	ConversationID      string          `json:"conversation_id"`
 	PersonPK            string          `json:"person_pk"`
@@ -127,17 +128,10 @@ type Turn struct {
 	UpdatedAt           time.Time       `json:"updated_at"`
 }
 
-func (s *Store) InsertTurn(ctx context.Context, turn Turn) error {
-	_, err := s.Pool.Exec(ctx, `INSERT INTO turns (id, conversation_id, person_pk, workflow_id, status, request)
-		VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
-		turn.ID, turn.ConversationID, turn.PersonPK, turn.WorkflowID, turn.Status, turn.Request)
-	return err
-}
-
 func (s *Store) Turn(ctx context.Context, id string) (Turn, error) {
 	var turn Turn
-	err := s.Pool.QueryRow(ctx, `SELECT id, conversation_id, person_pk, workflow_id, status, request, reply, summary, error, required_permissions, created_at, updated_at
-		FROM turns WHERE id=$1`, id).Scan(&turn.ID, &turn.ConversationID, &turn.PersonPK, &turn.WorkflowID, &turn.Status, &turn.Request, &turn.Reply, &turn.Summary, &turn.Error, &turn.RequiredPermissions, &turn.CreatedAt, &turn.UpdatedAt)
+	err := s.Pool.QueryRow(ctx, `SELECT id, conversation_id, person_pk, workflow_id, status, request, reply, summary, error, required_permissions, created_at, updated_at, is_compaction
+		FROM turns WHERE id=$1 AND NOT archived`, id).Scan(&turn.ID, &turn.ConversationID, &turn.PersonPK, &turn.WorkflowID, &turn.Status, &turn.Request, &turn.Reply, &turn.Summary, &turn.Error, &turn.RequiredPermissions, &turn.CreatedAt, &turn.UpdatedAt, &turn.Compact)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Turn{}, ErrNotFound
 	}
@@ -150,6 +144,7 @@ func (s *Store) SetTurnStatus(ctx context.Context, id, status string) error {
 }
 
 type Completion struct {
+	CompactedTurns      []string
 	TurnID              string
 	Status              string
 	Reply               string
@@ -162,6 +157,9 @@ func (s *Store) CompleteTurn(ctx context.Context, done Completion) error {
 	permissions := done.RequiredPermissions
 	if permissions == nil {
 		permissions = []string{}
+	}
+	if len(done.CompactedTurns) > 0 {
+		return s.completeCompaction(ctx, done)
 	}
 	_, err := s.Pool.Exec(ctx, `UPDATE turns SET status=$2, reply=$3, summary=$4, error=$5, required_permissions=$6, updated_at=now()
 		WHERE id=$1 AND status NOT IN ('cancelled')`,

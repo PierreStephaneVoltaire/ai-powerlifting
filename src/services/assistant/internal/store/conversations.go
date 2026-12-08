@@ -15,7 +15,7 @@ type ConversationSummary struct {
 }
 
 const listGeneralConversations = `SELECT c.id, c.kind, c.shared, c.scope, c.updated_at,
-	COALESCE((SELECT t.summary FROM turns t WHERE t.conversation_id = c.id AND t.required_permissions <@ $3::text[] ORDER BY t.created_at DESC LIMIT 1), '')
+	COALESCE((SELECT t.summary FROM turns t WHERE t.conversation_id = c.id AND NOT t.archived AND t.required_permissions <@ $3::text[] ORDER BY t.created_at DESC LIMIT 1), '')
 FROM conversations c
 WHERE ` + visibleConversation + `
 	AND ((c.kind = 'web' AND c.scope = 'general') OR c.kind = 'discord')

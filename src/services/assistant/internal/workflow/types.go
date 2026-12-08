@@ -24,6 +24,7 @@ type RequestContext struct {
 }
 
 type TurnInput struct {
+	Compact        bool           `json:"compact,omitempty"`
 	TurnID         string         `json:"turn_id"`
 	ConversationID string         `json:"conversation_id"`
 	Person         string         `json:"person"`

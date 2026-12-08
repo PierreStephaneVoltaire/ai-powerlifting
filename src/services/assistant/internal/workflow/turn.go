@@ -42,11 +42,11 @@ func (w *Workflows) ConversationTurn(ctx *workflow.WorkflowContext) (any, error)
 	if err := ctx.GetInput(&input); err != nil {
 		return nil, err
 	}
-	var extraPermissions []string
+	var compactedTurns, extraPermissions []string
 	finish := func(output TurnOutput, used []string) (any, error) {
 		deliver := activities.DeliverInput{
 			Person: input.Person, TurnID: input.TurnID, ConversationID: input.ConversationID, Athlete: input.Athlete, Request: lastUserMessage(input.Messages),
-			Status: output.Status, Reply: output.Reply, Error: output.Error, UsedOperations: used, ExtraPermissions: extraPermissions,
+			CompactedTurns: compactedTurns, Status: output.Status, Reply: output.Reply, Error: output.Error, UsedOperations: used, ExtraPermissions: extraPermissions,
 		}
 		delivered, err := call[activities.DeliverOutput](ctx, activities.NameDeliver, deliver, quickRetry)
 		if err != nil {
@@ -65,6 +65,14 @@ func (w *Workflows) ConversationTurn(ctx *workflow.WorkflowContext) (any, error)
 	}
 	if !resolved.Allowed {
 		return finish(TurnOutput{Status: statusFailed, Reply: forbiddenReply, Error: resolved.Reason}, nil)
+	}
+	if input.Compact {
+		compact, err := w.compact(ctx, input, resolved.Identity)
+		if err != nil {
+			return finish(TurnOutput{Status: statusFailed, Error: "Conversation could not be compacted. Your previous messages are still available."}, nil)
+		}
+		compactedTurns, extraPermissions = compact.ids, compact.permissions
+		return finish(TurnOutput{Status: statusSucceeded, Reply: compact.text}, nil)
 	}
 	message := lastUserMessage(input.Messages)
 	guard, err := call[activities.GuardOutput](ctx, activities.NameGuard, activities.GuardInput{Person: input.Person, Message: message}, quickRetry)
