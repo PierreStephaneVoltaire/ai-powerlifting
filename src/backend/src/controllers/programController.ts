@@ -1,6 +1,6 @@
 import { callOperation } from '../utils/operations'
 import { randomUUID } from 'crypto'
-import type { Program, Phase, Session, PlannedExercise, LiftProfile } from '@powerlifting/types'
+import type { Program, Phase, Session, PlannedExercise, LiftProfile, Exercise, ExerciseSetData } from '@powerlifting/types'
 import type { SessionTarget } from './sessionController'
 
 type ProgramLoadOptions = {
@@ -82,6 +82,95 @@ export async function batchCreateWeek(
   }
 }
 
+function plannedExerciseKey(exercise: { glossary_id?: string | null; exercise_id?: string | null; name?: string | null }): string {
+  return String(exercise.glossary_id || exercise.exercise_id || exercise.name || '').trim().toLowerCase()
+}
+
+export function syncExercisesFromPlanned(existing: Session, plannedExercises: PlannedExercise[]): Exercise[] {
+  if (existing.completed) return existing.exercises
+  const priorByKey = new Map<string, Exercise[]>()
+  for (const exercise of existing.exercises || []) {
+    const key = plannedExerciseKey(exercise as Exercise & { exercise_id?: string | null })
+    const queue = priorByKey.get(key)
+    if (queue) queue.push(exercise)
+    else priorByKey.set(key, [exercise])
+  }
+
+  const matched = new Set<Exercise>()
+  const updated = plannedExercises.map((pe): Exercise => {
+    const queue = priorByKey.get(plannedExerciseKey(pe))
+    const prior = queue?.shift()
+    if (prior) matched.add(prior)
+
+    const plan = pe.set_plan?.length ? pe.set_plan : null
+    const priorSets = Array.isArray(prior?.set_statuses) ? prior.set_statuses : []
+    const executed = priorSets.some((status) => status !== 'pending')
+    const plannedSetCount = plan ? plan.length : (Number(pe.sets) || 0)
+    const setCount = Math.max(plannedSetCount, priorSets.length)
+    const fallbackReps = pe.reps ?? pe.duration_minutes ?? null
+    const firstPlan = plan?.[0]
+    const priorSetData = Array.isArray(prior?.sets_data) ? prior.sets_data : []
+
+    const buildSetData = (): ExerciseSetData[] =>
+      Array.from({ length: setCount }, (_, i) => {
+        const isExecutedSet = priorSets[i] != null && priorSets[i] !== 'pending'
+        if (isExecutedSet) {
+          const saved = priorSetData[i]
+          if (saved) return { reps: saved.reps ?? null, kg: saved.kg ?? null, rpe: saved.rpe ?? null }
+          return { reps: prior?.reps ?? null, kg: prior?.kg ?? null, rpe: prior?.rpe ?? null }
+        }
+        if (plan) {
+          const plannedSet = plan[i]
+          return {
+            reps: plannedSet?.reps ?? fallbackReps,
+            kg: plannedSet?.kg ?? null,
+            rpe: null,
+          }
+        }
+        return {
+          reps: fallbackReps,
+          kg: pe.kg ?? null,
+          rpe: null,
+        }
+      })
+
+    const nextSetsData = plan || (executed && priorSetData.length > 0) ? buildSetData() : undefined
+    const nextReps = executed
+      ? (prior?.reps ?? null)
+      : (firstPlan ? (firstPlan.reps ?? fallbackReps) : fallbackReps)
+    const nextKg = executed
+      ? (prior?.kg ?? null)
+      : (firstPlan ? (firstPlan.kg ?? null) : (pe.kg ?? null))
+
+    const base: Exercise = {
+      ...(prior || {}),
+      name: executed ? (prior?.name || pe.name) : pe.name,
+      sets: setCount,
+      reps: nextReps,
+      kg: nextKg,
+      load_source: pe.load_source ?? prior?.load_source,
+      rep_mode: pe.rep_mode ?? prior?.rep_mode,
+      rep_unit: pe.rep_unit ?? (pe.duration_minutes != null ? 'minutes' : prior?.rep_unit),
+      glossary_id: pe.glossary_id ?? prior?.glossary_id,
+      rpe_target: executed ? (prior?.rpe_target ?? pe.rpe_target) : pe.rpe_target,
+      notes: prior?.notes || pe.notes || '',
+      set_statuses: Array.from({ length: setCount }, (_, i) => priorSets[i] ?? 'pending'),
+      failed_set_reasons: Array.from({ length: setCount }, (_, i) => prior?.failed_set_reasons?.[i] ?? []),
+      set_ids: Array.from({ length: setCount }, (_, i) => prior?.set_ids?.[i] || randomUUID()),
+    }
+    if (nextSetsData) {
+      base.sets_data = nextSetsData
+    } else {
+      delete base.sets_data
+    }
+    return base
+  })
+
+  return updated.concat((existing.exercises || []).filter((exercise) => {
+    return !matched.has(exercise) && (exercise.set_statuses || []).some((status) => status !== 'pending')
+  }))
+}
+
 export async function updatePlannedExercises(
   pk: string,
   date: string,
@@ -90,35 +179,7 @@ export async function updatePlannedExercises(
   target: SessionTarget,
 ): Promise<void> {
   const existing = (await callOperation('session_get', { pk, date, index, session_id: target.session_id })) as Session
-  const exerciseKey = (exercise: any) => String(exercise.glossary_id || exercise.exercise_id || exercise.name || '').trim().toLowerCase()
-  const priorByKey = new Map((existing.exercises || []).map((exercise: any) => [exerciseKey(exercise), exercise]))
-  const syncExercises = !existing.completed
-    ? (() => {
-      const matched = new Set<string>()
-      const updated = plannedExercises.map((pe) => {
-        const prior = priorByKey.get(exerciseKey(pe)) as any
-        matched.add(exerciseKey(pe))
-        const priorSets: string[] = Array.isArray(prior?.set_statuses) ? prior.set_statuses : []
-        const executed = priorSets.some((status) => status !== 'pending')
-        const setCount = Math.max(Number(pe.sets) || 0, priorSets.length)
-        return {
-          ...(prior || {}),
-          name: executed ? prior?.name : pe.name,
-          sets: setCount,
-          reps: executed ? prior?.reps : pe.reps,
-          kg: executed ? prior?.kg : pe.kg,
-          notes: prior?.notes || '',
-          set_statuses: Array.from({ length: setCount }, (_, i) => priorSets[i] ?? 'pending'),
-          failed_set_reasons: Array.from({ length: setCount }, (_, i) => prior?.failed_set_reasons?.[i] ?? []),
-          set_ids: Array.from({ length: setCount }, (_, i) => prior?.set_ids?.[i] || randomUUID()),
-        }
-      })
-      return updated.concat((existing.exercises || []).filter((exercise: any) => {
-        const key = exerciseKey(exercise)
-        return !matched.has(key) && (exercise.set_statuses || []).some((status: string) => status !== 'pending')
-      }))
-    })()
-    : existing.exercises
+  const syncExercises = syncExercisesFromPlanned(existing, plannedExercises)
 
   await callOperation('session_patch', { pk, date,
     index,

@@ -42,6 +42,24 @@ function statusPalette(status: SetStatus, colors: ThemeColors): { background: st
 }
 
 function formatTarget(exercise: Exercise, unit: WeightUnit): string {
+  const setData = normalizeSetData(exercise)
+  const isMixed = setData.length > 1 && setData.some(
+    (set) => set.reps !== setData[0]?.reps || set.kg !== setData[0]?.kg,
+  )
+  if (isMixed) {
+    const groups: { count: number; reps: number | null; kg: number | null }[] = []
+    for (const set of setData) {
+      const last = groups[groups.length - 1]
+      if (last && last.reps === set.reps && last.kg === set.kg) {
+        last.count += 1
+      } else {
+        groups.push({ count: 1, reps: set.reps, kg: set.kg })
+      }
+    }
+    return groups
+      .map((group) => `${group.count} × ${group.reps ?? '--'}${group.kg != null ? ` @ ${formatWeightWithUnit(group.kg, unit)}` : ''}`)
+      .join(', ')
+  }
   const parts: string[] = [`${exercise.sets} × ${exercise.reps ?? '--'}`]
   if (exercise.kg !== null && exercise.kg !== undefined) parts.push(`@ ${formatWeightWithUnit(exercise.kg, unit)}`)
   if (exercise.rpe_target !== null && exercise.rpe_target !== undefined) parts.push(`RPE ${exercise.rpe_target}`)
