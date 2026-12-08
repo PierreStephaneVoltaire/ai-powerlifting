@@ -205,6 +205,20 @@ export async function fetchExercisePRs(
   return result.records ?? []
 }
 
+export function sessionDateIndex(
+  sessions: Pick<Session, 'id' | 'date'>[],
+  target: Pick<Session, 'id' | 'date'>,
+): number {
+  const dated = sessions.filter((session) => session.date === target.date)
+  if (dated.length === 0) return 0
+  if (target.id) {
+    const byId = dated.findIndex((session) => session.id === target.id)
+    if (byId >= 0) return byId
+  }
+  const byRef = dated.indexOf(target)
+  return byRef >= 0 ? byRef : 0
+}
+
 export function sessionIndexForRoute(
   sessions: Pick<Session, 'id' | 'date'>[],
   date: string,
@@ -212,12 +226,14 @@ export function sessionIndexForRoute(
   id?: string | null,
 ): number {
   if (id) return sessions.findIndex((session) => session.id === id)
+  const matches = sessions.flatMap((session, position) => (session.date === date ? [position] : []))
   if (index !== undefined) {
     if (!/^\d+$/.test(index)) return -1
     const parsed = Number(index)
-    return sessions[parsed]?.date === date ? parsed : -1
+    if (sessions[parsed]?.date === date) return parsed
+    if (parsed >= 0 && parsed < matches.length) return matches[parsed]
+    return -1
   }
-  const matches = sessions.flatMap((session, position) => (session.date === date ? [position] : []))
   return matches.length === 1 ? matches[0] : -1
 }
 
@@ -300,39 +316,81 @@ function nextExerciseId(): string {
   return `ex-${Date.now()}-${exerciseIdCounter}`
 }
 
+function exerciseMatchKey(exercise: { glossary_id?: string | null; name?: string | null }): string {
+  return String(exercise.glossary_id || exercise.name || '').trim().toLowerCase()
+}
+
+function hydratePendingExerciseFromPlanned(exercise: Exercise, planned: NonNullable<Session['planned_exercises']>[number]): Exercise {
+  const plan = planned.set_plan?.length ? planned.set_plan : null
+  if (!plan) return exercise
+  if (Array.isArray(exercise.sets_data) && exercise.sets_data.length > 0) return exercise
+  const statuses = Array.isArray(exercise.set_statuses) ? exercise.set_statuses : []
+  if (statuses.some((status) => status !== 'pending')) return exercise
+  const fallbackReps = planned.reps ?? planned.duration_minutes ?? exercise.reps ?? null
+  const first = plan[0]
+  const setCount = plan.length
+  return {
+    ...exercise,
+    sets: setCount,
+    kg: first ? (first.kg ?? null) : exercise.kg,
+    reps: first ? (first.reps ?? fallbackReps) : exercise.reps,
+    rpe_target: exercise.rpe_target ?? planned.rpe_target,
+    sets_data: plan.map((set) => ({
+      reps: set.reps ?? fallbackReps,
+      kg: set.kg ?? null,
+      rpe: null,
+    })),
+    set_statuses: Array.from({ length: setCount }, (_, index) => statuses[index] ?? 'pending'),
+    failed_set_reasons: Array.from({ length: setCount }, (_, index) => exercise.failed_set_reasons?.[index] ?? []),
+  }
+}
+
 export function editableSession(session: Session): Session {
   const clone = JSON.parse(JSON.stringify(session)) as Session
-  if (!clone.completed && clone.exercises.length === 0 && (clone.planned_exercises?.length ?? 0) > 0) {
-    clone.exercises = clone.planned_exercises!.map((planned) => {
-      const plan = planned.set_plan?.length ? planned.set_plan : null
-      const setCount = plan ? plan.length : planned.sets
-      const first = plan?.[0]
-      return {
-        name: planned.name,
-        sets: setCount,
-        kg: first ? (first.kg ?? null) : planned.kg,
-        load_source: planned.load_source,
-        rep_mode: planned.rep_mode,
-        rep_unit: planned.rep_unit ?? (planned.duration_minutes != null ? 'minutes' : undefined),
-        reps: first
-          ? (first.reps ?? planned.reps ?? planned.duration_minutes ?? null)
-          : (planned.reps ?? planned.duration_minutes ?? null),
-        ...(plan
-          ? {
-              sets_data: plan.map((set) => ({
-                reps: set.reps ?? planned.reps ?? planned.duration_minutes ?? null,
-                kg: set.kg ?? null,
-                rpe: null,
-              })),
-            }
-          : {}),
-        glossary_id: planned.glossary_id,
-        rpe_target: planned.rpe_target,
-        notes: planned.notes ?? '',
-        set_statuses: Array(setCount).fill('pending'),
-        failed_set_reasons: Array.from({ length: setCount }, () => [] as FailedSetReason[]),
+  if (!clone.completed && (clone.planned_exercises?.length ?? 0) > 0) {
+    if (clone.exercises.length === 0) {
+      clone.exercises = clone.planned_exercises!.map((planned) => {
+        const plan = planned.set_plan?.length ? planned.set_plan : null
+        const setCount = plan ? plan.length : planned.sets
+        const first = plan?.[0]
+        const fallbackReps = planned.reps ?? planned.duration_minutes ?? null
+        return {
+          name: planned.name,
+          sets: setCount,
+          kg: first ? (first.kg ?? null) : planned.kg,
+          load_source: planned.load_source,
+          rep_mode: planned.rep_mode,
+          rep_unit: planned.rep_unit ?? (planned.duration_minutes != null ? 'minutes' : undefined),
+          reps: first ? (first.reps ?? fallbackReps) : fallbackReps,
+          ...(plan
+            ? {
+                sets_data: plan.map((set) => ({
+                  reps: set.reps ?? fallbackReps,
+                  kg: set.kg ?? null,
+                  rpe: null,
+                })),
+              }
+            : {}),
+          glossary_id: planned.glossary_id,
+          rpe_target: planned.rpe_target,
+          notes: planned.notes ?? '',
+          set_statuses: Array(setCount).fill('pending'),
+          failed_set_reasons: Array.from({ length: setCount }, () => [] as FailedSetReason[]),
+        }
+      })
+    } else {
+      const plannedByKey = new Map<string, NonNullable<Session['planned_exercises']>>()
+      for (const planned of clone.planned_exercises!) {
+        const key = exerciseMatchKey(planned)
+        const queue = plannedByKey.get(key)
+        if (queue) queue.push(planned)
+        else plannedByKey.set(key, [planned])
       }
-    })
+      clone.exercises = clone.exercises.map((exercise) => {
+        const matched = plannedByKey.get(exerciseMatchKey(exercise))?.shift()
+        return matched ? hydratePendingExerciseFromPlanned(exercise, matched) : exercise
+      })
+    }
   }
   clone.exercises = clone.exercises.map((exercise) => ({
     ...withSetStatusFields(

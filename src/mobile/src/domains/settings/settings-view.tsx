@@ -406,8 +406,7 @@ function PreferencesSection() {
           onChange={setDefaultSessionsView}
           testID="settings-sessions-view"
           options={[
-            { value: 'agenda', label: t('settings.viewAgenda') },
-            { value: 'month', label: t('settings.viewMonth') },
+            { value: 'calendar', label: t('settings.viewCalendar') },
             { value: 'compact', label: t('settings.viewCompact') },
           ]}
         />

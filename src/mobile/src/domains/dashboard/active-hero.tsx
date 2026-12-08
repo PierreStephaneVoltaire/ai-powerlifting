@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
+import { formatWeightWithUnit } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
 import { GlassSurface } from '@/ui/glass-surface'
@@ -31,6 +33,7 @@ export function ActiveHero({
   testID = 'dashboard-hero',
 }: ActiveHeroProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const accent = phaseAccentColor(phaseName)
   const weekLabel = progress
     ? t('dashboard.weekProgress', {
@@ -101,7 +104,7 @@ export function ActiveHero({
               </Text>
               {typeof exercise.kg === 'number' && exercise.kg > 0 ? (
                 <Text style={[styles.exerciseMeta, { color: colors.textMuted }, tabularNums]}>
-                  {exercise.kg}
+                  {formatWeightWithUnit(exercise.kg, unit)}
                 </Text>
               ) : null}
             </View>

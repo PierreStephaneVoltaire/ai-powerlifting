@@ -1,11 +1,12 @@
 import type { Exercise, ExerciseSetData, FailedSetReason, Session, SessionWellness, SetStatus } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter, Stack } from 'expo-router'
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { FieldGroup, Host, RNHostView, Row, Slider, Switch, Text as UIText } from '@expo/ui'
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { ApiError } from '@/api/http'
+import { fromDisplayWeight, toDisplayWeight, type WeightUnit } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
 import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
 import { SurfaceCard } from '@/ui/surface-card'
@@ -15,12 +16,12 @@ import {
   deleteSession,
   editableSession,
   fetchProgram,
-  fetchSession,
   finalizeSessionForSave,
   normalizeFailedSetReasons,
   normalizeSetData,
   normalizeSetStatuses,
   replaceSession,
+  sessionDateIndex,
   sessionIndexForRoute,
   validateRpeValues,
   withSetStatusFields,
@@ -64,9 +65,21 @@ function parseNumber(text: string): number | null {
   return Number.isFinite(value) ? value : null
 }
 
-function setDisplayValue(exercise: { sets_data?: ExerciseSetData[]; reps: number | null; kg: number | null; rpe?: number | null }, set: ExerciseSetData, field: keyof ExerciseSetData): string {
+function formatDraftWeight(kg: number, unit: WeightUnit): string {
+  const converted = toDisplayWeight(kg, unit)
+  const rounded = Math.round(converted * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+}
+
+function setDisplayValue(
+  exercise: { sets_data?: ExerciseSetData[]; reps: number | null; kg: number | null; rpe?: number | null },
+  set: ExerciseSetData,
+  field: keyof ExerciseSetData,
+  unit: WeightUnit,
+): string {
   const value = set[field] ?? (field === 'reps' ? exercise.reps : field === 'kg' ? exercise.kg : exercise.rpe) ?? null
   if (value === null) return ''
+  if (field === 'kg' && typeof value === 'number') return formatDraftWeight(value, unit)
   return String(value)
 }
 
@@ -80,43 +93,64 @@ interface WellnessCardProps {
 function WellnessCard({ wellness, disabled, onToggle, onScoreChange }: WellnessCardProps) {
   const colors = useThemeColors()
   return (
-    <Host matchContents>
-      <FieldGroup testID="session-wellness-card">
-        <FieldGroup.Section title={t('sessions.wellness')}>
+    <SurfaceCard testID="session-wellness-card" style={{ gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
+          {t('sessions.wellness')}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{t('sessions.wellnessRecord')}</Text>
           <Switch
             value={Boolean(wellness)}
             onValueChange={onToggle}
             disabled={disabled}
-            label={t('sessions.wellnessRecord')}
+            trackColor={{ false: colors.bgElevated, true: colors.accent }}
             testID={`session-wellness-${wellness ? 'record' : 'skip'}-switch`}
           />
-          {wellness
-            ? WELLNESS_FIELDS.map(field => (
-                <Row key={field.key} spacing={10} alignment="center" testID={`session-wellness-row-${field.key}`}>
-                  <UIText textStyle={{ fontSize: 13, color: colors.textSecondary }}>{t(field.labelKey)}</UIText>
-                  <Slider
-                    value={wellness[field.key]}
-                    min={1}
-                    max={5}
-                    step={1}
-                    disabled={disabled}
-                    onValueChange={value => { onScoreChange(field.key, value) }}
-                    testID={`session-wellness-slider-${field.key}`}
-                  />
-                  <RNHostView>
-                    <Text style={[styles.wellnessValue, tabularNums, { color: colors.textPrimary }]}>
-                      {`${wellness[field.key]}/5`}
-                    </Text>
-                  </RNHostView>
-                </Row>
-              ))
-            : null}
-          {wellness ? null : (
-            <UIText textStyle={{ fontSize: 13, color: colors.textMuted }}>{t('sessions.wellnessNone')}</UIText>
-          )}
-        </FieldGroup.Section>
-      </FieldGroup>
-    </Host>
+        </View>
+      </View>
+      {wellness ? (
+        <View style={{ gap: 8 }}>
+          {WELLNESS_FIELDS.map(field => (
+            <View
+              key={field.key}
+              testID={`session-wellness-row-${field.key}`}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+            >
+              <Text style={{ color: colors.textSecondary, fontSize: 13, width: 76 }}>{t(field.labelKey)}</Text>
+              <View style={{ flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'flex-end' }}>
+                {([1, 2, 3, 4, 5] as const).map(score => {
+                  const active = wellness[field.key] === score
+                  return (
+                    <Pressable
+                      key={score}
+                      disabled={disabled}
+                      accessibilityRole="button"
+                      testID={`session-wellness-score-${field.key}-${score}`}
+                      onPress={() => { onScoreChange(field.key, score) }}
+                      style={{
+                        width: 34,
+                        height: 32,
+                        borderRadius: 8,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: active ? colors.accent : colors.bgElevated,
+                      }}
+                    >
+                      <Text style={[{ color: active ? colors.onAccent : colors.textPrimary, fontSize: 13, fontWeight: '700' }, tabularNums]}>
+                        {score}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={{ color: colors.textMuted, fontSize: 13 }}>{t('sessions.wellnessNone')}</Text>
+      )}
+    </SurfaceCard>
   )
 }
 
@@ -126,6 +160,7 @@ export interface SessionDetailViewProps {
 
 export function SessionDetailView({ testID = 'session-detail-view' }: SessionDetailViewProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const router = useRouter()
   const params = useLocalSearchParams<{ date?: string | string[]; index?: string | string[]; session?: string | string[] }>()
   const { readOnly: entryReadOnly, personPk, selectedAthlete } = useEntry()
@@ -167,13 +202,14 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       const program = await fetchProgram()
       setE1rmRpeTable(program.meta.e1rm_rpe_table ?? 'rts')
       const index = sessionIndexForRoute(program.sessions, date, indexParam, sessionParam)
-      if (index < 0) {
+      if (index < 0 || !program.sessions[index]) {
         setStatus('not-found')
         return
       }
-      const saved = await fetchSession(date, index, sessionParam ?? program.sessions[index]?.id)
+      const saved = program.sessions[index]
+      const dateIndex = sessionDateIndex(program.sessions, saved)
       const normalized = editableSession(saved)
-      setSessionIndex(index)
+      setSessionIndex(dateIndex)
       setBaseline(normalized)
       setLocalSession(normalized)
       setDrafts({})
@@ -236,10 +272,13 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
     if (!Number.isInteger(exerciseIndex) || !Number.isInteger(setIndex)) return
     const patch: Partial<ExerciseSetData> = {}
     if (third === 'reps') patch.reps = parseNumber(text)
-    if (third === 'kg') patch.kg = parseNumber(text)
+    if (third === 'kg') {
+      const parsed = parseNumber(text)
+      patch.kg = parsed === null ? null : fromDisplayWeight(parsed, unit)
+    }
     if (third === 'rpe') patch.rpe = parseNumber(text)
     updateSet(exerciseIndex, setIndex, patch)
-  }, [updateSet])
+  }, [updateSet, unit])
 
   const draftFor = useCallback((key: string): string => {
     if (key in drafts) return drafts[key]
@@ -255,8 +294,8 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
     const exercise = localSession?.exercises[exerciseIndex]
     if (!exercise) return ''
     const setData = normalizeSetData(exercise)
-    return setDisplayValue(exercise, setData[setIndex] ?? { reps: null, kg: null, rpe: null }, third as keyof ExerciseSetData)
-  }, [drafts, localSession])
+    return setDisplayValue(exercise, setData[setIndex] ?? { reps: null, kg: null, rpe: null }, third as keyof ExerciseSetData, unit)
+  }, [drafts, localSession, unit])
 
   const toggleComplete = useCallback(() => {
     Alert.alert(

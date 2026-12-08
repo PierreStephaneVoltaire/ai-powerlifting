@@ -178,8 +178,8 @@ export function SessionEditorModal({
   const inferredDay = isValidIsoDate(date) ? dayName(date) : ''
 
   return (
-      <BottomSheet index={0} snapPoints={['92%']} onClose={onClose}>
-        <View testID="designer-session-editor" style={styles.sheet}>
+      <BottomSheet index={0} snapPoints={['92%']} onClose={onClose} backgroundStyle={{ backgroundColor: colors.bgSurface }}>
+        <View testID="designer-session-editor" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {editing ? t('designer.sessions.editTitle') : t('designer.sessions.planTitle')}
           </Text>
@@ -301,6 +301,8 @@ export function SessionEditorModal({
                         containerStyle={styles.fieldSmall}
                         testID={`designer-session-exercise-reps-max-${index}`}
                       />
+                    </View>
+                    <View style={styles.fieldRow}>
                       <DesignerInput
                         label={t('designer.fields.kg')}
                         value={exercise.kg != null ? String(exercise.kg) : ''}

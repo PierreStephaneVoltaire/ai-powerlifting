@@ -93,8 +93,11 @@ export function blockName(program: Program | null | undefined, id: string): stri
 
 export function blockWeekNumbers(program: Program | null | undefined, block: string): number[] {
   const weeks = new Set<number>()
+  const active = currentBlockId(program)
+  const isActive = block === 'current' || block === active
   for (const session of program?.sessions ?? []) {
-    if ((session.block ?? 'current') !== block) continue
+    const sBlock = session.block ?? 'current'
+    if (isActive ? (sBlock !== 'current' && sBlock !== active) : sBlock !== block) continue
     if (Number.isFinite(session.week_number)) weeks.add(session.week_number)
   }
   return Array.from(weeks).sort((a, b) => a - b)

@@ -42,6 +42,7 @@ import { useAssistant } from '../assistant/useAssistant'
 import RestTimerHeaderButton from './RestTimerHeaderButton'
 import { normalizeExerciseName } from '@/utils/volume'
 import { lastPerformance } from '@/utils/lastPerformance'
+import { hydrateSessionExercisesFromPlanned } from '@/utils/sessionEditable'
 import { formatPlannedExercise } from '@/utils/plannedPrescription'
 import { uploadBelongsTo, useVideoUploadStore } from '@/store/videoUploadStore'
 import { useAuth } from '@/auth/AuthProvider'
@@ -560,35 +561,7 @@ function SortableExerciseItem({
   )
 }
 function editableSession(session: Session): Session {
-  const clone = JSON.parse(JSON.stringify(session)) as Session
-  if (!clone.completed && clone.exercises.length === 0 && (clone.planned_exercises?.length ?? 0) > 0) {
-    clone.exercises = clone.planned_exercises!.map((pe) => {
-      const plan = pe.set_plan?.length ? pe.set_plan : null
-      const setCount = plan ? plan.length : pe.sets
-      const first = plan?.[0]
-      return {
-        name: pe.name,
-        sets: setCount,
-        kg: first ? (first.kg ?? null) : pe.kg,
-        load_source: pe.load_source,
-        rep_mode: pe.rep_mode,
-        rep_unit: pe.rep_unit ?? (pe.duration_minutes != null ? 'minutes' : undefined),
-        reps: first ? (first.reps ?? pe.reps ?? pe.duration_minutes ?? null) : (pe.reps ?? pe.duration_minutes ?? null),
-        ...(plan ? {
-          sets_data: plan.map((set) => ({
-            reps: set.reps ?? pe.reps ?? pe.duration_minutes ?? null,
-            kg: set.kg ?? null,
-            rpe: null,
-          })),
-        } : {}),
-        glossary_id: pe.glossary_id,
-        rpe_target: pe.rpe_target,
-        notes: pe.notes ?? '',
-        set_statuses: Array(setCount).fill('pending'),
-        failed_set_reasons: Array.from({ length: setCount }, () => []),
-      }
-    })
-  }
+  const clone = hydrateSessionExercisesFromPlanned(session)
   clone.exercises = clone.exercises.map((ex) => ({
     ...withSetStatusFields(ex.duration_minutes != null && !ex.rep_unit ? { ...ex, rep_unit: 'minutes', reps: ex.duration_minutes, duration_minutes: undefined } : ex, clone.completed),
     id: ex.id || `ex-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,

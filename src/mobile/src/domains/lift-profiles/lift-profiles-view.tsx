@@ -213,7 +213,7 @@ export function LiftProfilesView() {
       appearance={colorScheme === 'dark' ? 'dark' : 'light'}
       onChange={(event) => {
         const item = LIFT_PROFILE_DISCIPLINES[event.nativeEvent.selectedSegmentIndex]
-        if (item && item !== discipline) router.replace('/lift-profiles/' + item)
+        if (item && item !== discipline) router.replace(`/lift-profiles/${item}`)
       }}
     />
   )

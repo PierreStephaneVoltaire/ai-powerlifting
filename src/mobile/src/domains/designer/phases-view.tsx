@@ -1,10 +1,12 @@
 import type { Phase, Program } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { router } from 'expo-router'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { DropdownSelect } from '@/ui/dropdown-select'
+import { blockName } from '@/domains/biometrics'
 import { designerFetchProgram, updatePhases } from './api'
 import { phaseColor } from './dates'
 import {
@@ -139,42 +141,20 @@ export function DesignerPhasesView() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]} testID="designer-phases-view">
-      <ScrollView contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
-        <View style={styles.header}>
-          <Text style={[styles.heading, { color: colors.textPrimary }]}>{t('designer.phases.title')}</Text>
-          <Pressable
-            accessibilityRole="button"
-            testID="designer-phases-back"
-            onPress={() => { router.back() }}
-            style={({ pressed }) => [styles.backButton, { borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 }]}
-          >
-            <Text style={[styles.backText, { color: colors.accent }]}>{t('common.back')}</Text>
-          </Pressable>
-        </View>
+      <ScrollView contentContainerStyle={styles.scroll}>
         {readOnly ? <DesignerBanner tone="info" title={t('designer.readOnly')} testID="designer-phases-read-only" /> : null}
         {banner ? <DesignerBanner tone="warning" title={t(banner)} testID="designer-phases-banner" /> : null}
         {blockOptions.length > 1 ? (
-          <View style={styles.chipRow}>
-            {blockOptions.map(value => (
-              <Pressable
-                key={value}
-                accessibilityRole="button"
-                testID={`designer-phases-block-${value}`}
-                onPress={() => { setBlock(value) }}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: activeBlock === value ? colors.accent : colors.bgSurface,
-                    borderColor: colors.borderSubtle,
-                  },
-                ]}
-              >
-                <Text style={[styles.chipText, { color: activeBlock === value ? colors.onAccent : colors.textPrimary }]}>
-                  {value}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <DropdownSelect
+            label={t('designer.blocks.blockLabel')}
+            value={activeBlock}
+            options={blockOptions.map(value => ({
+              value,
+              label: value === DEFAULT_BLOCK ? t('designer.blocks.currentBlock') : blockName(program, value),
+            }))}
+            onChange={setBlock}
+            testID="designer-phases-block-select"
+          />
         ) : null}
         {loading ? (
           <View style={styles.center}>

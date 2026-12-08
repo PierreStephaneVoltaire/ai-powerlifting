@@ -1,3 +1,6 @@
+import { getDevicePrefs } from '@/domains/settings'
+import { toDisplayWeight } from '@/lib/units'
+
 export const DASH = '--'
 
 export function formatNumber(value: number, digits = 1): string {
@@ -23,7 +26,8 @@ export function formatSigned(value: number | null | undefined, digits = 1, suffi
 
 export function formatKg(kg: number | null | undefined): string {
   if (typeof kg !== 'number' || !Number.isFinite(kg)) return DASH
-  return `${formatNumber(kg, 1)} kg`
+  const { unit } = getDevicePrefs()
+  return `${formatNumber(toDisplayWeight(kg, unit), 1)} ${unit}`
 }
 
 export function formatCompactCount(value: number): string {
