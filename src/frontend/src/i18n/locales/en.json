@@ -225,6 +225,14 @@
     "cancelRequest": "Cancel invite"
   },
   "assistant": {
+    "working": "Working",
+    "thinking": "Thinking",
+    "you": "You",
+    "loading": "Loading conversation",
+    "conversations": "Conversations",
+    "general": "General chat",
+    "conversationsError": "Could not load conversations.",
+    "discordEmpty": "No messages in this conversation yet.",
     "title": "Assistant",
     "globalChat": "Global assistant chat",
     "empty": "Ask a question about your training, meets, or programming.",

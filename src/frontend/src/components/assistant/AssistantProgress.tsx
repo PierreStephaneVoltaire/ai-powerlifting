@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Group, Loader, Text, UnstyledButton } from '@mantine/core'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { AssistantProgress as Progress } from '@/api/assistant'
 
-export default function AssistantProgress({ progress, running = false, activity = 'Working' }: { progress?: Progress | null; running?: boolean; activity?: string }) {
-  const [open, setOpen] = useState(true)
+export default function AssistantProgress({ progress, running = false, activity }: { progress?: Progress | null; running?: boolean; activity?: string }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState<boolean>()
+  const open = expanded ?? running
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
 
@@ -16,11 +19,11 @@ export default function AssistantProgress({ progress, running = false, activity 
 
   return (
     <div>
-      <UnstyledButton onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+      <UnstyledButton onClick={() => setExpanded(!open)} aria-expanded={open}>
         <Group gap="xs" wrap="nowrap">
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           {running && <Loader size="xs" />}
-          <Text size="xs" c="dimmed">{running ? progress?.stage || activity : 'Thinking'}</Text>
+          <Text size="xs" c="dimmed">{running ? progress?.stage || activity || t('assistant.working') : t('assistant.thinking')}</Text>
         </Group>
       </UnstyledButton>
       {open && progress?.text && (

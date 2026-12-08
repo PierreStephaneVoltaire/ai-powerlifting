@@ -1,56 +1,59 @@
 import { useEffect, useState } from 'react'
-import { Stack, Group, Paper, Text, Badge, Loader, Alert, UnstyledButton } from '@mantine/core'
+import { Alert } from '@mantine/core'
+import { Button } from '@openai/apps-sdk-ui/components/Button'
+import { MessageSquare } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { fetchConversations, type AssistantConversation } from '@/api/assistant'
 import { useAuth } from '@/auth/AuthProvider'
-import AssistantDrawer from '@/components/assistant/AssistantDrawer'
-
-function labelOf(item: AssistantConversation): string {
-  if (item.label) return item.label
-  return item.kind === 'discord' ? `Discord ${item.scope}` : 'General chat'
-}
+import AssistantChat from '@/components/assistant/AssistantChat'
+import AssistantSurface from '@/components/assistant/AssistantSurface'
 
 export default function AssistantConversationsPage() {
+  const { t } = useTranslation()
   const { readOnly } = useAuth()
-  const [items, setItems] = useState<AssistantConversation[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [open, setOpen] = useState<AssistantConversation | null>(null)
+  const [items, setItems] = useState<AssistantConversation[]>([])
+  const [failed, setFailed] = useState(false)
+  const [selected, setSelected] = useState('')
 
   useEffect(() => {
-    fetchConversations().then(setItems).catch(() => setError('Could not load conversations.'))
+    let active = true
+    fetchConversations().then(items => { if (active) setItems(items) }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
   }, [])
 
+  const general = items.find(item => item.kind === 'web')
+  const conversations = [
+    { id: '', label: t('assistant.general'), detail: general?.label, date: general?.updated_at },
+    ...items.filter(item => item.kind === 'discord').map(item => ({
+      id: item.id, label: item.label || item.scope, detail: 'Discord', date: item.updated_at,
+    })),
+  ]
+
   return (
-    <Stack gap="md" className="if-mock-page">
-      <div className="if-mock-header">
-        <div>
-          <h1 className="if-mock-title">Assistant</h1>
-          <div className="if-mock-subtitle">General conversations and shared Discord conversations.</div>
+    <AssistantSurface className="assistant-workspace">
+      <nav className="assistant-sidebar" aria-label={t('assistant.conversations')}>
+        <h1>{t('assistant.title')}</h1>
+        <select aria-label={t('assistant.conversations')} value={selected} onChange={event => setSelected(event.target.value)}>
+          {conversations.map(item => <option key={item.id} value={item.id}>{item.id ? 'Discord · ' : ''}{item.label}</option>)}
+        </select>
+        <div className="assistant-conversations">
+          {conversations.map(item => (
+            <Button key={item.id} color="secondary" variant="ghost" pill={false} selected={item.id === selected}
+              aria-current={item.id === selected ? 'true' : undefined} title={item.label} onClick={() => setSelected(item.id)}>
+              <MessageSquare aria-hidden="true" />
+              <span className="assistant-conversation-label">
+                <strong>{item.label}</strong>
+                {(item.detail || item.date) && <small>{[item.detail, item.date && new Date(item.date).toLocaleDateString()].filter(Boolean).join(' · ')}</small>}
+              </span>
+            </Button>
+          ))}
         </div>
+        {failed && <Alert role="alert" color="red">{t('assistant.conversationsError')}</Alert>}
+      </nav>
+      <div className="assistant-general" hidden={!!selected}>
+        <AssistantChat scope="general" context={{}} opened={!selected} readOnly={readOnly} />
       </div>
-      {error && <Alert color="red">{error}</Alert>}
-      {!items && !error && <Loader size="sm" />}
-      {items && items.length === 0 && <Text size="sm" c="dimmed">No conversations yet.</Text>}
-      <Stack gap={4}>
-        {items?.map((item) => (
-          <Paper key={item.id} withBorder p="xs" radius="sm">
-            <UnstyledButton onClick={() => setOpen(item)} style={{ width: '100%' }}>
-              <Group gap="xs" wrap="nowrap">
-                <Text size="sm" truncate style={{ flex: 1 }}>{labelOf(item)}</Text>
-                <Badge variant="light" color={item.kind === 'discord' ? 'indigo' : 'grape'}>{item.kind === 'discord' ? 'Discord' : 'General'}</Badge>
-                <Text size="xs" c="dimmed">{new Date(item.updated_at).toLocaleString()}</Text>
-              </Group>
-            </UnstyledButton>
-          </Paper>
-        ))}
-      </Stack>
-      <AssistantDrawer
-        opened={open !== null}
-        onClose={() => setOpen(null)}
-        scope="general"
-        context={{}}
-        readOnly={readOnly}
-        conversationId={open?.kind === 'discord' ? open.id : undefined}
-      />
-    </Stack>
+      {selected && <AssistantChat key={selected} scope="general" context={{}} conversationId={selected} readOnly={readOnly} />}
+    </AssistantSurface>
   )
 }

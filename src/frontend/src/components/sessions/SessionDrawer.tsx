@@ -37,7 +37,7 @@ import VideoUploadModal from './VideoUploadModal'
 import SessionToolkitModal from './SessionToolkitModal'
 import ExerciseHistoryModal from './ExerciseHistoryModal'
 import ExercisePRsModal from './ExercisePRsModal'
-import AssistantDrawer from '../assistant/AssistantDrawer'
+import AssistantChat from '../assistant/AssistantChat'
 import { useAssistant } from '../assistant/useAssistant'
 import RestTimerHeaderButton from './RestTimerHeaderButton'
 import { normalizeExerciseName } from '@/utils/volume'
@@ -1845,7 +1845,7 @@ export default function SessionDrawer({
 
       {programAssistant.drawer}
 
-      <AssistantDrawer
+      <AssistantChat
         opened={assistantExerciseIndex !== null && localSession !== null}
         onClose={() => setAssistantExerciseIndex(null)}
         scope="session-design"

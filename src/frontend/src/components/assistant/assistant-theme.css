@@ -1,0 +1,3 @@
+@import "@openai/apps-sdk-ui/css";
+@tailwind utilities source(none);
+@source "../../../../node_modules/@openai/apps-sdk-ui/dist/es/components";

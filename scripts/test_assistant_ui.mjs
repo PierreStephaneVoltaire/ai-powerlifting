@@ -24,17 +24,21 @@ const source = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
-import { MemoryRouter } from 'react-router-dom'
-import '@mantine/core/styles.css'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import '/src/index.css'
 import '/src/i18n'
-import { AuthProvider } from '/src/auth/AuthProvider'
+import { AuthProvider, useAuth } from '/src/auth/AuthProvider'
 import { useProgramStore } from '/src/store/programStore'
 import SupplementsPage from '/src/pages/SupplementsPage'
 import BiometricsPage from '/src/pages/BiometricsPage'
+import AssistantConversationsPage from '/src/pages/AssistantConversationsPage'
 useProgramStore.setState({ program: ${JSON.stringify(program)} })
-const Page = ${testPage === 'biometrics' ? 'BiometricsPage' : 'SupplementsPage'}
-createRoot(document.getElementById('root')).render(<MantineProvider><MemoryRouter initialEntries={['/${testPage}']}><AuthProvider><Page /></AuthProvider></MemoryRouter></MantineProvider>)
+const Page = location.search ? AssistantConversationsPage : ${testPage === 'biometrics' ? 'BiometricsPage' : 'SupplementsPage'}
+function Ready() { return useAuth().loading ? null : <Page /> }
+const router = createMemoryRouter([{ path: '*', element: <AuthProvider><Ready /></AuthProvider> }], { initialEntries: [location.search ? '/assistant' : '/${testPage}'] })
+createRoot(document.getElementById('root')).render(<MantineProvider><RouterProvider router={router} /></MantineProvider>)
 `
+process.chdir(fileURLToPath(new URL('../src/frontend', import.meta.url)))
 const server = await createServer({
   root: fileURLToPath(new URL('../src/frontend', import.meta.url)),
   server: { host: '127.0.0.1', port: 5184, strictPort: true },
@@ -48,7 +52,7 @@ try {
   page = await browser.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror', (error) => browserErrors.push(error.message))
-  await page.route('**/__assistant_test__', async (route) => route.fulfill({
+  await page.route(url => url.pathname === '/__assistant_test__', async (route) => route.fulfill({
     contentType: 'text/html',
     body: await server.transformIndexHtml('/__assistant_test__', '<html><body><div id="root"></div><script type="module" src="/__assistant_test__.tsx"></script></body></html>'),
   }))
@@ -56,9 +60,11 @@ try {
     const path = new URL(route.request().url()).pathname
     let result
     if (path === '/api/auth/me') result = { person_pk: 'p', mapped_pk: 'a', own_athlete_pk: 'a', user: { roles: ['athlete'], active_role: 'athlete', display_name: 'Test' }, access: { permissions: ['program:read', 'program:write', 'weight-log:read', 'weight-log:write', 'goals:read', 'goals:write'] }, onboarding: { is_onboarded: true } }
+    else if (path.endsWith('/assistant/conversations')) result = { conversations: [{ id: 'discord-1', kind: 'discord', scope: 'general', label: 'Meet day', updated_at: new Date().toISOString() }] }
+    else if (path.endsWith('/history/discord-1')) result = { turns: [{ id: 'discord-turn', status: 'succeeded', content: { request: 'How did it go?', reply: '**Meet report**' } }] }
     else if (path.endsWith('/history')) {
       const expand = new URL(route.request().url()).searchParams.get('expand')
-      result = { turns: turns.map((turn) => ({ ...turn, content: expand === turn.id ? turn.content : undefined })), conversation_id: 'conversation' }
+      result = { turns: turns.map((turn) => ({ ...turn, content: expand === 'all' || expand === turn.id ? turn.content : undefined })), conversation_id: 'conversation' }
     }
     else if (path.endsWith('/turns')) {
       submitted += 1
@@ -91,7 +97,12 @@ try {
   })
   await page.goto('http://127.0.0.1:5184/__assistant_test__')
   await page.getByRole('button', { name: 'Assistant', exact: true }).click()
+  const panel = page.getByRole('dialog')
+  const send = panel.getByRole('button', { name: 'Send', exact: true })
   await page.getByPlaceholder('Ask your assistant...').fill('Create current phase')
+  assert.ok(await send.evaluate(node => getComputedStyle(node).getPropertyValue('--control-size-md').trim()), 'SDK control tokens must be present inside chat')
+  assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).getPropertyValue('--control-size-md').trim()), '', 'SDK tokens must stay inside chat')
+  assert.ok(await send.evaluate(node => node.offsetWidth >= 28 && node.offsetHeight >= 28), 'SDK control must have a visible target')
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await page.getByText('First reasoning.', { exact: false }).waitFor()
   const reasoning = page.getByText('First reasoning.', { exact: false })
@@ -110,8 +121,14 @@ try {
   await page.getByRole('button', { name: 'Assistant', exact: true }).click()
   await page.getByText('Thinking', { exact: true }).waitFor()
   assert.ok(programReads > 0, 'committed change must reload the program')
-  await page.getByPlaceholder('Ask your assistant...').fill('Next message')
-  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  const draft = page.getByRole('textbox', { name: 'Ask your assistant...' })
+  await draft.fill('Next')
+  await draft.press('Shift+Enter')
+  await draft.pressSequentially('message')
+  assert.equal(await draft.inputValue(), 'Next\nmessage')
+  await draft.press('Enter')
+  await page.locator('.assistant-user-message').filter({ hasText: 'Next\nmessage' }).waitFor()
+  await page.getByRole('button', { name: 'Thinking', exact: true }).click()
   assert.ok(await page.getByText('First reasoning.', { exact: false }).count() >= 1, 'previous thinking must survive a new message')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await page.keyboard.press('Escape')
@@ -120,7 +137,7 @@ try {
   } else await page.getByText('Off season', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Assistant', exact: true }).click()
   await page.getByText('Thinking', { exact: true }).first().waitFor()
-  await page.getByRole('button', { name: /Created phase/ }).click()
+  await page.getByText('Phase created.', { exact: true }).waitFor()
   await page.getByText('Applied', { exact: true }).waitFor()
   await page.keyboard.press('Escape')
   if (testPage === 'supplements') {
@@ -128,10 +145,25 @@ try {
     await page.getByRole('option', { name: 'Past block', exact: true }).click()
     assert.equal(await page.getByRole('button', { name: 'New phase', exact: true }).isDisabled(), true, 'past block must be read-only')
   }
+  await page.goto('http://127.0.0.1:5184/__assistant_test__?conversations')
+  await page.getByText('Phase created.', { exact: true }).waitFor()
+  const light = await page.locator('.assistant-chat').evaluate(node => getComputedStyle(node).backgroundColor)
+  await page.getByRole('textbox', { name: 'Ask your assistant...' }).fill('Keep my draft')
+  await page.getByRole('button', { name: /Meet day/ }).click()
+  await page.locator('.assistant-answer strong').filter({ hasText: 'Meet report' }).waitFor()
+  assert.equal(await page.getByRole('textbox').count(), 0, 'shared Discord history has no composer')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('combobox', { name: 'Conversations' }).selectOption('')
+  await page.getByRole('textbox', { name: 'Ask your assistant...' }).waitFor()
+  await page.locator('.assistant-chat[data-theme="dark"]:visible').waitFor()
+  assert.notEqual(await page.locator('.assistant-chat:visible').evaluate(node => getComputedStyle(node).backgroundColor), light)
+  assert.equal(await page.getByRole('textbox', { name: 'Ask your assistant...' }).inputValue(), 'Keep my draft')
+  assert.ok(await page.locator('.assistant-chat').evaluate(node => node.scrollWidth <= node.clientWidth), 'chat fits a phone viewport')
   assert.deepEqual(browserErrors, [])
-  console.log('PASS: approval refresh, retained thinking, scroll position, reopened history, and past-block write protection')
+  console.log(`PASS ${testPage}: approval refresh, progress, history, keyboard controls, archive switching, and mobile dark mode`)
 } catch (error) {
-  console.error({ browserErrors, text: (await page?.locator('body').innerText().catch(() => '')).slice(-2500) })
+  console.error({ browserErrors, submitted, programReads, job: job?.status, proposal: proposal.state, alerts: await page?.getByRole('alert', { includeHidden: true }).allTextContents(), text: (await page?.locator('body').innerText().catch(() => '')).slice(-2500) })
   throw error
 } finally {
   await browser?.close()
