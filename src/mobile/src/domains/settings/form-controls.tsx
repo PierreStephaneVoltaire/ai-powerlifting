@@ -22,19 +22,18 @@ export function SegmentedPicker<T extends string>({ value, options, onChange, di
   const colorScheme = useColorScheme()
   const selectedIndex = Math.max(0, options.findIndex(option => option.value === value))
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-      <SegmentedControl
-        testID={testID}
-        enabled={!disabled}
-        values={options.map(option => option.label)}
-        selectedIndex={selectedIndex}
-        tintColor={colors.accent}
-        onChange={event => {
-          const option = options[event.nativeEvent.selectedSegmentIndex]
-          if (option) onChange(option.value)
-        }}
-      />
-    </Host>
+    <SegmentedControl
+      testID={testID}
+      enabled={!disabled}
+      values={options.map(option => option.label)}
+      selectedIndex={selectedIndex}
+      tintColor={colors.accent}
+      appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+      onChange={event => {
+        const option = options[event.nativeEvent.selectedSegmentIndex]
+        if (option) onChange(option.value)
+      }}
+    />
   )
 }
 

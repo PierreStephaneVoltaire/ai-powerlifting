@@ -18,6 +18,7 @@ MODELS = {
 
 ADR_INVENTORY = {
     "coach-base",
+    "conversation-compact",
     "coach-orchestrator",
     "coach-security-review",
     "reference-intent",

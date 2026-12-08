@@ -3,7 +3,7 @@ import { Alert } from '@mantine/core'
 import { Button } from '@openai/apps-sdk-ui/components/Button'
 import { MessageSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { fetchConversations, type AssistantConversation } from '@/api/assistant'
+import { fetchConversations, onHistoryChanged, type AssistantConversation } from '@/api/assistant'
 import { useAuth } from '@/auth/AuthProvider'
 import AssistantChat from '@/components/assistant/AssistantChat'
 import AssistantSurface from '@/components/assistant/AssistantSurface'
@@ -17,8 +17,18 @@ export default function AssistantConversationsPage() {
 
   useEffect(() => {
     let active = true
-    fetchConversations().then(items => { if (active) setItems(items) }).catch(() => { if (active) setFailed(true) })
-    return () => { active = false }
+    const refresh = () => fetchConversations().then(items => {
+      if (active) {
+        setItems(items)
+        setFailed(false)
+      }
+    }).catch(() => { if (active) setFailed(true) })
+    void refresh()
+    const unsubscribe = onHistoryChanged('general', refresh)
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [])
 
   const general = items.find(item => item.kind === 'web')

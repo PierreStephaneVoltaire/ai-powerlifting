@@ -5,6 +5,9 @@ import { useTranslation } from 'react-i18next'
 import {
   errorMessage,
   cancelJob,
+  clearConversation,
+  notifyHistoryChanged,
+  onHistoryChanged,
   fetchHistory,
   fetchJob,
   isTerminal,
@@ -39,6 +42,7 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
   const { t } = useTranslation()
   const [turns, setTurns] = useState<AssistantHistoryTurn[]>([])
   const [loading, setLoading] = useState(true)
+  const [historyVersion, setHistoryVersion] = useState(0)
   const [message, setMessage] = useState('')
   const [job, setJob] = useState<AssistantJob | null>(null)
   const [sending, setSending] = useState(false)
@@ -53,6 +57,15 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
   const loadHistory = useCallback(async () => {
     const history = await fetchHistory(scope, 'all', conversationId)
     return history.turns.reverse()
+  }, [scope, conversationId])
+
+  useEffect(() => {
+    if (conversationId) return
+    return onHistoryChanged(scope, () => {
+      setJob(null)
+      setTurns([])
+      setHistoryVersion(value => value + 1)
+    })
   }, [scope, conversationId])
 
   useEffect(() => {
@@ -73,14 +86,18 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
     })().catch(err => { if (!cancelled) setError(errorMessage(err)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [opened, loadHistory, conversationId])
+  }, [opened, loadHistory, conversationId, historyVersion])
 
   useEffect(() => {
     if (!job || isTerminal(job.status)) return
     let cancelled = false
     void pollTurn(job.job_id, (next) => { if (!cancelled) setJob(next) }, () => cancelled)
-      .then(async () => {
+      .then(async final => {
         if (cancelled) return
+        if (final.status === 'succeeded' && final.compact) {
+          notifyHistoryChanged(scope)
+          return
+        }
         const history = await loadHistory()
         if (!cancelled) setTurns(history)
       })
@@ -108,12 +125,23 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
   const send = async () => {
     const text = message.trim()
     if (!text || readOnly || conversationId || running || sending || loading) return
+    if (text === '/clear' && !window.confirm(t('assistant.confirmClear'))) return
     pinned.current = true
     setSending(true)
     setError(null)
     try {
+      if (text === '/clear') {
+        await clearConversation(scope)
+        setMessage('')
+        notifyHistoryChanged(scope)
+        return
+      }
       const submitted = await submitTurn(scope, text, context)
       setMessage('')
+      if (submitted.compact && submitted.status === 'succeeded') {
+        notifyHistoryChanged(scope)
+        return
+      }
       setTurns(current => [...current, {
         id: submitted.job_id, status: submitted.status, created_at: new Date().toISOString(),
         summary: '', content: { request: text, reply: '' },

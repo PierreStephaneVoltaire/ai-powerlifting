@@ -32,9 +32,10 @@ import { useProgramStore } from '/src/store/programStore'
 import SupplementsPage from '/src/pages/SupplementsPage'
 import BiometricsPage from '/src/pages/BiometricsPage'
 import AssistantConversationsPage from '/src/pages/AssistantConversationsPage'
+import AppShell from '/src/components/layout/AppShell'
 useProgramStore.setState({ program: ${JSON.stringify(program)} })
 const Page = location.search ? AssistantConversationsPage : ${testPage === 'biometrics' ? 'BiometricsPage' : 'SupplementsPage'}
-function Ready() { return useAuth().loading ? null : <Page /> }
+function Ready() { return useAuth().loading ? null : location.search ? <AppShell><Page /></AppShell> : <Page /> }
 const router = createMemoryRouter([{ path: '*', element: <AuthProvider><Ready /></AuthProvider> }], { initialEntries: [location.search ? '/assistant' : '/${testPage}'] })
 createRoot(document.getElementById('root')).render(<MantineProvider><RouterProvider router={router} /></MantineProvider>)
 `
@@ -59,12 +60,24 @@ try {
   await page.route('http://127.0.0.1:5184/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     let result
-    if (path === '/api/auth/me') result = { person_pk: 'p', mapped_pk: 'a', own_athlete_pk: 'a', user: { roles: ['athlete'], active_role: 'athlete', display_name: 'Test' }, access: { permissions: ['program:read', 'program:write', 'weight-log:read', 'weight-log:write', 'goals:read', 'goals:write'] }, onboarding: { is_onboarded: true } }
+    if (path === '/api/auth/me') result = { person_pk: 'p', mapped_pk: 'a', own_athlete_pk: 'a', user: { username:'test', groups:[], roles: ['athlete'], active_role: 'athlete', display_name: 'Test' }, access: { permissions: ['program:read', 'program:write', 'weight-log:read', 'weight-log:write', 'goals:read', 'goals:write'] }, onboarding: { is_onboarded: true } }
     else if (path.endsWith('/assistant/conversations')) result = { conversations: [{ id: 'discord-1', kind: 'discord', scope: 'general', label: 'Meet day', updated_at: new Date().toISOString() }] }
     else if (path.endsWith('/history/discord-1')) result = { turns: [{ id: 'discord-turn', status: 'succeeded', content: { request: 'How did it go?', reply: '**Meet report**' } }] }
     else if (path.endsWith('/history')) {
       const expand = new URL(route.request().url()).searchParams.get('expand')
       result = { turns: turns.map((turn) => ({ ...turn, content: expand === 'all' || expand === turn.id ? turn.content : undefined })), conversation_id: 'conversation' }
+    }
+    else if (path.endsWith('/clear')) {
+      assert.equal(path, '/api/assistant/conversations/general/clear')
+      turns.length = 0
+      result = { status: 'cleared' }
+    }
+    else if (path.endsWith('/turns') && route.request().postDataJSON().messages.at(-1)?.content === '/compact') {
+      job = { id:'digest', job_id:'digest', status:'running', compact:true, proposals:[] }
+      result = job
+      jobs.set(job.id, { ...job, status:'succeeded', result:{ content:'Saved training summary' } })
+      turns.splice(0, turns.length, { id:'digest',status:'succeeded',created_at:new Date().toISOString(),
+        content:{request:'/compact', reply:'Saved training summary'} })
     }
     else if (path.endsWith('/turns')) {
       submitted += 1
@@ -154,14 +167,70 @@ try {
   assert.equal(await page.getByRole('textbox').count(), 0, 'shared Discord history has no composer')
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.setViewportSize({ width: 390, height: 844 })
+  for (let index = 0; index < 18; index += 1) {
+    const id = `history-${index}`
+    jobs.set(id, { id, job_id: id, status: 'succeeded', proposals: [] })
+    turns.push({ id, status: 'succeeded', created_at: new Date().toISOString(), summary: 'Training response', content: {
+      request: `Training question ${index}`, reply: 'Keep your warm-up sets easy and leave enough recovery between attempts. '.repeat(12),
+    } })
+  }
   await page.getByRole('combobox', { name: 'Conversations' }).selectOption('')
   await page.getByRole('textbox', { name: 'Ask your assistant...' }).waitFor()
   await page.locator('.assistant-chat[data-theme="dark"]:visible').waitFor()
   assert.notEqual(await page.locator('.assistant-chat:visible').evaluate(node => getComputedStyle(node).backgroundColor), light)
   assert.equal(await page.getByRole('textbox', { name: 'Ask your assistant...' }).inputValue(), 'Keep my draft')
+  const scroll = page.locator('.assistant-transcript')
+  await page.waitForFunction(() => {
+    const node = document.querySelector('.assistant-transcript')
+    return node.scrollHeight > node.clientHeight
+  })
+  const outerScroll = await page.evaluate(() => document.scrollingElement.scrollTop)
+  const before = await scroll.evaluate(node => node.scrollTop)
+  await scroll.hover()
+  await page.mouse.wheel(0, -1200)
+  await page.waitForFunction(value => document.querySelector('.assistant-transcript').scrollTop < value, before)
+  assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), outerScroll, 'transcript scroll stays inside chat on phone')
+  const composer = await page.getByRole('textbox', { name: 'Ask your assistant...' }).boundingBox()
+  const footer = await page.locator('footer').boundingBox()
+  assert.ok(composer.y + composer.height <= footer.y, 'composer remains above mobile navigation')
+  assert.ok(await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 1), 'chat fits the viewport without scrolling the document')
   assert.ok(await page.locator('.assistant-chat').evaluate(node => node.scrollWidth <= node.clientWidth), 'chat fits a phone viewport')
+  await page.setViewportSize({ width: 320, height: 480 })
+  await page.getByTestId('global-assistant-button').click()
+  const drawer = page.getByRole('dialog')
+  const drawerScroll = drawer.locator('.assistant-transcript')
+  await drawer.locator('article').first().waitFor({state:'attached'})
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[role="dialog"] .assistant-transcript')
+    return node && node.scrollTop > 0 && node.scrollHeight > node.clientHeight
+  })
+  const drawerTop = await drawerScroll.evaluate(node => node.scrollTop)
+  await drawerScroll.hover()
+  await page.mouse.wheel(0, -600)
+  await page.waitForFunction(top => document.querySelector('[role="dialog"] .assistant-transcript').scrollTop < top, drawerTop)
+  const drawerInput = await drawer.getByRole('textbox').boundingBox()
+  assert.ok(drawerInput.y + drawerInput.height <= 480, 'drawer composer fits a short phone viewport')
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({state:'hidden'})
+  await page.getByRole('button', {name:'Chat commands'}).click()
+  await page.getByRole('menuitem', {name:/compact/}).click()
+  const command = page.getByRole('textbox', {name:'Ask your assistant...'})
+  assert.equal(await command.inputValue(), '/compact')
+  await command.press('Enter')
+  await page.getByText('Saved training summary', {exact:true}).waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('.assistant-workspace .assistant-turn').length === 1)
+  await command.fill('/clear')
+  page.once('dialog', dialog => dialog.dismiss())
+  await command.press('Enter')
+  assert.equal(await command.inputValue(), '/clear')
+  page.once('dialog', dialog => dialog.accept())
+  await command.press('Enter')
+  await page.locator('.assistant-empty p').waitFor()
+  await page.reload()
+  await page.locator('.assistant-empty p').waitFor()
+  assert.equal(await page.locator('.assistant-turn').count(), 0)
   assert.deepEqual(browserErrors, [])
-  console.log(`PASS ${testPage}: approval refresh, progress, history, keyboard controls, archive switching, and mobile dark mode`)
+  console.log(`PASS ${testPage}: approval refresh, progress, history, keyboard controls, archive switching, transcript scrolling, and mobile dark mode`)
 } catch (error) {
   console.error({ browserErrors, submitted, programReads, job: job?.status, proposal: proposal.state, alerts: await page?.getByRole('alert', { includeHidden: true }).allTextContents(), text: (await page?.locator('body').innerText().catch(() => '')).slice(-2500) })
   throw error

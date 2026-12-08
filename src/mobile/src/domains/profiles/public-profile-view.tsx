@@ -1,11 +1,11 @@
 import { ROLE_LABELS } from '@powerlifting/types'
-import { Host } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, useColorScheme, View, type TextStyle, type ViewStyle } from 'react-native'
 import { ApiError } from '@/api/http'
 import { fetchProfile, type PublicProfile } from '@/domains/profiles/profiles'
 import { ProfileTrainingView, type ProfileTrainingTab } from './profile-training-view'
+import { PublicVideosSection } from './public-videos-section'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors, type ThemeColors } from '@/theme/colors'
 import { ProfileAvatar, TagPill, VisibilityPill, federationSummaryLine } from './profile-card'
@@ -110,6 +110,18 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
     onTitleChange?.(profile?.display_name ?? null)
   }, [profile, onTitleChange])
 
+  const sessionsPublic = profile?.sessions_public === true
+  const analysisAvailable = sessionsPublic && profile?.public_training_summary_enabled === true
+
+  const sectionTabs = useMemo(() => {
+    const tabs: { value: 'profile' | ProfileTrainingTab; label: string }[] = [
+      { value: 'profile', label: t('nav.profile') },
+    ]
+    if (sessionsPublic) tabs.push({ value: 'sessions', label: t('publicProfile.sessions') })
+    if (analysisAvailable) tabs.push({ value: 'analysis', label: t('publicProfile.analysis') })
+    return tabs
+  }, [sessionsPublic, analysisAvailable])
+
   if (status === 'loading') {
     return (
       <View style={{ ...CENTERED_STYLE, backgroundColor: colors.bgBase }}>
@@ -177,32 +189,7 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
     textTransform: 'uppercase',
   }
 
-  const sessionsPublic = profile.sessions_public === true
-  const analysisAvailable = sessionsPublic && profile.public_training_summary_enabled
-  const sectionAvailable = (value: 'profile' | ProfileTrainingTab): boolean =>
-    value === 'profile' || (value === 'sessions' ? sessionsPublic : analysisAvailable)
-
-  const sectionTabs: { value: 'profile' | ProfileTrainingTab; label: string }[] = [
-    { value: 'profile', label: t('nav.profile') },
-    { value: 'sessions', label: t('publicProfile.sessions') },
-    { value: 'analysis', label: t('publicProfile.analysis') },
-  ]
-
-  const sectionSwitcher = (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-    <SegmentedControl
-      values={sectionTabs.map(tab => tab.label)}
-      selectedIndex={sectionTabs.findIndex(tab => tab.value === section)}
-      tintColor={colors.accent}
-      appearance={colorScheme === 'dark' ? 'dark' : 'light'}
-      onValueChange={value => {
-        const next = sectionTabs.find(tab => tab.label === value)
-        if (next && sectionAvailable(next.value)) setSection(next.value)
-      }}
-      testID='profile-sections'
-    />
-    </Host>
-  )
+  const activeIndex = Math.max(0, sectionTabs.findIndex(tab => tab.value === section))
 
   return (
     <ScrollView
@@ -245,7 +232,19 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
         ) : null}
       </View>
 
-      {sectionSwitcher}
+      {sectionTabs.length > 1 ? (
+        <SegmentedControl
+          values={sectionTabs.map(tab => tab.label)}
+          selectedIndex={activeIndex}
+          tintColor={colors.accent}
+          appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+          onChange={event => {
+            const next = sectionTabs[event.nativeEvent.selectedSegmentIndex]
+            if (next) setSection(next.value)
+          }}
+          testID='profile-sections'
+        />
+      ) : null}
 
       {section !== 'profile' ? (
         <ProfileTrainingView
@@ -301,29 +300,7 @@ export function PublicProfileView({ nickname, onTitleChange }: PublicProfileView
       ) : null}
 
       {section === 'profile' && videos.length > 0 ? (
-        <View style={cardStyle}>
-          <Text style={sectionStyle}>{t('publicProfile.videos')}</Text>
-          {videos.map((item, index) => (
-            <View
-              key={item.video.video_id}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
-                paddingVertical: 10,
-                borderBottomWidth: index === videos.length - 1 ? 0 : 1,
-                borderBottomColor: colors.borderSubtle,
-              }}
-            >
-              <Text numberOfLines={1} style={{ flex: 1, color: colors.textPrimary, fontSize: 14 }}>
-                {item.video.exercise_name || t('publicProfile.exercise')}
-              </Text>
-              <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 12 }}>
-                {`${item.day} · W${item.week_number}`}
-              </Text>
-            </View>
-          ))}
-        </View>
+        <PublicVideosSection videos={videos} athletePk={profile.athlete_pk} />
       ) : null}
     </ScrollView>
   )

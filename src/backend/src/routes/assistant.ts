@@ -76,6 +76,10 @@ router.get('/history/:id', proxy((req, athlete) => {
   if (!id.startsWith(`powerlifting:${athlete}:discord:`)) throw new AppError('Unknown conversation', 404, 'NOT_FOUND')
   return `/v1/conversations/${encodeURIComponent(id)}/history${historyQuery(req)}`
 }, 'GET'))
+router.post('/conversations/:scope/clear', proxy(
+  (req, athlete, person) => `/v1/conversations/${encodeURIComponent(conversationId(req, athlete, person))}/clear`,
+  'POST',
+))
 router.post('/conversations/:scope/turns', proxy(
   (req, athlete, person) => `/v1/conversations/${encodeURIComponent(conversationId(req, athlete, person))}/turns`,
   'POST',

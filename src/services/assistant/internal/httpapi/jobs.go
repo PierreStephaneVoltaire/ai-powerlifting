@@ -41,6 +41,7 @@ func commitErrorText(result json.RawMessage) string {
 }
 
 type JobView struct {
+	Compact        bool           `json:"compact,omitempty"`
 	ID             string         `json:"id"`
 	JobID          string         `json:"job_id"`
 	Status         string         `json:"status"`
@@ -123,7 +124,7 @@ func (s *Server) proposals(r *http.Request, turnID string) []ProposalItem {
 
 func (s *Server) view(r *http.Request, turn store.Turn) JobView {
 	view := JobView{
-		ID: turn.ID, JobID: turn.ID, Status: turn.Status, Kind: "conversation", ConversationID: turn.ConversationID,
+		Compact: turn.Compact, ID: turn.ID, JobID: turn.ID, Status: turn.Status, Kind: "conversation", ConversationID: turn.ConversationID,
 		CreatedAt: turn.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"), UpdatedAt: turn.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 		Error: turn.Error, Artifacts: []string{}, Proposals: []ProposalItem{}, Activity: []ActivityItem{},
 	}
@@ -136,6 +137,9 @@ func (s *Server) view(r *http.Request, turn store.Turn) JobView {
 			case "uncertain":
 				view.Status, view.Error = "uncertain", engine.Error
 			case "succeeded":
+				if turn.Compact {
+					break
+				}
 				if fresh, err := s.Store.Turn(r.Context(), turn.ID); err == nil {
 					turn = fresh
 					view.Status, view.Error = turn.Status, turn.Error
@@ -171,6 +175,24 @@ func (s *Server) ownTurn(w http.ResponseWriter, r *http.Request) (store.Turn, bo
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "conversation store unavailable")
 		return store.Turn{}, false
+	}
+	if turn.Compact {
+		ref, err := store.ParseConversationID(turn.ConversationID)
+		if err != nil || ref.Owner != caller.Person || (caller.Athlete != "" && ref.Athlete != caller.Athlete) {
+			writeError(w, http.StatusNotFound, "job not found")
+			return store.Turn{}, false
+		}
+		identity, err := s.Access.Resolve(r.Context(), caller.Person, ref.Athlete)
+		if err != nil {
+			writeError(w, accessStatus(err), "no active access to this Athlete")
+			return store.Turn{}, false
+		}
+		for _, permission := range turn.RequiredPermissions {
+			if !identity.Has(permission) {
+				writeError(w, http.StatusForbidden, "access to this conversation summary has changed")
+				return store.Turn{}, false
+			}
+		}
 	}
 	return turn, true
 }
@@ -210,7 +232,10 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		turn, _ = s.Store.Turn(r.Context(), turn.ID)
+		turn, ok = s.ownTurn(w, r)
+		if !ok {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, s.view(r, turn))
 }

@@ -78,7 +78,9 @@ yes, it's intentionally over-engineered for one lifter.
   privacy/publication controls.
 - **Log** — supplement phases, biometrics/diet notes, and dated program notes.
 - **Assistant & MCP** — global chat in the web app, Discord bot, and typed MCP
-  tools over the same training data so nothing is locked behind the UI.
+  tools over the same training data so nothing is locked behind the UI. In a
+  private web chat, use `/compact` to continue from a summary or `/clear`
+  to start with an empty conversation.
 
 ---
 

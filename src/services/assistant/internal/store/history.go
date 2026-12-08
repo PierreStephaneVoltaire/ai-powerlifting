@@ -19,7 +19,7 @@ func BuildHistory(query HistoryQuery) (string, []any) {
 FROM turns t
 JOIN conversations c ON c.id = t.conversation_id
 WHERE ` + visibleConversation + `
-	AND c.id = $6
+	AND c.id = $6 AND NOT t.archived
 	AND t.required_permissions <@ $3::text[]
 	AND ($4 = '' OR (t.created_at, t.id) < (SELECT created_at, id FROM turns WHERE id = $4 AND conversation_id = $6))
 ORDER BY t.created_at DESC, t.id DESC

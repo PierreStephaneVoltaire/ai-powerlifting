@@ -100,7 +100,7 @@ func (d *Deps) Deliver(ctx context.Context, in DeliverInput) (DeliverOutput, err
 		}
 	}
 	if err := d.Store.CompleteTurn(ctx, store.Completion{
-		TurnID: in.TurnID, Status: in.Status, Reply: reply, Summary: summarize(reply), Error: in.Error, RequiredPermissions: permissions,
+		CompactedTurns: in.CompactedTurns, TurnID: in.TurnID, Status: in.Status, Reply: reply, Summary: summarize(reply), Error: in.Error, RequiredPermissions: permissions,
 	}); err != nil {
 		return DeliverOutput{}, err
 	}

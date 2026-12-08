@@ -1,5 +1,4 @@
 import type { MuscleGroup } from '@powerlifting/types'
-import { Host } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { useMemo, useState } from 'react'
 import { StyleSheet, Text, useColorScheme, View } from 'react-native'
@@ -74,15 +73,14 @@ export function MuscleWorkloadMap({ setsPerWeek, analysisWeeks, title, subtitle,
         <Text style={[styles.title, { color: colors.textPrimary }]}>{title ?? t('analysis.workloadTitle')}</Text>
         <Text style={[styles.subtitle, { color: colors.textMuted }]}>{resolvedSubtitle}</Text>
       </View>
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-        <SegmentedControl
-          testID={`${testID}-view-toggle`}
-          values={[t('analysis.workloadFront'), t('analysis.workloadBack')]}
-          selectedIndex={view === 'front' ? 0 : 1}
-          tintColor={colors.accent}
-          onChange={(event) => setView(event.nativeEvent.selectedSegmentIndex === 1 ? 'back' : 'front')}
-        />
-      </Host>
+      <SegmentedControl
+        testID={`${testID}-view-toggle`}
+        values={[t('analysis.workloadFront'), t('analysis.workloadBack')]}
+        selectedIndex={view === 'front' ? 0 : 1}
+        tintColor={colors.accent}
+        appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+        onChange={(event) => setView(event.nativeEvent.selectedSegmentIndex === 1 ? 'back' : 'front')}
+      />
       <View style={[styles.body, { backgroundColor: colors.bgElevated }]}>
         <Svg viewBox={viewBox} style={styles.svg}>
           {paths.map((region) => {

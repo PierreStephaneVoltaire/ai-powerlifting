@@ -1,6 +1,5 @@
 import { type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
-import { Host } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -80,18 +79,17 @@ export function Segmented<T extends string>({ options, value, onChange, testIDPr
   const colorScheme = useColorScheme()
   const selectedIndex = Math.max(0, options.findIndex(option => option.value === value))
   return (
-    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-      <SegmentedControl
-        testID={testIDPrefix}
-        values={options.map(option => option.label)}
-        selectedIndex={selectedIndex}
-        tintColor={colors.accent}
-        onChange={event => {
-          const option = options[event.nativeEvent.selectedSegmentIndex]
-          if (option) onChange(option.value)
-        }}
-      />
-    </Host>
+    <SegmentedControl
+      testID={testIDPrefix}
+      values={options.map(option => option.label)}
+      selectedIndex={selectedIndex}
+      tintColor={colors.accent}
+      appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+      onChange={event => {
+        const option = options[event.nativeEvent.selectedSegmentIndex]
+        if (option) onChange(option.value)
+      }}
+    />
   )
 }
 

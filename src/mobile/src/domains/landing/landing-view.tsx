@@ -1,7 +1,7 @@
+import { useState } from 'react'
 import { GlassContainer } from 'expo-glass-effect'
-import { Host, List, ListItem, RNHostView } from '@expo/ui'
 import { router } from 'expo-router'
-import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppIcon } from '@/ui/app-icon'
 import { GlassSurface } from '@/ui/glass-surface'
@@ -64,21 +64,43 @@ interface BrandHeroProps {
 function BrandHero({ colors }: BrandHeroProps) {
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 10,
-            borderCurve: 'continuous',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: colors.accentBlueDim,
-          }}
-        >
-          <AppIcon ios='waveform.path.ecg' android='monitoring' size={20} color={colors.accent} weight='semibold' />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              borderCurve: 'continuous',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: colors.accentBlueDim,
+            }}
+          >
+            <AppIcon ios='waveform.path.ecg' android='monitoring' size={20} color={colors.accent} weight='semibold' />
+          </View>
+          <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>NoLift</Text>
         </View>
-        <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>NoLift</Text>
+        <Pressable
+          accessibilityRole='button'
+          testID='landing-header-about'
+          onPress={() => router.push('/about')}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: 12,
+            minHeight: 36,
+            borderRadius: 999,
+            backgroundColor: colors.bgSurface,
+            borderWidth: 1,
+            borderColor: colors.borderSubtle,
+            opacity: pressed ? 0.75 : 1,
+          })}
+        >
+          <AppIcon ios='info.circle' android='info' size={15} color={colors.accent} />
+          <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>{t('nav.about')}</Text>
+        </Pressable>
       </View>
       <Text style={{ color: colors.textPrimary, fontSize: 34, fontWeight: '800', lineHeight: 38 }}>
         {t('landing.title')}
@@ -93,36 +115,77 @@ interface CtaRowProps {
 }
 
 function CtaRow({ colors }: CtaRowProps) {
-  const { signUp } = useSession()
+  const { signIn, signUp, signingIn } = useSession()
+  const [authError, setAuthError] = useState(false)
+
+  const handleSignIn = async () => {
+    setAuthError(false)
+    try {
+      await signIn()
+    } catch {
+      setAuthError(true)
+    }
+  }
+
+  const handleSignUp = async () => {
+    setAuthError(false)
+    try {
+      await signUp()
+    } catch {
+      setAuthError(true)
+    }
+  }
 
   return (
-    <GlassContainer style={{ flexDirection: 'row', gap: 10 }}>
-      <Pressable
-        accessibilityRole='button'
-        onPress={() => void signUp()}
-        style={({ pressed }) => ({
-          flex: 1,
-          minHeight: 48,
-          borderRadius: 12,
-          borderCurve: 'continuous',
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: colors.accent,
-          opacity: pressed ? 0.85 : 1,
-        })}
-      >
-        <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>{t('nav.signUp')}</Text>
-      </Pressable>
-      <GlassSurface variant='clear' interactive style={{ flex: 1, minHeight: 48, borderRadius: 12 }}>
+    <View style={{ gap: 8 }}>
+      <GlassContainer style={{ flexDirection: 'row', gap: 10 }}>
         <Pressable
           accessibilityRole='button'
-          onPress={() => router.push('/login')}
-          style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+          disabled={signingIn}
+          testID='landing-sign-up'
+          onPress={() => void handleSignUp()}
+          style={({ pressed }) => ({
+            flex: 1,
+            minHeight: 48,
+            borderRadius: 12,
+            borderCurve: 'continuous',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.accent,
+            opacity: signingIn ? 0.65 : pressed ? 0.85 : 1,
+          })}
         >
-          <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>{t('nav.signIn')}</Text>
+          <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>{t('nav.signUp')}</Text>
         </Pressable>
-      </GlassSurface>
-    </GlassContainer>
+        <GlassSurface variant='clear' interactive style={{ flex: 1, minHeight: 48, borderRadius: 12 }}>
+          <Pressable
+            accessibilityRole='button'
+            disabled={signingIn}
+            testID='landing-sign-in'
+            onPress={() => void handleSignIn()}
+            style={({ pressed }) => ({
+              flex: 1,
+              minHeight: 48,
+              flexDirection: 'row',
+              gap: 8,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: signingIn ? 0.65 : pressed ? 0.85 : 1,
+            })}
+          >
+            {signingIn ? <ActivityIndicator size='small' color={colors.accent} /> : null}
+            <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>
+              {signingIn ? t('login.signingIn') : t('nav.signIn')}
+            </Text>
+          </Pressable>
+        </GlassSurface>
+      </GlassContainer>
+      {authError ? (
+        <Text style={{ color: colors.destructive, fontSize: 13 }} testID='landing-auth-error'>
+          {t('login.failed')}
+        </Text>
+      ) : null}
+    </View>
   )
 }
 
@@ -135,17 +198,18 @@ function TargetEntryCard({ colors }: TargetEntryCardProps) {
     lift === 'squat' ? t('publicProfile.squat') : lift === 'bench' ? t('publicProfile.bench') : t('publicProfile.deadlift')
   const liftColor = (lift: ExampleLiftRow['lift']) =>
     lift === 'squat' ? colors.liftSquat : lift === 'bench' ? colors.liftBench : colors.liftDeadlift
-  const columnWidth = { flex: 1 } as const
+  const columnWidth = { flex: 1, minWidth: 0 } as const
 
   return (
-    <SurfaceCard style={{ padding: 0 }} testID='landing-target-entry'>
+    <SurfaceCard style={{ padding: 0, overflow: 'hidden' }} testID='landing-target-entry'>
       <View
         style={{
           flexDirection: 'row',
+          flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
-          paddingHorizontal: 16,
+          paddingHorizontal: 14,
           paddingVertical: 12,
           borderBottomWidth: 1,
           borderBottomColor: colors.borderSubtle,
@@ -167,18 +231,20 @@ function TargetEntryCard({ colors }: TargetEntryCardProps) {
         <Text style={[{ color: colors.textMuted, fontSize: 12 }, tabularNums]}>{EXAMPLE_CONTEXT}</Text>
       </View>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, flexDirection: 'row', gap: 8 }}>
-        <Text style={[{ flex: 1.4, color: colors.textMuted, fontSize: 11, fontWeight: '600' }]}>{t('landing.liftColumn')}</Text>
-        <Text style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
+      <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, flexDirection: 'row', gap: 6 }}>
+        <Text numberOfLines={1} style={{ flex: 1.5, minWidth: 0, color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
+          {t('landing.liftColumn')}
+        </Text>
+        <Text numberOfLines={1} style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
           e1RM
         </Text>
-        <Text style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
+        <Text numberOfLines={1} style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
           {t('landing.firstAttempt')}
         </Text>
-        <Text style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
+        <Text numberOfLines={1} style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
           {t('landing.secondAttempt')}
         </Text>
-        <Text style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
+        <Text numberOfLines={1} style={[columnWidth, { color: colors.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'right' }]}>
           {t('landing.thirdAttempt')}
         </Text>
       </View>
@@ -186,22 +252,24 @@ function TargetEntryCard({ colors }: TargetEntryCardProps) {
       {EXAMPLE_LIFTS.map(row => (
         <View
           key={row.lift}
-          style={{ paddingHorizontal: 16, paddingVertical: 7, flexDirection: 'row', gap: 8, alignItems: 'center' }}
+          style={{ paddingHorizontal: 14, paddingVertical: 7, flexDirection: 'row', gap: 6, alignItems: 'center' }}
         >
-          <View style={{ flex: 1.4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1.5, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: liftColor(row.lift) }} />
-            <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>{liftLabel(row.lift)}</Text>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
+              {liftLabel(row.lift)}
+            </Text>
           </View>
-          <Text style={[columnWidth, { color: colors.textSecondary, fontSize: 13, textAlign: 'right' }, tabularNums]}>
+          <Text numberOfLines={1} style={[columnWidth, { color: colors.textSecondary, fontSize: 13, textAlign: 'right' }, tabularNums]}>
             {row.e1rm}
           </Text>
-          <Text style={[columnWidth, { color: colors.textSecondary, fontSize: 13, textAlign: 'right' }, tabularNums]}>
+          <Text numberOfLines={1} style={[columnWidth, { color: colors.textSecondary, fontSize: 13, textAlign: 'right' }, tabularNums]}>
             {row.first}
           </Text>
-          <Text style={[columnWidth, { color: colors.textSecondary, fontSize: 13, textAlign: 'right' }, tabularNums]}>
+          <Text numberOfLines={1} style={[columnWidth, { color: colors.textSecondary, fontSize: 13, textAlign: 'right' }, tabularNums]}>
             {row.second}
           </Text>
-          <Text style={[columnWidth, { color: colors.accent, fontSize: 13, fontWeight: '700', textAlign: 'right' }, tabularNums]}>
+          <Text numberOfLines={1} style={[columnWidth, { color: colors.accent, fontSize: 13, fontWeight: '700', textAlign: 'right' }, tabularNums]}>
             {row.third}
           </Text>
         </View>
@@ -211,27 +279,38 @@ function TargetEntryCard({ colors }: TargetEntryCardProps) {
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          justifyContent: 'space-between',
           gap: 8,
-          paddingHorizontal: 16,
+          paddingHorizontal: 14,
           paddingVertical: 10,
           borderTopWidth: 1,
           borderTopColor: colors.borderSubtle,
           backgroundColor: colors.bgElevated,
-          borderBottomLeftRadius: 16,
-          borderBottomRightRadius: 16,
         }}
       >
-        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-          {t('landing.plannedTotal')}{' '}
-          <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>595.0 kg</Text>
-        </Text>
-        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-          {t('landing.dots')} <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>402.8</Text>
-        </Text>
-        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-          {t('landing.readiness')} <Text style={{ color: colors.textPrimary, fontWeight: '700' }}>84 / 100</Text>
-        </Text>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
+            {t('landing.plannedTotal')}
+          </Text>
+          <Text numberOfLines={1} style={[{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }, tabularNums]}>
+            595.0 kg
+          </Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 2 }}>
+          <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
+            {t('landing.dots')}
+          </Text>
+          <Text numberOfLines={1} style={[{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }, tabularNums]}>
+            402.8
+          </Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end', gap: 2 }}>
+          <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11, fontWeight: '600' }}>
+            {t('landing.readiness')}
+          </Text>
+          <Text numberOfLines={1} style={[{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }, tabularNums]}>
+            84 / 100
+          </Text>
+        </View>
       </View>
     </SurfaceCard>
   )
@@ -300,10 +379,51 @@ function HighlightsCard({ colors }: HighlightsCardProps) {
   )
 }
 
+interface AboutRowProps {
+  colors: ThemeColors
+}
+
+function AboutRow({ colors }: AboutRowProps) {
+  return (
+    <SurfaceCard style={{ padding: 0, overflow: 'hidden' }} testID='landing-about-row'>
+      <Pressable
+        accessibilityRole='button'
+        testID='landing-about-item'
+        onPress={() => router.push('/about')}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          minHeight: 52,
+          opacity: pressed ? 0.75 : 1,
+        })}
+      >
+        <View
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: 16,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.accentBlueDim,
+          }}
+        >
+          <AppIcon ios='info.circle' android='info' size={18} color={colors.accent} />
+        </View>
+        <Text style={{ flex: 1, color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>
+          {t('landing.aboutRow')}
+        </Text>
+        <AppIcon ios='chevron.right' android='chevron_right' size={14} color={colors.textMuted} />
+      </Pressable>
+    </SurfaceCard>
+  )
+}
+
 export function LandingView() {
   const colors = useThemeColors()
   const insets = useSafeAreaInsets()
-  const colorScheme = useColorScheme() ?? undefined
 
   return (
     <ScrollView
@@ -311,7 +431,7 @@ export function LandingView() {
       contentContainerStyle={{
         paddingTop: insets.top + 16,
         paddingHorizontal: 16,
-        paddingBottom: 48,
+        paddingBottom: insets.bottom + 40,
         gap: 24,
       }}
       contentInsetAdjustmentBehavior='never'
@@ -334,26 +454,7 @@ export function LandingView() {
         <HighlightsCard colors={colors} />
       </View>
 
-      <Host colorScheme={colorScheme} matchContents>
-        <List testID='landing-about-row'>
-          <ListItem
-            testID='landing-about-item'
-            onPress={() => router.push('/about')}
-            leading={
-              <RNHostView>
-                <AppIcon ios='info.circle' android='info' size={18} color={colors.accent} />
-              </RNHostView>
-            }
-            trailing={
-              <RNHostView>
-                <AppIcon ios='chevron.right' android='chevron_right' size={14} color={colors.textMuted} />
-              </RNHostView>
-            }
-          >
-            {t('landing.aboutRow')}
-          </ListItem>
-        </List>
-      </Host>
+      <AboutRow colors={colors} />
     </ScrollView>
   )
 }

@@ -225,6 +225,10 @@
     "cancelRequest": "Cancel invite"
   },
   "assistant": {
+    "commands": "Chat commands",
+    "compact": "Replace earlier messages with a summary",
+    "clear": "Start with an empty conversation",
+    "confirmClear": "Clear this conversation and start fresh? Earlier messages will be removed from the chat and its context.",
     "working": "Working",
     "thinking": "Thinking",
     "you": "You",

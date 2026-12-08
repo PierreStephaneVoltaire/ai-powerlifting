@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Collapsible, Column, Host, RNHostView } from '@expo/ui'
-import { ScrollView, Text as RNText, View } from 'react-native'
+import { ScrollView, Text as RNText, useColorScheme, View } from 'react-native'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
 import { t, type StringKey } from '@/i18n/strings'
@@ -96,8 +96,9 @@ interface FormulaBlockProps {
 }
 
 function FormulaBlock({ formula, colors, open, onToggle }: FormulaBlockProps) {
+  const colorScheme = useColorScheme()
   return (
-    <Host matchContents>
+    <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
       <Collapsible
         isOpen={open}
         onOpenChange={onToggle}

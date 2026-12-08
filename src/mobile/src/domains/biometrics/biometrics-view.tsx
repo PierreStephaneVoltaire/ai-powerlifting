@@ -622,16 +622,15 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
                       </View>
                       <View style={styles.metricCell}>
                         <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('biometrics.consistency')}</Text>
-                        <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-                          <SegmentedControl
-                            testID={`biometrics-entry-consistency-${note.date}`}
-                            enabled={!readOnly}
-                            values={[t('biometrics.consistent'), t('biometrics.onOff')]}
-                            selectedIndex={draft.consistent === false ? 1 : 0}
-                            tintColor={colors.accent}
-                            onChange={() => { updateDraft(note.date, { consistent: draft.consistent !== true }) }}
-                          />
-                        </Host>
+                        <SegmentedControl
+                          testID={`biometrics-entry-consistency-${note.date}`}
+                          enabled={!readOnly}
+                          values={[t('biometrics.consistent'), t('biometrics.onOff')]}
+                          selectedIndex={draft.consistent === false ? 1 : 0}
+                          tintColor={colors.accent}
+                          appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+                          onChange={() => { updateDraft(note.date, { consistent: draft.consistent !== true }) }}
+                        />
                       </View>
                     </View>
 
