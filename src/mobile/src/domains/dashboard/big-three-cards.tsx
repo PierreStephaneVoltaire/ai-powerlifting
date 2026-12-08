@@ -4,9 +4,12 @@ import { tabularNums, useThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
 import { LiftPill } from '@/ui/lift-pill'
-import { formatWeight, type BigThreeLift } from './model'
+import { formatWeightNumber, formatWeightWithUnit } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
+import type { BigThreeLift } from './model'
 
 export interface BigThreeCardsProps {
+  actuals: Record<BigThreeLift, number>
   e1rms: Record<BigThreeLift, number | null>
   targets: Record<BigThreeLift, number>
   onEdit: () => void
@@ -14,13 +17,24 @@ export interface BigThreeCardsProps {
   testID?: string
 }
 
-export function BigThreeCards({ e1rms, targets, onEdit, editable, testID = 'dashboard-big-three' }: BigThreeCardsProps) {
+export function BigThreeCards({
+  actuals,
+  e1rms,
+  targets,
+  onEdit,
+  editable,
+  testID = 'dashboard-big-three',
+}: BigThreeCardsProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const tintFor = (lift: BigThreeLift): string =>
     lift === 'squat' ? colors.liftSquat : lift === 'bench' ? colors.liftBench : colors.liftDeadlift
 
+  const actualTotal = actuals.squat + actuals.bench + actuals.deadlift
+  const targetTotal = targets.squat + targets.bench + targets.deadlift
+
   return (
-    <View testID={testID}>
+    <SurfaceCard testID={testID} style={styles.maxesCard}>
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('dashboard.targets')}</Text>
         {editable ? (
@@ -36,22 +50,33 @@ export function BigThreeCards({ e1rms, targets, onEdit, editable, testID = 'dash
           </Pressable>
         ) : null}
       </View>
+
       <View style={styles.row}>
         {(['squat', 'bench', 'deadlift'] as const).map((lift) => {
-          const actual = e1rms[lift]
+          const actual = actuals[lift] > 0 ? actuals[lift] : null
+          const e1rm = e1rms[lift]
           const target = targets[lift]
-          const ratio = target > 0 && actual !== null ? Math.min(1, actual / target) : 0
-          const delta = actual !== null && target > 0 ? actual - target : null
+          const displayedActual = actual ?? e1rm
+          const ratio = target > 0 && displayedActual !== null ? Math.min(1, displayedActual / target) : 0
+          const delta = displayedActual !== null && target > 0 ? displayedActual - target : null
           return (
-            <SurfaceCard key={lift} testID={`dashboard-target-${lift}`} style={styles.liftCard}>
+            <View
+              key={lift}
+              testID={`dashboard-target-${lift}`}
+              style={[styles.liftCard, { backgroundColor: colors.bgElevated }]}
+            >
               <LiftPill lift={lift} compact />
               <Text style={[styles.actual, { color: tintFor(lift) }, tabularNums]} numberOfLines={1}>
-                {actual !== null ? formatWeight(actual) : '--'}
+                {displayedActual !== null ? formatWeightNumber(displayedActual, unit) : '--'}
               </Text>
-              <Text style={[styles.target, { color: colors.textMuted }, tabularNums]} numberOfLines={1}>
-                {target > 0 ? `${formatWeight(target)} kg` : '--'}
+              <Text style={[styles.target, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                {target > 0 ? `↑ ${formatWeightWithUnit(target, unit)}` : '--'}
               </Text>
-              {delta !== null ? (
+              {e1rm !== null && actual !== null ? (
+                <Text style={[styles.subStat, { color: colors.textMuted }, tabularNums]} numberOfLines={1}>
+                  {`e1RM ${formatWeightNumber(e1rm, unit)}`}
+                </Text>
+              ) : delta !== null ? (
                 <Text
                   style={[
                     styles.delta,
@@ -60,12 +85,12 @@ export function BigThreeCards({ e1rms, targets, onEdit, editable, testID = 'dash
                   ]}
                   numberOfLines={1}
                 >
-                  {`${delta >= 0 ? '+' : '-'}${formatWeight(Math.abs(delta))}`}
+                  {`${delta >= 0 ? '+' : '-'}${formatWeightNumber(Math.abs(delta), unit)}`}
                 </Text>
               ) : (
                 <View style={styles.delta} />
               )}
-              <View style={[styles.track, { backgroundColor: colors.bgElevated }]}>
+              <View style={[styles.track, { backgroundColor: colors.bgBase }]}>
                 <View
                   style={[
                     styles.fill,
@@ -73,11 +98,21 @@ export function BigThreeCards({ e1rms, targets, onEdit, editable, testID = 'dash
                   ]}
                 />
               </View>
-            </SurfaceCard>
+            </View>
           )
         })}
       </View>
-    </View>
+
+      <View style={[styles.totalRow, { borderTopColor: colors.borderSubtle }]}>
+        <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>{t('publicProfile.total')}</Text>
+        <Text style={[styles.totalValue, { color: colors.textPrimary }, tabularNums]}>
+          {actualTotal > 0 ? formatWeightWithUnit(actualTotal, unit) : '--'}
+          <Text style={{ color: colors.textMuted, fontWeight: '500', fontSize: 12 }}>
+            {` / ${targetTotal > 0 ? formatWeightWithUnit(targetTotal, unit) : '--'}`}
+          </Text>
+        </Text>
+      </View>
+    </SurfaceCard>
   )
 }
 
@@ -103,6 +138,7 @@ export function KpiStrip({
   testID = 'dashboard-kpi-strip',
 }: KpiStripProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const fatigueColor =
     fatigueIndex === null
       ? colors.textMuted
@@ -134,7 +170,7 @@ export function KpiStrip({
       <SurfaceCard style={styles.kpiCard} testID="dashboard-kpi-bodyweight">
         <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>{t('dashboard.bodyweight')}</Text>
         <Text style={[styles.kpiValue, { color: colors.textPrimary }, tabularNums]} numberOfLines={1}>
-          {bodyweightKg !== null && bodyweightKg > 0 ? `${formatWeight(bodyweightKg)} kg` : '--'}
+          {bodyweightKg !== null && bodyweightKg > 0 ? formatWeightWithUnit(bodyweightKg, unit) : '--'}
         </Text>
         <View style={styles.trendRow}>
           <AppIcon ios={trendIosIcon} android={trendAndroidIcon} size={12} color={trendColor} />
@@ -143,9 +179,7 @@ export function KpiStrip({
               ? t('dashboard.noEntries')
               : trendDirection === 'flat'
                 ? t('dashboard.trendFlat')
-                : t(trendDirection === 'up' ? 'dashboard.trendUp' : 'dashboard.trendDown', {
-                    delta: formatWeight(trendDeltaKg),
-                  })}
+                : `${trendDirection === 'up' ? '+' : '-'}${formatWeightWithUnit(trendDeltaKg, unit)}`}
           </Text>
         </View>
       </SurfaceCard>
@@ -166,12 +200,15 @@ export function KpiStrip({
 }
 
 const styles = StyleSheet.create({
+  maxesCard: {
+    padding: 14,
+    gap: 10,
+  },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    marginBottom: 8,
   },
   sectionLabel: {
     fontSize: 12,
@@ -192,21 +229,27 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   liftCard: {
     flex: 1,
     minWidth: 0,
-    padding: 12,
-    gap: 6,
+    borderRadius: 12,
+    padding: 10,
+    gap: 5,
   },
   actual: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '800',
   },
   target: {
     fontSize: 11,
     fontWeight: '600',
+  },
+  subStat: {
+    fontSize: 10,
+    fontWeight: '600',
+    minHeight: 14,
   },
   delta: {
     fontSize: 11,
@@ -222,6 +265,21 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 2,
   },
+  totalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  totalLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  totalValue: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -230,7 +288,7 @@ const styles = StyleSheet.create({
   kpiCard: {
     flexGrow: 1,
     flexBasis: '46%',
-    minWidth: 150,
+    minWidth: 140,
     padding: 14,
     gap: 6,
   },
@@ -249,7 +307,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    maxWidth: '100%',
   },
   fatiguePillText: {
     fontSize: 11,
@@ -262,6 +319,6 @@ const styles = StyleSheet.create({
   },
   trendText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
   },
 })

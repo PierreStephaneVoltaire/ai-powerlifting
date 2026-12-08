@@ -1,10 +1,10 @@
-import { router } from 'expo-router'
+import { router, type Href } from 'expo-router'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 
 interface ToolEntry {
-  path: string
+  path: Href
   titleKey: StringKey
   descKey: StringKey
   icon: string
@@ -32,7 +32,7 @@ export function ToolsView() {
     >
       {TOOLS.map(tool => (
         <Pressable
-          key={tool.path}
+          key={tool.testID}
           accessibilityRole="button"
           testID={`tools-link-${tool.testID}`}
           onPress={() => router.push(tool.path)}

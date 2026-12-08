@@ -19,6 +19,11 @@ export function sessionBlock(session: Session): string {
   return session.block ?? 'current'
 }
 
+export function matchesActiveBlock(block: string | null | undefined, activeId: string): boolean {
+  const value = block ?? 'current'
+  return value === 'current' || value === activeId
+}
+
 export function plannedExercises(session: Session): Exercise[] {
   if (session.exercises.length > 0) return session.exercises
   return (session.planned_exercises ?? []).map((planned) => ({
@@ -30,10 +35,14 @@ export function plannedExercises(session: Session): Exercise[] {
   }))
 }
 
-export function findNextWorkout(sessions: Session[], today: string): { session: Session; index: number } | null {
+export function findNextWorkout(
+  sessions: Session[],
+  today: string,
+  activeId = 'current',
+): { session: Session; index: number } | null {
   let best: { session: Session; index: number } | null = null
   sessions.forEach((session, index) => {
-    if (sessionBlock(session) !== 'current') return
+    if (!matchesActiveBlock(session.block, activeId)) return
     if (session.status === 'skipped') return
     if (session.date < today) return
     if (plannedExercises(session).length === 0) return
@@ -76,19 +85,33 @@ export interface BlockMaxes {
   deadlift: number
 }
 
-export function computeBlockMaxes(sessions: Session[]): BlockMaxes {
+export function computeBlockMaxes(sessions: Session[], activeId = 'current'): BlockMaxes {
   const maxes: BlockMaxes = { squat: 0, bench: 0, deadlift: 0 }
   for (const session of sessions) {
     if (!session.completed) continue
     if (session.status === 'skipped') continue
-    if (sessionBlock(session) !== 'current') continue
+    if (!matchesActiveBlock(session.block, activeId)) continue
     for (const exercise of session.exercises) {
-      if (exercise.kg == null) continue
       if (!hasCompletedSet(exercise)) continue
       const name = exercise.name.toLowerCase()
-      if (name.includes('squat') && exercise.kg > maxes.squat) maxes.squat = exercise.kg
-      if (name.includes('bench') && exercise.kg > maxes.bench) maxes.bench = exercise.kg
-      if (name.includes('deadlift') && exercise.kg > maxes.deadlift) maxes.deadlift = exercise.kg
+      const weights: number[] = []
+      if (typeof exercise.kg === 'number' && Number.isFinite(exercise.kg) && exercise.kg > 0) {
+        weights.push(exercise.kg)
+      }
+      if (Array.isArray(exercise.sets_data)) {
+        exercise.sets_data.forEach((set, index) => {
+          const status = exercise.set_statuses?.[index]
+          if (status !== undefined && status !== 'completed') return
+          if (typeof set?.kg === 'number' && Number.isFinite(set.kg) && set.kg > 0) {
+            weights.push(set.kg)
+          }
+        })
+      }
+      const best = weights.length > 0 ? Math.max(...weights) : 0
+      if (best <= 0) continue
+      if (name.includes('squat') && best > maxes.squat) maxes.squat = best
+      if (name.includes('bench') && best > maxes.bench) maxes.bench = best
+      if (name.includes('deadlift') && best > maxes.deadlift) maxes.deadlift = best
     }
   }
   return maxes
@@ -114,7 +137,7 @@ export function phaseState(phase: Phase, currentWeek: number): PhaseState {
 }
 
 export function phasesForBlock(phases: Phase[], block: string): Phase[] {
-  return phases.filter((phase) => (phase.block ?? 'current') === block)
+  return phases.filter((phase) => matchesActiveBlock(phase.block, block))
 }
 
 export function blockWeekStartDay(
@@ -151,7 +174,7 @@ export function resolveTrainingWeek(
   const weekStart = programWeekStartForAgenda(today, programStart, weekStartDayName(weekStartDay))
   const week = Math.max(1, Math.round((parseIsoDate(today).getTime() - parseIsoDate(weekStart).getTime()) / (86_400_000 * 7)) + 1)
   const dueWeeks = sessions
-    .filter((session) => sessionBlock(session) === blockId)
+    .filter((session) => matchesActiveBlock(session.block, blockId))
     .map((session) => session.week_number)
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
   const inRange = dueWeeks.filter((value) => value <= week)
@@ -160,15 +183,15 @@ export function resolveTrainingWeek(
 
 export function currentPhaseName(sessions: Session[], blockId: string, today: string): string | null {
   const candidates = sessions
-    .filter((session) => sessionBlock(session) === blockId)
+    .filter((session) => matchesActiveBlock(session.block, blockId))
     .filter((session) => session.status !== 'skipped')
     .filter((session) => session.date <= today)
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort((a, b) => b.date.localeCompare(a.date))
   for (const session of candidates) {
     if (session.phase?.name) return session.phase.name
   }
   const upcoming = sessions
-    .filter((session) => sessionBlock(session) === blockId)
+    .filter((session) => matchesActiveBlock(session.block, blockId))
     .filter((session) => session.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date))
   for (const session of upcoming) {
@@ -227,7 +250,7 @@ export function computeLiftE1rms(
   for (const session of sessions) {
     if (!session.completed) continue
     if (session.status === 'skipped') continue
-    if (sessionBlock(session) !== blockId) continue
+    if (!matchesActiveBlock(session.block, blockId)) continue
     for (const exercise of session.exercises) {
       const lift = liftKeyFor(exercise.name)
       if (lift === null) continue
@@ -261,7 +284,7 @@ export function blockProgressForWeek(
   blockId: string,
   currentWeek: number,
 ): BlockProgress | null {
-  const blockSessions = sessions.filter((session) => sessionBlock(session) === blockId)
+  const blockSessions = sessions.filter((session) => matchesActiveBlock(session.block, blockId))
   if (blockSessions.length === 0) return null
   const weekNumbers = blockSessions
     .map((session) => session.week_number)

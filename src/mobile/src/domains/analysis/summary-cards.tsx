@@ -1,5 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { tabularNums, useThemeColors } from '@/theme/colors'
+import { useWeightUnit } from '@/domains/settings'
+import { AppIcon } from '@/ui/app-icon'
 import { t, type StringKey } from '@/i18n/strings'
 import { DASH, formatKg, formatMetricValue, formatNumber, formatPercent, titleCase } from './format'
 import { Badge, Card, CardTitle, Muted } from './ui'
@@ -26,11 +29,17 @@ function readinessZoneLabelKey(zone: string): StringKey {
 
 export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
   const colors = useThemeColors()
+  const [expanded, setExpanded] = useState(false)
   if (alerts.length === 0) return null
+  const visible = expanded ? alerts : alerts.slice(0, 2)
+  const remaining = alerts.length - visible.length
   return (
     <Card testID="analysis-alerts">
-      <CardTitle>{t('analysis.alerts')}</CardTitle>
-      {alerts.map((alert, index) => {
+      <View style={styles.rowBetween}>
+        <CardTitle>{t('analysis.alerts')}</CardTitle>
+        <Badge label={String(alerts.length)} tone="warning" />
+      </View>
+      {visible.map((alert, index) => {
         const tone = alert.severity === 'warning'
           ? colors.statusFailed
           : alert.severity === 'caution'
@@ -51,12 +60,24 @@ export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
           </View>
         )
       })}
+      {alerts.length > 2 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setExpanded((value) => !value)}
+          style={{ paddingTop: 4 }}
+        >
+          <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>
+            {expanded ? t('common.close') : `+${remaining}`}
+          </Text>
+        </Pressable>
+      ) : null}
     </Card>
   )
 }
 
 export function E1rmCard({ data }: { data: WeeklyAnalysis }) {
   const colors = useThemeColors()
+  useWeightUnit()
   const e1rm = data.e1rm
   return (
     <Card testID="analysis-e1rm-card">
@@ -440,13 +461,35 @@ export function BanisterCard({ data }: { data: WeeklyAnalysis }) {
 }
 
 export function FlagsCard({ flags }: { flags: string[] }) {
+  const colors = useThemeColors()
+  const [open, setOpen] = useState(false)
   if (flags.length === 0) return null
   return (
     <Card testID="analysis-flags">
-      <CardTitle>{t('analysis.flags')}</CardTitle>
-      {flags.map((flag, index) => (
-        <Muted key={`${flag}-${index}`}>{titleCase(flag)}</Muted>
-      ))}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        style={styles.rowBetween}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <CardTitle>{t('analysis.flags')}</CardTitle>
+          <Badge label={String(flags.length)} tone="muted" />
+        </View>
+        <AppIcon
+          ios={open ? 'chevron.up' : 'chevron.down'}
+          android={open ? 'expand_less' : 'expand_more'}
+          size={14}
+          color={colors.textMuted}
+        />
+      </Pressable>
+      {open ? (
+        <View style={styles.rowWrap}>
+          {flags.map((flag, index) => (
+            <Badge key={`${flag}-${index}`} label={titleCase(flag)} tone="muted" />
+          ))}
+        </View>
+      ) : null}
     </Card>
   )
 }

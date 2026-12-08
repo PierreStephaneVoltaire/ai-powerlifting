@@ -5,6 +5,7 @@ import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 import { SessionProvider, useSession } from '@/domains/auth/session'
 import { EntryProvider } from '@/domains/entry'
+import { hydrateDevicePrefs } from '@/domains/settings'
 import { useThemeColors } from '@/theme/colors'
 
 SplashScreen.preventAutoHideAsync()
@@ -13,6 +14,10 @@ function RootNavigator() {
   const { status } = useSession()
   const scheme = useColorScheme()
   const colors = useThemeColors()
+
+  useEffect(() => {
+    void hydrateDevicePrefs()
+  }, [])
 
   useEffect(() => {
     if (status !== 'restoring') SplashScreen.hideAsync()

@@ -7,16 +7,18 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { router } from 'expo-router'
 import type { Program } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
 import { liftBench, liftDeadlift, liftSquat, tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { useWeightUnit } from '@/domains/settings'
+import { DropdownSelect } from '@/ui/dropdown-select'
+import { blockName } from '@/domains/biometrics'
 import { NativeChart } from '@/ui/native-chart'
 import { fetchGlossary, fetchMaxesCurrent, fetchProgram, updateTargetMaxes } from './api'
 import { categorizeExercise, executedSets, normalizeExerciseName, type LiftCategory } from './volume'
 import { DASH, formatDateLabel, formatKg, formatNumber } from './format'
-import { Badge, Body, Card, CardTitle, Chip, DataRow, LinkButton, Muted, Row } from './ui'
+import { Badge, Body, Card, CardTitle, DataRow, LinkButton, Muted, Row } from './ui'
 import type { GlossaryExerciseEntry } from './api'
 import type { MaxHistoryStore, MaxesCurrentResponse } from './types'
 
@@ -69,6 +71,7 @@ function liftHistorySeries(history: MaxHistoryStore['entries'], lift: (typeof HI
 
 export function MaxesView() {
   const colors = useThemeColors()
+  useWeightUnit()
   const { readOnly } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [programError, setProgramError] = useState<string | null>(null)
@@ -201,14 +204,6 @@ export function MaxesView() {
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
       contentContainerStyle={styles.content}
     >
-      <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{t('maxes.title')}</Text>
-        <LinkButton
-          label={t('analysis.backToAnalysis')}
-          testID="maxes-back-link"
-          onPress={() => router.back()}
-        />
-      </View>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('maxes.subtitle')}</Text>
 
       {programError ? (
@@ -224,17 +219,16 @@ export function MaxesView() {
       ) : null}
 
       {blocks.length > 1 ? (
-        <Row testID="maxes-block-row">
-          {blocks.map((candidate) => (
-            <Chip
-              key={candidate}
-              label={candidate === 'current' ? t('maxes.currentBlock') : candidate}
-              active={candidate === (block ?? 'current')}
-              testID={`maxes-block-${candidate}`}
-              onPress={() => setBlock(candidate)}
-            />
-          ))}
-        </Row>
+        <DropdownSelect
+          label={t('designer.blocks.blockLabel')}
+          value={block ?? 'current'}
+          options={blocks.map((candidate) => ({
+            value: candidate,
+            label: candidate === 'current' ? t('maxes.currentBlock') : blockName(program, candidate),
+          }))}
+          onChange={setBlock}
+          testID="maxes-block-select"
+        />
       ) : null}
 
       <Card testID="maxes-targets-card">
