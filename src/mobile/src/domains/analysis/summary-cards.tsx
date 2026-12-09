@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useWeightUnit } from '@/domains/settings'
+import { AppIcon } from '@/ui/app-icon'
 import { t, type StringKey } from '@/i18n/strings'
 import { DASH, formatKg, formatMetricValue, formatNumber, formatPercent, titleCase } from './format'
 import { Badge, Card, CardTitle, Muted } from './ui'
@@ -38,7 +39,7 @@ export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
         <CardTitle>{t('analysis.alerts')}</CardTitle>
         <Badge label={String(alerts.length)} tone="warning" />
       </View>
-      {alerts.map((alert, index) => {
+      {visible.map((alert, index) => {
         const tone = alert.severity === 'warning'
           ? colors.statusFailed
           : alert.severity === 'caution'
@@ -468,15 +469,30 @@ export function FlagsCard({ flags }: { flags: string[] }) {
   if (flags.length === 0) return null
   return (
     <Card testID="analysis-flags">
-      <View style={styles.rowBetween}>
-        <CardTitle>{t('analysis.flags')}</CardTitle>
-        <Badge label={String(flags.length)} tone="muted" />
-      </View>
-      <View style={styles.rowWrap}>
-        {flags.map((flag, index) => (
-          <Badge key={`${flag}-${index}`} label={titleCase(flag)} tone="muted" />
-        ))}
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        style={styles.rowBetween}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <CardTitle>{t('analysis.flags')}</CardTitle>
+          <Badge label={String(flags.length)} tone="muted" />
+        </View>
+        <AppIcon
+          ios={open ? 'chevron.up' : 'chevron.down'}
+          android={open ? 'expand_less' : 'expand_more'}
+          size={14}
+          color={colors.textMuted}
+        />
+      </Pressable>
+      {open ? (
+        <View style={styles.rowWrap}>
+          {flags.map((flag, index) => (
+            <Badge key={`${flag}-${index}`} label={titleCase(flag)} tone="muted" />
+          ))}
+        </View>
+      ) : null}
     </Card>
   )
 }
