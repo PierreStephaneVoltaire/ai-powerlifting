@@ -126,6 +126,32 @@ export function SessionExerciseCard({
     : discipline === 'deadlift' ? colors.liftDeadlift
     : colors.textMuted
 
+  const headerActions: MenuAction[] = []
+  if (onAutoRegulatePress) headerActions.push({ id: 'auto-regulate', title: t('sessions.autoRegulationAction') })
+  if (onToolkitPress) headerActions.push({ id: 'toolkit', title: t('sessions.toolkit') })
+  if (onAssistantPress) headerActions.push({ id: 'assistant', title: t('more.assistant') })
+  if (onHistoryPress) headerActions.push({ id: 'history', title: t('sessions.exerciseHistory') })
+  if (!disabled && onMove) {
+    headerActions.push({ id: 'move-up', title: t('sessions.moveUp'), attributes: { disabled: isFirst } })
+    headerActions.push({ id: 'move-down', title: t('sessions.moveDown'), attributes: { disabled: isLast } })
+  }
+  if (!disabled && onRemove) headerActions.push({ id: 'remove', title: t('common.delete'), attributes: { destructive: true } })
+
+  const runHeaderAction = (id: string) => {
+    if (id === 'auto-regulate') onAutoRegulatePress?.()
+    else if (id === 'toolkit') onToolkitPress?.()
+    else if (id === 'assistant') onAssistantPress?.()
+    else if (id === 'history') onHistoryPress?.()
+    else if (id === 'move-up') onMove?.(exerciseIndex, -1)
+    else if (id === 'move-down') onMove?.(exerciseIndex, 1)
+    else if (id === 'remove') {
+      Alert.alert(t('sessions.removeExerciseTitle'), exercise.name || undefined, [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.yesDelete'), style: 'destructive', onPress: () => onRemove?.(exerciseIndex) },
+      ])
+    }
+  }
+
   return (
     <SurfaceCard testID={`session-exercise-${exerciseIndex}`} style={styles.card}>
       <View style={styles.cardHeader}>
@@ -159,82 +185,22 @@ export function SessionExerciseCard({
             {formatTarget(exercise, unit)}
           </Text>
         </View>
-        {onAutoRegulatePress ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('sessions.autoRegulationAction')}
-            testID={`exercise-auto-regulate-${exerciseIndex}`}
-            onPress={onAutoRegulatePress}
-            hitSlop={6}
-            style={({ pressed }) => [styles.historyButton, { opacity: pressed ? 0.7 : 1 }]}
+        {headerActions.length > 0 ? (
+          <MenuView
+            title={exercise.name || t('sessions.exerciseNamePlaceholder')}
+            actions={headerActions}
+            onPressAction={event => runHeaderAction(event.nativeEvent.event)}
+            testID={`exercise-menu-${exerciseIndex}`}
           >
-            <AppIcon ios="slider.horizontal.3" android="tune" size={17} color={colors.accent} />
-          </Pressable>
-        ) : null}
-        {onToolkitPress ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('sessions.toolkit')} onPress={onToolkitPress} hitSlop={6} style={styles.historyButton}>
-            <AppIcon ios="wrench.and.screwdriver" android="build" size={17} color={colors.accent} />
-          </Pressable>
-        ) : null}
-        {onAssistantPress ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('more.assistant')} onPress={onAssistantPress} hitSlop={6} style={styles.historyButton}>
-            <AppIcon ios="sparkles" android="auto_awesome" size={17} color={colors.accent} />
-          </Pressable>
-        ) : null}
-        {onHistoryPress ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('sessions.exerciseHistory')}
-            testID={`exercise-history-${exerciseIndex}`}
-            onPress={onHistoryPress}
-            hitSlop={6}
-            style={({ pressed }) => [styles.historyButton, { opacity: pressed ? 0.7 : 1 }]}
-          >
-            <AppIcon ios="clock.arrow.circlepath" android="history" size={17} color={colors.accent} />
-          </Pressable>
-        ) : null}
-        {!disabled && onMove ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('sessions.moveUp')}
-            testID={`exercise-move-up-${exerciseIndex}`}
-            disabled={isFirst}
-            onPress={() => onMove(exerciseIndex, -1)}
-            hitSlop={6}
-            style={[styles.historyButton, { opacity: isFirst ? 0.3 : 1 }]}
-          >
-            <AppIcon ios="chevron.up" android="expand_less" size={17} color={colors.textSecondary} />
-          </Pressable>
-        ) : null}
-        {!disabled && onMove ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('sessions.moveDown')}
-            testID={`exercise-move-down-${exerciseIndex}`}
-            disabled={isLast}
-            onPress={() => onMove(exerciseIndex, 1)}
-            hitSlop={6}
-            style={[styles.historyButton, { opacity: isLast ? 0.3 : 1 }]}
-          >
-            <AppIcon ios="chevron.down" android="expand_more" size={17} color={colors.textSecondary} />
-          </Pressable>
-        ) : null}
-        {!disabled && onRemove ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('common.delete')}
-            testID={`exercise-remove-${exerciseIndex}`}
-            onPress={() => {
-              Alert.alert(t('sessions.removeExerciseTitle'), exercise.name || undefined, [
-                { text: t('common.cancel'), style: 'cancel' },
-                { text: t('common.yesDelete'), style: 'destructive', onPress: () => onRemove(exerciseIndex) },
-              ])
-            }}
-            hitSlop={6}
-            style={styles.historyButton}
-          >
-            <AppIcon ios="trash" android="delete" size={17} color={colors.destructive} />
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('nav.more')}
+              hitSlop={6}
+              style={({ pressed }) => [styles.historyButton, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <AppIcon ios="ellipsis.circle" android="more_horiz" size={20} color={colors.accent} />
+            </Pressable>
+          </MenuView>
         ) : null}
       </View>
       {!disabled && exercise.sets > 1 ? (

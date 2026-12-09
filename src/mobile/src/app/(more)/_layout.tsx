@@ -1,8 +1,9 @@
-import { Stack } from 'expo-router'
+import { Stack, router } from 'expo-router'
+import { Pressable } from 'react-native'
+import { AppIcon } from '@/ui/app-icon'
+import { useThemeColors } from '@/theme/colors'
 import { t, type StringKey } from '@/i18n/strings'
 import { useStackScreenOptions } from '@/theme/navigation'
-
-export const unstable_settings = { anchor: 'more' }
 
 const TITLES: Record<string, StringKey> = {
   more: 'nav.more',
@@ -40,8 +41,27 @@ const TITLES: Record<string, StringKey> = {
 
 export default function MoreLayout() {
   const screenOptions = useStackScreenOptions()
+  const colors = useThemeColors()
   return (
-    <Stack screenOptions={screenOptions}>
+    <Stack
+      screenOptions={({ navigation }) => ({
+        ...screenOptions,
+        ...(navigation.canGoBack()
+          ? {}
+          : {
+              headerLeft: () => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                  hitSlop={10}
+                  onPress={() => (router.canGoBack() ? router.back() : router.replace('/dashboard'))}
+                >
+                  <AppIcon ios="chevron.left" android="arrow_back" size={20} color={colors.accent} />
+                </Pressable>
+              ),
+            }),
+      })}
+    >
       {Object.entries(TITLES).map(([name, key]) => (
         <Stack.Screen key={name} name={name} options={{ title: t(key) }} />
       ))}

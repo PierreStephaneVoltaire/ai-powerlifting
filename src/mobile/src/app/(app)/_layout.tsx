@@ -43,10 +43,6 @@ export default function AppTabsLayout() {
           <NativeTabs.Trigger.Icon sf="list.bullet" md="list" />
           <NativeTabs.Trigger.Label>{t('nav.log')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="(more)" hidden>
-          <NativeTabs.Trigger.Icon sf="ellipsis" md="more_horiz" />
-          <NativeTabs.Trigger.Label>{t('nav.more')}</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
       </NativeTabs>
       {showFloatingBar ? (
         <View pointerEvents="box-none" style={styles.floatingOverlay}>
