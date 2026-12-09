@@ -1,5 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { tabularNums, useThemeColors } from '@/theme/colors'
+import { useWeightUnit } from '@/domains/settings'
+import { toDisplayWeight } from '@/lib/units'
 import { t } from '@/i18n/strings'
 import { DASH, formatDateLabel, formatNumber, titleCase } from './format'
 import { Card, CardTitle, Muted } from './ui'
@@ -48,20 +50,21 @@ function TableRow({ cells }: { cells: { value: string; flex?: boolean; color?: s
 }
 
 export function WeeklyE1rmTable({ data }: { data: WeeklyAnalysis }) {
+  const { unit } = useWeightUnit()
   const e1rm = data.e1rm
   if (!e1rm || e1rm.weekly.length === 0) return null
   return (
     <Card testID="analysis-weekly-e1rm-table">
       <CardTitle>{t('analysis.weeklyE1rm')}</CardTitle>
-      <Muted>{t('analysis.rpeTable', { table: e1rm.rpe_table })}</Muted>
+      <Muted>{`${t('analysis.rpeTable', { table: e1rm.rpe_table })} · ${unit}`}</Muted>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View style={styles.tableMinWidth}>
           <TableHeader
             columns={[
               { label: 'W', flex: true },
-              { label: 'SQ' },
-              { label: 'BP' },
-              { label: 'DL' },
+              { label: `SQ (${unit})` },
+              { label: `BP (${unit})` },
+              { label: `DL (${unit})` },
             ]}
           />
           {e1rm.weekly.map((row) => (
@@ -69,9 +72,9 @@ export function WeeklyE1rmTable({ data }: { data: WeeklyAnalysis }) {
               key={`${row.week}-${row.date}`}
               cells={[
                 { value: `W${row.week}`, flex: true },
-                { value: row.squat != null ? formatNumber(row.squat, 1) : DASH },
-                { value: row.bench != null ? formatNumber(row.bench, 1) : DASH },
-                { value: row.deadlift != null ? formatNumber(row.deadlift, 1) : DASH },
+                { value: row.squat != null ? formatNumber(toDisplayWeight(row.squat, unit), 1) : DASH },
+                { value: row.bench != null ? formatNumber(toDisplayWeight(row.bench, unit), 1) : DASH },
+                { value: row.deadlift != null ? formatNumber(toDisplayWeight(row.deadlift, unit), 1) : DASH },
               ]}
             />
           ))}
@@ -82,6 +85,7 @@ export function WeeklyE1rmTable({ data }: { data: WeeklyAnalysis }) {
 }
 
 export function ExerciseStatsTable({ data }: { data: WeeklyAnalysis }) {
+  const { unit } = useWeightUnit()
   if (!data.exercise_stats || Object.keys(data.exercise_stats).length === 0) return null
   const entries = Object.entries(data.exercise_stats)
   return (
@@ -93,8 +97,8 @@ export function ExerciseStatsTable({ data }: { data: WeeklyAnalysis }) {
             columns={[
               { label: t('analysis.exercise'), flex: true },
               { label: t('analysis.sets') },
-              { label: t('analysis.volume') },
-              { label: t('analysis.max') },
+              { label: `${t('analysis.volume')} (${unit})` },
+              { label: `${t('analysis.max')} (${unit})` },
             ]}
           />
           {entries.map(([name, stats]) => (
@@ -103,8 +107,8 @@ export function ExerciseStatsTable({ data }: { data: WeeklyAnalysis }) {
               cells={[
                 { value: name, flex: true },
                 { value: String(stats.total_sets) },
-                { value: formatNumber(stats.total_volume, 0) },
-                { value: formatNumber(stats.max_kg, 1) },
+                { value: formatNumber(toDisplayWeight(stats.total_volume, unit), 0) },
+                { value: formatNumber(toDisplayWeight(stats.max_kg, unit), 1) },
               ]}
             />
           ))}
@@ -115,6 +119,7 @@ export function ExerciseStatsTable({ data }: { data: WeeklyAnalysis }) {
 }
 
 export function LiftsTable({ data }: { data: WeeklyAnalysis }) {
+  const { unit } = useWeightUnit()
   const liftNames = Object.keys(data.lifts ?? {})
   if (liftNames.length === 0) return null
   return (
@@ -125,7 +130,8 @@ export function LiftsTable({ data }: { data: WeeklyAnalysis }) {
           <TableHeader
             columns={[
               { label: t('analysis.exercise'), flex: true },
-              { label: t('analysis.progression') },
+              { label: `${t('analysis.progression')} (${unit}/wk)` },
+              { label: t('analysis.trendFit') },
               { label: t('analysis.volumeChange') },
               { label: t('analysis.intensityChange') },
               { label: t('analysis.failedSets') },
@@ -141,9 +147,10 @@ export function LiftsTable({ data }: { data: WeeklyAnalysis }) {
                   { value: name, flex: true },
                   {
                     value: lift.progression_rate_kg_per_week != null
-                      ? formatNumber(lift.progression_rate_kg_per_week, 2)
+                      ? formatNumber(toDisplayWeight(lift.progression_rate_kg_per_week, unit), 2)
                       : DASH,
                   },
+                  { value: (lift.fit_quality ?? lift.r_squared ?? lift.r2) != null ? `${formatNumber((lift.fit_quality ?? lift.r_squared ?? lift.r2)! * 100, 0)}%` : DASH },
                   {
                     value: lift.volume_change_pct != null ? `${formatNumber(lift.volume_change_pct, 1)}%` : DASH,
                   },
@@ -194,6 +201,7 @@ export function MonotonyStrainTable({ data }: { data: WeeklyAnalysis }) {
 }
 
 export function PerLiftBreakdownTable({ data }: { data: WeeklyAnalysis }) {
+  const { unit } = useWeightUnit()
   const perLift = data.per_lift ?? {}
   const names = Object.keys(perLift)
   if (names.length === 0) return null
@@ -208,22 +216,25 @@ export function PerLiftBreakdownTable({ data }: { data: WeeklyAnalysis }) {
               { label: t('analysis.sets') },
               { label: t('analysis.mainSets') },
               { label: t('analysis.frequency') },
-              { label: t('analysis.volume') },
+              { label: `${t('analysis.volume')} (${unit})` },
             ]}
           />
           {names.map((name) => {
             const details = perLift[name]
             return (
-              <TableRow
-                key={name}
-                cells={[
+              <View key={name}>
+                <TableRow cells={[
                   { value: titleCase(name), flex: true },
                   { value: String(details.sets) },
                   { value: String(details.raw_sets) },
                   { value: `${formatNumber(details.frequency, 1)}/wk` },
-                  { value: formatNumber(details.volume, 0) },
-                ]}
-              />
+                  { value: formatNumber(toDisplayWeight(details.volume, unit), 0) },
+                ]} />
+                <Muted>{t('analysis.exposureFrequency')}: {formatNumber(details.exposure_frequency, 1)}/wk</Muted>
+                {(details.accessories ?? []).map(accessory => (
+                  <Muted key={accessory.name}>{accessory.name} · {t('analysis.transfer')}: {formatNumber(accessory.transfer, 2)} · {accessory.sets} {t('analysis.sets')} · {t('analysis.weightedSets')}: {formatNumber(accessory.weighted_sets, 1)} · {formatNumber(toDisplayWeight(accessory.volume, unit), 0)} {unit}</Muted>
+                ))}
+              </View>
             )
           })}
         </View>

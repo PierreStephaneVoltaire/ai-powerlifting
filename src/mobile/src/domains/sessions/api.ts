@@ -2,7 +2,6 @@ import type {
   Exercise,
   ExerciseHistoryEntry,
   ExercisePRRecord,
-  ExerciseSetData,
   FailedSetReason,
   Program,
   Session,
@@ -10,6 +9,7 @@ import type {
   SetStatus,
 } from '@powerlifting/types'
 import { nativeFetch } from '@/domains/auth'
+import { normalizeSetData } from './set-data'
 
 export interface SessionMutationResult {
   success: boolean
@@ -294,20 +294,7 @@ const FAILED_SET_REASON_VALUES = new Set<FailedSetReason>([
   'misload_bad_attempt_selection',
 ])
 
-export function normalizeSetData(exercise: Exercise): ExerciseSetData[] {
-  const setCount = Math.max(0, Math.round(Number(exercise.sets) || 0))
-  const source = Array.isArray(exercise.sets_data) ? exercise.sets_data : []
-  const out: ExerciseSetData[] = []
-  for (let index = 0; index < setCount; index += 1) {
-    const set = source[index]
-    out.push({
-      reps: set?.reps ?? exercise.reps ?? null,
-      kg: set?.kg ?? exercise.kg ?? null,
-      rpe: set?.rpe ?? exercise.rpe ?? null,
-    })
-  }
-  return out
-}
+export { normalizeSetData } from './set-data'
 
 let exerciseIdCounter = 0
 

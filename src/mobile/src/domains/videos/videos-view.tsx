@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { Image } from 'expo-image'
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { VideoLibraryItem, VideoSort } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { getMediaUrl } from '@/api/media'
 import { getVideos, removeSessionVideo, resolveSessionMediaUrl } from './api'
+import { SwipeToDeleteRow } from '@/ui/swipe-to-delete-row'
+import { VideoPlayerModal } from '@/ui/video-player-modal'
 import { VideoEditSheet } from './video-edit-sheet'
 import { VideoUploadPanel } from './video-upload-panel'
 
@@ -38,7 +40,7 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
   const [sort, setSort] = useState<VideoSort>('newest')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [player, setPlayer] = useState<{ uri: string; title: string; subtitle: string } | null>(null)
   const [editing, setEditing] = useState<VideoLibraryItem | null>(null)
   const activeRef = useRef(false)
 
@@ -95,11 +97,17 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
   const openVideo = useCallback(async (item: VideoLibraryItem) => {
     try {
       const resolved = await resolveSessionMediaUrl(item.video.s3_key)
-      if (resolved.url) await Linking.openURL(resolved.url)
+      const uri = resolved.url || getMediaUrl(item.video.s3_key, item.athlete_pk ?? athletePk ?? undefined)
+      if (!uri) throw new Error('missing url')
+      setPlayer({
+        uri,
+        title: item.video.exercise_name || t('videos.title'),
+        subtitle: [item.session_date, item.day, `W${item.week_number}`].filter(Boolean).join(' · '),
+      })
     } catch {
       Alert.alert(t('sessions.videoOpenFailed'))
     }
-  }, [])
+  }, [athletePk])
 
   const confirmDelete = useCallback((item: VideoLibraryItem) => {
     Alert.alert(t('videos.deleteTitle'), t('videos.deleteMessage'), [
@@ -108,14 +116,11 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
         text: t('common.yesDelete'),
         style: 'destructive',
         onPress: async () => {
-          setDeletingId(item.video.video_id)
           try {
             await removeSessionVideo(item.session_date, item.video.video_id, item.session_id)
             await load()
           } catch {
             Alert.alert(t('videos.deleteFailed'))
-          } finally {
-            setDeletingId(null)
           }
         },
       },
@@ -217,8 +222,13 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
             : null
           const load = loadLabel(item)
           return (
-            <View
+            <SwipeToDeleteRow
               key={item.video.video_id}
+              disabled={readOnly}
+              onRequestDelete={() => confirmDelete(item)}
+              testID={`video-row-${item.video.video_id}`}
+            >
+            <View
               style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}
               testID={`video-card-${item.video.video_id}`}
             >
@@ -256,30 +266,17 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
                 </View>
               </Pressable>
               {!readOnly ? (
-                <View style={styles.cardActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    testID={`video-edit-${item.video.video_id}`}
-                    onPress={() => setEditing(item)}
-                    style={({ pressed }) => [styles.cardButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-                  >
-                    <Text style={{ color: colors.textPrimary, fontSize: 12, fontWeight: '700' }}>{t('common.edit')}</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    testID={`video-delete-${item.video.video_id}`}
-                    disabled={deletingId === item.video.video_id}
-                    onPress={() => { confirmDelete(item) }}
-                    style={({ pressed }) => [
-                      styles.cardButton,
-                      { backgroundColor: colors.bgElevated, opacity: deletingId === item.video.video_id ? 0.5 : pressed ? 0.85 : 1 },
-                    ]}
-                  >
-                    <Text style={{ color: colors.destructive, fontSize: 12, fontWeight: '700' }}>{t('common.delete')}</Text>
-                  </Pressable>
-                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  testID={`video-edit-${item.video.video_id}`}
+                  onPress={() => setEditing(item)}
+                  style={({ pressed }) => [styles.editLink, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>{t('common.edit')}</Text>
+                </Pressable>
               ) : null}
             </View>
+            </SwipeToDeleteRow>
           )
         })}
 
@@ -288,6 +285,13 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
         ) : null}
       </ScrollView>
 
+      <VideoPlayerModal
+        visible={player !== null}
+        uri={player?.uri ?? null}
+        title={player?.title}
+        subtitle={player?.subtitle}
+        onClose={() => setPlayer(null)}
+      />
       <VideoEditSheet
         item={editing}
         onClose={() => setEditing(null)}
@@ -391,9 +395,9 @@ const styles = StyleSheet.create({
   meta: {
     fontSize: 11,
   },
-  cardActions: {
-    flexDirection: 'row',
-    gap: 8,
+  editLink: {
+    alignSelf: 'flex-end',
+    paddingVertical: 4,
   },
   cardButton: {
     flex: 1,

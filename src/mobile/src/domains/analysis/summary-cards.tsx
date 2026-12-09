@@ -77,7 +77,7 @@ export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
 
 export function E1rmCard({ data }: { data: WeeklyAnalysis }) {
   const colors = useThemeColors()
-  useWeightUnit()
+  const { unit } = useWeightUnit()
   const e1rm = data.e1rm
   return (
     <Card testID="analysis-e1rm-card">
@@ -103,7 +103,7 @@ export function E1rmCard({ data }: { data: WeeklyAnalysis }) {
                     <View key={lift} style={styles.tripleCell}>
                       <Muted>{titleCase(lift)}</Muted>
                       <Text style={[styles.valueText, { color: colors.textPrimary }, tabularNums]}>
-                        {values[lift] != null ? formatKg(values[lift]) : DASH}
+                        {values[lift] != null ? formatKg(values[lift], unit) : DASH}
                       </Text>
                     </View>
                   ))}
@@ -121,6 +121,7 @@ export function E1rmCard({ data }: { data: WeeklyAnalysis }) {
 
 export function ComplianceCard({ data, sessionsAnalyzed }: { data: WeeklyAnalysis; sessionsAnalyzed: number }) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const compliance = data.compliance
   return (
     <Card testID="analysis-compliance-card">
@@ -150,7 +151,7 @@ export function ComplianceCard({ data, sessionsAnalyzed }: { data: WeeklyAnalysi
                 {compliance.vol_pct != null ? formatPercent(compliance.vol_pct / 100) : DASH}
               </Text>
               <Muted style={tabularNums}>
-                {compliance.completed_volume != null ? formatKg(compliance.completed_volume) : DASH}
+                {compliance.completed_volume != null ? formatKg(compliance.completed_volume, unit) : DASH}
               </Muted>
             </View>
           </View>
@@ -349,6 +350,7 @@ export function IntensityDistributionCard({ data }: { data: WeeklyAnalysis }) {
 
 export function ProjectionsCard({ data }: { data: WeeklyAnalysis }) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const projections = data.projections.filter((projection) => projection && typeof projection === 'object')
   return (
     <Card testID="analysis-projections-card">
@@ -365,13 +367,13 @@ export function ProjectionsCard({ data }: { data: WeeklyAnalysis }) {
               {projection.comp_name || t('analysis.projectedTotal')}
             </Text>
             <Text style={[styles.bigValue, { color: colors.textPrimary }, tabularNums]}>
-              {formatKg(projection.total || 0)}
+              {formatKg(projection.total || 0, unit)}
             </Text>
             {projection.uncertainty_low != null && projection.uncertainty_high != null ? (
               <Muted style={tabularNums}>
                 {t('analysis.range', {
-                  low: formatKg(projection.uncertainty_low),
-                  high: formatKg(projection.uncertainty_high),
+                  low: formatKg(projection.uncertainty_low, unit),
+                  high: formatKg(projection.uncertainty_high, unit),
                 })}
               </Muted>
             ) : null}
@@ -392,6 +394,7 @@ export function ProjectionsCard({ data }: { data: WeeklyAnalysis }) {
 
 export function CurrentMaxesCard({ data }: { data: WeeklyAnalysis }) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const maxes = data.current_maxes
   if (!maxes) return null
   return (
@@ -402,7 +405,7 @@ export function CurrentMaxesCard({ data }: { data: WeeklyAnalysis }) {
           <View key={lift} style={styles.tripleCell}>
             <Muted>{titleCase(lift)}</Muted>
             <Text style={[styles.valueText, { color: colors.textPrimary }, tabularNums]}>
-              {maxes[lift] != null ? formatKg(maxes[lift]) : DASH}
+              {maxes[lift] != null ? formatKg(maxes[lift], unit) : DASH}
             </Text>
           </View>
         ))}

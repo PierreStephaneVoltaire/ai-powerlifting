@@ -14,6 +14,8 @@ export interface SessionToolkitModalProps {
   onClose: () => void
   exercises: Exercise[]
   rpeTable?: RpeTable
+  directPlates?: boolean
+  barbell?: boolean
 }
 
 type ToolkitPhase = 'choose' | 'plates' | 'percent'
@@ -39,15 +41,15 @@ function firstSetReps(exercise: Exercise): number | null {
   return reps != null && Number.isFinite(reps) && reps > 0 ? reps : null
 }
 
-export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'rts' }: SessionToolkitModalProps) {
+export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'rts', directPlates = false, barbell = true }: SessionToolkitModalProps) {
   const colors = useThemeColors()
-  const [phase, setPhase] = useState<ToolkitPhase>('choose')
+  const [phase, setPhase] = useState<ToolkitPhase>(directPlates ? 'plates' : 'choose')
   const [exerciseIndex, setExerciseIndex] = useState(0)
 
   const exercise = exercises[exerciseIndex] ?? null
 
   const closeAll = () => {
-    setPhase('choose')
+    setPhase(directPlates ? 'plates' : 'choose')
     onClose()
   }
 
@@ -141,6 +143,7 @@ export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'r
         visible={visible && phase === 'plates'}
         onClose={closeAll}
         initialTargetKg={exercise ? firstSetKg(exercise) : null}
+        barbell={barbell}
       />
 
       <PercentRpeView

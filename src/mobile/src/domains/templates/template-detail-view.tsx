@@ -25,6 +25,7 @@ import {
   cardStyle,
 } from './templates-ui'
 import { ApplyTemplateSheet } from './template-apply-sheet'
+import { TemplateMuscleWorkload } from './template-muscle-workload'
 import { templateDayIndex, templateLoadSummary, templatePrescription } from './templates-model'
 function formatMetaDate(value: string | undefined): string {
   if (!value) return ''
@@ -239,36 +240,6 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
             ) : null}
           </View>
 
-          <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-detail-meta">
-            <SectionHeading title={t('templates.metaHeading')} />
-            {template.meta.author ? <MetaRow label={t('templates.authorMetaLabel')} value={template.meta.author} /> : null}
-            {template.meta.source_filename ? (
-              <MetaRow label={t('templates.sourceFileLabel')} value={template.meta.source_filename} />
-            ) : null}
-            {template.meta.created_at ? (
-              <MetaRow label={t('templates.createdLabel')} value={formatMetaDate(template.meta.created_at)} />
-            ) : null}
-            {template.meta.updated_at ? (
-              <MetaRow label={t('templates.updatedLabel')} value={formatMetaDate(template.meta.updated_at)} />
-            ) : null}
-            {template.meta.import_job_id ? (
-              <MetaRow label={t('templates.importJobLabel')} value={template.meta.import_job_id} />
-            ) : null}
-            {template.meta.derived_from_template_sk ? (
-              <MetaRow label={t('templates.derivedFromLabel')} value={template.meta.derived_from_template_sk} />
-            ) : null}
-          </View>
-
-          <EvaluationPanel
-            evaluation={evaluation}
-            evaluating={evaluating}
-            error={evaluationError}
-            canEvaluate={canEdit}
-            onEvaluate={() => {
-              void handleEvaluate()
-            }}
-          />
-
           <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-detail-sessions">
             <SectionHeading title={t('templates.sessionsHeading')} />
             {weeks.length === 0 ? (
@@ -313,6 +284,18 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
             )}
           </View>
 
+          <EvaluationPanel
+            evaluation={evaluation}
+            evaluating={evaluating}
+            error={evaluationError}
+            canEvaluate={canEdit}
+            onEvaluate={() => {
+              void handleEvaluate()
+            }}
+          />
+
+          <TemplateMuscleWorkload template={template} />
+
           {template.phases.length > 0 ? (
             <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-detail-phases">
               <SectionHeading title={t('templates.phasesHeading')} />
@@ -337,6 +320,26 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
                 ))}
             </View>
           ) : null}
+          <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-detail-meta">
+            <SectionHeading title={t('templates.metaHeading')} />
+            {template.meta.author ? <MetaRow label={t('templates.authorMetaLabel')} value={template.meta.author} /> : null}
+            {template.meta.source_filename ? (
+              <MetaRow label={t('templates.sourceFileLabel')} value={template.meta.source_filename} />
+            ) : null}
+            {template.meta.created_at ? (
+              <MetaRow label={t('templates.createdLabel')} value={formatMetaDate(template.meta.created_at)} />
+            ) : null}
+            {template.meta.updated_at ? (
+              <MetaRow label={t('templates.updatedLabel')} value={formatMetaDate(template.meta.updated_at)} />
+            ) : null}
+            {template.meta.import_job_id ? (
+              <MetaRow label={t('templates.importJobLabel')} value={template.meta.import_job_id} />
+            ) : null}
+            {template.meta.derived_from_template_sk ? (
+              <MetaRow label={t('templates.derivedFromLabel')} value={template.meta.derived_from_template_sk} />
+            ) : null}
+          </View>
+
         </View>
       </ScrollView>
 
@@ -491,6 +494,8 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   weekGroup: {

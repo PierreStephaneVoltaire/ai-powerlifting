@@ -62,10 +62,10 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
-export async function listVideos(sessionDate: string): Promise<VideoLibraryItem[]> {
+export async function listVideos(sessionDate: string, sessionId?: string): Promise<VideoLibraryItem[]> {
   const result = await nativeFetch<VideoLibraryResponse>('/videos')
   const items = result?.videos ?? []
-  return items.filter(item => item.session_date === sessionDate)
+  return items.filter(item => item.session_date === sessionDate && (!sessionId || item.session_id === sessionId))
 }
 
 export async function startUpload(sessionDate: string, input: StartUploadInput): Promise<VideoUploadSession> {

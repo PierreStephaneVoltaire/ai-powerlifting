@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { router } from 'expo-router'
-import type { MuscleGroup, Program } from '@powerlifting/types'
+import type { LiftProfile, MuscleGroup, Program } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { useWeightUnit } from '@/domains/settings'
+import { toDisplayWeight } from '@/lib/units'
+import { DropdownSelect } from '@/ui/dropdown-select'
 import { NativeChart } from '@/ui/native-chart'
 import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import {
@@ -26,7 +28,18 @@ import {
   type AnalysisWeeksMode,
 } from './windows'
 import { formatDateLabel, formatGeneratedDate, formatKg, formatSigned, titleCase } from './format'
-import { Card, CardTitle, Chip, LinkButton, Muted, Row } from './ui'
+import { Card, CardTitle, LinkButton, Muted, Row } from './ui'
+import { BodyweightTrend } from './bodyweight-trend'
+import { StrengthTrend } from './strength-trend'
+import { FormulaReference } from './formula-reference'
+import { NutritionTrend } from './nutrition-trend'
+import { PeakingSection } from './peaking-section'
+import { VolumeInolSection } from './volume-inol-section'
+import { SpecificityFatigueSection } from './specificity-fatigue-section'
+import { CompetitionsSection } from './competitions-section'
+import { PastBlocksPanel } from './past-blocks-panel'
+import { LifetimeComparePanel } from './lifetime-compare-panel'
+import { MeasurementsSection, LiftProfilesSection } from '../dashboard/dashboard-sections'
 import {
   AcwrCard,
   AlertsStrip,
@@ -150,7 +163,7 @@ export function AnalysisView() {
   const colors = useThemeColors()
   const colorScheme = useColorScheme()
   const { unit, toggleWeightUnit } = useWeightUnit()
-  const { readOnly } = useEntry()
+  const { readOnly, selectedAthlete } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [programError, setProgramError] = useState<string | null>(null)
   const [weeksMode, setWeeksMode] = useState<AnalysisWeeksMode>(4)
@@ -213,39 +226,35 @@ export function AnalysisView() {
         ? colors.liftBench
         : colors.liftDeadlift
     const points = weekly
-      .map((row) => ({ x: `W${row.week}`, y: row[liftKeyFor(chartLift)] }))
-      .filter((point): point is { x: string; y: number } => point.y != null)
+      .map((row) => {
+        const raw = row[liftKeyFor(chartLift)]
+        return raw != null ? { x: `W${row.week}`, y: Number(toDisplayWeight(raw, unit).toFixed(1)) } : null
+      })
+      .filter((point): point is { x: string; y: number } => point !== null)
     if (points.length === 0) return null
-    const target = data.current_maxes?.[liftKeyFor(chartLift)] ?? null
-    const referenceLines = target != null && target > 0
-      ? [{ value: target, color: liftColor, dashed: true, label: t('analysis.targetMax') }]
+    const targetRaw = data.current_maxes?.[liftKeyFor(chartLift)] ?? null
+    const referenceLines = targetRaw != null && targetRaw > 0
+      ? [{ value: Number(toDisplayWeight(targetRaw, unit).toFixed(1)), color: liftColor, dashed: true, label: t('analysis.targetMax') }]
       : []
+    const rawLatest = latestWeeklyValue(weekly, chartLift)
+    const rawDelta = e1rmDelta(weekly, chartLift)
     return {
       points,
       referenceLines,
-      latest: latestWeeklyValue(weekly, chartLift),
-      delta: e1rmDelta(weekly, chartLift),
+      latest: rawLatest,
+      delta: rawDelta != null ? toDisplayWeight(rawDelta, unit) : null,
     }
-  }, [chartLift, colors.liftBench, colors.liftDeadlift, colors.liftSquat, data])
+  }, [chartLift, colors.liftBench, colors.liftDeadlift, colors.liftSquat, data, unit])
 
   const banister = useMemo(() => {
     if (!data?.banister || isInsufficientData(data.banister)) return null
     return data.banister
   }, [data?.banister])
 
-  const banisterFitness = useMemo(() => {
+  const banisterSeries = useMemo(() => {
     if (!banister) return []
-    return banister.series
-      .filter((point) => typeof point.ctl === 'number' && Number.isFinite(point.ctl))
-      .map((point) => ({ x: formatDateLabel(point.date), y: point.ctl, color: colors.fatigueLow }))
-  }, [banister, colors.fatigueLow])
-
-  const banisterFatigue = useMemo(() => {
-    if (!banister) return []
-    return banister.series
-      .filter((point) => typeof point.atl === 'number' && Number.isFinite(point.atl))
-      .map((point) => ({ x: formatDateLabel(point.date), y: point.atl }))
-  }, [banister])
+    return banister.series.filter(point => point.date >= effectiveWindow.start && point.date <= effectiveWindow.end)
+  }, [banister, effectiveWindow.start, effectiveWindow.end])
 
   const acwrPoints = useMemo(() => {
     const acwr = data?.acwr
@@ -498,53 +507,21 @@ export function AnalysisView() {
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
       contentContainerStyle={styles.content}
     >
-      <View style={styles.headerRow}>
-        <View style={styles.row}>
-          <LinkButton
-            label={t('analysis.maxesTab')}
-            testID="analysis-maxes-link"
-            onPress={() => router.push('/maxes')}
-          />
-          <LinkButton
-            label={t('analysis.rankingsTab')}
-            testID="analysis-rankings-link"
-            onPress={() => router.push('/rankings')}
-          />
-          <LinkButton
-            label={unit.toUpperCase()}
-            testID="analysis-unit-toggle"
-            onPress={toggleWeightUnit}
-          />
-        </View>
-      </View>
-      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('analysis.subtitle')}</Text>
-
-      <SegmentedControl
-        testID="analysis-mode-toggle"
-        values={MODE_OPTIONS.map((option) => t(option.labelKey))}
-        selectedIndex={MODE_OPTIONS.findIndex((option) => option.mode === mode)}
-        tintColor={colors.accent}
-        appearance={colorScheme === 'dark' ? 'dark' : 'light'}
-        onChange={(event) => {
-          const option = MODE_OPTIONS[event.nativeEvent.selectedSegmentIndex]
-          if (option) setMode(option.mode)
-        }}
-      />
-
       <Card testID="analysis-window-card">
-        <Text style={[styles.cardLabel, { color: colors.textPrimary }]}>{t('analysis.window')}</Text>
-        <View style={styles.windowGrid}>
-          {WEEK_MODE_OPTIONS.map((option) => (
-            <Chip
-              key={String(option.mode)}
-              label={t(option.labelKey)}
-              active={option.mode === weeksMode}
-              testID={`analysis-window-${String(option.mode)}`}
-              onPress={() => setWeeksMode(option.mode)}
-            />
-          ))}
-        </View>
-        <Row>
+        <DropdownSelect
+          label={t('analysis.window')}
+          value={String(weeksMode)}
+          options={WEEK_MODE_OPTIONS.map((option) => ({
+            value: String(option.mode),
+            label: t(option.labelKey),
+          }))}
+          onChange={(next) => {
+            const matched = WEEK_MODE_OPTIONS.find((option) => String(option.mode) === next)
+            if (matched) setWeeksMode(matched.mode)
+          }}
+          testID="analysis-window-select"
+        />
+        <View style={styles.metaRow}>
           <Muted style={tabularNums}>
             {effectiveWindow.weekStart === effectiveWindow.weekEnd
               ? t('analysis.weekRangeSingle', { week: String(effectiveWindow.weekStart) })
@@ -560,26 +537,52 @@ export function AnalysisView() {
               {t('analysis.sectionsUpdating', { count: String(pendingSectionCount) })}
             </Muted>
           ) : null}
-        </Row>
-        <Row>
-          <LinkButton
-            label={t('common.retry')}
-            testID="analysis-refresh"
-            onPress={() => setRefreshNonce((value) => value + 1)}
-          />
-          <LinkButton
-            label={regenerating ? t('analysis.regenerating') : t('analysis.regenerate')}
-            testID="analysis-regenerate"
-            disabled={readOnly || regenerating}
-            onPress={() => { void handleRegenerate() }}
-          />
-          <LinkButton
-            label={t('nav.customFrames')}
-            testID="analysis-custom-frames-link"
-            onPress={() => router.push('/analysis/custom-frames')}
-          />
-        </Row>
+        </View>
+        <View style={styles.headerRow}>
+          <View style={styles.row}>
+            <LinkButton
+              label={t('analysis.maxesTab')}
+              testID="analysis-maxes-link"
+              onPress={() => router.push('/maxes')}
+            />
+            <LinkButton
+              label={t('analysis.rankingsTab')}
+              testID="analysis-rankings-link"
+              onPress={() => router.push('/rankings')}
+            />
+            <LinkButton
+              label={t('nav.customFrames')}
+              testID="analysis-custom-frames-link"
+              onPress={() => router.push('/analysis/custom-frames')}
+            />
+          </View>
+          <View style={styles.row}>
+            <LinkButton
+              label={unit.toUpperCase()}
+              testID="analysis-unit-toggle"
+              onPress={toggleWeightUnit}
+            />
+            <LinkButton
+              label={regenerating ? t('analysis.regenerating') : t('analysis.regenerate')}
+              testID="analysis-regenerate"
+              disabled={readOnly || regenerating}
+              onPress={() => { void handleRegenerate() }}
+            />
+          </View>
+        </View>
       </Card>
+
+      <SegmentedControl
+        testID="analysis-mode-toggle"
+        values={MODE_OPTIONS.map((option) => t(option.labelKey))}
+        selectedIndex={MODE_OPTIONS.findIndex((option) => option.mode === mode)}
+        tintColor={colors.accent}
+        appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+        onChange={(event) => {
+          const option = MODE_OPTIONS[event.nativeEvent.selectedSegmentIndex]
+          if (option) setMode(option.mode)
+        }}
+      />
 
       {programError ? (
         <Card>
@@ -617,138 +620,154 @@ export function AnalysisView() {
       {data ? (
         <>
           <AlertsStrip alerts={data.alerts} />
-          <E1rmCard data={data} />
+          <FlagsCard flags={data.flags} />
           <ComplianceCard data={data} sessionsAnalyzed={data.sessions_analyzed} />
           <FatigueCard data={data} />
           <ReadinessCard data={data} />
+          <E1rmCard data={data} />
+          {mode === 'charts' && e1rmChart ? (
+            <Card testID="analysis-e1rm-chart-card">
+              <CardTitle>{t('analysis.weeklyE1rmChart')}</CardTitle>
+              <SegmentedControl
+                testID="analysis-e1rm-lift-toggle"
+                values={WEEKLY_CHART_LIFTS.map((lift) => t(LIFT_LABEL_KEYS[lift]))}
+                selectedIndex={WEEKLY_CHART_LIFTS.indexOf(chartLift)}
+                tintColor={liftColor}
+                appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+                onChange={(event) => {
+                  const lift = WEEKLY_CHART_LIFTS[event.nativeEvent.selectedSegmentIndex]
+                  if (lift) setChartLift(lift)
+                }}
+              />
+              <Row style={styles.chartHeader}>
+                <Muted style={tabularNums}>
+                  {t('analysis.latest')}: {e1rmChart.latest != null ? formatKg(e1rmChart.latest, unit) : '--'}
+                </Muted>
+                <Muted style={tabularNums}>
+                  {t('analysis.delta')}: {e1rmChart.delta != null ? `${formatSigned(e1rmChart.delta, 1)} ${unit}` : '--'}
+                </Muted>
+              </Row>
+              <NativeChart
+                type="area"
+                data={e1rmChart.points}
+                referenceLines={e1rmChart.referenceLines}
+                color={liftColor}
+                height={200}
+                testID="analysis-e1rm-chart"
+              />
+            </Card>
+          ) : null}
+          <BanisterCard data={data} />
+          {mode === 'charts' && banisterSeries.length > 0 ? (
+            <>
+              {(['ctl', 'atl', 'tsb'] as const).map((key) => (
+                <NativeChart
+                  key={key}
+                  type="line"
+                  data={banisterSeries.filter(point => Number.isFinite(point[key])).map(point => ({ x: formatDateLabel(point.date), y: point[key] }))}
+                  color={key === 'ctl' ? colors.fatigueLow : key === 'atl' ? colors.fatigueHigh : colors.accent}
+                  height={180}
+                  title={`${t('analysis.fitnessFormChart')} · ${key.toUpperCase()}`}
+                  testID={`analysis-banister-${key}-chart`}
+                />
+              ))}
+            </>
+          ) : null}
+          <PeakingSection data={data} />
+          <VolumeInolSection data={data} />
           <AcwrCard acwr={data.acwr} />
+          {mode === 'charts' && acwrPoints.length > 0 ? (
+            <NativeChart
+              type="bar"
+              data={acwrPoints}
+              referenceLines={[
+                { value: 0.8, color: colors.fatigueMid, dashed: true },
+                { value: 1.3, color: colors.fatigueHigh, dashed: true },
+              ]}
+              color={colors.liftSquat}
+              height={180}
+              title={t('analysis.acwrSafeZone')}
+              testID="analysis-acwr-chart"
+            />
+          ) : null}
           <IntensityDistributionCard data={data} />
+          {mode === 'charts' && riBands.length > 0 ? (
+            <NativeChart
+              type="bar"
+              data={riBands.map((band) => ({ x: band.labelKey ? t(band.labelKey) : titleCase(band.x), y: band.y }))}
+              color={colors.liftBench}
+              height={180}
+              title={t('analysis.intensityDistribution')}
+              testID="analysis-ri-chart"
+            />
+          ) : null}
+          <SpecificityFatigueSection data={data} />
           <ProjectionsCard data={data} />
           <CurrentMaxesCard data={data} />
           <EstimatedDotsCard data={data} />
-          <BanisterCard data={data} />
-          {mode === 'charts' ? (
-            <>
-              {e1rmChart ? (
-                <Card testID="analysis-e1rm-chart-card">
-                  <CardTitle>{t('analysis.weeklyE1rmChart')}</CardTitle>
-                  <SegmentedControl
-                    testID="analysis-e1rm-lift-toggle"
-                    values={WEEKLY_CHART_LIFTS.map((lift) => t(LIFT_LABEL_KEYS[lift]))}
-                    selectedIndex={WEEKLY_CHART_LIFTS.indexOf(chartLift)}
-                    tintColor={liftColor}
-                    appearance={colorScheme === 'dark' ? 'dark' : 'light'}
-                    onChange={(event) => {
-                      const lift = WEEKLY_CHART_LIFTS[event.nativeEvent.selectedSegmentIndex]
-                      if (lift) setChartLift(lift)
-                    }}
-                  />
-                  <Row style={styles.chartHeader}>
-                    <Muted style={tabularNums}>
-                      {t('analysis.latest')}: {e1rmChart.latest != null ? formatKg(e1rmChart.latest) : '--'}
-                    </Muted>
-                    <Muted style={tabularNums}>
-                      {t('analysis.delta')}: {e1rmChart.delta != null ? formatSigned(e1rmChart.delta, 1) : '--'}
-                    </Muted>
-                  </Row>
-                  <NativeChart
-                    type="area"
-                    data={e1rmChart.points}
-                    referenceLines={e1rmChart.referenceLines}
-                    color={liftColor}
-                    height={200}
-                    testID="analysis-e1rm-chart"
-                  />
-                </Card>
-              ) : null}
-              {riBands.length > 0 ? (
-                <NativeChart
-                  type="bar"
-                  data={riBands.map((band) => ({ x: band.labelKey ? t(band.labelKey) : titleCase(band.x), y: band.y }))}
-                  color={colors.liftBench}
-                  height={180}
-                  title={t('analysis.intensityDistribution')}
-                  testID="analysis-ri-chart"
-                />
-              ) : null}
-              {acwrPoints.length > 0 ? (
-                <NativeChart
-                  type="bar"
-                  data={acwrPoints}
-                  referenceLines={[
-                    { value: 0.8, color: colors.fatigueMid, dashed: true },
-                    { value: 1.3, color: colors.fatigueHigh, dashed: true },
-                  ]}
-                  color={colors.liftSquat}
-                  height={180}
-                  title={t('analysis.acwrSafeZone')}
-                  testID="analysis-acwr-chart"
-                />
-              ) : null}
-              {banister && banisterFitness.length > 0 ? (
-                <NativeChart
-                  type="line"
-                  data={[
-                    ...banisterFitness.map((point) => ({ ...point })),
-                    ...banisterFatigue.map((point) => ({ ...point, color: colors.fatigueHigh })),
-                  ]}
-                  color={colors.fatigueLow}
-                  height={200}
-                  title={t('analysis.fitnessFormChart')}
-                  showLegend
-                  testID="analysis-banister-chart"
-                />
-              ) : null}
-              {monotonyRows.length > 0 ? (
-                <Card testID="analysis-monotony-chart-card">
-                  <CardTitle>{t('analysis.monotonyStrain')}</CardTitle>
-                  <Row style={styles.chartHeader}>
-                    <Muted style={tabularNums}>
-                      {t('analysis.monotonyPeak')}: {monotonyStats.monotonyPeak != null ? monotonyStats.monotonyPeak.toFixed(2) : '--'}
-                    </Muted>
-                    <Muted style={tabularNums}>
-                      {t('analysis.average')}: {monotonyStats.monotonyAverage != null ? monotonyStats.monotonyAverage.toFixed(2) : '--'}
-                    </Muted>
-                    <Muted style={tabularNums}>
-                      {t('analysis.strain')} {t('analysis.monotonyPeak')}: {monotonyStats.strainPeak != null ? monotonyStats.strainPeak.toFixed(1) : '--'}
-                    </Muted>
-                    <Muted style={tabularNums}>
-                      {t('analysis.strain')} {t('analysis.average')}: {monotonyStats.strainAverage != null ? monotonyStats.strainAverage.toFixed(1) : '--'}
-                    </Muted>
-                  </Row>
-                  <NativeChart
-                    type="bar"
-                    data={[
-                      ...monotonyRows
-                        .filter((row): row is MonotonyStrainRow & { monotony: number } => row.monotony != null)
-                        .map((row) => ({ x: formatDateLabel(row.week_start), y: row.monotony })),
-                      ...monotonyRows
-                        .filter((row): row is MonotonyStrainRow & { strain: number } => row.strain != null)
-                        .map((row) => ({ x: formatDateLabel(row.week_start), y: row.strain })),
-                    ]}
-                    height={180}
-                    color={colors.liftSquat}
-                    showLegend
-                    testID="analysis-monotony-chart"
-                  />
-                </Card>
-              ) : null}
-              {muscleWorkload ? (
-                <MuscleWorkloadMap
-                  setsPerWeek={muscleWorkload.setsPerWeek}
-                  analysisWeeks={muscleWorkload.analysisWeeks}
-                  title={t('analysis.muscleWorkload')}
-                  subtitle={t('analysis.muscleWorkloadSubtitle')}
-                  testID="analysis-muscle-workload-map"
-                />
-              ) : null}
-            </>
+          {mode === 'charts' && monotonyRows.length > 0 ? (
+            <Card testID="analysis-monotony-chart-card">
+              <CardTitle>{t('analysis.monotonyStrain')}</CardTitle>
+              <Row style={styles.chartHeader}>
+                <Muted style={tabularNums}>
+                  {t('analysis.monotonyPeak')}: {monotonyStats.monotonyPeak != null ? monotonyStats.monotonyPeak.toFixed(2) : '--'}
+                </Muted>
+                <Muted style={tabularNums}>
+                  {t('analysis.average')}: {monotonyStats.monotonyAverage != null ? monotonyStats.monotonyAverage.toFixed(2) : '--'}
+                </Muted>
+                <Muted style={tabularNums}>
+                  {t('analysis.strain')} {t('analysis.monotonyPeak')}: {monotonyStats.strainPeak != null ? monotonyStats.strainPeak.toFixed(1) : '--'}
+                </Muted>
+                <Muted style={tabularNums}>
+                  {t('analysis.strain')} {t('analysis.average')}: {monotonyStats.strainAverage != null ? monotonyStats.strainAverage.toFixed(1) : '--'}
+                </Muted>
+              </Row>
+              <NativeChart
+                type="bar"
+                data={[
+                  ...monotonyRows
+                    .filter((row): row is MonotonyStrainRow & { monotony: number } => row.monotony != null)
+                    .map((row) => ({ x: formatDateLabel(row.week_start), y: row.monotony })),
+                  ...monotonyRows
+                    .filter((row): row is MonotonyStrainRow & { strain: number } => row.strain != null)
+                    .map((row) => ({ x: formatDateLabel(row.week_start), y: row.strain })),
+                ]}
+                height={180}
+                color={colors.liftSquat}
+                showLegend
+                testID="analysis-monotony-chart"
+              />
+            </Card>
           ) : null}
-          {mode === 'charts' ? (
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              {t('analysis.tables')}
-            </Text>
+          {mode === 'charts' && muscleWorkload ? (
+            <MuscleWorkloadMap
+              setsPerWeek={muscleWorkload.setsPerWeek}
+              analysisWeeks={muscleWorkload.analysisWeeks}
+              title={t('analysis.muscleWorkload')}
+              subtitle={t('analysis.muscleWorkloadSubtitle')}
+              testID="analysis-muscle-workload-map"
+            />
           ) : null}
+          {program ? <StrengthTrend data={data} program={program} start={effectiveWindow.start} end={effectiveWindow.end} /> : null}
+          {program ? <BodyweightTrend program={program} start={effectiveWindow.start} end={effectiveWindow.end} /> : null}
+          {program ? <NutritionTrend program={program} start={effectiveWindow.start} end={effectiveWindow.end} /> : null}
+          {program && (program.meta.height_cm || program.meta.arm_wingspan_cm || program.meta.leg_length_cm) ? (
+            <MeasurementsSection
+              heightCm={program.meta.height_cm ?? null}
+              wingspanCm={program.meta.arm_wingspan_cm ?? null}
+              legLengthCm={program.meta.leg_length_cm ?? null}
+              bodyFatRange={null}
+              rpeTable={program.meta.e1rm_rpe_table ?? 'rts'}
+              onEdit={() => router.push('/dashboard')}
+              onRpeTableChange={() => undefined}
+              editable={false}
+              rpeSaving={false}
+            />
+          ) : null}
+          {program?.lift_profiles?.length ? (
+            <LiftProfilesSection profiles={program.lift_profiles as LiftProfile[]} onOpenLift={(lift) => router.push(`/lift-profiles/${lift}`)} />
+          ) : null}
+          <CompetitionsSection key={selectedAthlete ?? 'self'} />
           <WeeklyE1rmTable data={data} />
           <ExerciseStatsTable data={data} />
           <LiftsTable data={data} />
@@ -759,7 +778,7 @@ export function AnalysisView() {
             canRefresh={!readOnly}
             onRefresh={() => { void loadAiReports(true) }}
           />
-          <FlagsCard flags={data.flags} />
+          <FormulaReference />
           <Muted style={tabularNums}>
             {t('analysis.footer', {
               weeks: effectiveWindow.weekStart === effectiveWindow.weekEnd
@@ -771,6 +790,8 @@ export function AnalysisView() {
           </Muted>
         </>
       ) : null}
+      <PastBlocksPanel key={selectedAthlete ?? 'self'} readOnly={readOnly} />
+      <LifetimeComparePanel key={selectedAthlete ?? 'self'} readOnly={readOnly} />
     </ScrollView>
   )
 }
@@ -806,6 +827,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  metaRow: {
+    gap: 4,
   },
   row: {
     flexDirection: 'row',

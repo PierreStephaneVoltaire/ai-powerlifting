@@ -194,12 +194,29 @@ export interface WeeklyAnalysis {
   sessions_analyzed: number
   exercise_stats: Record<string, { total_sets: number; total_volume: number; max_kg: number }> | null
   deload_info?: { deload_weeks: number[]; break_weeks: number[]; effective_training_weeks: number }
+  decoupling?: { current: { week_start: string; decoupling: number; e1rm_slope_pct_per_week: number; fi_slope_pct_points_per_week: number } | null; series: { week_start: string; decoupling: number }[]; flags: string[] } | InsufficientDataResponse
+  taper_quality?: { score: number; label: string; weeks_to_comp: number; components: { volume_reduction: number; intensity_maintained: number; fatigue_trend: number; tsb: number } } | InsufficientDataResponse | null
+  peaking_timeline?: { status: string; status_label: string; status_message: string; reason?: string; current_tsb: number | null; peak_date: string | null; closest_peak_date?: string | null; closest_projected_tsb?: number | null; future_unresolved_sets?: number; peak_window: { min: number; max: number }; specificity_bands: { label: string; start_date: string; end_date: string; narrow: { min: number; max: number }; broad: { min: number; max: number } }[]; peak_delta_days: number | null; comp_date: string | null; series: { date: string; actual_tsb: number | null; projected_tsb: number | null }[]; specificity_points: { date: string; narrow: number; broad: number }[] }
   banister?: BanisterAnalysis | InsufficientDataResponse
   monotony_strain?: { weekly: MonotonyStrainRow[] }
   acwr?: AcwrResult | InsufficientDataResponse | null
   ri_distribution?: {
     overall: Record<string, { count: number; pct: number }>
     per_lift: Record<string, Record<string, { count: number; pct: number }>>
+  }
+  specificity_ratio?: { narrow: number; broad: number; total_sets: number; sbd_sets: number; secondary_sets?: number; expected_band?: { narrow: { min: number; max: number }; broad: { min: number; max: number } } | null; narrow_status?: string; broad_status?: string; flags?: string[] }
+  specificity_target_competition?: { name?: string; date?: string } | null
+  fatigue_dimensions?: { weekly: Record<string, DimensionRatios>; normalized?: Record<string, DimensionRatios> }
+  inol?: {
+    avg_inol: Record<string, number>
+    lifts?: Record<string, { adjusted: number }>
+    hristov_reference_range?: { low: number; high: number }
+    reference_ranges?: Record<string, { low: number; high: number }>
+    thresholds?: Record<string, { low: number; high: number }>
+    phase_adjusted_thresholds?: Record<string, { low: number; high: number; display_low: number; display_high: number }>
+    ramp_up_grace?: Record<string, boolean>
+    recovery_strain?: Record<string, boolean>
+    flags: string[]
   }
   volume_landmarks?: Record<'squat' | 'bench' | 'deadlift', VolumeLandmark | InsufficientDataResponse>
   readiness_score?: {
