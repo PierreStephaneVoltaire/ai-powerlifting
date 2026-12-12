@@ -19,6 +19,7 @@ spec:
       ensure: present
       login: true
       createrole: true
+      superuser: true
       inherit: true
       inRoles:
       - assistant
@@ -53,6 +54,7 @@ spec:
       ensure: present
       login: true
       createrole: true
+      superuser: true
       inherit: true
       inRoles:
       - litellm

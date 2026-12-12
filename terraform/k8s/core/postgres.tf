@@ -67,6 +67,7 @@ resource "kubectl_manifest" "authentik_postgres" {
           ensure     = "present"
           login      = true
           createrole = true
+          superuser  = true
           inherit    = true
           inRoles    = [local.postgres_username]
           passwordSecret = {

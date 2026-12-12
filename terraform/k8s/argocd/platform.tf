@@ -141,14 +141,29 @@ locals {
                     }
                   }
 
+                  request "kubernetes-config" {
+                    operation = "write"
+                    path      = "auth/kubernetes/config"
+                    data = {
+                      kubernetes_host = "https://kubernetes.default.svc:443"
+                    }
+                  }
+
                   request "enable-oidc" {
                     operation = "update"
                     path      = "sys/auth/oidc"
                     data = {
                       type               = "oidc"
+                      oidc_response_mode = "form_post"
+                    }
+                  }
+
+                  request "oidc-config" {
+                    operation = "write"
+                    path      = "auth/oidc/config"
+                    data = {
                       oidc_discovery_url = "https://${var.auth_domain}/application/o/openbao/"
                       oidc_client_id     = "nolift-openbao"
-                      oidc_response_mode = "form_post"
                       oidc_client_secret = {
                         eval_type   = "string"
                         eval_source = "file"
@@ -189,9 +204,14 @@ locals {
                     data = {
                       plugin_name    = "postgresql-database-plugin"
                       allowed_roles  = ["assistant-app", "assistant-keda-ro"]
+                      verify_connection = false
                       connection_url = "postgresql://{{username}}:{{password}}@assistant-postgres-rw.powerlifting.svc:5432/assistant?sslmode=require"
                       username       = "vault_admin"
-                      password       = "${data.aws_ssm_parameter.vault_admin["assistant"].value}"
+                      password = {
+                        eval_type   = "string"
+                        eval_source = "file"
+                        path        = "/openbao/userconfig/vault-admin/assistant-postgres-vault-admin/password"
+                      }
                     }
                   }
 
@@ -201,9 +221,14 @@ locals {
                     data = {
                       plugin_name    = "postgresql-database-plugin"
                       allowed_roles  = ["litellm-app"]
+                      verify_connection = false
                       connection_url = "postgresql://{{username}}:{{password}}@litellm-postgres-rw.powerlifting.svc:5432/litellm?sslmode=require"
                       username       = "vault_admin"
-                      password       = "${data.aws_ssm_parameter.vault_admin["litellm"].value}"
+                      password = {
+                        eval_type   = "string"
+                        eval_source = "file"
+                        path        = "/openbao/userconfig/vault-admin/litellm-postgres-vault-admin/password"
+                      }
                     }
                   }
 
@@ -213,9 +238,14 @@ locals {
                     data = {
                       plugin_name    = "postgresql-database-plugin"
                       allowed_roles  = ["authentik-app"]
+                      verify_connection = false
                       connection_url = "postgresql://{{username}}:{{password}}@authentik-postgres-rw.powerlifting.svc:5432/authentik?sslmode=require"
                       username       = "vault_admin"
-                      password       = "${data.aws_ssm_parameter.vault_admin["authentik"].value}"
+                      password = {
+                        eval_type   = "string"
+                        eval_source = "file"
+                        path        = "/openbao/userconfig/vault-admin/authentik-postgres-vault-admin/password"
+                      }
                     }
                   }
                 }
@@ -369,7 +399,7 @@ locals {
       release_name       = "vault-secrets-operator"
       prune              = true
       values_override    = {}
-      values_file        = "vso-values.yaml"
+      values_file        = "values.yaml"
       ignore_differences = []
     }
   }

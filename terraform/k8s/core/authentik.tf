@@ -1,5 +1,6 @@
 locals {
   authentik_version          = "2026.5.3"
+  authentik_db_user          = "authentik"
   authentik_bootstrap_script = <<-EOT
     import os, django
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "authentik.root.settings")
@@ -46,13 +47,15 @@ resource "kubernetes_secret_v1" "authentik_powerlifting_env" {
     }
   }
   data = {
-    AUTHENTIK_SECRET_KEY         = random_password.authentik_secret_key.result
-    AUTHENTIK_POSTGRESQL__HOST   = local.authentik_db_host
-    AUTHENTIK_POSTGRESQL__PORT   = "5432"
-    AUTHENTIK_POSTGRESQL__NAME   = local.postgres_database
-    AUTHENTIK_BOOTSTRAP_EMAIL    = var.authentik_bootstrap_email
-    AUTHENTIK_BOOTSTRAP_PASSWORD = var.authentik_bootstrap_password
-    AUTHENTIK_BOOTSTRAP_TOKEN    = var.authentik_bootstrap_token
+    AUTHENTIK_SECRET_KEY           = random_password.authentik_secret_key.result
+    AUTHENTIK_POSTGRESQL__HOST     = local.authentik_db_host
+    AUTHENTIK_POSTGRESQL__PORT     = "5432"
+    AUTHENTIK_POSTGRESQL__NAME     = local.postgres_database
+    AUTHENTIK_POSTGRESQL__USER     = local.postgres_username
+    AUTHENTIK_POSTGRESQL__PASSWORD = random_password.postgres.result
+    AUTHENTIK_BOOTSTRAP_EMAIL      = var.authentik_bootstrap_email
+    AUTHENTIK_BOOTSTRAP_PASSWORD   = var.authentik_bootstrap_password
+    AUTHENTIK_BOOTSTRAP_TOKEN      = var.authentik_bootstrap_token
   }
   type = "Opaque"
 }
@@ -100,10 +103,6 @@ resource "helm_release" "authentik_powerlifting" {
     value = "1"
   }
   set {
-    name  = "global.envFrom[0].secretRef.name"
-    value = "authentik-db-dynamic"
-  }
-  set {
     name  = "server.serviceAccountName"
     value = "authentik"
   }
@@ -113,46 +112,6 @@ resource "helm_release" "authentik_powerlifting" {
   }
 
   depends_on = [kubectl_manifest.authentik_postgres]
-}
-
-resource "kubectl_manifest" "authentik_db_dynamic_secret" {
-  yaml_body = yamlencode({
-    apiVersion = "secrets.hashicorp.com/v1beta1"
-    kind       = "VaultDynamicSecret"
-    metadata = {
-      name      = "authentik-db"
-      namespace = kubernetes_namespace_v1.powerlifting.metadata[0].name
-      annotations = {
-        "argocd.argoproj.io/sync-wave" = "-1"
-      }
-    }
-    spec = {
-      mount          = "database"
-      path           = "creds/authentik-app"
-      vaultAuthRef   = "authentik"
-      renewalPercent = 67
-      rolloutRestartTargets = [
-        { kind = "Deployment", name = "authentik-server" },
-        { kind = "Deployment", name = "authentik-worker" },
-      ]
-      destination = {
-        name   = "authentik-db-dynamic"
-        create = true
-        transformation = {
-          templates = {
-            AUTHENTIK_POSTGRESQL__USER = {
-              text = "{{ .username }}"
-            }
-            AUTHENTIK_POSTGRESQL__PASSWORD = {
-              text = "{{ .password }}"
-            }
-          }
-        }
-      }
-    }
-  })
-
-  depends_on = [helm_release.authentik_powerlifting]
 }
 
 resource "kubernetes_job_v1" "authentik_powerlifting_bootstrap_token" {

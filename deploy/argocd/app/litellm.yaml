@@ -198,6 +198,7 @@ spec:
     name: litellm-db-dynamic
     create: true
     transformation:
+      excludeRaw: true
       templates:
         DATABASE_URL:
-          text: postgresql://{{ .username }}:{{ .password }}@litellm-postgres-rw.powerlifting.svc.cluster.local:5432/litellm
+          text: postgresql://{{ get .Secrets "username" }}:{{ get .Secrets "password" }}@litellm-postgres-rw.powerlifting.svc.cluster.local:5432/litellm

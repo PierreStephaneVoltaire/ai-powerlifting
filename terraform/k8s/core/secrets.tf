@@ -178,3 +178,18 @@ resource "kubernetes_secret_v1" "vault_admin" {
 
   type = "kubernetes.io/basic-auth"
 }
+
+resource "kubernetes_secret_v1" "openbao_vault_admin" {
+  for_each = random_password.vault_admin
+
+  metadata {
+    name      = "${each.key}-postgres-vault-admin"
+    namespace = kubernetes_namespace_v1.openbao.metadata[0].name
+  }
+
+  data = {
+    password = each.value.result
+  }
+
+  type = "Opaque"
+}

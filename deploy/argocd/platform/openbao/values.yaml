@@ -30,6 +30,15 @@ server:
     - type: secret
       name: openbao-sso
       path: /openbao/userconfig/openbao-sso
+    - type: secret
+      name: assistant-postgres-vault-admin
+      path: /openbao/userconfig/vault-admin/assistant-postgres-vault-admin
+    - type: secret
+      name: litellm-postgres-vault-admin
+      path: /openbao/userconfig/vault-admin/litellm-postgres-vault-admin
+    - type: secret
+      name: authentik-postgres-vault-admin
+      path: /openbao/userconfig/vault-admin/authentik-postgres-vault-admin
 
   serviceAccount:
     create: true

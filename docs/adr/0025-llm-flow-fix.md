@@ -249,3 +249,25 @@ Each PR does the same five things:
 - **Shared fate between Authentik and Vault:** if Vault is down at Authentik's restart, nobody can log in. Switch Authentik last.
 - **ADK v2 API churn:** pin the exact version and keep ADK types inside `internal/adk/`.
 - **Memory:** each `pl-assistant` replica has a 2Gi cap. ADK runners plus a session cache must fit; check with `kubectl top` after the imports switchover.
+
+---
+
+## 7. Phase A review fixes (2026-12-12)
+
+Review of the Part A branch turned up eight deploy blockers plus one plaintext-secret leak. All are fixed here; the deviations from the plan text above are recorded so the plan isn't re-litigated.
+
+| Blocker | Resolution |
+|---|---|
+| VSO Application pointed at a missing values file | `deploy/argocd/platform/vault-secrets-operator/values.yaml` (was `platform/openbao/vso-values.yaml`); `values_file` in `platform.tf` now says `values.yaml`, matching the `$values/deploy/argocd/platform/<key>/<file>` template. |
+| `{{ .username }}` templates | VSO renders templates against `SecretInput`, so keys live under `.Secrets`. All four templates use `{{ get .Secrets "username" }}`. `get` is in VSO's `allowedSprigFuncs`. `excludeRaw: true` on `litellm-db` and `authentik-db`; `assistant-db` keeps raw `username`/`password` because `/secrets/db/username` and the Dapr `secretKeyRef` read them. |
+| NetworkPolicy blocked OpenBao → Postgres | `assistant-postgres-isolation` and `litellm-postgres-isolation` now allow ingress TCP 5432 from `namespaceSelector: kubernetes.io/metadata.name=openbao`. `openbao`, `keda` and `vault-secrets-operator-system` carry no NetworkPolicy at all (every policy lives in `powerlifting`), so KEDA→OpenBao:8200 and VSO→OpenBao egress need no rule. |
+| PostgreSQL 18 `CREATEROLE` | Since PG16 `CREATEROLE` no longer implies `ADMIN OPTION` on member roles, so CNPG's plain `GRANT assistant TO vault_admin` leaves `vault_admin` unable to run `IN ROLE assistant`. `vault_admin` is now `superuser: true` on all three clusters. |
+| Dapr lost RBAC | `Role`/`RoleBinding pl-assistant-secret-reader` restored in `assistant.yaml`, scoped to `resourceNames: [assistant-db-dynamic]`. |
+| OpenBao `initialize` bugs | `sys/auth/oidc` now only mounts the engine; the OIDC fields moved to `auth/oidc/config`. Added `auth/kubernetes/config` with `kubernetes_host`, without which every Kubernetes login (VSO, KEDA) fails. All three `database/config/*` set `verify_connection = false`, so first-boot init no longer races CNPG. |
+| Authentik deadlock + CRD ordering | The `VaultDynamicSecret/authentik-db` moved from `terraform/k8s/core/` to `deploy/argocd/app/openbao-auth.yaml`, so ArgoCD applies it after VSO's CRDs exist — this also removes the `helm_release` ↔ `kubectl_manifest` cycle, since nothing in Terraform now waits on the Helm release. The chart's `existingSecret` `envFrom` is emitted with **no `optional` flag** and `helm_release` waits for pods, so the pipeline's fixed order (`core perms network mesh app coach`, *then* `argocd`) means `core` cannot reference a VSO-owned Secret: `authentik-db-dynamic` does not exist yet. So `core` keeps Authentik on the static `authentik-env` pair (`AUTHENTIK_POSTGRESQL__USER`/`__PASSWORD` restored from `random_password.postgres`) and the `global.envFrom` stanza is dropped. Terraform never adopts `authentik-db-dynamic`; ArgoCD/VSO creates it, and the `rolloutRestartTargets` on `authentik-server`/`authentik-worker` move the pods onto the dynamic credentials. Authentik therefore keeps a static DB password until the first VSO rotation — acceptable because it is the last consumer switched (ADR 0025 §A4), and the `rolloutRestartTargets` make the switch automatic. |
+| `FileCredentials` never rotated | `store.FileCredentials` now exposes one atomic `Get() (user, password string, err error)` that re-`stat`s both files (resolving the Kubernetes `..data` symlink) and re-reads only when the pair changed. `BeforeConnect` calls it once, so a new username can never pair with an old password. |
+| Plaintext `vault_admin` passwords | Dropped `data.aws_ssm_parameter.vault_admin` from `terraform/k8s/argocd/mutations.tf`. The `*-postgres-vault-admin` Secrets are mirrored into the `openbao` namespace (`kubernetes_secret_v1.openbao_vault_admin`), mounted through `extraVolumes` at `/openbao/userconfig/vault-admin/<cluster>-postgres-vault-admin`, and read with `eval_source = "file"` — the same mechanism already used for `oidc_client_secret`. No admin password appears in the Application CRD or the OpenBao Helm ConfigMap. |
+
+Verification run: `terraform fmt -check` + `validate` clean for `core`, `argocd` and `app`; `go build ./...`, `go vet` and `go test ./...` clean in `src/services/assistant` (credential tests also pass under `-race`); `kustomize build deploy/argocd/app` renders all three `VaultDynamicSecret`s; `npm run build` passes.
+
+Still outstanding, and deliberately not done here: rotating the OpenBao root credential and the `vault_admin` passwords after the mirrored Secrets land, and the operator-side apply order above.

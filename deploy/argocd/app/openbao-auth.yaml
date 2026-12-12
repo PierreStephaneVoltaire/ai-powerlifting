@@ -53,3 +53,31 @@ spec:
   kubernetes:
     role: authentik
     serviceAccount: authentik
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
+metadata:
+  name: authentik-db
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  mount: database
+  path: creds/authentik-app
+  vaultAuthRef: authentik
+  renewalPercent: 67
+  rolloutRestartTargets:
+  - kind: Deployment
+    name: authentik-server
+  - kind: Deployment
+    name: authentik-worker
+  destination:
+    name: authentik-db-dynamic
+    create: true
+    transformation:
+      excludeRaw: true
+      templates:
+        AUTHENTIK_POSTGRESQL__USER:
+          text: '{{ get .Secrets "username" }}'
+        AUTHENTIK_POSTGRESQL__PASSWORD:
+          text: '{{ get .Secrets "password" }}'
