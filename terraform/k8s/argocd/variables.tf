@@ -33,6 +33,7 @@ variable "argocd_target_revision" {
 variable "auth_domain" { type = string }
 variable "app_domain" { type = string }
 variable "llm_domain" { type = string }
+variable "secrets_domain" { type = string }
 variable "dataset_bucket" { type = string }
 variable "litellm_image" {
   type    = string

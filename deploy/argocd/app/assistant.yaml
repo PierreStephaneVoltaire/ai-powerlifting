@@ -86,37 +86,15 @@ spec:
         - name: PL_DELEGATION_BUDGET
           value: '6'
         - name: PGDATABASE
-          valueFrom:
-            secretKeyRef:
-              key: dbname
-              name: assistant-postgres-connection
-              optional: false
+          value: assistant
         - name: PGHOST
-          valueFrom:
-            secretKeyRef:
-              key: host
-              name: assistant-postgres-connection
-              optional: false
-        - name: PGPASSWORD
-          valueFrom:
-            secretKeyRef:
-              key: password
-              name: assistant-postgres-connection
-              optional: false
+          value: assistant-postgres-rw.powerlifting.svc.cluster.local
         - name: PGPORT
-          valueFrom:
-            secretKeyRef:
-              key: port
-              name: assistant-postgres-connection
-              optional: false
-        - name: PGUSER
-          valueFrom:
-            secretKeyRef:
-              key: user
-              name: assistant-postgres-connection
-              optional: false
+          value: '5432'
         - name: PGSSLMODE
           value: prefer
+        - name: PL_DB_CREDENTIALS_DIR
+          value: /secrets/db
         - name: LITELLM_BASE_URL
           value: http://litellm.powerlifting.svc.cluster.local:4000
         - name: LITELLM_API_KEY
@@ -180,6 +158,9 @@ spec:
           mountPropagation: None
           name: aws
           readOnly: true
+        - mountPath: /secrets/db
+          name: db-credentials
+          readOnly: true
         - mountPath: /tmp
           name: tmp
         securityContext:
@@ -212,6 +193,10 @@ spec:
               audience: sts.amazonaws.com
               expirationSeconds: 3600
               path: web-identity-token
+      - name: db-credentials
+        secret:
+          defaultMode: 420
+          secretName: assistant-db-dynamic
       - emptyDir: {}
         name: tmp
 ---
@@ -241,38 +226,28 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 ---
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
 metadata:
-  name: pl-assistant-secret-reader
+  name: assistant-db
   namespace: powerlifting
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
-rules:
-- apiGroups:
-  - ''
-  resources:
-  - secrets
-  resourceNames:
-  - assistant-postgres-connection
-  verbs:
-  - get
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: pl-assistant-secret-reader
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: pl-assistant-secret-reader
-subjects:
-- kind: ServiceAccount
-  name: pl-assistant
-  namespace: powerlifting
+spec:
+  mount: database
+  path: creds/assistant-app
+  vaultAuthRef: pl-assistant
+  renewalPercent: 67
+  rolloutRestartTargets:
+  - kind: Deployment
+    name: pl-assistant
+  destination:
+    name: assistant-db-dynamic
+    create: true
+    transformation:
+      templates:
+        connectionString:
+          text: postgresql://{{ .username }}:{{ .password }}@assistant-postgres-rw.powerlifting.svc.cluster.local:5432/assistant?sslmode=prefer
 ---
 apiVersion: dapr.io/v1alpha1
 auth:
@@ -288,24 +263,18 @@ spec:
   - name: actorStateStore
     value: 'true'
   - name: host
-    secretKeyRef:
-      key: host
-      name: assistant-postgres-connection
+    value: assistant-postgres-rw.powerlifting.svc.cluster.local
   - name: port
-    secretKeyRef:
-      key: port
-      name: assistant-postgres-connection
+    value: '5432'
   - name: database
-    secretKeyRef:
-      key: dbname
-      name: assistant-postgres-connection
+    value: assistant
   - name: user
     secretKeyRef:
-      key: user
-      name: assistant-postgres-connection
+      key: username
+      name: assistant-db-dynamic
   - name: password
     secretKeyRef:
       key: password
-      name: assistant-postgres-connection
+      name: assistant-db-dynamic
   type: state.postgresql
   version: v2

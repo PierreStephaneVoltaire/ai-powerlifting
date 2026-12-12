@@ -1,32 +1,3 @@
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: keda-assistant-status
-  namespace: powerlifting
-rules:
-- apiGroups:
-  - ''
-  resources:
-  - secrets
-  resourceNames:
-  - assistant-postgres-connection
-  verbs:
-  - get
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: keda-assistant-status
-  namespace: powerlifting
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: keda-assistant-status
-subjects:
-- kind: ServiceAccount
-  name: keda-operator
-  namespace: keda
----
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
 metadata:

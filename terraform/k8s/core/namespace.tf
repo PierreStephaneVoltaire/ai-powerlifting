@@ -46,3 +46,25 @@ resource "kubernetes_namespace_v1" "keda" {
     labels = { "istio.io/dataplane-mode" = "ambient" }
   }
 }
+
+resource "kubernetes_namespace_v1" "openbao" {
+  metadata {
+    name   = "openbao"
+    labels = { "istio.io/dataplane-mode" = "ambient" }
+  }
+
+  lifecycle {
+    ignore_changes = [metadata[0].annotations]
+  }
+}
+
+resource "kubernetes_namespace_v1" "vault_secrets_operator" {
+  metadata {
+    name   = "vault-secrets-operator-system"
+    labels = { "istio.io/dataplane-mode" = "ambient" }
+  }
+
+  lifecycle {
+    ignore_changes = [metadata[0].annotations]
+  }
+}

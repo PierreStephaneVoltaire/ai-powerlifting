@@ -14,6 +14,10 @@ variable "auth_domain" {
   type = string
 }
 
+variable "secrets_domain" {
+  type = string
+}
+
 variable "tables" {
   type = object({
     powerlifting        = string

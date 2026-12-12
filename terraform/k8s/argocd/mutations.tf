@@ -2,8 +2,14 @@ data "aws_ssm_parameter" "csp_media_base_url" {
   name = "/powerlifting/media/cloudfront-base-url"
 }
 
+data "aws_ssm_parameter" "vault_admin" {
+  for_each        = toset(["assistant", "litellm", "authentik"])
+  name            = "/powerlifting/openbao/${each.key}_vault_admin_password"
+  with_decryption = true
+}
+
 locals {
-  hosts = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, argocd = var.argocd_domain }
+  hosts = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
   private_values = {
     app_domain               = var.app_domain
     auth_domain              = var.auth_domain

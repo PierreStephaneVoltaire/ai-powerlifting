@@ -1,0 +1,20 @@
+defaultVaultConnection:
+  enabled: true
+  address: http://openbao.openbao.svc.cluster.local:8200
+  skipTLSVerify: true
+
+defaultAuthMethod:
+  enabled: true
+  method: kubernetes
+  mount: kubernetes
+
+controllerManager:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+csi:
+  enabled: false

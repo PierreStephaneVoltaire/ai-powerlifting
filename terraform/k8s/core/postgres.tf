@@ -61,6 +61,19 @@ resource "kubectl_manifest" "authentik_postgres" {
         storageClass = kubernetes_storage_class_v1.postgres.metadata[0].name
         size         = "10Gi"
       }
+      managed = {
+        roles = [{
+          name       = "vault_admin"
+          ensure     = "present"
+          login      = true
+          createrole = true
+          inherit    = true
+          inRoles    = [local.postgres_username]
+          passwordSecret = {
+            name = "authentik-postgres-vault-admin"
+          }
+        }]
+      }
       bootstrap = {
         initdb = {
           database = local.postgres_database

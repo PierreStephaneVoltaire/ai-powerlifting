@@ -153,7 +153,7 @@ variable "auth_domain" {
 data "aws_caller_identity" "current" {}
 
 data "aws_ssm_parameter" "litellm" {
-  for_each        = toset(["master_key", "sso_client_id", "sso_client_secret", "db_password"])
+  for_each        = toset(["master_key", "sso_client_id", "sso_client_secret"])
   name            = "/powerlifting/litellm/${each.key}"
   with_decryption = true
 }
@@ -289,7 +289,6 @@ resource "kubernetes_secret_v1" "litellm" {
 
       GENERIC_CLIENT_ID     = data.aws_ssm_parameter.litellm["sso_client_id"].value
       GENERIC_CLIENT_SECRET = data.aws_ssm_parameter.litellm["sso_client_secret"].value
-      DATABASE_URL          = "postgresql://litellm:${data.aws_ssm_parameter.litellm["db_password"].value}@litellm-postgres-rw.${var.namespace}.svc.cluster.local:5432/litellm"
     },
     { for name in local.litellm_key_names : local.litellm_env_names[name] => local.litellm_provider_keys[name] },
   )

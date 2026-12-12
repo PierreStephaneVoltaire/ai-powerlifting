@@ -7,6 +7,21 @@ Order: **Phase A (Vault)** → **Phase B (ADK + A2A)**, one domain at a time. Ev
 
 ---
 
+## B0 Spike results (verified 2026-12-12, throwaway module `/tmp/adk-spike`)
+
+**Pivot:** the platform secrets store is **OpenBao with a static (file) seal**, not HashiCorp Vault with AWS KMS auto-unseal. The OpenBao pod carries **zero AWS credentials**: a Terraform-generated 32-byte key is stored in SSM Parameter Store (`/powerlifting/openbao/unseal_key`) and delivered to the pod as a mounted Kubernetes Secret; `seal "static"` reads it via `file://`. No KMS key, no IAM role, no projected service-account token. Self-initialization uses OpenBao's `initialize` stanza (requires an auto-unseal mechanism — static seal qualifies); it generates **no recovery keys** and revokes the root token after use. Human auth is **OIDC against Authentik**; service auth (VSO) is **Kubernetes**. See `terraform/k8s/core/secrets.tf` and `deploy/argocd/platform/openbao/`.
+
+**B0.1 — ADK Go builds against the assistant's dependency set: PASS, with one toolchain change.**
+- `google.golang.org/adk/v2 v2.9.2` requires **Go ≥ 1.26.10** (every v2.x does). The repo toolchain is **Go 1.26.1**, so `GOTOOLCHAIN=local` fails. With `GOTOOLCHAIN=auto` Go fetches 1.26.10 and the build succeeds. **Decision needed:** bump the assistant's `go` directive to `1.26.10` (and the CI/BuildKit toolchain) or pin a Go ≥ 1.26.10 base image.
+- `google.golang.org/adk/v2 v2.9.2` + `github.com/dapr/durabletask-go v0.15.1` + `google.golang.org/grpc` coexist and compile together (`go build` exit 0). No dependency conflict.
+- **The plan's B2 import paths are wrong.** Real v2.9.2 package paths: `tool/toolconfirmation` (not `toolconfirmation`), `model/openaimodel` (not `openaimodel`), `server/adka2a` (not `a2a/server.go`), `tool/mcptoolset`. Real symbols: `openaimodel.NewModel`, `adka2a.NewExecutor`, `toolconfirmation.ToolConfirmation`. The A2A protocol library is `github.com/a2aproject/a2a-go/v2` (`a2aclient`/`a2asrv`), pulled in transitively by ADK.
+
+**B0.3 — LiteLLM A2A gateway: PRESENT in the live image.** The running `ghcr.io/berriai/litellm:v1.108.8` container contains `litellm/a2a_protocol` and `litellm/proxy/a2a`, so `agents:` + `POST /a2a/<agent>` JSON-RPC is available without a version bump. (Still to verify at runtime: `input-required` and `tasks/get` behaviour, and whether the A2A gateway is Enterprise-gated in this build.)
+
+**Not yet spiked:** B0.2 (openaimodel → LiteLLM `/v1` with a virtual key, header passthrough), B0.4 (ADK `toolconfirmation` resumed by a *new* Dapr activity on another replica). These need a running LiteLLM and a Dapr sidecar respectively.
+
+---
+
 ## 0. Where the repo differs from your plan
 
 | # | Your plan says | What the repo actually has | Change to the plan |

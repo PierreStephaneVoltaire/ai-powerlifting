@@ -5,6 +5,7 @@ resources:
 - analytics-export.yaml
 - analytics.yaml
 - assistant.yaml
+- openbao-auth.yaml
 - calculations.yaml
 - competition.yaml
 - databases.yaml

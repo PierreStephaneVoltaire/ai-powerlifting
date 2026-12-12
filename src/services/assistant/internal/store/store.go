@@ -20,6 +20,7 @@ type Store struct {
 
 type ConnConfig struct {
 	Host, Port, Database, User, Password, SSLMode string
+	CredentialsDir                                 string
 }
 
 func (c ConnConfig) DSN() string {
@@ -33,7 +34,27 @@ func (c ConnConfig) DSN() string {
 }
 
 func Open(ctx context.Context, config ConnConfig, dim int) (*Store, error) {
-	pool, err := pgxpool.New(ctx, config.DSN())
+	poolConfig, err := pgxpool.ParseConfig(config.DSN())
+	if err != nil {
+		return nil, err
+	}
+	credentials := NewFileCredentials(config.CredentialsDir)
+	if config.CredentialsDir != "" {
+		poolConfig.BeforeConnect = func(ctx context.Context, connConfig *pgx.ConnConfig) error {
+			user, err := credentials.User()
+			if err != nil {
+				return err
+			}
+			password, err := credentials.Password()
+			if err != nil {
+				return err
+			}
+			connConfig.User = user
+			connConfig.Password = password
+			return nil
+		}
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return nil, err
 	}

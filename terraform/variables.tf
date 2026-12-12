@@ -45,6 +45,14 @@ variable "argocd_domain" {
   }
 }
 
+variable "secrets_domain" {
+  type = string
+  validation {
+    condition     = endswith(var.secrets_domain, ".${var.app_zone}") && !contains([var.app_domain, var.auth_domain, var.llm_domain, var.argocd_domain], var.secrets_domain)
+    error_message = "Set secrets_domain to a distinct hostname in the portal's Cloudflare zone."
+  }
+}
+
 variable "glossary_table_name" {
   type = string
 }
