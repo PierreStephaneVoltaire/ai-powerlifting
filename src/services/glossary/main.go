@@ -1,14 +1,16 @@
 package main
 
 import (
+	"powerlifting/glossary/internal/cache"
+
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	a2acall "powerlifting/a2acall"
 	plotel "powerlifting/otel"
-	litellm "powerlifting/prompts"
 	"strings"
 	"syscall"
 	"time"
@@ -19,7 +21,6 @@ import (
 
 	"powerlifting/glossary/internal/athlete"
 	"powerlifting/glossary/internal/auth"
-	"powerlifting/glossary/internal/cache"
 	"powerlifting/glossary/internal/config"
 	"powerlifting/glossary/internal/contract"
 	"powerlifting/glossary/internal/generic"
@@ -65,7 +66,7 @@ func run() error {
 	valkey := cache.Valkey{Client: redis.NewClient(options)}
 	httpClient := &http.Client{}
 	glossary := store.Dynamo{API: api, Table: cfg.GlossaryTable}
-	gateway := promptgate.New(litellm.FromEnv(cfg.AIModel), valkey)
+	gateway := promptgate.NewAgentGateway(a2aClient())
 	estimator := &generic.Estimator{Store: glossary, Infer: gateway.For("", generic.Operation), Interval: cfg.GenericInterval, Now: time.Now}
 	svc, err := service.New(&service.Service{
 		Registry: registry,
@@ -103,12 +104,22 @@ func run() error {
 	return server.Shutdown(ctx)
 }
 
-func glossaryViaAgent() bool {
-	value := strings.TrimSpace(os.Getenv("PL_GLOSSARY_VIA_AGENT"))
-	return value == "1" || strings.EqualFold(value, "true")
+func glossaryBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
 }
 
-func glossaryBaseURL() string {
+func a2aClient() *a2acall.Client {
+	return a2acall.New(a2acall.Config{
+		BaseURL: litellmBaseURL(),
+		APIKey:  os.Getenv("LITELLM_API_KEY"),
+	})
+}
+
+func litellmBaseURL() string {
 	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
 	if value == "" {
 		return "http://litellm:4000"

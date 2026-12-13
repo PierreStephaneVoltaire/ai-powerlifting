@@ -120,3 +120,14 @@ func indexOf(text, marker string) int {
 }
 
 var _ = time.Second
+
+type scopeKey struct{}
+
+type Scope struct {
+	Athlete string
+	Refresh bool
+}
+
+func WithScope(ctx context.Context, athlete string, refresh bool) context.Context {
+	return context.WithValue(ctx, scopeKey{}, Scope{Athlete: athlete, Refresh: refresh})
+}

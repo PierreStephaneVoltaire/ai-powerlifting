@@ -1,14 +1,16 @@
 package main
 
 import (
+	"powerlifting/liftprofiles/internal/cache"
+
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	a2acall "powerlifting/a2acall"
 	plotel "powerlifting/otel"
-	litellm "powerlifting/prompts"
 	"strings"
 	"syscall"
 	"time"
@@ -18,7 +20,6 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"powerlifting/liftprofiles/internal/auth"
-	"powerlifting/liftprofiles/internal/cache"
 	"powerlifting/liftprofiles/internal/contract"
 	"powerlifting/liftprofiles/internal/execution"
 	"powerlifting/liftprofiles/internal/profile"
@@ -60,7 +61,7 @@ func run() error {
 	svc := &service.Service{
 		Registry: registry,
 		Access:   auth.ProfileClient{URL: strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/"), HTTP: httpClient},
-		Prompter: promptgate.New(litellm.FromEnv(env("PL_MODEL", "pl-standard")), versions),
+		Prompter: promptgate.NewAgentGateway(a2aClient()),
 		Handlers: map[string]func(context.Context, map[string]any, execution.Inferer) (any, error){
 			"program_update_lift_profiles":   programs.Update,
 			"lift_profile_suggest":           service.Suggest(defs),
@@ -99,12 +100,22 @@ func main() {
 	}
 }
 
-func lift_profilesViaAgent() bool {
-	value := strings.TrimSpace(os.Getenv("PL_PL_LIFT_PROFILES_VIA_AGENT"))
-	return value == "1" || strings.EqualFold(value, "true")
+func lift_profilesBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
 }
 
-func lift_profilesBaseURL() string {
+func a2aClient() *a2acall.Client {
+	return a2acall.New(a2acall.Config{
+		BaseURL: litellmBaseURL(),
+		APIKey:  os.Getenv("LITELLM_API_KEY"),
+	})
+}
+
+func litellmBaseURL() string {
 	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
 	if value == "" {
 		return "http://litellm:4000"

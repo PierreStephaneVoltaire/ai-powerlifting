@@ -30,7 +30,6 @@ import (
 	"powerlifting/analytics-ai/internal/httpapi"
 	"powerlifting/analytics-ai/internal/promptgate"
 	"powerlifting/analytics-ai/internal/service"
-	litellm "powerlifting/prompts"
 )
 
 const shutdownGrace = 20 * time.Second
@@ -88,13 +87,10 @@ func run() error {
 
 	redisClient := redis.NewClient(options)
 	httpClient := &http.Client{}
-	var infer reports.Prompter = promptgate.New(litellm.FromEnv(cfg.AIModel), analysisVersions{client: redisClient})
-	if analyticsViaAgent() {
-		infer = promptgate.NewAgentGateway(a2acall.New(a2acall.Config{
-			BaseURL: analyticsBaseURL(),
-			APIKey:  os.Getenv("LITELLM_API_KEY"),
-		}), nil)
-	}
+	var infer reports.Prompter = promptgate.NewAgentGateway(a2acall.New(a2acall.Config{
+		BaseURL: analyticsBaseURL(),
+		APIKey:  os.Getenv("LITELLM_API_KEY"),
+	}), nil)
 	svc := &service.Service{
 		Registry: registry,
 		Access:   auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},
@@ -139,11 +135,6 @@ func run() error {
 		grpcServer.Stop()
 	}
 	return nil
-}
-
-func analyticsViaAgent() bool {
-	value := strings.TrimSpace(os.Getenv("PL_ANALYTICS_AI_VIA_AGENT"))
-	return value == "1" || strings.EqualFold(value, "true")
 }
 
 func analyticsBaseURL() string {
