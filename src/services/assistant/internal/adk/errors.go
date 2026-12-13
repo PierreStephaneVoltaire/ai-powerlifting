@@ -16,3 +16,8 @@ var (
 var ErrConfirmationRequired = errors.New("adk: tool requires human confirmation")
 
 var ErrToolNotAllowed = errors.New("adk: tool is not allowed for this caller")
+
+var (
+	ErrPassageRecitation    = errors.New("adk: output recites a source passage")
+	ErrOutputSchemaMismatch = errors.New("adk: output does not match the schema")
+)
