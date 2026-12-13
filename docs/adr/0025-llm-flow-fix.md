@@ -28,7 +28,13 @@ Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `i
 
 **D3 confirmed by reading the code, and it is a blocker for per-Person attribution.** `adka2a` derives `userID`/`sessionID` from `a2asrv.CallContext.User` (set by *auth middleware*) and `reqCtx.ContextID` — **not** from message metadata. A caller-supplied `metadata` field is therefore unauthenticated, which is exactly the weakness §5-D3(b) describes. Part B1 reads `person`/`athlete`/`source` from `ExecutorContext.Metadata` and `Message.Metadata` so the plumbing is proven, but that path must be replaced by the D3(a) signed ES256 caller assertion before any mutating tool is exposed over A2A.
 
-**Not yet spiked:** B0.4 (ADK `toolconfirmation` resumed by a *new* Dapr activity on another replica) — needs a Dapr sidecar. The HITL bridge in §B1 and the `pgx` `session.Service` are still to come; Part B1 uses `session.InMemoryService()` so the A2A path can land and be verified on its own.
+**B0.4 — correction: the ADK half needs no Dapr sidecar at all.** An earlier revision of this note said B0.4 required a running sidecar. That was wrong, and only the final cluster end-to-end check (two real pods resuming `WaitForExternalEvent`) needs one.
+
+The core question — whether a pause produced by one ADK runner can be resumed by a *fresh* runner reading the same `session.Service` — is a plain Go unit test. `runner/agent_node.go` documents the mechanism directly ("HITL rides on LongRunningToolIDs … park on `LongRunningToolIDs`"), and `durabletask-go` ships `sqlite.NewSqliteBackend("")`, which `tests/orchestrations_test.go` uses to drive the whole client → workflow-worker → activity-worker stack in-process.
+
+`internal/adk/resume_test.go` now proves it: runner A emits a `FunctionCall` for an `IsLongRunning: true` tool and parks with a non-empty `LongRunningToolIDs`; runner B — a separate `runner.New(...)` over the same `session.InMemoryService()` — resumes and returns the post-approval answer. No Dapr, no sidecar, no network.
+
+**Still to come:** the HITL bridge and the `pgx` `session.Service`; Part B1 uses `session.InMemoryService()` so the A2A path could land and be verified on its own.
 
 ---
 
