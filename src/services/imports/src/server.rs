@@ -69,6 +69,8 @@ pub struct Service {
     table: String,
     domain: DomainClient,
     inference: crate::litellm::LiteLLM,
+    a2a: crate::a2a::A2A,
+    agent_key: String,
     source: Source,
     public_key: String,
 }
@@ -94,9 +96,11 @@ impl Service {
             registry: Registry::load()?,
             domain: DomainClient::new(http.clone(), domain_url)?,
             inference: crate::litellm::LiteLLM::new(
-                litellm_url,
+                litellm_url.clone(),
                 std::env::var("LITELLM_API_KEY").unwrap_or_default(),
             ),
+            a2a: crate::a2a::A2A::new(litellm_url, std::env::var("LITELLM_API_KEY").unwrap_or_default()),
+            agent_key: std::env::var("PL_ADK_API_KEY").unwrap_or_default(),
             source,
             http,
             db,
@@ -394,15 +398,36 @@ impl Service {
             string(&args, "import_instructions"),
         )
         .map_err(|error| ApiError::bad(error.to_string()))?;
-        let message = self
-            .inference
-            .complete(&request)
-            .await
-            .map_err(ApiError::unavailable)?;
-        let answer = crate::litellm::LiteLLM::answer(&message)
-            .map_err(|error| ApiError::unavailable(error))?;
+        let answer = self.infer(&request, &identity).await?;
         self.stage(&answer, &extracted, &exercises, kind, &args, &identity, job)
             .await
+    }
+
+    fn use_agent(&self) -> bool {
+        match std::env::var("PL_IMPORTS_VIA_AGENT") {
+            Ok(value) => value == "1" || value.eq_ignore_ascii_case("true"),
+            Err(_) => false,
+        }
+    }
+
+    async fn infer(&self, request: &Value, identity: &Identity) -> Result<Value, ApiError> {
+        if !self.use_agent() {
+            let message = self.inference.complete(request).await.map_err(ApiError::unavailable)?;
+            return crate::litellm::LiteLLM::answer(&message).map_err(|error| ApiError::unavailable(error));
+        }
+        let caller = crate::a2a::Caller {
+            domain: "imports",
+            person: &identity.person,
+            athlete: &identity.athlete,
+            assertion: &self.agent_key,
+        };
+        let outcome = self
+            .a2a
+            .send(&caller, &request.to_string())
+            .await
+            .map_err(ApiError::unavailable)?;
+        let text = outcome["text"].as_str().unwrap_or_default();
+        serde_json::from_str(text).map_err(|error| ApiError::unavailable(format!("Agent returned invalid output: {error}")))
     }
 
     async fn stage(

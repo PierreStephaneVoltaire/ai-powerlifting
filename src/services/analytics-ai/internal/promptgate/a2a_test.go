@@ -44,7 +44,7 @@ func agentServer(t *testing.T, state, text string) *httptest.Server {
 	}))
 }
 
-func gatewayFor(server *httptest.Server) AgentGateway {
+func gatewayFor(server *httptest.Server) *AgentGateway {
 	return NewAgentGateway(a2acall.New(a2acall.Config{
 		BaseURL: server.URL, APIKey: "sk-test", PollEvery: time.Millisecond, Budget: time.Second,
 	}), nil)

@@ -24,8 +24,8 @@ type AssertionSigner interface {
 	Sign(ctx context.Context, domain, person, athlete string) (string, error)
 }
 
-func NewAgentGateway(client *a2acall.Client, assertion AssertionSigner) AgentGateway {
-	return AgentGateway{client: client, domain: analyticsDomain, assertion: assertion}
+func NewAgentGateway(client *a2acall.Client, assertion AssertionSigner) *AgentGateway {
+	return &AgentGateway{client: client, domain: analyticsDomain, assertion: assertion}
 }
 
 func (g AgentGateway) Prompt(ctx context.Context, promptID, payload string, tool map[string]any) (map[string]any, error) {

@@ -13,6 +13,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
+	powerlifting/a2acall v0.0.0
 )
 
 require (
@@ -63,7 +64,6 @@ require (
 )
 
 require (
-	powerlifting/a2acall v0.0.0-00010101000000-000000000000
 	powerlifting/otel v0.0.0
 	powerlifting/prompts v0.0.0
 )

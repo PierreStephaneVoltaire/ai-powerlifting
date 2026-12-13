@@ -56,6 +56,8 @@ spec:
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: PL_MODEL
           value: pl-analysis
+        - name: PL_ANALYTICS_AI_VIA_AGENT
+          value: "0"
         - name: LITELLM_BASE_URL
           value: http://litellm.powerlifting.svc.cluster.local:4000
         - name: LITELLM_API_KEY

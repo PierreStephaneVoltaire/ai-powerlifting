@@ -85,14 +85,16 @@ func run() error {
 
 	redisClient := redis.NewClient(options)
 	httpClient := &http.Client{}
+	infer := promptgate.New(litellm.FromEnv(cfg.AIModel), analysisVersions{client: redisClient})
 	svc := &service.Service{
 		Registry: registry,
 		Access:   auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},
 		Source:   data.Analytics{Client: analyticsv1.NewAnalyticsDataClient(analyticsConn)},
 		Exporter: data.Export{Client: exportv1.NewExportsClient(exportConn)},
 		Backend:  generation.Reports{Pointers: generation.Valkey{Client: redisClient}, Objects: generation.S3{Client: s3.NewFromConfig(awsCfg), Bucket: cfg.Bucket}, Prefix: cfg.ReportsPrefix},
-		Infer:    promptgate.New(litellm.FromEnv(cfg.AIModel), analysisVersions{client: redisClient}),
-		Now:      time.Now,
+		Infer:    infer,
+
+		Now: time.Now,
 	}
 
 	httpServer := &http.Server{Addr: ":" + cfg.Port, Handler: plotel.WrapHandler(httpapi.New(&httpapi.API{Service: svc, Domain: contract.Domain}), "pl-analytics-ai", slog.Default()), ReadHeaderTimeout: 10 * time.Second}
