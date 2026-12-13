@@ -253,10 +253,13 @@ resource "aws_iam_role_policy" "workload_identity" {
         Effect   = "Allow", Action = ["s3vectors:QueryVectors", "s3vectors:PutVectors", "s3vectors:GetVectors", "s3vectors:DeleteVectors", "s3vectors:ListVectors"]
         Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
       }] : [],
-      each.key == "litellm" ? [{
+      flatten([for enabled in(each.key == "litellm" ? [true] : []) : [{
         Effect   = "Allow", Action = ["s3vectors:QueryVectors", "s3vectors:GetVectors", "s3vectors:ListVectors"]
         Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
-      }] : [],
+        }, {
+        Effect   = "Allow", Action = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+        Resource = "*"
+      }]]),
       flatten([for enabled in(each.key == "reference-ingest" ? [true] : []) : [{
         Effect    = "Allow", Action = "s3:ListBucketVersions", Resource = aws_s3_bucket.reference_documents.arn
         Condition = { StringLike = { "s3:prefix" = local.reference_prefixes } }
