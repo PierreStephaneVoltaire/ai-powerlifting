@@ -184,20 +184,6 @@ locals {
     } if contains(local.litellm_key_names, name) || provider.base_url != null
   ]
 
-  litellm_prompts = {
-    for name in sort(fileset("${path.module}/../../../prompts", "*.prompt")) :
-    name => file("${path.module}/../../../prompts/${name}")
-  }
-
-  litellm_prompts_enabled = {
-    for name, content in local.litellm_prompts : name => {
-      prompt_id                   = trimsuffix(name, ".prompt")
-      prompt_integration          = "dotprompt"
-      dotprompt_content           = content
-      ignore_prompt_manager_model = contains(["coach-base", "coach-orchestrator"], trimsuffix(name, ".prompt"))
-    }
-  }
-
   litellm_skills = {
     for skill_path in sort(fileset("${path.module}/../../../skills", "*/SKILL.md")) :
     "${dirname(skill_path)}.md" => file("${path.module}/../../../skills/${skill_path}")
@@ -271,15 +257,6 @@ locals {
         contains(keys(var.litellm_models), "pl-embed") ? { skill_search_embedding_model = "pl-embed" } : {},
         local.litellm_cache_params != null ? { cache_params = local.litellm_cache_params } : {},
       )
-      prompts = [for alias, prompt in local.litellm_prompts_enabled : {
-        prompt_id = prompt.prompt_id
-        litellm_params = {
-          prompt_id                   = prompt.prompt_id
-          prompt_integration          = prompt.prompt_integration
-          dotprompt_content           = prompt.dotprompt_content
-          ignore_prompt_manager_model = prompt.ignore_prompt_manager_model
-        }
-      }]
     },
   )
 }
@@ -310,15 +287,6 @@ resource "kubernetes_config_map_v1" "litellm" {
   data = {
     "config.yaml" = yamlencode(local.litellm_config)
   }
-}
-
-resource "kubernetes_config_map_v1" "litellm_prompts" {
-  metadata {
-    name      = "litellm-prompts"
-    namespace = var.namespace
-  }
-
-  data = local.litellm_prompts
 }
 
 resource "kubernetes_config_map_v1" "litellm_skills" {

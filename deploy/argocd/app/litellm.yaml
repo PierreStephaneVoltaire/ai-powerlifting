@@ -19,7 +19,6 @@ spec:
     metadata:
       annotations:
         checksum/config: nolift:private:litellm_checksum
-        checksum/prompts: nolift:private:litellm_prompts_checksum
         prometheus.io/path: /metrics
         prometheus.io/port: '4000'
         prometheus.io/scrape: 'true'
