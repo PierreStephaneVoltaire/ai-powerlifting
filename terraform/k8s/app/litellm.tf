@@ -297,6 +297,21 @@ locals {
       }]
     },
     contains(keys(var.litellm_providers), "openrouter") ? {
+      "openrouter/nemotron-3-ultra-free" = [{
+        provider = "openrouter"
+        model    = "nvidia/nemotron-3-ultra-550b-a55b:free"
+        mode     = "chat"
+      }]
+      "openrouter/muse-ember-1.1-free" = [{
+        provider = "openrouter"
+        model    = "meta/muse-ember-1.1:free"
+        mode     = "chat"
+      }]
+      "openrouter/nemotron-3.5-super-vl-free" = [{
+        provider = "openrouter"
+        model    = "nvidia/nemotron-3.5-super-vl:free"
+        mode     = "chat"
+      }]
       "openrouter/fable-5.2" = [{
         provider        = "openrouter"
         model           = "anthropic/claude-fable-5.2"
