@@ -109,10 +109,6 @@ spec:
           mountPropagation: None
           name: config
           readOnly: true
-        - mountPath: /etc/litellm-prompts
-          mountPropagation: None
-          name: prompts
-          readOnly: true
         - mountPath: /secrets/aws
           mountPropagation: None
           name: aws
@@ -145,11 +141,6 @@ spec:
           name: litellm-config
           optional: false
         name: config
-      - name: prompts
-        configMap:
-          defaultMode: 420
-          name: litellm-prompts
-          optional: false
       - name: aws
         projected:
           defaultMode: 420

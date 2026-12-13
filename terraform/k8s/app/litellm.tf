@@ -36,16 +36,6 @@ variable "litellm_fallbacks" {
   }
 }
 
-variable "litellm_prompt_directory" {
-  type = string
-
-  default = "/etc/litellm-prompts"
-
-  validation {
-    condition     = startswith(var.litellm_prompt_directory, "/")
-    error_message = "litellm_prompt_directory must be an absolute in-container path."
-  }
-}
 
 variable "litellm_cache" {
   type = object({
@@ -247,7 +237,6 @@ locals {
     {
       litellm_settings = merge(
         {
-          global_prompt_directory           = var.litellm_prompt_directory
           cache                             = local.litellm_cache_enabled
           success_callback                  = ["prometheus"]
           failure_callback                  = ["prometheus"]
