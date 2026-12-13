@@ -46,7 +46,10 @@ describe`, `kubectl get events`, and AWS resources first. Live cluster is the
    Otherwise give the operator the command. Read-only kubectl and `terraform
 fmt/validate/plan` are fine.
 3. **Never delete AWS resources.** Give the operator the command.
-4. **No git operations on `master` and never merge PRs.** Committing, pushing, and opening PRs from non-`master` branches is allowed; never commit to or push `master` directly, and never merge pull requests (hand merges to the operator).
+4. **No git operations on `master`, never merge PRs, and follow branch naming rules.**
+   - Never commit to or push `master` directly, and never merge pull requests (hand merges to the operator).
+   - **`feature/*` branches** trigger a live deployment when a PR is open. Use `feature/*` **only** for large features touching significant infrastructure, and **never have two open `feature/*` PRs at the same time** (they overwrite each other).
+   - **Non-`feature/*` branches** (e.g. `fix/*`, `chore/*`, `k8s/*`, `ui/*`) only build and test — use these for Kubernetes changes, small service changes, frontend changes, and mobile changes (mobile and frontend changes should not trigger live deploys).
 5. **Code first; don't over-plan.** Start implementing. Plan part 1 → implement →
    plan part 2 → implement. No hours of planning before code.
 6. **No comments in code.** Self-documenting code; default zero comments.
@@ -62,39 +65,26 @@ fmt/validate/plan` are fine.
 
 `npm run build` must pass before declaring work done.
 
-## Live test athlete
+## Live test personas & UI screenshot verification
 
-The private Authentik account `acceptance-luna-20260915` maps to Person/Athlete
-`person_be8959131fea4ca395a38e8f`. It has an `Automated Test Program` and four
-completed synthetic sessions: `automated-test-week-1` through `automated-test-week-3`
-and `manual-export-check-20261123`. They cover Nov 2–23, 2026 and include
-planned exercises plus actual per-set loads/RPE.
+Three Authentik test accounts cover all portal views (ADR 0026):
+- **Populated athlete:** `acceptance-luna-20260915` (`person_be8959131fea4ca395a38e8f`) — cloned from `operator`/`sir_simpalot` training records via `node scripts/clone_athlete_data.mjs --confirm`.
+- **Fresh athlete:** `acceptance-new-athlete` — zero training data for onboarding and empty-state checks.
+- **Coach & handler:** `acceptance-coach` — Coach + Handler roles with active grants targeting `acceptance-luna-20260915`.
 
-With Node dependencies installed in `src`, Playwright Chromium available, and
-Kubernetes access to namespace `powerlifting`, create a normal headless OIDC
-session with:
+Create a short-lived headless OIDC session for any persona with:
 
 ```bash
-node scripts/test-auth-session.mjs
+node scripts/test-auth-session.mjs --persona luna   # or: new, coach
 ```
 
-It creates a ten-minute Authentik app password, logs in through the usual OIDC
-flow, verifies the expected Person, saves `/tmp/nolift-test-session.json` with
-owner-only permissions, then deletes the password. Set `PL_STORAGE_STATE` to
-change that location. The saved browser state is a credential; keep it out of
-the repository and recreate it when expired. If interrupted, the temporary
-password expires in ten minutes. Authentik API tokens do not authenticate to
-NoLift; use the OAuth2 Proxy session cookie and never fabricate internal
-identity headers.
+It creates a ten-minute Authentik app password, logs in through OIDC, saves `/tmp/nolift-test-session*.json` with owner-only permissions, and deletes the password. Keep saved session files out of the repo.
 
-`node scripts/test-live-api.mjs` reuses that session for direct HTTP checks
-without launching a browser. `node scripts/test-live-browser.mjs` launches
-headless Chromium and checks the training sessions in the UI. Both verify the
-test account first. `node scripts/test-seed-athlete.mjs` completes onboarding,
-initializes a program if needed, and adds the three weekly synthetic sessions
-if missing; it does not delete or reset data. These API and browser checks are
-read-only. The export API assertions currently fail on the live deployment
-because the prescription and weekly e1RM changes are missing.
+**Mandatory UI screenshot rule:** Whenever you modify web (`src/frontend/`) or mobile (`src/mobile/`) UI, you MUST capture the affected screens into `./utils/imgs/` using the canonical screen filename (overwriting in place — never timestamped), visually inspect the PNGs, and commit the updated screenshots in the same PR:
+- Web (desktop 1440×900, dark theme): `node scripts/capture-web-screenshots.mjs --screens <screen1,screen2>` → `utils/imgs/web/<screen>.png`
+- Mobile (Android app on Pixel 7 AVD `nolift_pixel`, dark theme): `bash scripts/capture-android-screenshots.sh <screen>` → `utils/imgs/mobile/<screen>.png`
+
+`node scripts/test-live-api.mjs` reuses the `luna` session for direct HTTP checks. `node scripts/test-live-browser.mjs` checks training sessions in headless Chromium.
 
 ## Execution & Model Escalation (Cline Executor)
 

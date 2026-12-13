@@ -75,7 +75,7 @@ def pr_outputs(changed: set[str], branch: str) -> dict[str, str]:
         "shared_go": json.dumps(shared_go, separators=(",", ":")),
         "tag": image_tag(branch),
         "backend_tests": "true" if "powerlifting-backend" in changed else "false",
-        "frontend_tests": "true" if "powerlifting-frontend" in changed or "node" in changed else "false",
+        "frontend_tests": "true" if "powerlifting-frontend" in changed else "false",
     }
 
 

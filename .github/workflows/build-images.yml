@@ -147,13 +147,12 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
 
   build-backend:
-    needs: [changes, terraform-apply]
+    needs: [changes]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: ubuntu-latest
     if: >-
-      ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.backend == 'true'
-        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true')
-        && (needs.changes.outputs.live_release != 'true' || needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
+      ${{ needs.changes.outputs.backend == 'true'
+        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -184,14 +183,12 @@ jobs:
 
   build-services:
     name: Build ${{ matrix.service.image || 'services' }}
-    needs: [changes, terraform-apply]
+    needs: [changes]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: ubuntu-latest
     if: >-
-      ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.services == 'true'
-        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true')
-        && needs.terraform-apply.result != 'failure' && needs.terraform-apply.result != 'cancelled'
-        && (needs.changes.outputs.live_release != 'true' || needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
+      ${{ needs.changes.outputs.services == 'true'
+        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -225,13 +222,12 @@ jobs:
             ${{ matrix.service.image }}.pkr.hcl
 
   build-frontend:
-    needs: [changes, terraform-apply]
+    needs: [changes]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: ubuntu-latest
     if: >-
-      ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.frontend == 'true'
-        && !(github.event_name == 'workflow_dispatch' && inputs.backend_only == 'true')
-        && (needs.changes.outputs.live_release != 'true' || needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
+      ${{ needs.changes.outputs.frontend == 'true'
+        && !(github.event_name == 'workflow_dispatch' && inputs.backend_only == 'true') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -522,6 +518,11 @@ jobs:
           umask 077
           aws ssm get-parameter --name /powerlifting/terraform/k8s-tfvars --with-decryption --query Parameter.Value --output text > "$RUNNER_TEMP/k8s.tfvars"
           test -s "$RUNNER_TEMP/k8s.tfvars" || { echo "SSM parameter /powerlifting/terraform/k8s-tfvars is empty" >&2; exit 1; }
+          if aws ssm get-parameter --name /powerlifting/terraform/litellm-tfvars --with-decryption --query Parameter.Value --output text > "$RUNNER_TEMP/litellm.tfvars" 2>/dev/null; then
+            :
+          else
+            rm -f "$RUNNER_TEMP/litellm.tfvars"
+          fi
 
       - env:
           COACH_TFVARS: ${{ secrets.COACH_TFVARS }}
@@ -594,9 +595,13 @@ jobs:
               key=powerlifting-app/coach/terraform.tfstate
               variables="$RUNNER_TEMP/coach.tfvars"
             fi
+            var_files=(-var-file="$variables")
+            if [[ $stack == app && -s "$RUNNER_TEMP/litellm.tfvars" ]]; then
+              var_files+=(-var-file="$RUNNER_TEMP/litellm.tfvars")
+            fi
             terraform -chdir="$directory" init -input=false -backend-config="bucket=$TF_STATE_BUCKET" \
               -backend-config="key=$key" -backend-config="region=$AWS_REGION" -backend-config="encrypt=true" -backend-config="use_lockfile=true"
-            terraform -chdir="$directory" apply -input=false -auto-approve -compact-warnings -var-file="$variables"
+            terraform -chdir="$directory" apply -input=false -auto-approve -compact-warnings "${var_files[@]}"
           done
 
       - name: Reconcile NoLift applications

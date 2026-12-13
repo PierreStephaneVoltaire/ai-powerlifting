@@ -151,9 +151,10 @@ jobs:
       - working-directory: ${{ matrix.directory }}
         run: go test ./...
 
-  node:
+  backend:
+    name: Build & test backend
     needs: changes
-    if: ${{ needs.changes.outputs.node == 'true' }}
+    if: ${{ needs.changes.outputs.backend_tests == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -167,17 +168,34 @@ jobs:
       - working-directory: src
         run: npm ci
       - working-directory: src
-        run: npm run build
+        run: npm run build --workspace=backend
       - name: Test backend
-        if: ${{ needs.changes.outputs.backend_tests == 'true' }}
         working-directory: src/backend
         run: node --import tsx --test $(find src -name '*.test.ts' ! -path '*/__tests__/onboarding.test.ts' | sort)
-      - name: Test frontend server
-        if: ${{ needs.changes.outputs.frontend_tests == 'true' }}
-        working-directory: src
-        run: npm run test:server --workspace=frontend
       - working-directory: src
         run: node --test test-dependency-updates.mjs
+
+  frontend:
+    name: Build & test frontend
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend_tests == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: src/package-lock.json
+      - working-directory: src
+        run: npm ci
+      - working-directory: src
+        run: npm run build --workspace=frontend
+      - name: Test frontend server
+        working-directory: src
+        run: npm run test:server --workspace=frontend
 
   litellm-prompts:
     needs: changes

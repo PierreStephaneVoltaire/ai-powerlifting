@@ -11,9 +11,12 @@ TABLES = [
     "if-powerlifting-requests",
     "if-powerlifting-goals",
     "if-powerlifting-analysis-cache",
+    "if-powerlifting-custom-frames",
+    "if-powerlifting-glossary",
     "if-powerlifting-user-competitions",
     "if-powerlifting-user-federations",
     "if-powerlifting-notifications",
+    "if-supplements",
 ]
 
 
