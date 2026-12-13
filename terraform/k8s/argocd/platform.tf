@@ -153,8 +153,7 @@ locals {
                     operation = "update"
                     path      = "sys/auth/oidc"
                     data = {
-                      type               = "oidc"
-                      oidc_response_mode = "form_post"
+                      type = "oidc"
                     }
                   }
 
@@ -164,6 +163,7 @@ locals {
                     data = {
                       oidc_discovery_url = "https://${var.auth_domain}/application/o/openbao/"
                       oidc_client_id     = "nolift-openbao"
+                      oidc_response_mode = "form_post"
                       oidc_client_secret = {
                         eval_type   = "string"
                         eval_source = "file"

@@ -1,6 +1,5 @@
 locals {
   authentik_version          = "2026.5.3"
-  authentik_db_user          = "authentik"
   authentik_bootstrap_script = <<-EOT
     import os, django
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "authentik.root.settings")
@@ -101,6 +100,14 @@ resource "helm_release" "authentik_powerlifting" {
   set {
     name  = "worker.replicas"
     value = "1"
+  }
+  set {
+    name  = "global.envFrom[0].secretRef.name"
+    value = "authentik-db-dynamic"
+  }
+  set {
+    name  = "global.envFrom[0].secretRef.optional"
+    value = "true"
   }
   set {
     name  = "server.serviceAccountName"
