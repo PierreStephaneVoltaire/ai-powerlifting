@@ -121,6 +121,26 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: litellm-a2a-egress
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/isolation: litellm
+spec:
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: pl-assistant
+    ports:
+    - port: 8000
+      protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: litellm-keys-isolation
   namespace: powerlifting
   annotations:
@@ -488,6 +508,13 @@ spec:
           app: pl-assistant
     ports:
     - port: 15008
+      protocol: TCP
+  - from:
+    - podSelector:
+        matchLabels:
+          app: litellm
+    ports:
+    - port: 8000
       protocol: TCP
   - from:
     - ipBlock:
