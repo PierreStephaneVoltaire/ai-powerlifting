@@ -7,3 +7,10 @@ var (
 	ErrAgentUnknown       = errors.New("adk: unknown domain agent")
 	ErrInstructionMissing = errors.New("adk: no embedded instruction for domain")
 )
+
+var (
+	ErrCallerIdentityRequired = errors.New("adk: caller identity is required")
+	ErrCallerDenied           = errors.New("adk: caller is denied")
+)
+
+var ErrConfirmationRequired = errors.New("adk: tool requires human confirmation")

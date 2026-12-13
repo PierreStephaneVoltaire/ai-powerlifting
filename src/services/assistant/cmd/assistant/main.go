@@ -14,11 +14,11 @@ import (
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	dw "github.com/dapr/durabletask-go/workflow"
-	"google.golang.org/adk/v2/session"
 
 	"powerlifting/assistant/internal/a2a"
 	"powerlifting/assistant/internal/access"
 	"powerlifting/assistant/internal/activities"
+	adksession "powerlifting/assistant/internal/adk/session"
 	"powerlifting/assistant/internal/audit"
 	"powerlifting/assistant/internal/config"
 	"powerlifting/assistant/internal/httpapi"
@@ -139,7 +139,8 @@ func run(cfg config.Config, log *slog.Logger) error {
 			BaseURL:  cfg.LiteLLMBaseURL,
 			APIKey:   cfg.LiteLLMAPIKey,
 			AppName:  "pl-assistant",
-			Sessions: session.InMemoryService(),
+			Sessions: adksession.NewService(adksession.Pool{Pool: db.Pool}),
+			Verifier: a2a.NewVerifier(signer.PublicKey()),
 		})
 		log.Info("a2a domain agents mounted", "domains", strings.Join(cfg.ADKDomains, ","))
 	}

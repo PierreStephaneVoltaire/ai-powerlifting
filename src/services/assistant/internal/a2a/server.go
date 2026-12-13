@@ -23,6 +23,7 @@ type Server struct {
 	APIKey   string
 	AppName  string
 	Sessions session.Service
+	Verifier *Verifier
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +83,13 @@ func (s *Server) routeFor(name string) http.Handler {
 	executor := adka2a.NewExecutor(adka2a.ExecutorConfig{
 		RunnerConfig: runnerConfig,
 		BeforeExecuteCallback: func(ctx context.Context, execCtx *a2asrv.ExecutorContext) (context.Context, error) {
-			identity := identityFrom(execCtx, name)
+			identity, ok := identityFrom(execCtx, name, s.Verifier)
+			if !ok {
+				if s.Log != nil {
+					s.Log.Warn("a2a caller rejected", "agent", name)
+				}
+				return ctx, adk.ErrCallerIdentityRequired
+			}
 			ctx = adk.WithIdentity(ctx, identity.Person, identity.Athlete, identity.Source, name)
 			return adk.WithAgent(ctx, name), nil
 		},
