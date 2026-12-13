@@ -38,6 +38,29 @@ func TestRouterWithoutA2AFallsBackToAPI(t *testing.T) {
 	}
 }
 
+func TestEveryConfiguredDomainHasAnInstruction(t *testing.T) {
+	domains := []string{"imports", "analytics", "templates", "glossary", "lift_profiles", "coach", "reference"}
+	agents, err := DomainAgents(domains, "pl-coordinator")
+	if err != nil {
+		t.Fatalf("DomainAgents: %v", err)
+	}
+	if len(agents) != len(domains) {
+		t.Fatalf("agents = %d, want %d", len(agents), len(domains))
+	}
+	for _, domain := range domains {
+		agent, ok := agents[domain]
+		if !ok {
+			t.Fatalf("no agent for %q", domain)
+		}
+		if agent.Name != "pl-"+domain {
+			t.Fatalf("name = %q, want pl-%s", agent.Name, domain)
+		}
+		if strings.TrimSpace(agent.Instruction) == "" {
+			t.Fatalf("instruction for %q is empty", domain)
+		}
+	}
+}
+
 func TestDomainAgentsRequireEmbeddedInstructions(t *testing.T) {
 	agents, err := DomainAgents([]string{"imports", "analytics"}, "pl-coordinator")
 	if err != nil {
