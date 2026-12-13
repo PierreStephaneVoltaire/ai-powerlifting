@@ -1,3 +1,4 @@
+pub mod a2a;
 pub mod contract;
 pub mod domain;
 pub mod identity;
