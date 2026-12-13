@@ -91,3 +91,16 @@ func main() {
 		}
 	}
 }
+
+func templatesViaAgent() bool {
+	value := strings.TrimSpace(os.Getenv("PL_TEMPLATES_VIA_AGENT"))
+	return value == "1" || strings.EqualFold(value, "true")
+}
+
+func templatesBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
+}

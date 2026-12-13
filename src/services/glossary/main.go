@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	plotel "powerlifting/otel"
 	litellm "powerlifting/prompts"
+	"strings"
 	"syscall"
 	"time"
 
@@ -100,4 +101,17 @@ func run() error {
 	ctx, release := context.WithTimeout(context.Background(), shutdownGrace)
 	defer release()
 	return server.Shutdown(ctx)
+}
+
+func glossaryViaAgent() bool {
+	value := strings.TrimSpace(os.Getenv("PL_GLOSSARY_VIA_AGENT"))
+	return value == "1" || strings.EqualFold(value, "true")
+}
+
+func glossaryBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
 }

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	a2acall "powerlifting/a2acall"
+	"powerlifting/templates/internal/cache"
+	"powerlifting/templates/internal/execution"
 )
 
 const domain = "templates"
@@ -25,8 +27,8 @@ func NewAgentGateway(client *a2acall.Client) *AgentGateway {
 func (g *AgentGateway) Send(ctx context.Context, athlete, promptID string, variables map[string]any) (map[string]any, error) {
 	payload, _ := json.Marshal(map[string]any{"prompt_id": promptID, "variables": variables})
 	result, err := g.client.Send(ctx, a2acall.Request{
-		Caller: a2acall.Caller{Domain: domain, Person: athlete, Athlete: athlete},
-		Text:   string(payload),
+		Caller:   a2acall.Caller{Domain: domain, Person: athlete, Athlete: athlete},
+		Text:     string(payload),
 		Metadata: map[string]any{"prompt_id": promptID, "athlete": athlete},
 	})
 	if err != nil {
@@ -91,3 +93,9 @@ func indexOf(text, marker string) int {
 }
 
 var _ = time.Second
+
+func (g *AgentGateway) For(athlete, operation string) execution.Inferer {
+	return func(ctx context.Context, request cache.Request) (map[string]any, error) {
+		return g.Send(ctx, athlete, request.PromptID, request.Variables)
+	}
+}

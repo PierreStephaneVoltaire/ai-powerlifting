@@ -23,8 +23,8 @@ func serverFor(t *testing.T, state, text string) *httptest.Server {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"jsonrpc": "2.0", "id": 1,
 				"result": map[string]any{
-					"id": "t",
-					"status": map[string]any{"state": state},
+					"id":        "t",
+					"status":    map[string]any{"state": state},
 					"artifacts": []map[string]any{{"parts": []map[string]any{{"text": text}}}},
 				},
 			})

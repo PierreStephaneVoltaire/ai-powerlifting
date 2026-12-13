@@ -8,7 +8,10 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	a2acall "powerlifting/a2acall"
+	"powerlifting/analytics-ai/internal/reports"
 	plotel "powerlifting/otel"
+	"strings"
 	"syscall"
 	"time"
 
@@ -85,7 +88,13 @@ func run() error {
 
 	redisClient := redis.NewClient(options)
 	httpClient := &http.Client{}
-	infer := promptgate.New(litellm.FromEnv(cfg.AIModel), analysisVersions{client: redisClient})
+	var infer reports.Prompter = promptgate.New(litellm.FromEnv(cfg.AIModel), analysisVersions{client: redisClient})
+	if analyticsViaAgent() {
+		infer = promptgate.NewAgentGateway(a2acall.New(a2acall.Config{
+			BaseURL: analyticsBaseURL(),
+			APIKey:  os.Getenv("LITELLM_API_KEY"),
+		}), nil)
+	}
 	svc := &service.Service{
 		Registry: registry,
 		Access:   auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},
@@ -130,4 +139,17 @@ func run() error {
 		grpcServer.Stop()
 	}
 	return nil
+}
+
+func analyticsViaAgent() bool {
+	value := strings.TrimSpace(os.Getenv("PL_ANALYTICS_AI_VIA_AGENT"))
+	return value == "1" || strings.EqualFold(value, "true")
+}
+
+func analyticsBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
 }

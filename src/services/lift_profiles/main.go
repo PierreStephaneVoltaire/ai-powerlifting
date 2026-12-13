@@ -98,3 +98,16 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+func lift_profilesViaAgent() bool {
+	value := strings.TrimSpace(os.Getenv("PL_PL_LIFT_PROFILES_VIA_AGENT"))
+	return value == "1" || strings.EqualFold(value, "true")
+}
+
+func lift_profilesBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
+}
