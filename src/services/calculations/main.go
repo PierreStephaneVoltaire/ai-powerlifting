@@ -1,13 +1,13 @@
 package main
 
 import (
-	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	plotel "powerlifting/otel"
 	"strings"
 	"syscall"
 	"time"

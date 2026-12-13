@@ -47,12 +47,17 @@ func TestReferenceLookupRejectsInconsistentCoverageAndRecitation(t *testing.T) {
 				fmt.Fprint(w, `{"data":[{"index":0,"embedding":[0.1,0.2]}]}`)
 				return
 			}
-			if body["model"] != "pl-reference" || body["prompt_id"] != "reference-reader" || body["no-log"] != true {
+			if body["model"] != "pl-reference" || body["prompt_id"] != nil || body["no-log"] != true {
 				t.Errorf("unexpected reader request: %+v", body)
 			}
-			vars, _ := body["prompt_variables"].(map[string]any)
-			if vars["query"] != "rules?" || vars["passages"] == "" {
-				t.Errorf("unexpected prompt_variables: %+v", vars)
+			msgs, _ := body["messages"].([]any)
+			if len(msgs) != 2 {
+				t.Errorf("expected system and user messages, got: %+v", msgs)
+			}
+			userMsg, _ := msgs[1].(map[string]any)
+			userContent, _ := userMsg["content"].(string)
+			if !strings.Contains(userContent, "rules?") || !strings.Contains(userContent, "Singlet") && !strings.Contains(userContent, "secret sentence") {
+				t.Errorf("unexpected rendered user content: %q", userContent)
 			}
 			fmt.Fprintf(w, `{"choices":[{"message":{"content":%q}}]}`, test.answer)
 		}))

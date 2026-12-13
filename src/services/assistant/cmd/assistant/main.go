@@ -8,14 +8,20 @@ import (
 	"os"
 	"os/signal"
 	plotel "powerlifting/otel"
+	"strings"
 	"syscall"
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	dw "github.com/dapr/durabletask-go/workflow"
+	"google.golang.org/adk/v2/agent/llmagent"
 
+	"powerlifting/assistant/internal/a2a"
 	"powerlifting/assistant/internal/access"
 	"powerlifting/assistant/internal/activities"
+	"powerlifting/assistant/internal/adk"
+	"powerlifting/assistant/internal/adk/callbacks"
+	adksession "powerlifting/assistant/internal/adk/session"
 	"powerlifting/assistant/internal/audit"
 	"powerlifting/assistant/internal/config"
 	"powerlifting/assistant/internal/httpapi"
@@ -74,6 +80,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if cfg.MCPURL == "" {
 		cfg.MCPURL = cfg.LiteLLMBaseURL + "/mcp/"
 	}
+	mcpClient := tools.NewMCPClient(cfg.MCPURL, cfg.LiteLLMAPIKey, cfg.MCPAliases, cfg.MCPSeparator)
 	db, err := store.Open(ctx, store.ConnConfig{Host: cfg.PGHost, Port: cfg.PGPort, Database: cfg.PGDatabase, User: cfg.PGUser, Password: cfg.PGPassword, SSLMode: cfg.PGSSLMode, CredentialsDir: cfg.PGCredentialsDir}, cfg.EmbedDim)
 	if err != nil {
 		return err
@@ -104,9 +111,26 @@ func run(cfg config.Config, log *slog.Logger) error {
 		Config: cfg, Store: db, Access: resolver, Audit: recorder,
 		LLM:     llmClient,
 		Vectors: vectors,
-		MCP:     tools.NewMCPClient(cfg.MCPURL, cfg.LiteLLMAPIKey, cfg.MCPAliases, cfg.MCPSeparator),
+		MCP:     mcpClient,
 		Signer:  signer, Log: log, Slots: make(chan struct{}, cfg.MaxConcurrency), Now: time.Now,
 	}
+	adkRunner, err := adk.NewRunner(adk.RunnerConfig{
+		AppName:              "pl-assistant",
+		Sessions:             adksession.NewService(adksession.Pool{Pool: db.Pool}),
+		BaseURL:              cfg.LiteLLMBaseURL,
+		APIKey:               cfg.LiteLLMAPIKey,
+		MCP:                  adk.NewMCP(mcpClient, tokenMinter{signer: signer, scope: tools.Scope}),
+		Aliases:              cfg.MCPAliases,
+		Separator:            cfg.MCPSeparator,
+		Toolsets:             true,
+		Resolver:             accessResolver{client: resolver},
+		MaxSteps:             cfg.MaxSteps,
+		BeforeModelCallbacks: []llmagent.BeforeModelCallback{callbacks.BeforeModel(nil, nil)},
+	})
+	if err != nil {
+		return err
+	}
+	deps.Domain = activities.NewADKRunner(adkRunner)
 	registry := dw.NewRegistry()
 	if err := activities.Register(registry, deps); err != nil {
 		return err
@@ -124,7 +148,34 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 
 	api := &httpapi.Server{Store: db, Access: resolver, Audit: recorder, Engine: engine, Log: log, AllowedCallers: cfg.AllowedCallers, Now: time.Now}
-	server := &http.Server{Addr: cfg.HTTPAddr, Handler: plotel.WrapHandler(api.Handler(), "pl-assistant", log), ReadHeaderTimeout: 10 * time.Second}
+	root := a2a.Router(api.Handler())
+	if len(cfg.ADKDomains) > 0 {
+		agents, err := a2a.DomainAgents(cfg.ADKDomains, cfg.ADKDomainModel)
+		if err != nil {
+			return err
+		}
+		verifier := a2a.NewVerifier(signer.PublicKey())
+		if cfg.CallerAssertionPublicKeys != "" {
+			keys, err := token.ParseDomainPublicKeys(cfg.CallerAssertionPublicKeys)
+			if err != nil {
+				return err
+			}
+			verifier = a2a.NewDomainVerifier(keys)
+		}
+		root = a2a.RouterWith(root, &a2a.Server{
+			Agents:      agents,
+			Log:         log,
+			BaseURL:     cfg.LiteLLMBaseURL,
+			APIKey:      cfg.LiteLLMAPIKey,
+			AppName:     "pl-assistant",
+			Sessions:    adksession.NewService(adksession.Pool{Pool: db.Pool}),
+			Verifier:    verifier,
+			Domain:      engine,
+			DomainModel: cfg.ADKDomainModel,
+		})
+		log.Info("a2a domain agents mounted", "domains", strings.Join(cfg.ADKDomains, ","))
+	}
+	server := &http.Server{Addr: cfg.HTTPAddr, Handler: plotel.WrapHandler(root, "pl-assistant", log), ReadHeaderTimeout: 10 * time.Second}
 	failures := make(chan error, 1)
 	go func() { failures <- server.ListenAndServe() }()
 	log.Info("started", "http", cfg.HTTPAddr, "dapr", cfg.DaprGRPCEndpoint)
@@ -140,4 +191,34 @@ func run(cfg config.Config, log *slog.Logger) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	return server.Shutdown(shutdown)
+}
+
+type tokenMinter struct {
+	signer *token.Signer
+	scope  func([]string) []string
+}
+
+func (m tokenMinter) MintToken(ctx context.Context, person, athlete string, permissions []string) (string, error) {
+	issued, err := m.signer.Mint(token.Subject{
+		PersonPK: person, AthletePK: athlete, Scope: m.scope(permissions),
+	})
+	if err != nil {
+		return "", err
+	}
+	return issued.Token, nil
+}
+
+type accessResolver struct {
+	client *access.Client
+}
+
+func (r accessResolver) Permissions(ctx context.Context, person, athlete string) ([]string, error) {
+	if strings.HasPrefix(person, "system:") {
+		return nil, nil
+	}
+	identity, err := r.client.Resolve(ctx, person, athlete)
+	if err != nil {
+		return nil, err
+	}
+	return identity.Permissions, nil
 }

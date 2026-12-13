@@ -56,6 +56,11 @@ spec:
             secretKeyRef:
               name: litellm-virtual-key-templates
               key: LITELLM_API_KEY
+        - name: PL_CALLER_ASSERTION_PRIVATE_KEY
+          valueFrom:
+            secretKeyRef:
+              name: domain-caller-key-templates
+              key: PL_CALLER_ASSERTION_PRIVATE_KEY
         - name: VALKEY_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: AWS_DEFAULT_REGION

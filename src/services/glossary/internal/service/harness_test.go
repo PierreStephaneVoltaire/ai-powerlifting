@@ -92,7 +92,7 @@ func newHarness(t *testing.T) *harness {
 	h.svc, err = New(&Service{
 		Registry: registry, Access: h.access, Store: h.store, Athletes: fakeReader{program: program},
 		Generic: &generic.Estimator{Store: h.store, Infer: h.infer.Infer, Interval: time.Minute, Now: now},
-		Cache: valkey, Now: now, Prompter: h.gateway,
+		Cache:   valkey, Now: now, Prompter: h.gateway,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -4,6 +4,10 @@ import "fmt"
 
 const bootstrapLock = 7424610001
 
+func Schema(dim int) []string {
+	return schema(dim)
+}
+
 func schema(dim int) []string {
 	return []string{
 		"CREATE EXTENSION IF NOT EXISTS vector",
@@ -127,6 +131,36 @@ func schema(dim int) []string {
 			detail JSONB NOT NULL DEFAULT '{}'
 		)`,
 		`CREATE INDEX IF NOT EXISTS orchestration_events_conversation_idx ON orchestration_events (conversation_id, at)`,
+		`CREATE TABLE IF NOT EXISTS adk_sessions (
+			app_name TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			session_id TEXT NOT NULL,
+			state JSONB NOT NULL DEFAULT '{}',
+			created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+			PRIMARY KEY (app_name, user_id, session_id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS adk_app_state (
+			app_name TEXT PRIMARY KEY,
+			state JSONB NOT NULL DEFAULT '{}'
+		)`,
+		`CREATE TABLE IF NOT EXISTS adk_user_state (
+			app_name TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			state JSONB NOT NULL DEFAULT '{}',
+			PRIMARY KEY (app_name, user_id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS adk_events (
+			app_name TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			session_id TEXT NOT NULL,
+			seq INTEGER NOT NULL,
+			event_id TEXT NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+			event JSONB NOT NULL,
+			PRIMARY KEY (app_name, user_id, session_id, seq)
+		)`,
+		`CREATE INDEX IF NOT EXISTS adk_events_session_idx ON adk_events (app_name, user_id, session_id, created_at)`,
 		`CREATE TABLE IF NOT EXISTS turn_progress (
 			turn_id TEXT PRIMARY KEY,
 			stage TEXT NOT NULL DEFAULT '',

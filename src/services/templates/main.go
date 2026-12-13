@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	a2acall "powerlifting/a2acall"
 	plotel "powerlifting/otel"
-	litellm "powerlifting/prompts"
 	"strings"
 	"syscall"
 	"time"
@@ -18,7 +18,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/redis/go-redis/v9"
 	"powerlifting/templates/internal/auth"
-	"powerlifting/templates/internal/cache"
 	"powerlifting/templates/internal/contract"
 	"powerlifting/templates/internal/domain"
 	"powerlifting/templates/internal/library"
@@ -70,7 +69,12 @@ func main() {
 		os.Exit(1)
 	}
 	backend := store.Repository{Client: dynamodb.NewFromConfig(cfg), Table: env("IF_TEMPLATES_TABLE_NAME", "if-health-templates"), HealthTable: env("IF_HEALTH_TABLE_NAME", "if-health"), GlossaryTable: glossaryTable, SessionsTable: env("IF_SESSIONS_TABLE_NAME", "if-sessions")}
-	gateway := promptgate.New(litellm.FromEnv(env("PL_MODEL", "pl-analysis")), cache.Versions{Client: cacheClient})
+	signer, err := a2acall.NewKeySignerFromEnv(5 * time.Minute)
+	if err != nil {
+		log.Error("caller assertion signer", "error", err)
+		os.Exit(1)
+	}
+	gateway := promptgate.NewAgentGateway(a2aClient(), signer)
 	svc := &service.Service{Domain: domain.Client{URLTemplate: env("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}:8000")}, Sources: backend, Registry: registry, Access: auth.NewAccess(strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/")), Library: library.Library{Backend: backend, Partition: env("IF_TEMPLATES_LIBRARY_PK", "template_library")}, Evaluations: store.EvaluationObjects{Client: s3.NewFromConfig(cfg), Bucket: evaluationBucket}, Claims: backend, Prompter: gateway}
 	server := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: plotel.WrapHandler(serve.Handler(svc, log), "pl-templates", log), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -90,4 +94,27 @@ func main() {
 			log.Error("shutdown failed", "error", err)
 		}
 	}
+}
+
+func templatesBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
+}
+
+func a2aClient() *a2acall.Client {
+	return a2acall.New(a2acall.Config{
+		BaseURL: litellmBaseURL(),
+		APIKey:  os.Getenv("LITELLM_API_KEY"),
+	})
+}
+
+func litellmBaseURL() string {
+	value := strings.TrimSpace(os.Getenv("LITELLM_BASE_URL"))
+	if value == "" {
+		return "http://litellm:4000"
+	}
+	return strings.TrimRight(value, "/")
 }

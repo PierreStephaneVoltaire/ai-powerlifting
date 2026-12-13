@@ -117,6 +117,16 @@ spec:
               key: PL_JOB_TOKEN_PRIVATE_KEY
               name: assistant-job-token
               optional: false
+        - name: PL_CALLER_ASSERTION_PUBLIC_KEYS
+          valueFrom:
+            configMapKeyRef:
+              key: PL_CALLER_ASSERTION_PUBLIC_KEYS
+              name: assistant-caller-public-keys
+              optional: false
+        - name: PL_ADK_DOMAINS
+          value: imports,analytics,templates,glossary,lift_profiles
+        - name: PL_ADK_DOMAIN_MODEL
+          value: pl-coordinator
         - name: PL_MODEL_COORDINATOR
           value: pl-coordinator
         - name: PL_MODEL_EMBED

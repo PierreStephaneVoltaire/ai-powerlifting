@@ -63,6 +63,11 @@ spec:
             secretKeyRef:
               name: litellm-virtual-key-analytics-ai
               key: LITELLM_API_KEY
+        - name: PL_CALLER_ASSERTION_PRIVATE_KEY
+          valueFrom:
+            secretKeyRef:
+              name: domain-caller-key-analytics
+              key: PL_CALLER_ASSERTION_PRIVATE_KEY
         - name: ANALYTICS_GRPC_URL
           value: pl-analytics.powerlifting.svc.cluster.local:50051
         - name: EXPORT_GRPC_URL

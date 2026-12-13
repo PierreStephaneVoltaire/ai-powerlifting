@@ -48,7 +48,10 @@ func (w *Workflows) Register(registry *workflow.Registry) error {
 	if err := registry.AddWorkflowN(NameSecurityAssessment, w.SecurityAssessment); err != nil {
 		return err
 	}
-	return registry.AddWorkflowN(NameSubagentTask, w.SubagentTask)
+	if err := registry.AddWorkflowN(NameSubagentTask, w.SubagentTask); err != nil {
+		return err
+	}
+	return registry.AddWorkflowN(NameDomainAgent, w.DomainAgent)
 }
 
 func (w *Workflows) models() orchestration.Models {

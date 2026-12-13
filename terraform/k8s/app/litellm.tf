@@ -1,23 +1,28 @@
 variable "litellm_providers" {
   type = map(object({
-    type     = string
-    base_url = optional(string)
+    type            = string
+    base_url        = optional(string)
+    aws_region_name = optional(string)
   }))
 
   validation {
-    condition     = alltrue([for provider in values(var.litellm_providers) : contains(["openrouter", "openai"], provider.type)])
-    error_message = "litellm_providers type must be openrouter or openai."
+    condition     = alltrue([for provider in values(var.litellm_providers) : contains(["openrouter", "openai", "bedrock"], provider.type)])
+    error_message = "litellm_providers type must be openrouter, openai, or bedrock."
   }
 }
 
 variable "litellm_models" {
   type = map(list(object({
-    provider                 = string
-    model                    = string
-    weight                   = optional(number)
-    mode                     = optional(string)
-    extra_body               = optional(any)
-    turn_off_message_logging = optional(bool)
+    provider                          = string
+    model                             = string
+    weight                            = optional(number)
+    mode                              = optional(string)
+    extra_body                        = optional(any)
+    turn_off_message_logging          = optional(bool)
+    max_budget                        = optional(number)
+    budget_duration                   = optional(string)
+    forward_client_headers_to_llm_api = optional(bool)
+    aws_region_name                   = optional(string)
   })))
 
   validation {
@@ -36,16 +41,6 @@ variable "litellm_fallbacks" {
   }
 }
 
-variable "litellm_prompt_directory" {
-  type = string
-
-  default = "/etc/litellm-prompts"
-
-  validation {
-    condition     = startswith(var.litellm_prompt_directory, "/")
-    error_message = "litellm_prompt_directory must be an absolute in-container path."
-  }
-}
 
 variable "litellm_cache" {
   type = object({
@@ -173,30 +168,172 @@ locals {
 
   litellm_env_names = { for name in local.litellm_key_names : name => "${upper(replace(name, "-", "_"))}_API_KEY" }
 
+  litellm_subscription_providers = {
+    synthetic = {
+      type            = "openai"
+      base_url        = "https://api.synthetic.new/openai/v1"
+      aws_region_name = null
+    }
+    opencode_go = {
+      type            = "openai"
+      base_url        = "https://opencode.ai/zen/go/v1"
+      aws_region_name = null
+    }
+    bedrock = {
+      type            = "bedrock"
+      base_url        = null
+      aws_region_name = "us-east-1"
+    }
+  }
+
+  litellm_all_providers = merge(local.litellm_subscription_providers, var.litellm_providers)
+
+  litellm_subscription_models = merge(
+    {
+      "synthetic/glm-5.3-flash" = [{
+        provider = "synthetic"
+        model    = "hf:zai-org/GLM-5.3-Flash"
+        mode     = "chat"
+      }]
+      "synthetic/deepseek-v4.1-flash-1017" = [{
+        provider = "synthetic"
+        model    = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017"
+        mode     = "chat"
+      }]
+      "synthetic/kimi-k3.1-pro" = [{
+        provider = "synthetic"
+        model    = "hf:moonshotai/Kimi-K3.1-Pro"
+        mode     = "chat"
+      }]
+      "opencode/kimi-k3.1-pro" = [{
+        provider                          = "opencode_go"
+        model                             = "kimi-k3.1-pro"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/glm-5.3" = [{
+        provider                          = "opencode_go"
+        model                             = "glm-5.3"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/claude-haiku-5.5" = [{
+        provider                          = "opencode_go"
+        model                             = "claude-haiku-5-5"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/gpt-6-luna" = [{
+        provider                          = "opencode_go"
+        model                             = "gpt-6-luna"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/deepseek-v4.1-flash" = [{
+        provider                          = "opencode_go"
+        model                             = "deepseek-v4.1-flash"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/glm-5.4" = [{
+        provider                          = "opencode_go"
+        model                             = "glm-5.4"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/minimax-m4" = [{
+        provider                          = "opencode_go"
+        model                             = "minimax-m4"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/gpt-5.6-luna" = [{
+        provider                          = "opencode_go"
+        model                             = "gpt-5.6-luna"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/minimax-m3" = [{
+        provider                          = "opencode_go"
+        model                             = "minimax-m3"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/mimo-v2.6-pro" = [{
+        provider                          = "opencode_go"
+        model                             = "mimo-v2.6-pro"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/muse-ember-1.1" = [{
+        provider                          = "opencode_go"
+        model                             = "muse-ember-1.1"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/subq-savant-1.4" = [{
+        provider                          = "opencode_go"
+        model                             = "subq-savant-1.4-free"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "opencode/hy4-flash" = [{
+        provider                          = "opencode_go"
+        model                             = "hy4-flash"
+        mode                              = "chat"
+        forward_client_headers_to_llm_api = true
+      }]
+      "bedrock/gpt-6-luna" = [{
+        provider        = "bedrock"
+        model           = "openai.gpt-6-luna"
+        mode            = "chat"
+        aws_region_name = "us-east-1"
+      }]
+      "bedrock/claude-haiku-5.5" = [{
+        provider        = "bedrock"
+        model           = "anthropic.claude-haiku-5-5"
+        mode            = "chat"
+        aws_region_name = "us-east-1"
+      }]
+    },
+    contains(keys(var.litellm_providers), "openrouter") ? {
+      "openrouter/nemotron-3-ultra-free" = [{
+        provider = "openrouter"
+        model    = "nvidia/nemotron-3-ultra-550b-a55b:free"
+        mode     = "chat"
+      }]
+      "openrouter/muse-ember-1.1-free" = [{
+        provider = "openrouter"
+        model    = "meta/muse-ember-1.1:free"
+        mode     = "chat"
+      }]
+      "openrouter/nemotron-3.5-super-vl-free" = [{
+        provider = "openrouter"
+        model    = "nvidia/nemotron-3.5-super-vl:free"
+        mode     = "chat"
+      }]
+      "openrouter/fable-5.2" = [{
+        provider        = "openrouter"
+        model           = "anthropic/claude-fable-5.2"
+        mode            = "chat"
+        max_budget      = 50
+        budget_duration = "30d"
+      }]
+    } : {},
+  )
+
+  litellm_all_models = merge(local.litellm_subscription_models, var.litellm_models)
+
   litellm_credentials = [
-    for name, provider in var.litellm_providers : {
+    for name, provider in local.litellm_all_providers : {
       credential_name = name
       credential_info = { custom_llm_provider = provider.type }
       credential_values = merge(
         contains(local.litellm_key_names, name) ? { api_key = "os.environ/${local.litellm_env_names[name]}" } : {},
         provider.base_url != null ? { api_base = provider.base_url } : {},
       )
-    } if contains(local.litellm_key_names, name) || provider.base_url != null
+    } if provider.type != "bedrock" && (contains(local.litellm_key_names, name) || provider.base_url != null)
   ]
-
-  litellm_prompts = {
-    for name in sort(fileset("${path.module}/../../../prompts", "*.prompt")) :
-    name => file("${path.module}/../../../prompts/${name}")
-  }
-
-  litellm_prompts_enabled = {
-    for name, content in local.litellm_prompts : name => {
-      prompt_id                   = trimsuffix(name, ".prompt")
-      prompt_integration          = "dotprompt"
-      dotprompt_content           = content
-      ignore_prompt_manager_model = contains(["coach-base", "coach-orchestrator"], trimsuffix(name, ".prompt"))
-    }
-  }
 
   litellm_skills = {
     for skill_path in sort(fileset("${path.module}/../../../skills", "*/SKILL.md")) :
@@ -204,7 +341,7 @@ locals {
   }
 
   litellm_model_access_groups = {
-    for alias in keys(var.litellm_models) : alias => sort([
+    for alias in keys(local.litellm_all_models) : alias => sort([
       for consumer, config in local.litellm_virtual_key_consumers : "nolift-${consumer}"
       if contains(config.models, alias)
     ])
@@ -212,18 +349,24 @@ locals {
 
   litellm_config = merge(
     {
-      model_list = flatten([for alias, deployments in var.litellm_models : [for deployment in deployments : {
+      model_list = flatten([for alias, deployments in local.litellm_all_models : [for deployment in deployments : {
         model_name = alias
         model_info = merge(
-          { mode = coalesce(deployment.mode, "responses") },
+          { mode = coalesce(try(deployment.mode, null), "responses") },
           length(local.litellm_model_access_groups[alias]) > 0 ? { access_groups = local.litellm_model_access_groups[alias] } : {},
         )
         litellm_params = merge(
-          { model = "${var.litellm_providers[deployment.provider].type}/${deployment.model}" },
-          { litellm_credential_name = deployment.provider },
-          deployment.weight != null ? { weight = deployment.weight } : {},
-          deployment.extra_body != null ? { extra_body = deployment.extra_body } : {},
-          deployment.turn_off_message_logging != null ? { turn_off_message_logging = deployment.turn_off_message_logging } : {},
+          { model = "${local.litellm_all_providers[deployment.provider].type}/${deployment.model}" },
+          local.litellm_all_providers[deployment.provider].type != "bedrock" ? { litellm_credential_name = deployment.provider } : {},
+          try(deployment.aws_region_name, null) != null ? { aws_region_name = deployment.aws_region_name } : (
+            try(local.litellm_all_providers[deployment.provider].aws_region_name, null) != null ? { aws_region_name = local.litellm_all_providers[deployment.provider].aws_region_name } : {}
+          ),
+          try(deployment.weight, null) != null ? { weight = deployment.weight } : {},
+          try(deployment.extra_body, null) != null ? { extra_body = deployment.extra_body } : {},
+          try(deployment.turn_off_message_logging, null) != null ? { turn_off_message_logging = deployment.turn_off_message_logging } : {},
+          try(deployment.max_budget, null) != null ? { max_budget = deployment.max_budget } : {},
+          try(deployment.budget_duration, null) != null ? { budget_duration = deployment.budget_duration } : {},
+          try(deployment.forward_client_headers_to_llm_api, null) != null ? { forward_client_headers_to_llm_api = deployment.forward_client_headers_to_llm_api } : {},
         )
       }]])
       general_settings = {
@@ -251,10 +394,16 @@ locals {
     } : {},
     length(var.litellm_fallbacks) > 0 ? { router_settings = { fallbacks = [for alias, targets in var.litellm_fallbacks : { (alias) = targets }] } } : {},
     length(local.litellm_guardrails) > 0 ? { guardrails = local.litellm_guardrails } : {},
+    length(local.litellm_agents) > 0 ? {
+      agents = [for name, agent in local.litellm_agents : {
+        agent_name        = agent.agent_name
+        agent_card_params = agent.agent_card_params
+        litellm_params    = agent.litellm_params
+      }]
+    } : {},
     {
       litellm_settings = merge(
         {
-          global_prompt_directory           = var.litellm_prompt_directory
           cache                             = local.litellm_cache_enabled
           success_callback                  = ["prometheus"]
           failure_callback                  = ["prometheus"]
@@ -264,15 +413,6 @@ locals {
         contains(keys(var.litellm_models), "pl-embed") ? { skill_search_embedding_model = "pl-embed" } : {},
         local.litellm_cache_params != null ? { cache_params = local.litellm_cache_params } : {},
       )
-      prompts = [for alias, prompt in local.litellm_prompts_enabled : {
-        prompt_id = prompt.prompt_id
-        litellm_params = {
-          prompt_id                   = prompt.prompt_id
-          prompt_integration          = prompt.prompt_integration
-          dotprompt_content           = prompt.dotprompt_content
-          ignore_prompt_manager_model = prompt.ignore_prompt_manager_model
-        }
-      }]
     },
   )
 }
@@ -305,15 +445,6 @@ resource "kubernetes_config_map_v1" "litellm" {
   }
 }
 
-resource "kubernetes_config_map_v1" "litellm_prompts" {
-  metadata {
-    name      = "litellm-prompts"
-    namespace = var.namespace
-  }
-
-  data = local.litellm_prompts
-}
-
 resource "kubernetes_config_map_v1" "litellm_skills" {
   metadata {
     name      = "litellm-skills"
@@ -321,4 +452,76 @@ resource "kubernetes_config_map_v1" "litellm_skills" {
   }
 
   data = local.litellm_skills
+}
+
+variable "litellm_agent_domains" {
+  type = map(object({
+    description = string
+    skills      = optional(list(string), [])
+    models      = optional(list(string), [])
+  }))
+
+  default = {
+    imports = {
+      description = "NoLift spreadsheet and program import parser"
+      skills      = ["import parse"]
+      models      = ["pl-documents"]
+    }
+    analytics = {
+      description = "NoLift training block evaluation and correlation analyst"
+      skills      = ["block eval", "program eval", "multiblock", "correlation"]
+      models      = ["pl-analysis"]
+    }
+    templates = {
+      description = "NoLift training template evaluator"
+      skills      = ["template evaluate"]
+      models      = ["pl-analysis"]
+    }
+    glossary = {
+      description = "NoLift exercise glossary and fatigue estimator"
+      skills      = ["glossary estimate"]
+      models      = ["pl-light", "pl-background"]
+    }
+    lift_profiles = {
+      description = "NoLift competition lift profile and stimulus estimator"
+      skills      = ["lift profile suggest", "stimulus estimate"]
+      models      = ["pl-light", "pl-standard"]
+    }
+  }
+}
+
+locals {
+  litellm_agent_service = "http://pl-assistant.${var.namespace}.svc.cluster.local:8000"
+
+  litellm_agents = {
+    for domain, config in var.litellm_agent_domains : "pl-${domain}" => {
+      agent_name = "pl-${domain}"
+      agent_card_params = {
+        name               = "pl-${domain}"
+        description        = config.description
+        url                = "${local.litellm_agent_service}/a2a/${domain}"
+        version            = "1.0.0"
+        defaultInputModes  = ["text/plain"]
+        defaultOutputModes = ["text/plain"]
+        protocolBinding    = "JSONRPC"
+        protocolVersion    = "1.0"
+        skills = [
+          for skill in config.skills : {
+            id          = "${domain}-${replace(skill, " ", "-")}"
+            name        = skill
+            description = skill
+            tags        = [domain]
+          }
+        ]
+        supportedInterfaces = [{
+          url             = "${local.litellm_agent_service}/a2a/${domain}"
+          protocolBinding = "JSONRPC"
+          protocolVersion = "1.0"
+        }]
+      }
+      litellm_params = {
+        agent_access_groups = ["nolift-${domain}"]
+      }
+    }
+  }
 }

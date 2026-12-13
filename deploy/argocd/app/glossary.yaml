@@ -37,6 +37,11 @@ spec:
             secretKeyRef:
               name: litellm-virtual-key-glossary
               key: LITELLM_API_KEY
+        - name: PL_CALLER_ASSERTION_PRIVATE_KEY
+          valueFrom:
+            secretKeyRef:
+              name: domain-caller-key-glossary
+              key: PL_CALLER_ASSERTION_PRIVATE_KEY
         - name: GLOSSARY_GENERIC_INTERVAL
           value: 5m
         - name: GOMEMLIMIT

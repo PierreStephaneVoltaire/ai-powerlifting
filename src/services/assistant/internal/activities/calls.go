@@ -27,7 +27,11 @@ func (d *Deps) ModelCall(ctx context.Context, in ModelCallInput) (ModelCallOutpu
 }
 
 func (d *Deps) modelCall(ctx context.Context, in ModelCallInput) (llm.ChatResponse, error) {
-	request := llm.ChatRequest{Model: in.Model, Meta: in.Meta, Messages: in.Messages, Tools: in.Tools, MaxTokens: in.MaxTokens, PromptID: in.PromptID, PromptVariables: in.Variables}
+	messages, err := withEmbeddedInstruction(in.PromptID, in.Messages, in.Variables)
+	if err != nil {
+		return llm.ChatResponse{}, err
+	}
+	request := llm.ChatRequest{Model: in.Model, Meta: in.Meta, Messages: messages, Tools: in.Tools, MaxTokens: in.MaxTokens}
 	if in.Meta.TurnID == "" || d.Store == nil {
 		return d.Chat(ctx, request)
 	}

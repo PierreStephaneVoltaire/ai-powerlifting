@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	dw "github.com/dapr/durabletask-go/workflow"
@@ -53,6 +54,29 @@ func (e *Engine) StartWorker(ctx context.Context, registry *dw.Registry) error {
 func (e *Engine) Schedule(ctx context.Context, id string, input TurnInput) error {
 	_, err := e.client.ScheduleWorkflow(ctx, NameConversationTurn, dw.WithInstanceID(id), dw.WithInput(input))
 	return err
+}
+
+func (e *Engine) ScheduleDomain(ctx context.Context, id string, input DomainInput) error {
+	_, err := e.client.ScheduleWorkflow(ctx, NameDomainAgent, dw.WithInstanceID(id), dw.WithInput(input))
+	return err
+}
+
+func (e *Engine) WaitDomain(ctx context.Context, id string) (DomainOutput, error) {
+	metadata, err := e.client.WaitForWorkflowCompletion(ctx, id)
+	if err != nil {
+		return DomainOutput{}, err
+	}
+	var output DomainOutput
+	if metadata.Output != nil && metadata.Output.Value != "" {
+		if err := json.Unmarshal([]byte(metadata.Output.Value), &output); err != nil {
+			return DomainOutput{}, err
+		}
+	}
+	if metadata.FailureDetails != nil && output.Error == "" {
+		output.Status = "failed"
+		output.Error = metadata.FailureDetails.ErrorMessage
+	}
+	return output, nil
 }
 
 func (e *Engine) Status(ctx context.Context, id string) (EngineStatus, error) {

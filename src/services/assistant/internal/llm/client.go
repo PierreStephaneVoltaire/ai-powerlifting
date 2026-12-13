@@ -92,8 +92,6 @@ type ChatRequest struct {
 	NoLog           bool            `json:"no-log,omitempty"`
 	Store           *bool           `json:"store,omitempty"`
 	Model           string          `json:"model"`
-	PromptID        string          `json:"prompt_id,omitempty"`
-	PromptVariables map[string]any  `json:"prompt_variables,omitempty"`
 	Messages        []Message       `json:"messages"`
 	Tools           []ToolDef       `json:"tools,omitempty"`
 	ResponseFormat  any             `json:"response_format,omitempty"`

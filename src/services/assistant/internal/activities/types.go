@@ -28,6 +28,8 @@ const (
 	NameExpireProposal  = "ExpireProposal"
 	NameCommit          = "Commit"
 	NameDeliver         = "Deliver"
+	NameDomainStep      = "DomainStep"
+	NameDomainApproval  = "DomainApproval"
 )
 
 type Subject struct {

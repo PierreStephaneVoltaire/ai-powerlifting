@@ -77,18 +77,21 @@ func (d *Deps) ReferenceLookup(ctx context.Context, in ReferenceLookupInput) (ou
 	if readerModel == "" {
 		readerModel = "pl-reference"
 	}
+	messages, err := withEmbeddedInstruction("reference-reader", nil, map[string]any{
+		"query":    query,
+		"context":  in.Context,
+		"passages": passages.String(),
+	})
+	if err != nil {
+		return ReferenceLookupOutput{Scope: in.Scope, Coverage: "none", Gap: query, Failed: true}, nil
+	}
 	request := llm.ChatRequest{
 		Model:           readerModel,
-		PromptID:        "reference-reader",
+		Messages:        messages,
 		Private:         true,
 		ResponseFormat:  map[string]string{"type": "json_object"},
 		ReasoningEffort: "none",
 		MaxTokens:       900,
-		PromptVariables: map[string]any{
-			"query":    query,
-			"context":  in.Context,
-			"passages": passages.String(),
-		},
 	}
 	release, err := d.acquire(ctx)
 	if err != nil {

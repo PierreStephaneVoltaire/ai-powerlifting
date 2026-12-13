@@ -29,26 +29,31 @@ locals {
   }
 
   litellm_domain_key_consumers = {
-    analytics-ai     = ["pl-analysis"]
-    glossary         = ["pl-light", "pl-background"]
-    imports          = ["pl-documents"]
-    lift-profile     = ["pl-light", "pl-standard"]
-    templates        = ["pl-analysis"]
-    reference-ingest = ["pl-reference-embed"]
+    analytics-ai     = { models = [], agents = ["pl-analytics"], agent_access_groups = ["nolift-analytics"] }
+    glossary         = { models = [], agents = ["pl-glossary"], agent_access_groups = ["nolift-glossary"] }
+    imports          = { models = [], agents = ["pl-imports"], agent_access_groups = ["nolift-imports"] }
+    lift-profile     = { models = [], agents = ["pl-lift_profiles"], agent_access_groups = ["nolift-lift_profiles"] }
+    templates        = { models = [], agents = ["pl-templates"], agent_access_groups = ["nolift-templates"] }
+    reference-ingest = { models = ["pl-reference-embed"], agents = [], agent_access_groups = [] }
+    fable-validator  = { models = ["openrouter/fable-5.2"], agents = [], agent_access_groups = [] }
   }
 
   litellm_virtual_key_consumers = merge(
     {
       assistant = {
-        models        = ["pl-coordinator", "pl-responder-fast", "pl-embed", "pl-light", "pl-strong", "pl-web", "pl-analysis", "pl-standard", "pl-documents", "pl-background", "pl-reference", "pl-reference-embed"]
-        mcp_servers   = sort(keys(local.litellm_mcp_registry))
-        access_groups = ["nolift-assistant", "pl-domain-mcp"]
+        models              = ["pl-coordinator", "pl-responder-fast", "pl-embed", "pl-light", "pl-strong", "pl-web", "pl-analysis", "pl-standard", "pl-documents", "pl-background", "pl-reference", "pl-reference-embed"]
+        mcp_servers         = sort(keys(local.litellm_mcp_registry))
+        agents              = []
+        agent_access_groups = []
+        access_groups       = ["nolift-assistant", "pl-domain-mcp"]
       }
     },
-    { for consumer, models in local.litellm_domain_key_consumers : consumer => {
-      models        = models
-      mcp_servers   = []
-      access_groups = ["nolift-${consumer}"]
+    { for consumer, cfg in local.litellm_domain_key_consumers : consumer => {
+      models              = cfg.models
+      mcp_servers         = []
+      agents              = cfg.agents
+      agent_access_groups = cfg.agent_access_groups
+      access_groups       = ["nolift-${consumer}"]
     } },
   )
 

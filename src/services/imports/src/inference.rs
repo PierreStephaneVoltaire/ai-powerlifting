@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::parse::Extracted;
 
-pub const PROMPT_ID: &str = "import-parse";
+pub const TASK_ID: &str = "import-parse";
 pub const MODEL: &str = "pl-documents";
 
 pub fn request(
@@ -27,8 +27,8 @@ pub fn request(
     });
     Ok(json!({
         "model": MODEL,
-        "prompt_id": PROMPT_ID,
-        "prompt_variables": variables,
+        "task": TASK_ID,
+        "variables": variables,
         "cache": {"no-cache": true, "no-store": true},
         "tools": [{"type":"function","function":{
             "name":"report_parse_result", "description":"Report the structured parse result of a training program",
@@ -81,8 +81,8 @@ mod tests {
             file_hash: String::new(),
         };
         let request = request(&extracted, "test.csv", "session_import", &json!({}), "").unwrap();
-        assert_eq!(request["prompt_id"], "import-parse");
-        let content = request["prompt_variables"]["file_content"]
+        assert_eq!(request["task"], "import-parse");
+        let content = request["variables"]["file_content"]
             .as_str()
             .unwrap();
         let rows: Vec<Value> = serde_json::from_str(content).unwrap();

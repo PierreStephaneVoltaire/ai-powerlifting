@@ -68,7 +68,8 @@ pub struct Service {
     profile_url: String,
     table: String,
     domain: DomainClient,
-    inference: crate::litellm::LiteLLM,
+    a2a: crate::a2a::A2A,
+    assertion_signer: Option<crate::a2a::AssertionSigner>,
     source: Source,
     public_key: String,
 }
@@ -93,10 +94,8 @@ impl Service {
         Ok(Self {
             registry: Registry::load()?,
             domain: DomainClient::new(http.clone(), domain_url)?,
-            inference: crate::litellm::LiteLLM::new(
-                litellm_url,
-                std::env::var("LITELLM_API_KEY").unwrap_or_default(),
-            ),
+            a2a: crate::a2a::A2A::new(litellm_url, std::env::var("LITELLM_API_KEY").unwrap_or_default()),
+            assertion_signer: crate::a2a::AssertionSigner::from_env()?,
             source,
             http,
             db,
@@ -394,15 +393,31 @@ impl Service {
             string(&args, "import_instructions"),
         )
         .map_err(|error| ApiError::bad(error.to_string()))?;
-        let message = self
-            .inference
-            .complete(&request)
-            .await
-            .map_err(ApiError::unavailable)?;
-        let answer = crate::litellm::LiteLLM::answer(&message)
-            .map_err(|error| ApiError::unavailable(error))?;
+        let answer = self.infer(&request, &identity).await?;
         self.stage(&answer, &extracted, &exercises, kind, &args, &identity, job)
             .await
+    }
+
+    async fn infer(&self, request: &Value, identity: &Identity) -> Result<Value, ApiError> {
+        let assertion = match &self.assertion_signer {
+            Some(signer) => signer
+                .sign("imports", &identity.person, &identity.athlete)
+                .map_err(ApiError::unavailable)?,
+            None => String::new(),
+        };
+        let caller = crate::a2a::Caller {
+            domain: "imports",
+            person: &identity.person,
+            athlete: &identity.athlete,
+            assertion: &assertion,
+        };
+        let outcome = self
+            .a2a
+            .send(&caller, &request.to_string())
+            .await
+            .map_err(ApiError::unavailable)?;
+        let text = outcome["text"].as_str().unwrap_or_default();
+        serde_json::from_str(text).map_err(|error| ApiError::unavailable(format!("Agent returned invalid output: {error}")))
     }
 
     async fn stage(
@@ -722,9 +737,14 @@ mod tests {
             Json(json!({"sessions":[], "current_maxes":{}}))
         }
         async fn inference() -> Json<Value> {
-            Json(
-                json!({"choices":[{"message":{"content":"","tool_calls":[{"function":{"name":"report_parse_result","arguments":"{\"program_name\":null,\"phases\":[],\"sessions\":[{\"date\":\"2026-01-01\",\"exercises\":[{\"name\":\"Squat\",\"notes\":\"invented\"}]}],\"warnings\":[],\"parse_notes\":\"\"}"}}]}}]}),
-            )
+            Json(json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                    "role": "agent",
+                    "parts": [{"kind": "text", "text": "{\"program_name\":null,\"phases\":[],\"sessions\":[{\"date\":\"2026-01-01\",\"exercises\":[{\"name\":\"Squat\",\"notes\":\"invented\"}]}],\"warnings\":[],\"parse_notes\":\"\"}"}]
+                }
+            }))
         }
         let items = Arc::new(Mutex::new(Vec::new()));
         let fake_router = Router::new()
@@ -732,7 +752,7 @@ mod tests {
             .route("/operations/access_context", post(access))
             .route("/glossary/operations/exercise_get_glossary", post(glossary))
             .route("/program/operations/program_get", post(program))
-            .route("/v1/chat/completions", post(inference))
+            .route("/a2a/pl-imports", post(inference))
             .with_state(items.clone());
         let fake_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fake_url = format!("http://{}", fake_listener.local_addr().unwrap());

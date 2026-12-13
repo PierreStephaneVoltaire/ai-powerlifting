@@ -13,6 +13,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
+	powerlifting/a2acall v0.0.0
 )
 
 require (
@@ -36,6 +37,7 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/yuin/gopher-lua v1.1.1 // indirect
@@ -62,11 +64,8 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 )
 
-require (
-	powerlifting/otel v0.0.0
-	powerlifting/prompts v0.0.0
-)
+require powerlifting/otel v0.0.0
+
+replace powerlifting/a2acall => ../a2acall
 
 replace powerlifting/otel => ../otel
-
-replace powerlifting/prompts => ../prompts

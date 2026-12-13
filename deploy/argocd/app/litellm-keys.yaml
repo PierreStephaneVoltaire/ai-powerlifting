@@ -116,11 +116,19 @@ spec:
             ($all | if type == "object" and has("data") then .data else . end) as $items |
             [$wanted[] as $name | ($items[]? | select((.alias // "") == $name or .server_name == $name) | .server_id)] | unique
           ')
+          agents_json=$(curl -fsS "$base/v1/agents" -H "Authorization: Bearer $LITELLM_MASTER_KEY" 2>/dev/null || echo '[]')
+          agent_ids_for() {
+            wanted="$1"
+            jq -nc --argjson all "$agents_json" --argjson wanted "$wanted" '
+              ($all | if type == "object" and has("data") then .data else . end) as $items |
+              [$wanted[] as $name | ($items[]? | select((.agent_name // "") == $name) | .agent_id)] | unique
+            '
+          }
           access_groups_json=$(curl -fsS "$base/v1/access_group" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
           upsert_access_group() {
-            group_name="$1"; models="$2"; mcp_ids="$3"; skills="$4"
+            group_name="$1"; models="$2"; mcp_ids="$3"; skills="$4"; agent_ids="$5"
             existing_id=$(printf '%s' "$access_groups_json" | jq -r --arg name "$group_name" '(. // [] | if type == "object" and has("data") then .data else . end)[]? | select(.access_group_name == $name) | .access_group_id' | head -n 1)
-            body=$(jq -nc --arg name "$group_name" --arg desc "NoLift $group_name scoped access group" --argjson models "$models" --argjson mcp_ids "$mcp_ids" --argjson skills "$skills" '{access_group_name: $name, description: $desc, access_model_names: $models, access_mcp_server_ids: $mcp_ids, access_skill_names: $skills}')
+            body=$(jq -nc --arg name "$group_name" --arg desc "NoLift $group_name scoped access group" --argjson models "$models" --argjson mcp_ids "$mcp_ids" --argjson skills "$skills" --argjson agent_ids "$agent_ids" '{access_group_name: $name, description: $desc, access_model_names: $models, access_mcp_server_ids: $mcp_ids, access_skill_names: $skills, access_agent_ids: $agent_ids}')
             if [ -n "$existing_id" ]; then
               status=$(curl -s -o /tmp/response -w '%{http_code}' -X PUT "$base/v1/access_group/$existing_id" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
               if [ "$status" = "200" ]; then
@@ -139,9 +147,9 @@ spec:
             return 1
           }
           register() {
-            consumer="$1"; key="$2"; models="$3"; servers="$4"; skills="$5"; group_id="$6"; rpm="$7"; tpm="$8"
+            consumer="$1"; key="$2"; models="$3"; servers="$4"; skills="$5"; group_id="$6"; rpm="$7"; tpm="$8"; agent_ids="$9"; shift 9; agent_groups="$1"; max_budget="${2:-}"; budget_duration="${3:-}"
             status=$(curl -s -o /dev/null -w '%{http_code}' -G "$base/key/info" --data-urlencode "key=$key" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
-            body=$(jq -nc --arg key "$key" --arg alias "$consumer" --arg group_id "$group_id" --argjson models "$models" --argjson servers "$servers" --argjson skills "$skills" --argjson rpm "$rpm" --argjson tpm "$tpm" '{key: $key, key_alias: $alias, models: $models, rpm_limit: $rpm, tpm_limit: $tpm, access_group_ids: [$group_id], metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers, skills: $skills}}')
+            body=$(jq -nc --arg key "$key" --arg alias "$consumer" --arg group_id "$group_id" --argjson models "$models" --argjson servers "$servers" --argjson skills "$skills" --argjson rpm "$rpm" --argjson tpm "$tpm" --argjson agents "$agent_ids" --argjson agent_groups "$agent_groups" --arg max_budget "$max_budget" --arg budget_duration "$budget_duration" '{key: $key, key_alias: $alias, models: $models, rpm_limit: $rpm, tpm_limit: $tpm, access_group_ids: [$group_id], metadata: {consumer: $alias}, object_permission: {mcp_servers: $servers, skills: $skills, agents: $agents, agent_access_groups: $agent_groups}} + (if $max_budget != "" then {max_budget: ($max_budget | tonumber), budget_duration: $budget_duration} else {} end)')
             if [ "$status" = "200" ]; then
               status=$(curl -s -o /tmp/response -w '%{http_code}' "$base/key/update" -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" -d "$body")
               if [ "$status" = "200" ]; then echo "$consumer key updated"; return 0; fi
@@ -155,18 +163,20 @@ spec:
             return 1
           }
           sync_consumer() {
-            consumer="$1"; group_name="$2"; key="$3"; models="$4"; servers="$5"; mcp_ids="$6"; skills="$7"; rpm="$8"; tpm="$9"
-            group_id=$(upsert_access_group "$group_name" "$models" "$mcp_ids" "$skills")
+            consumer="$1"; group_name="$2"; key="$3"; models="$4"; servers="$5"; mcp_ids="$6"; skills="$7"; rpm="$8"; tpm="$9"; shift 9; agent_names="$1"; agent_groups="$2"; max_budget="${3:-}"; budget_duration="${4:-}"
+            agent_ids=$(agent_ids_for "$agent_names")
+            group_id=$(upsert_access_group "$group_name" "$models" "$mcp_ids" "$skills" "$agent_ids")
             echo "$group_name access group synced ($group_id)"
-            register "$consumer" "$key" "$models" "$servers" "$skills" "$group_id" "$rpm" "$tpm"
+            register "$consumer" "$key" "$models" "$servers" "$skills" "$group_id" "$rpm" "$tpm" "$agent_ids" "$agent_groups" "$max_budget" "$budget_duration"
           }
-          sync_consumer assistant nolift-assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background","pl-reference","pl-reference-embed"]' "$LITELLM_ASSISTANT_MCP_SERVERS" "$assistant_mcp_ids" '["powerlifting-stats","powerlifting-math"]' 120 400000
-          sync_consumer analytics-ai nolift-analytics-ai "$KEY_ANALYTICS_AI" '["pl-analysis"]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000
-          sync_consumer glossary nolift-glossary "$KEY_GLOSSARY" '["pl-light","pl-background"]' '[]' '[]' '[]' 60 200000
-          sync_consumer imports nolift-imports "$KEY_IMPORTS" '["pl-documents"]' '[]' '[]' '[]' 30 200000
-          sync_consumer lift-profile nolift-lift-profile "$KEY_LIFT_PROFILE" '["pl-light","pl-standard"]' '[]' '[]' '["powerlifting-math"]' 60 200000
-          sync_consumer templates nolift-templates "$KEY_TEMPLATES" '["pl-analysis"]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000
-          sync_consumer reference-ingest nolift-reference-ingest "$KEY_REFERENCE_INGEST" '["pl-reference-embed"]' '[]' '[]' '[]' 120 400000
+          sync_consumer assistant nolift-assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background","pl-reference","pl-reference-embed"]' "$LITELLM_ASSISTANT_MCP_SERVERS" "$assistant_mcp_ids" '["powerlifting-stats","powerlifting-math"]' 120 400000 '[]' '[]'
+          sync_consumer analytics-ai nolift-analytics-ai "$KEY_ANALYTICS_AI" '[]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000 '["pl-analytics"]' '["nolift-analytics"]'
+          sync_consumer glossary nolift-glossary "$KEY_GLOSSARY" '[]' '[]' '[]' '[]' 60 200000 '["pl-glossary"]' '["nolift-glossary"]'
+          sync_consumer imports nolift-imports "$KEY_IMPORTS" '[]' '[]' '[]' '[]' 30 200000 '["pl-imports"]' '["nolift-imports"]'
+          sync_consumer lift-profile nolift-lift-profile "$KEY_LIFT_PROFILE" '[]' '[]' '[]' '["powerlifting-math"]' 60 200000 '["pl-lift_profiles"]' '["nolift-lift_profiles"]'
+          sync_consumer templates nolift-templates "$KEY_TEMPLATES" '[]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000 '["pl-templates"]' '["nolift-templates"]'
+          sync_consumer reference-ingest nolift-reference-ingest "$KEY_REFERENCE_INGEST" '["pl-reference-embed"]' '[]' '[]' '[]' 120 400000 '[]' '[]'
+          sync_consumer fable-validator nolift-fable-validator "$KEY_FABLE_VALIDATOR" '["openrouter/fable-5.2"]' '[]' '[]' '[]' 10 100000 '[]' '[]' 50 30d
         env:
         - name: HOME
           value: /tmp
@@ -213,6 +223,11 @@ spec:
           valueFrom:
             secretKeyRef:
               name: litellm-virtual-key-reference-ingest
+              key: LITELLM_API_KEY
+        - name: KEY_FABLE_VALIDATOR
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-fable-validator
               key: LITELLM_API_KEY
         resources:
           requests:
