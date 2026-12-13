@@ -18,13 +18,14 @@ import (
 )
 
 type Deps struct {
-	Config       config.Config
-	Store        *store.Store
-	Access       *access.Client
-	Audit        *audit.Recorder
+	Config  config.Config
+	Store   *store.Store
+	Access  *access.Client
+	Audit   *audit.Recorder
 	LLM     *llm.Client
 	Vectors ReferenceSearcher
 	MCP     *tools.MCPClient
+	Domain  DomainRunner
 
 	Signer *token.Signer
 	Log    *slog.Logger
@@ -77,6 +78,8 @@ func Register(registry *workflow.Registry, d *Deps) error {
 		NameExpireProposal:  wrap(d.ExpireProposal),
 		NameCommit:          wrap(d.Commit),
 		NameDeliver:         wrap(d.Deliver),
+		NameDomainStep:      wrap(d.DomainStep),
+		NameDomainApproval:  wrap(d.DomainApproval),
 	}
 	for name, activity := range entries {
 		if err := registry.AddActivityN(name, activity); err != nil {

@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	adka2a "google.golang.org/adk/v2/server/adka2a/v2"
 	"google.golang.org/adk/v2/session"
 
 	"powerlifting/assistant/internal/adk"
+	"powerlifting/assistant/internal/workflow"
 )
 
 type Agent = adk.AgentSpec
@@ -24,18 +26,36 @@ type Server struct {
 	AppName  string
 	Sessions session.Service
 	Verifier *Verifier
+	Domain   DomainScheduler
+
+	once sync.Once
+	mux  http.Handler
+}
+
+type DomainScheduler interface {
+	ScheduleDomain(ctx context.Context, id string, input workflow.DomainInput) error
+	WaitDomain(ctx context.Context, id string) (workflow.DomainOutput, error)
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.Handler().ServeHTTP(w, r)
+	s.handler().ServeHTTP(w, r)
+}
+
+func (s *Server) handler() http.Handler {
+	s.once.Do(s.build)
+	return s.mux
 }
 
 func (s *Server) Handler() http.Handler {
+	return s.handler()
+}
+
+func (s *Server) build() {
 	mux := http.NewServeMux()
 	for _, name := range s.Names() {
 		mux.Handle("/a2a/"+name, s.routeFor(name))
 	}
-	return mux
+	s.mux = mux
 }
 
 func (s *Server) Names() []string {
@@ -80,6 +100,9 @@ func (s *Server) routeFor(name string) http.Handler {
 			http.Error(w, "agent unavailable", http.StatusServiceUnavailable)
 		})
 	}
+	if s.Domain != nil {
+		return a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(newDaprExecutor(s, name, runnerConfig), s.handlerOptions()...))
+	}
 	executor := adka2a.NewExecutor(adka2a.ExecutorConfig{
 		RunnerConfig: runnerConfig,
 		BeforeExecuteCallback: func(ctx context.Context, execCtx *a2asrv.ExecutorContext) (context.Context, error) {
@@ -94,9 +117,25 @@ func (s *Server) routeFor(name string) http.Handler {
 			return adk.WithAgent(ctx, name), nil
 		},
 	})
-	options := []a2asrv.RequestHandlerOption{}
+	return a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(executor, s.handlerOptions()...))
+}
+
+func (s *Server) handlerOptions() []a2asrv.RequestHandlerOption {
+	var options []a2asrv.RequestHandlerOption
 	if s.Log != nil {
 		options = append(options, a2asrv.WithLogger(s.Log))
 	}
-	return a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(executor, options...))
+	return options
+}
+
+func (s *Server) callerContext(ctx context.Context, execCtx *a2asrv.ExecutorContext, domain string) (context.Context, error) {
+	identity, ok := identityFrom(execCtx, domain, s.Verifier)
+	if !ok {
+		if s.Log != nil {
+			s.Log.Warn("a2a caller rejected", "agent", domain)
+		}
+		return ctx, adk.ErrCallerIdentityRequired
+	}
+	ctx = adk.WithIdentity(ctx, identity.Person, identity.Athlete, identity.Source, domain)
+	return adk.WithAgent(ctx, domain), nil
 }

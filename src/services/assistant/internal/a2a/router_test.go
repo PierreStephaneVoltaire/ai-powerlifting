@@ -3,6 +3,7 @@ package a2a
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -57,5 +58,42 @@ func TestDomainAgentsRequireEmbeddedInstructions(t *testing.T) {
 
 	if _, err := DomainAgents([]string{"does-not-exist"}, "pl-coordinator"); err == nil {
 		t.Fatal("want error for a domain without an instruction")
+	}
+}
+
+func TestServerBuildsItsHandlerOnce(t *testing.T) {
+	server := &Server{
+		Agents:  map[string]Agent{"analytics": {Name: "pl-analytics", Instruction: "x", Model: "pl-coordinator"}},
+		BaseURL: "http://litellm.invalid",
+		APIKey:  "sk-test",
+		AppName: "pl-assistant",
+	}
+	first := server.Handler()
+	for range 5 {
+		if got := server.Handler(); got != first {
+			t.Fatal("Handler() rebuilt the mux on a later call")
+		}
+	}
+	if server.Handler() != server.handler() {
+		t.Fatal("Handler() and handler() disagree")
+	}
+}
+
+func TestRepeatedRequestsReuseOneHandler(t *testing.T) {
+	server := &Server{
+		Agents:  map[string]Agent{"analytics": {Name: "pl-analytics", Instruction: "x", Model: "pl-coordinator"}},
+		BaseURL: "http://litellm.invalid",
+		APIKey:  "sk-test",
+		AppName: "pl-assistant",
+	}
+	request := httptest.NewRequest(http.MethodPost, "/a2a/analytics", strings.NewReader("{}"))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, request)
+
+	first := server.handler()
+	server.ServeHTTP(httptest.NewRecorder(), request)
+	if server.handler() != first {
+		t.Fatal("serving a request rebuilt the handler")
 	}
 }

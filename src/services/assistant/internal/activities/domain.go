@@ -1,0 +1,101 @@
+package activities
+
+import (
+	"context"
+	"errors"
+
+	"powerlifting/assistant/internal/store"
+)
+
+type DomainStepInput struct {
+	Domain         string   `json:"domain"`
+	TurnID         string   `json:"turn_id"`
+	ConversationID string   `json:"conversation_id"`
+	Person         string   `json:"person"`
+	Athlete        string   `json:"athlete"`
+	WorkflowID     string   `json:"workflow_id"`
+	Request        string   `json:"request"`
+	Model          string   `json:"model"`
+	Scope          []string `json:"scope"`
+	Decisions      []string `json:"decisions"`
+}
+
+type DomainStepOutput struct {
+	Reply         string           `json:"reply"`
+	Confirmations []DomainConfirm  `json:"confirmations"`
+	Decisions     []DomainDecision `json:"decisions"`
+}
+
+type DomainConfirm struct {
+	ToolCallID string         `json:"tool_call_id"`
+	Operation  string         `json:"operation"`
+	Arguments  map[string]any `json:"arguments"`
+	Summary    string         `json:"summary"`
+	ReadOp     string         `json:"read_operation"`
+	ReadArgs   map[string]any `json:"read_arguments"`
+	TargetID   string         `json:"target_id"`
+}
+
+type DomainDecision struct {
+	Operation string `json:"operation"`
+	Approved  bool   `json:"approved"`
+}
+
+type DomainApprovalInput struct {
+	ProposalID string `json:"proposal_id"`
+	WorkflowID string `json:"workflow_id"`
+}
+
+type DomainApprovalOutput struct {
+	Approved bool        `json:"approved"`
+	State    store.State `json:"state"`
+}
+
+var (
+	ErrDomainProposalUnknown  = errors.New("domain proposal is unknown")
+	ErrDomainIdentityRequired = errors.New("domain step requires a person and athlete")
+)
+
+type DomainRunner interface {
+	Run(ctx context.Context, subject Subject, in DomainStepInput) (DomainStepOutput, error)
+}
+
+func (d *Deps) DomainStep(ctx context.Context, in DomainStepInput) (DomainStepOutput, error) {
+	if in.Person == "" || in.Athlete == "" {
+		return DomainStepOutput{}, ErrDomainIdentityRequired
+	}
+	if in.Domain == "" {
+		return DomainStepOutput{}, errors.New("domain step requires a domain")
+	}
+	if d.Domain == nil {
+		return DomainStepOutput{}, errors.New("no domain runner is configured")
+	}
+	release, err := d.acquire(ctx)
+	if err != nil {
+		return DomainStepOutput{}, err
+	}
+	defer release()
+
+	subject := Subject{
+		Person: in.Person, Athlete: in.Athlete,
+		ConversationID: in.ConversationID, WorkflowID: in.WorkflowID, Scope: in.Scope,
+	}
+	return d.Domain.Run(ctx, subject, in)
+}
+
+func (d *Deps) DomainApproval(ctx context.Context, in DomainApprovalInput) (DomainApprovalOutput, error) {
+	if in.ProposalID == "" {
+		return DomainApprovalOutput{}, ErrDomainProposalUnknown
+	}
+	proposal, err := d.Store.Proposal(ctx, in.ProposalID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return DomainApprovalOutput{}, ErrDomainProposalUnknown
+		}
+		return DomainApprovalOutput{}, err
+	}
+	return DomainApprovalOutput{
+		Approved: proposal.State == store.StateApproved || proposal.State == store.StateCommitting || proposal.State == store.StateCommitted,
+		State:    proposal.State,
+	}, nil
+}

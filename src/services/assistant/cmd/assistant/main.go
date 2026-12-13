@@ -141,6 +141,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 			AppName:  "pl-assistant",
 			Sessions: adksession.NewService(adksession.Pool{Pool: db.Pool}),
 			Verifier: a2a.NewVerifier(signer.PublicKey()),
+			Domain:   engine,
 		})
 		log.Info("a2a domain agents mounted", "domains", strings.Join(cfg.ADKDomains, ","))
 	}
