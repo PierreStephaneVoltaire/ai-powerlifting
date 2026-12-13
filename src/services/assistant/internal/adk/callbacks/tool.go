@@ -3,41 +3,27 @@ package callbacks
 import (
 	"context"
 	"errors"
-	"fmt"
-	"slices"
 
 	"google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/agent/llmagent"
-	"google.golang.org/adk/v2/tool"
 	"google.golang.org/genai"
 
 	"powerlifting/assistant/internal/access"
 	"powerlifting/assistant/internal/adk"
-	"powerlifting/assistant/internal/tools"
 )
 
-var ErrToolNotAllowed = errors.New("adk: tool is not allowed for this caller")
-
-func Allows(permissions []string, name string) bool {
-	return slices.Contains(tools.Scope(permissions), name)
-}
-
-func BeforeTool() llmagent.BeforeToolCallback {
-	return func(ctx agent.Context, target tool.Tool, args map[string]any) (map[string]any, error) {
-		name := target.Name()
-		permissions := adk.PermissionsFrom(ctx)
-		if !Allows(permissions, name) {
-			return nil, fmt.Errorf("%w: %s", ErrToolNotAllowed, name)
-		}
-		if tools.IsDestructive(name) {
-			return nil, fmt.Errorf("%w: %s requires approval", adk.ErrConfirmationRequired, name)
-		}
-		return args, nil
-	}
-}
+var ErrToolNotAllowed = adk.ErrToolNotAllowed
 
 type Resolver interface {
 	Resolve(ctx context.Context, person, athlete string) (access.Identity, error)
+}
+
+func BeforeTool() llmagent.BeforeToolCallback {
+	return adk.BeforeTool()
+}
+
+func Allows(permissions []string, name string) bool {
+	return adk.PermittedOperation(permissions, name)
 }
 
 func Identity(resolver Resolver) agent.BeforeAgentCallback {

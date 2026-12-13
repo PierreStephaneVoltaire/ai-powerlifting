@@ -19,14 +19,17 @@ import (
 type Agent = adk.AgentSpec
 
 type Server struct {
-	Agents   map[string]Agent
-	Log      *slog.Logger
-	BaseURL  string
-	APIKey   string
-	AppName  string
-	Sessions session.Service
-	Verifier *Verifier
-	Domain   DomainScheduler
+	Agents    map[string]Agent
+	Log       *slog.Logger
+	BaseURL   string
+	APIKey    string
+	AppName   string
+	Sessions  session.Service
+	Verifier  *Verifier
+	Domain    DomainScheduler
+	MCP       adk.MCP
+	Aliases   []string
+	Separator string
 
 	once sync.Once
 	mux  http.Handler
@@ -91,6 +94,10 @@ func (s *Server) routeFor(name string) http.Handler {
 		BaseURL:        s.BaseURL,
 		APIKey:         s.APIKey,
 		SessionService: s.Sessions,
+		MCP:            s.MCP,
+		Aliases:        s.Aliases,
+		Separator:      s.Separator,
+		Toolsets:       s.MCP != nil,
 	})
 	if err != nil {
 		if s.Log != nil {

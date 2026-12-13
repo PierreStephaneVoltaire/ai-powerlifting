@@ -14,3 +14,5 @@ var (
 )
 
 var ErrConfirmationRequired = errors.New("adk: tool requires human confirmation")
+
+var ErrToolNotAllowed = errors.New("adk: tool is not allowed for this caller")
