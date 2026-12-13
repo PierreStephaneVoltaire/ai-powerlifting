@@ -6,10 +6,25 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"os"
+	"strings"
 	"time"
 )
 
+const EnvCallerAssertionPrivateKey = "PL_CALLER_ASSERTION_PRIVATE_KEY"
+
 var ErrAssertionKeyUnavailable = errors.New("a2acall: no key to sign the caller assertion")
+
+func NewKeySignerFromEnv(ttl time.Duration) (AssertionSigner, error) {
+	raw := strings.TrimSpace(os.Getenv(EnvCallerAssertionPrivateKey))
+	if raw == "" {
+		if strings.TrimSpace(os.Getenv("LITELLM_API_KEY")) != "" {
+			return nil, ErrAssertionKeyUnavailable
+		}
+		return NoSigner{}, nil
+	}
+	return NewKeySigner(raw, ttl)
+}
 
 type AssertionSigner interface {
 	Assertion(ctx context.Context, domain, person, athlete string) (string, error)

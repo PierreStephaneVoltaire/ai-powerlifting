@@ -5,24 +5,26 @@ import (
 
 	"github.com/dapr/durabletask-go/workflow"
 
-	"powerlifting/assistant/internal/agent"
-
 	"powerlifting/assistant/internal/activities"
+	"powerlifting/assistant/internal/adk"
+	"powerlifting/assistant/internal/agent"
 )
 
 const NameDomainAgent = "DomainAgent"
 
 type DomainInput struct {
-	Domain         string   `json:"domain"`
-	TurnID         string   `json:"turn_id"`
-	ConversationID string   `json:"conversation_id"`
-	WorkflowID     string   `json:"workflow_id"`
-	Person         string   `json:"person"`
-	Athlete        string   `json:"athlete"`
-	Request        string   `json:"request"`
-	Model          string   `json:"model"`
-	Scope          []string `json:"scope"`
-	Permissions    []string `json:"permissions"`
+	Domain         string           `json:"domain"`
+	Task           string           `json:"task,omitempty"`
+	TurnID         string           `json:"turn_id"`
+	ConversationID string           `json:"conversation_id"`
+	WorkflowID     string           `json:"workflow_id"`
+	Person         string           `json:"person"`
+	Athlete        string           `json:"athlete"`
+	Request        string           `json:"request"`
+	Model          string           `json:"model"`
+	Scope          []string         `json:"scope"`
+	Permissions    []string         `json:"permissions"`
+	Cache          adk.CacheControl `json:"cache,omitempty"`
 }
 
 type DomainOutput struct {
@@ -65,16 +67,19 @@ func (w *Workflows) DomainAgent(ctx *workflow.WorkflowContext) (any, error) {
 	}
 
 	var approved []DomainDecision
+	var pendingResume []DomainDecision
 	for step := 0; step < maxDomainSteps; step++ {
 		result, err := call[DomainStepOutput](ctx, activities.NameDomainStep, DomainStepInput{
-			Domain: input.Domain, TurnID: input.TurnID, ConversationID: input.ConversationID,
+			Domain: input.Domain, Task: input.Task, TurnID: input.TurnID, ConversationID: input.ConversationID,
 			Person: input.Person, Athlete: input.Athlete, Request: input.Request,
-			Model: input.Model, Scope: input.Scope, Decisions: decisionKeys(approved), WorkflowID: input.WorkflowID,
+			Model: input.Model, Scope: input.Scope, Decisions: decisionKeys(approved),
+			Resume: pendingResume, Cache: input.Cache, WorkflowID: input.WorkflowID,
 		}, modelRetry)
 		if err != nil {
 			return nil, err
 		}
 		approved = append(approved, result.Decisions...)
+		pendingResume = nil
 
 		if len(result.Confirmations) == 0 {
 			return DomainOutput{Status: statusSucceeded, Reply: result.Reply}, nil
@@ -86,6 +91,7 @@ func (w *Workflows) DomainAgent(ctx *workflow.WorkflowContext) (any, error) {
 				return nil, err
 			}
 			approved = append(approved, decision)
+			pendingResume = append(pendingResume, decision)
 		}
 	}
 	return DomainOutput{Status: statusFailed, Error: "domain agent exceeded the step budget"}, nil
@@ -119,7 +125,7 @@ func (w *Workflows) awaitDomainApproval(ctx *workflow.WorkflowContext, input Dom
 	if err != nil {
 		return DomainDecision{}, err
 	}
-	return DomainDecision{Operation: confirmation.Operation, Approved: decision.Approved}, nil
+	return DomainDecision{ToolCallID: confirmation.ToolCallID, Operation: confirmation.Operation, Approved: decision.Approved}, nil
 }
 
 type DomainApprovalInput = activities.DomainApprovalInput

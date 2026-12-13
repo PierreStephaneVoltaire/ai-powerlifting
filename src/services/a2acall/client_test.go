@@ -113,8 +113,31 @@ func TestSendTargetsTheDomainRoute(t *testing.T) {
 	if _, err := client.Send(context.Background(), Request{Caller: Caller{Domain: "analytics"}, Text: "ping"}); err != nil {
 		t.Fatal(err)
 	}
-	if path != "/a2a/analytics" {
-		t.Fatalf("path = %q, want /a2a/analytics", path)
+	if path != "/a2a/pl-analytics" {
+		t.Fatalf("path = %q, want /a2a/pl-analytics", path)
+	}
+}
+
+func TestSendExtractsDirectMessageAndStatusMessage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"jsonrpc": "2.0", "id": 1,
+			"result": map[string]any{
+				"role":  "agent",
+				"parts": []map[string]any{{"kind": "text", "text": `{"ok":true}`}},
+			},
+		})
+	}))
+	defer server.Close()
+
+	client := New(Config{BaseURL: server.URL, PollEvery: time.Millisecond})
+	result, err := client.Send(context.Background(), Request{Caller: Caller{Domain: "analytics"}, Text: "ping"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Text != `{"ok":true}` {
+		t.Fatalf("text = %q", result.Text)
 	}
 }
 

@@ -1,5 +1,76 @@
+use chrono::Utc;
+use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
+use uuid::Uuid;
+
+const CALLER_AUDIENCE: &str = "pl-assistant-a2a";
+const CALLER_ISSUER_PREFIX: &str = "pl-domain-";
+const CALLER_TTL_SECS: i64 = 300;
+const CALLER_LEEWAY_SECS: i64 = 30;
+
+pub struct AssertionSigner {
+    key: EncodingKey,
+}
+
+#[derive(Serialize)]
+struct CallerClaims<'a> {
+    domain: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    athlete: &'a str,
+    iss: String,
+    aud: &'static str,
+    sub: &'a str,
+    iat: i64,
+    exp: i64,
+    nbf: i64,
+    jti: String,
+}
+
+impl AssertionSigner {
+    pub fn from_pem(pem: &str) -> Result<Self, String> {
+        let key = EncodingKey::from_ec_pem(pem.as_bytes())
+            .map_err(|error| format!("Invalid caller assertion private key: {error}"))?;
+        Ok(Self { key })
+    }
+
+    pub fn from_env() -> Result<Option<Self>, String> {
+        let raw = std::env::var("PL_CALLER_ASSERTION_PRIVATE_KEY").unwrap_or_default();
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            let has_api_key = !std::env::var("LITELLM_API_KEY")
+                .unwrap_or_default()
+                .trim()
+                .is_empty();
+            if has_api_key {
+                return Err("PL_CALLER_ASSERTION_PRIVATE_KEY is required".to_owned());
+            }
+            return Ok(None);
+        }
+        Self::from_pem(trimmed).map(Some)
+    }
+
+    pub fn sign(&self, domain: &str, person: &str, athlete: &str) -> Result<String, String> {
+        if domain.is_empty() || person.is_empty() {
+            return Err("Caller domain and person are required".to_owned());
+        }
+        let now = Utc::now().timestamp();
+        let claims = CallerClaims {
+            domain,
+            athlete,
+            iss: format!("{CALLER_ISSUER_PREFIX}{domain}"),
+            aud: CALLER_AUDIENCE,
+            sub: person,
+            iat: now,
+            exp: now + CALLER_TTL_SECS,
+            nbf: now - CALLER_LEEWAY_SECS,
+            jti: Uuid::new_v4().simple().to_string(),
+        };
+        encode(&Header::new(Algorithm::ES256), &claims, &self.key)
+            .map_err(|error| format!("Failed to sign caller assertion: {error}"))
+    }
+}
 
 pub struct A2A {
     client: reqwest::Client,
@@ -41,7 +112,7 @@ impl A2A {
 
     fn endpoint(&self, domain: &str) -> String {
         let agent = domain.strip_prefix("pl-").unwrap_or(domain);
-        format!("{}/a2a/{}", self.url, agent)
+        format!("{}/a2a/pl-{}", self.url, agent)
     }
 
     async fn post(&self, url: &str, payload: &Value) -> std::result::Result<Value, String> {
@@ -99,12 +170,19 @@ impl A2A {
         }
         let task_id = envelope
             .pointer("/result/task/id")
+            .or_else(|| envelope.pointer("/result/id"))
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        if task_id.is_empty() {
-            let result = envelope.get("result").cloned().unwrap_or(Value::Null);
-            return Ok(json!({"state": "completed", "text": Self::artifact_text(&result), "task_id": ""}));
+        let result = envelope.get("result").cloned().unwrap_or(Value::Null);
+        let initial_text = Self::extract_text(&result);
+        let initial_state = result
+            .pointer("/task/status/state")
+            .or_else(|| result.pointer("/status/state"))
+            .and_then(Value::as_str)
+            .unwrap_or("completed");
+        if task_id.is_empty() || (!initial_text.is_empty() && matches!(initial_state, "completed" | "failed" | "canceled" | "rejected" | "input-required")) {
+            return Ok(json!({"state": initial_state, "text": initial_text, "task_id": task_id}));
         }
         self.poll_task(caller, &task_id).await
     }
@@ -132,7 +210,7 @@ impl A2A {
                 "completed" | "failed" | "canceled" | "rejected" | "input-required" => {
                     return Ok(json!({
                         "state": state,
-                        "text": Self::artifact_text(&task),
+                        "text": Self::extract_text(&task),
                         "task_id": task_id,
                     }));
                 }
@@ -143,6 +221,51 @@ impl A2A {
             }
             tokio::time::sleep(self.poll).await;
         }
+    }
+
+    fn parts_text(parts: Option<&Vec<Value>>) -> String {
+        let mut text = String::new();
+        if let Some(parts) = parts {
+            for part in parts {
+                if let Some(part_text) = part.get("text").and_then(Value::as_str) {
+                    text.push_str(part_text);
+                }
+            }
+        }
+        text
+    }
+
+    fn extract_text(value: &Value) -> String {
+        if let Some(task) = value.get("task") {
+            let nested = Self::extract_text(task);
+            if !nested.is_empty() {
+                return nested;
+            }
+        }
+        let artifacts = Self::artifact_text(value);
+        if !artifacts.is_empty() {
+            return artifacts;
+        }
+        let status_msg = Self::parts_text(value.pointer("/status/message/parts").and_then(Value::as_array));
+        if !status_msg.is_empty() {
+            return status_msg;
+        }
+        if let Some(history) = value.get("history").and_then(Value::as_array) {
+            for msg in history.iter().rev() {
+                let role = msg.get("role").and_then(Value::as_str).unwrap_or_default();
+                if matches!(role, "agent" | "model" | "assistant") {
+                    let msg_text = Self::parts_text(msg.get("parts").and_then(Value::as_array));
+                    if !msg_text.is_empty() {
+                        return msg_text;
+                    }
+                }
+            }
+        }
+        let direct_msg = Self::parts_text(value.pointer("/message/parts").and_then(Value::as_array));
+        if !direct_msg.is_empty() {
+            return direct_msg;
+        }
+        Self::parts_text(value.get("parts").and_then(Value::as_array))
     }
 
     fn artifact_text(task: &Value) -> String {
@@ -172,10 +295,18 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn endpoint_strips_the_prefix() {
+    fn endpoint_ensures_the_pl_prefix() {
         let client = A2A::new("http://litellm:4000/".to_owned(), "sk".to_owned());
-        assert_eq!(client.endpoint("pl-analytics"), "http://litellm:4000/a2a/analytics");
-        assert_eq!(client.endpoint("imports"), "http://litellm:4000/a2a/imports");
+        assert_eq!(client.endpoint("pl-analytics"), "http://litellm:4000/a2a/pl-analytics");
+        assert_eq!(client.endpoint("imports"), "http://litellm:4000/a2a/pl-imports");
+    }
+
+    #[test]
+    fn extract_text_handles_status_message_and_direct_parts() {
+        let task = json!({"status":{"state":"completed","message":{"role":"agent","parts":[{"text":"{\"ok\":true}"}]}}});
+        assert_eq!(A2A::extract_text(&task), "{\"ok\":true}");
+        let direct = json!({"role":"agent","parts":[{"text":"inline"}]});
+        assert_eq!(A2A::extract_text(&direct), "inline");
     }
 
     #[test]

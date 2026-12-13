@@ -51,3 +51,27 @@ func PermissionsFrom(ctx context.Context) []string {
 	permissions, _ := ctx.Value(permissionsKey{}).([]string)
 	return permissions
 }
+
+type CacheControl struct {
+	NoCache   bool   `json:"no_cache,omitempty"`
+	NoStore   bool   `json:"no_store,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+}
+
+func (c CacheControl) Empty() bool {
+	return !c.NoCache && !c.NoStore && c.Namespace == ""
+}
+
+type cacheControlKey struct{}
+
+func WithCacheControl(ctx context.Context, control CacheControl) context.Context {
+	return context.WithValue(ctx, cacheControlKey{}, control)
+}
+
+func CacheControlFrom(ctx context.Context) CacheControl {
+	if ctx == nil {
+		return CacheControl{}
+	}
+	control, _ := ctx.Value(cacheControlKey{}).(CacheControl)
+	return control
+}

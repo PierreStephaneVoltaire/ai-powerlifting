@@ -32,8 +32,10 @@ func newDaprExecutor(s *Server, domain string, runnerConfig runner.Config) a2asr
 				return
 			}
 			identity := adk.IdentityFrom(ctx)
+			meta := mergedMetadata(execCtx)
 			input := workflow.DomainInput{
 				Domain:         domain,
+				Task:           taskFromMetadata(meta),
 				WorkflowID:     instance,
 				TurnID:         instance,
 				ConversationID: execCtx.ContextID,
@@ -41,6 +43,7 @@ func newDaprExecutor(s *Server, domain string, runnerConfig runner.Config) a2asr
 				Athlete:        identity.Athlete,
 				Request:        requestText(execCtx),
 				Model:          s.DomainModelName(),
+				Cache:          cacheFromMetadata(meta),
 			}
 			if err := s.Domain.ScheduleDomain(ctx, instance, input); err != nil {
 				yield(nil, fmt.Errorf("schedule domain workflow: %w", err))
@@ -56,10 +59,14 @@ func newDaprExecutor(s *Server, domain string, runnerConfig runner.Config) a2asr
 				return
 			}
 			reply := a2a.NewMessageForTask(a2a.MessageRoleAgent, execCtx, a2a.NewTextPart(output.Reply))
+			if output.Status == "input_required" {
+				yield(a2a.NewStatusUpdateEvent(execCtx, a2a.TaskStateInputRequired, reply), nil)
+				return
+			}
 			if !yield(reply, nil) {
 				return
 			}
-			yield(a2a.NewStatusUpdateEvent(execCtx, a2a.TaskStateCompleted, nil), nil)
+			yield(a2a.NewStatusUpdateEvent(execCtx, a2a.TaskStateCompleted, reply), nil)
 		}
 	}
 	return a2asrv.AgentExecutorFunc(execute)
@@ -84,6 +91,42 @@ func requestText(execCtx *a2asrv.ExecutorContext) string {
 		text += part.Text()
 	}
 	return text
+}
+
+func mergedMetadata(execCtx *a2asrv.ExecutorContext) map[string]any {
+	merged := map[string]any{}
+	if execCtx == nil {
+		return merged
+	}
+	for k, v := range execCtx.Metadata {
+		merged[k] = v
+	}
+	if execCtx.Message != nil {
+		for k, v := range execCtx.Message.Metadata {
+			merged[k] = v
+		}
+	}
+	return merged
+}
+
+func taskFromMetadata(meta map[string]any) string {
+	for _, key := range []string{"task", "prompt_id"} {
+		if value, ok := meta[key].(string); ok && value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func cacheFromMetadata(meta map[string]any) adk.CacheControl {
+	raw, ok := meta["cache"].(map[string]any)
+	if !ok {
+		return adk.CacheControl{}
+	}
+	noCache, _ := raw["no-cache"].(bool)
+	noStore, _ := raw["no-store"].(bool)
+	namespace, _ := raw["namespace"].(string)
+	return adk.CacheControl{NoCache: noCache, NoStore: noStore, Namespace: namespace}
 }
 
 var _ = adk.ErrCallerIdentityRequired

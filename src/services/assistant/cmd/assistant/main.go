@@ -14,11 +14,13 @@ import (
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	dw "github.com/dapr/durabletask-go/workflow"
+	"google.golang.org/adk/v2/agent/llmagent"
 
 	"powerlifting/assistant/internal/a2a"
 	"powerlifting/assistant/internal/access"
 	"powerlifting/assistant/internal/activities"
 	"powerlifting/assistant/internal/adk"
+	"powerlifting/assistant/internal/adk/callbacks"
 	adksession "powerlifting/assistant/internal/adk/session"
 	"powerlifting/assistant/internal/audit"
 	"powerlifting/assistant/internal/config"
@@ -113,16 +115,17 @@ func run(cfg config.Config, log *slog.Logger) error {
 		Signer:  signer, Log: log, Slots: make(chan struct{}, cfg.MaxConcurrency), Now: time.Now,
 	}
 	adkRunner, err := adk.NewRunner(adk.RunnerConfig{
-		AppName:   "pl-assistant",
-		Sessions:  adksession.NewService(adksession.Pool{Pool: db.Pool}),
-		BaseURL:   cfg.LiteLLMBaseURL,
-		APIKey:    cfg.LiteLLMAPIKey,
-		MCP:       adk.NewMCP(mcpClient, tokenMinter{signer: signer, scope: tools.Scope}),
-		Aliases:   cfg.MCPAliases,
-		Separator: cfg.MCPSeparator,
-		Toolsets:  true,
-		Resolver:  accessResolver{client: resolver},
-		MaxSteps:  cfg.MaxSteps,
+		AppName:              "pl-assistant",
+		Sessions:             adksession.NewService(adksession.Pool{Pool: db.Pool}),
+		BaseURL:              cfg.LiteLLMBaseURL,
+		APIKey:               cfg.LiteLLMAPIKey,
+		MCP:                  adk.NewMCP(mcpClient, tokenMinter{signer: signer, scope: tools.Scope}),
+		Aliases:              cfg.MCPAliases,
+		Separator:            cfg.MCPSeparator,
+		Toolsets:             true,
+		Resolver:             accessResolver{client: resolver},
+		MaxSteps:             cfg.MaxSteps,
+		BeforeModelCallbacks: []llmagent.BeforeModelCallback{callbacks.BeforeModel(nil, nil)},
 	})
 	if err != nil {
 		return err
@@ -151,6 +154,14 @@ func run(cfg config.Config, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		verifier := a2a.NewVerifier(signer.PublicKey())
+		if cfg.CallerAssertionPublicKeys != "" {
+			keys, err := token.ParseDomainPublicKeys(cfg.CallerAssertionPublicKeys)
+			if err != nil {
+				return err
+			}
+			verifier = a2a.NewDomainVerifier(keys)
+		}
 		root = a2a.RouterWith(root, &a2a.Server{
 			Agents:      agents,
 			Log:         log,
@@ -158,7 +169,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 			APIKey:      cfg.LiteLLMAPIKey,
 			AppName:     "pl-assistant",
 			Sessions:    adksession.NewService(adksession.Pool{Pool: db.Pool}),
-			Verifier:    a2a.NewVerifier(signer.PublicKey()),
+			Verifier:    verifier,
 			Domain:      engine,
 			DomainModel: cfg.ADKDomainModel,
 		})
@@ -202,6 +213,9 @@ type accessResolver struct {
 }
 
 func (r accessResolver) Permissions(ctx context.Context, person, athlete string) ([]string, error) {
+	if strings.HasPrefix(person, "system:") {
+		return nil, nil
+	}
 	identity, err := r.client.Resolve(ctx, person, athlete)
 	if err != nil {
 		return nil, err

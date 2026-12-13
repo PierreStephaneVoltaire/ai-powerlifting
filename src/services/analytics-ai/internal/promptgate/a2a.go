@@ -42,7 +42,7 @@ func (g AgentGateway) Prompt(ctx context.Context, promptID, payload string, tool
 		},
 		Text: promptRequest(promptID, payload, tool),
 		Metadata: map[string]any{
-			"prompt_id": promptID,
+			"task": promptID,
 			"cache": map[string]any{
 				"no-store": scope.Refresh,
 				"no-cache": scope.Refresh,
@@ -64,9 +64,9 @@ func (g AgentGateway) Prompt(ctx context.Context, promptID, payload string, tool
 
 func promptRequest(promptID, payload string, tool map[string]any) string {
 	encoded, _ := json.Marshal(map[string]any{
-		"prompt_id": promptID,
-		"payload":   payload,
-		"tool":      tool,
+		"task":    promptID,
+		"payload": payload,
+		"tool":    tool,
 	})
 	return string(encoded)
 }

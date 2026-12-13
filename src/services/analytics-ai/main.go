@@ -87,10 +87,14 @@ func run() error {
 
 	redisClient := redis.NewClient(options)
 	httpClient := &http.Client{}
+	signer, err := a2acall.NewKeySignerFromEnv(5 * time.Minute)
+	if err != nil {
+		return err
+	}
 	var infer reports.Prompter = promptgate.NewAgentGateway(a2acall.New(a2acall.Config{
 		BaseURL: analyticsBaseURL(),
 		APIKey:  os.Getenv("LITELLM_API_KEY"),
-	}), nil)
+	}), signer)
 	svc := &service.Service{
 		Registry: registry,
 		Access:   auth.ProfileClient{URL: cfg.ProfileURL, HTTP: httpClient},

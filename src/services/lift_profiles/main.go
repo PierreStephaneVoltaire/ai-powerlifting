@@ -58,10 +58,14 @@ func run() error {
 	httpClient := &http.Client{}
 	versions := cache.Store{Client: client}
 	programs := service.Programs{DB: dynamodb.NewFromConfig(awsConfig), Table: env("IF_HEALTH_TABLE_NAME", "if-health"), Definitions: defs, Bump: versions.BumpAnalysis}
+	signer, err := a2acall.NewKeySignerFromEnv(5 * time.Minute)
+	if err != nil {
+		return err
+	}
 	svc := &service.Service{
 		Registry: registry,
 		Access:   auth.ProfileClient{URL: strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/"), HTTP: httpClient},
-		Prompter: promptgate.NewAgentGateway(a2aClient(), nil),
+		Prompter: promptgate.NewAgentGateway(a2aClient(), signer),
 		Handlers: map[string]func(context.Context, map[string]any, execution.Inferer) (any, error){
 			"program_update_lift_profiles":   programs.Update,
 			"lift_profile_suggest":           service.Suggest(defs),

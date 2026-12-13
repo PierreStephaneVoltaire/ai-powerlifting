@@ -2,7 +2,11 @@ package token
 
 import (
 	"crypto/ecdsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -73,6 +77,38 @@ type CallerVerified struct {
 	Scope   []string
 }
 
+func ParsePublicKey(pemText string) (*ecdsa.PublicKey, error) {
+	block, _ := pem.Decode([]byte(strings.TrimSpace(pemText)))
+	if block == nil {
+		return nil, errors.New("public key is not PEM")
+	}
+	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	key, ok := parsed.(*ecdsa.PublicKey)
+	if !ok {
+		return nil, errors.New("public key is not ECDSA")
+	}
+	return key, nil
+}
+
+func ParseDomainPublicKeys(rawJSON string) (map[string]*ecdsa.PublicKey, error) {
+	var raw map[string]string
+	if err := json.Unmarshal([]byte(rawJSON), &raw); err != nil {
+		return nil, err
+	}
+	keys := make(map[string]*ecdsa.PublicKey, len(raw))
+	for domain, pemText := range raw {
+		key, err := ParsePublicKey(pemText)
+		if err != nil {
+			return nil, err
+		}
+		keys[domain] = key
+	}
+	return keys, nil
+}
+
 func VerifyCaller(raw string, publicKey *ecdsa.PublicKey) (CallerVerified, error) {
 	if publicKey == nil {
 		return CallerVerified{}, ErrCallerUntrusted
@@ -83,14 +119,14 @@ func VerifyCaller(raw string, publicKey *ecdsa.PublicKey) (CallerVerified, error
 			return nil, ErrCallerWrongMethod
 		}
 		return publicKey, nil
-	}, jwt.WithValidMethods([]string{"ES256"}))
+	}, jwt.WithValidMethods([]string{"ES256"}), jwt.WithAudience(CallerAudience))
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
 			return CallerVerified{}, ErrCallerExpired
 		}
 		return CallerVerified{}, ErrCallerUntrusted
 	}
-	if !parsed.Valid {
+	if !parsed.Valid || claims.Domain == "" || claims.Issuer != CallerIssuerPrefix+claims.Domain {
 		return CallerVerified{}, ErrCallerUntrusted
 	}
 	return CallerVerified{

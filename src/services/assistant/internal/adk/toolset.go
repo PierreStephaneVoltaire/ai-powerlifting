@@ -101,7 +101,8 @@ func newRemoteTool(client MCP, jobToken string, entry tools.Tool) (tool.Tool, er
 		return map[string]any{"result": result.Text, "is_error": result.IsError}, nil
 	}
 	return functiontool.New(functiontool.Config{
-		Name:        entry.Namespaced,
-		Description: entry.Description,
+		Name:          entry.Namespaced,
+		Description:   entry.Description,
+		IsLongRunning: tools.IsMutating(entry.Name),
 	}, handler)
 }

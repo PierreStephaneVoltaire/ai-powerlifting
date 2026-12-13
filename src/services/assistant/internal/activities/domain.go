@@ -9,16 +9,19 @@ import (
 )
 
 type DomainStepInput struct {
-	Domain         string   `json:"domain"`
-	TurnID         string   `json:"turn_id"`
-	ConversationID string   `json:"conversation_id"`
-	Person         string   `json:"person"`
-	Athlete        string   `json:"athlete"`
-	WorkflowID     string   `json:"workflow_id"`
-	Request        string   `json:"request"`
-	Model          string   `json:"model"`
-	Scope          []string `json:"scope"`
-	Decisions      []string `json:"decisions"`
+	Domain         string           `json:"domain"`
+	Task           string           `json:"task,omitempty"`
+	TurnID         string           `json:"turn_id"`
+	ConversationID string           `json:"conversation_id"`
+	Person         string           `json:"person"`
+	Athlete        string           `json:"athlete"`
+	WorkflowID     string           `json:"workflow_id"`
+	Request        string           `json:"request"`
+	Model          string           `json:"model"`
+	Scope          []string         `json:"scope"`
+	Decisions      []string         `json:"decisions"`
+	Resume         []DomainDecision `json:"resume,omitempty"`
+	Cache          adk.CacheControl `json:"cache,omitempty"`
 }
 
 type DomainStepOutput struct {
@@ -38,8 +41,9 @@ type DomainConfirm struct {
 }
 
 type DomainDecision struct {
-	Operation string `json:"operation"`
-	Approved  bool   `json:"approved"`
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	Operation  string `json:"operation"`
+	Approved   bool   `json:"approved"`
 }
 
 type DomainApprovalInput struct {
@@ -117,8 +121,17 @@ func (r *ADKRunner) Run(ctx context.Context, subject Subject, in DomainStepInput
 	if r.runner == nil {
 		return DomainStepOutput{}, errors.New("no domain agent is configured")
 	}
+	resume := make([]adk.Decision, 0, len(in.Resume))
+	for _, decision := range in.Resume {
+		resume = append(resume, adk.Decision{
+			ToolCallID: decision.ToolCallID,
+			Operation:  decision.Operation,
+			Approved:   decision.Approved,
+		})
+	}
 	output, err := r.runner.Run(ctx, adk.StepInput{
 		Domain:         in.Domain,
+		Task:           in.Task,
 		Person:         in.Person,
 		Athlete:        in.Athlete,
 		ConversationID: in.ConversationID,
@@ -127,6 +140,8 @@ func (r *ADKRunner) Run(ctx context.Context, subject Subject, in DomainStepInput
 		Model:          in.Model,
 		Scope:          in.Scope,
 		Decisions:      in.Decisions,
+		Resume:         resume,
+		Cache:          in.Cache,
 	})
 	if err != nil {
 		return DomainStepOutput{}, err

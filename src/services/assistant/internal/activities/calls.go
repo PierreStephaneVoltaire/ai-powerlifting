@@ -3,10 +3,7 @@ package activities
 import (
 	"context"
 	"errors"
-	"fmt"
-	"powerlifting/assistant/internal/adk"
 	"slices"
-	"strings"
 
 	"powerlifting/assistant/internal/llm"
 	"powerlifting/assistant/internal/tools"
@@ -113,23 +110,4 @@ func (d *Deps) ToolCall(ctx context.Context, in ToolCallInput) (ToolCallOutput, 
 		return ToolCallOutput{}, errors.Join(errors.New("audit write failed"), err)
 	}
 	return ToolCallOutput{Text: result.Text, IsError: result.IsError, JTI: issued.JTI}, nil
-}
-
-func withEmbeddedInstruction(promptID string, messages []llm.Message, variables map[string]any) ([]llm.Message, error) {
-	if strings.TrimSpace(promptID) == "" {
-		return messages, nil
-	}
-	instruction := adk.InstructionFor(promptID)
-	if instruction == "" {
-		return nil, fmt.Errorf("no embedded instruction for prompt %q", promptID)
-	}
-	return append([]llm.Message{{Role: "system", Content: renderInstruction(instruction, variables)}}, messages...), nil
-}
-
-func renderInstruction(instruction string, variables map[string]any) string {
-	rendered := instruction
-	for name, value := range variables {
-		rendered = strings.ReplaceAll(rendered, "{"+name+"}", fmt.Sprint(value))
-	}
-	return rendered
 }

@@ -229,9 +229,9 @@ locals {
     length(local.litellm_guardrails) > 0 ? { guardrails = local.litellm_guardrails } : {},
     length(local.litellm_agents) > 0 ? {
       agents = [for name, agent in local.litellm_agents : {
-        agent_name            = agent.agent_name
-        agent_card            = agent.agent_card
-        agent_callback_params = {}
+        agent_name        = agent.agent_name
+        agent_card_params = agent.agent_card_params
+        litellm_params    = agent.litellm_params
       }]
     } : {},
     {
@@ -294,7 +294,33 @@ variable "litellm_agent_domains" {
     models      = optional(list(string), [])
   }))
 
-  default = {}
+  default = {
+    imports = {
+      description = "NoLift spreadsheet and program import parser"
+      skills      = ["import parse"]
+      models      = ["pl-documents"]
+    }
+    analytics = {
+      description = "NoLift training block evaluation and correlation analyst"
+      skills      = ["block eval", "program eval", "multiblock", "correlation"]
+      models      = ["pl-analysis"]
+    }
+    templates = {
+      description = "NoLift training template evaluator"
+      skills      = ["template evaluate"]
+      models      = ["pl-analysis"]
+    }
+    glossary = {
+      description = "NoLift exercise glossary and fatigue estimator"
+      skills      = ["glossary estimate"]
+      models      = ["pl-light", "pl-background"]
+    }
+    lift_profiles = {
+      description = "NoLift competition lift profile and stimulus estimator"
+      skills      = ["lift profile suggest", "stimulus estimate"]
+      models      = ["pl-light", "pl-standard"]
+    }
+  }
 }
 
 locals {
@@ -303,7 +329,7 @@ locals {
   litellm_agents = {
     for domain, config in var.litellm_agent_domains : "pl-${domain}" => {
       agent_name = "pl-${domain}"
-      agent_card = {
+      agent_card_params = {
         name               = "pl-${domain}"
         description        = config.description
         url                = "${local.litellm_agent_service}/a2a/${domain}"
@@ -326,13 +352,9 @@ locals {
           protocolVersion = "1.0"
         }]
       }
-      agent_params = {
-        models = config.models
+      litellm_params = {
+        agent_access_groups = ["nolift-${domain}"]
       }
     }
-  }
-
-  litellm_agent_access_groups = {
-    for domain, config in var.litellm_agent_domains : domain => sort(["nolift-${domain}"])
   }
 }

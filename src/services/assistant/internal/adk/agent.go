@@ -21,14 +21,17 @@ type AgentSpec struct {
 type SessionService = session.Service
 
 type AgentConfig struct {
-	AppName        string
-	BaseURL        string
-	APIKey         string
-	SessionService session.Service
-	MCP            MCP
-	Aliases        []string
-	Separator      string
-	Toolsets       bool
+	AppName              string
+	BaseURL              string
+	APIKey               string
+	SessionService       session.Service
+	MCP                  MCP
+	Aliases              []string
+	Separator            string
+	Toolsets             bool
+	BeforeAgentCallbacks []agent.BeforeAgentCallback
+	BeforeModelCallbacks []llmagent.BeforeModelCallback
+	AfterAgentCallbacks  []agent.AfterAgentCallback
 }
 
 func NewAgent(ctx context.Context, spec AgentSpec, cfg AgentConfig) (agent.Agent, error) {
@@ -40,10 +43,13 @@ func NewAgent(ctx context.Context, spec AgentSpec, cfg AgentConfig) (agent.Agent
 		return nil, err
 	}
 	config := llmagent.Config{
-		Name:        spec.Name,
-		Description: spec.Description,
-		Model:       llmModel,
-		Instruction: spec.Instruction,
+		Name:                 spec.Name,
+		Description:          spec.Description,
+		Model:                llmModel,
+		Instruction:          spec.Instruction,
+		BeforeAgentCallbacks: cfg.BeforeAgentCallbacks,
+		BeforeModelCallbacks: cfg.BeforeModelCallbacks,
+		AfterAgentCallbacks:  cfg.AfterAgentCallbacks,
 		BeforeToolCallbacks: []llmagent.BeforeToolCallback{
 			BeforeTool(),
 		},

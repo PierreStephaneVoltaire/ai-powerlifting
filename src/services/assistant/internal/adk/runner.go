@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 
+	"google.golang.org/adk/v2/agent"
+	"google.golang.org/adk/v2/agent/llmagent"
 	"google.golang.org/adk/v2/runner"
 )
 
 type StepInput struct {
 	Domain         string
+	Task           string
 	Person         string
 	Athlete        string
 	ConversationID string
@@ -18,6 +21,8 @@ type StepInput struct {
 	Model          string
 	Scope          []string
 	Decisions      []string
+	Resume         []Decision
+	Cache          CacheControl
 }
 
 type Confirmation struct {
@@ -31,8 +36,9 @@ type Confirmation struct {
 }
 
 type Decision struct {
-	Operation string
-	Approved  bool
+	ToolCallID string
+	Operation  string
+	Approved   bool
 }
 
 type StepOutput struct {
@@ -48,16 +54,19 @@ type PermissionResolver interface {
 }
 
 type RunnerConfig struct {
-	AppName   string
-	Sessions  SessionService
-	BaseURL   string
-	APIKey    string
-	MCP       MCP
-	Aliases   []string
-	Separator string
-	Toolsets  bool
-	Resolver  PermissionResolver
-	MaxSteps  int
+	AppName              string
+	Sessions             SessionService
+	BaseURL              string
+	APIKey               string
+	MCP                  MCP
+	Aliases              []string
+	Separator            string
+	Toolsets             bool
+	Resolver             PermissionResolver
+	MaxSteps             int
+	BeforeAgentCallbacks []agent.BeforeAgentCallback
+	BeforeModelCallbacks []llmagent.BeforeModelCallback
+	AfterAgentCallbacks  []agent.AfterAgentCallback
 }
 
 type Runner struct {
@@ -89,14 +98,17 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 		maxSteps: cfg.MaxSteps,
 		instr:    InstructionFor,
 		config: AgentConfig{
-			AppName:        cfg.AppName,
-			BaseURL:        cfg.BaseURL,
-			APIKey:         cfg.APIKey,
-			SessionService: cfg.Sessions,
-			MCP:            cfg.MCP,
-			Aliases:        cfg.Aliases,
-			Separator:      cfg.Separator,
-			Toolsets:       cfg.Toolsets && cfg.MCP != nil,
+			AppName:              cfg.AppName,
+			BaseURL:              cfg.BaseURL,
+			APIKey:               cfg.APIKey,
+			SessionService:       cfg.Sessions,
+			MCP:                  cfg.MCP,
+			Aliases:              cfg.Aliases,
+			Separator:            cfg.Separator,
+			Toolsets:             cfg.Toolsets && cfg.MCP != nil,
+			BeforeAgentCallbacks: cfg.BeforeAgentCallbacks,
+			BeforeModelCallbacks: cfg.BeforeModelCallbacks,
+			AfterAgentCallbacks:  cfg.AfterAgentCallbacks,
 		},
 	}, nil
 }
@@ -113,6 +125,11 @@ func (r *Runner) Run(ctx context.Context, input StepInput) (StepOutput, error) {
 		return StepOutput{}, err
 	}
 	instruction := r.instr(input.Domain)
+	if input.Task != "" {
+		if taskInstr := InstructionForTask(input.Domain, input.Task); taskInstr != "" {
+			instruction = taskInstr
+		}
+	}
 	if instruction == "" {
 		return StepOutput{}, fmt.Errorf("%w: %s", ErrInstructionMissing, input.Domain)
 	}
@@ -144,6 +161,9 @@ func (r *Runner) Run(ctx context.Context, input StepInput) (StepOutput, error) {
 	ctx = WithIdentity(ctx, input.Person, input.Athlete, input.Domain, input.Domain)
 	ctx = SetPermissions(ctx, permissions)
 	ctx = WithAgent(ctx, input.Domain)
+	if !input.Cache.Empty() {
+		ctx = WithCacheControl(ctx, input.Cache)
+	}
 
 	return r.drive(ctx, domainRunner, input, permissions)
 }

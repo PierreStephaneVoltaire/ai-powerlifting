@@ -18,22 +18,42 @@ const (
 )
 
 type Verifier struct {
-	key *ecdsa.PublicKey
+	key  *ecdsa.PublicKey
+	keys map[string]*ecdsa.PublicKey
 }
 
 func NewVerifier(publicKey *ecdsa.PublicKey) *Verifier {
 	return &Verifier{key: publicKey}
 }
 
+func NewDomainVerifier(keys map[string]*ecdsa.PublicKey) *Verifier {
+	copied := make(map[string]*ecdsa.PublicKey, len(keys))
+	for domain, key := range keys {
+		copied[domain] = key
+	}
+	return &Verifier{keys: copied}
+}
+
+func (v *Verifier) keyFor(domain string) *ecdsa.PublicKey {
+	if v == nil {
+		return nil
+	}
+	if len(v.keys) > 0 {
+		return v.keys[domain]
+	}
+	return v.key
+}
+
 func (v *Verifier) identity(metadata map[string]any, domain string) (adk.Identity, bool) {
-	if v == nil || v.key == nil {
+	key := v.keyFor(domain)
+	if key == nil {
 		return adk.Identity{}, false
 	}
 	raw, ok := metadata[metaAssert].(string)
 	if !ok || strings.TrimSpace(raw) == "" {
 		return adk.Identity{}, false
 	}
-	verified, err := token.VerifyCaller(strings.TrimSpace(raw), v.key)
+	verified, err := token.VerifyCaller(strings.TrimSpace(raw), key)
 	if err != nil || !verified.Matches(domain) {
 		return adk.Identity{}, false
 	}

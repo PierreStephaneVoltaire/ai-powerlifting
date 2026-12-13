@@ -28,17 +28,7 @@ Order: **Phase A (Vault)** → **Phase B (ADK + A2A)**, one domain at a time. Ev
 
 Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `internal/adk/transport.go` installs a `Passthrough` `http.RoundTripper` through `openaimodel.ClientConfig.HTTPClient`, which reads the caller `Identity` from the request context and re-applies `x-litellm-customer-id` / `-session-id` / `-tags` plus the `user` and `metadata` body fields that `internal/llm/client.go` already sends. Proven by `TestNewModelForwardsIdentityThroughOpenAIMode` through the real `openaimodel` stack, not just the `RoundTripper`.
 
-**B1 delivered.** `internal/a2a/server.go` now backs the `server_test.go` contract that Part A left orphaned (it existed with no `server.go`, and its `TestMessageSendRoundTrip` passes once the executor is wired). `adka2a.NewExecutor` + `a2asrv.NewHandler` + `a2asrv.NewJSONRPCHandler` compose, and `/a2a/<domain>` is mounted next to the existing httpapi routes via `a2a.RouterWith`, so no current route is shadowed. Domain instructions are `go:embed` files under `internal/a2a/instructions/` (`imports.md`, `analytics.md`), migrated from the dotprompt bodies with a provenance marker, per §0 item 6.
-
-**D3 confirmed by reading the code, and it is a blocker for per-Person attribution.** `adka2a` derives `userID`/`sessionID` from `a2asrv.CallContext.User` (set by *auth middleware*) and `reqCtx.ContextID` — **not** from message metadata. A caller-supplied `metadata` field is therefore unauthenticated, which is exactly the weakness §5-D3(b) describes. Part B1 reads `person`/`athlete`/`source` from `ExecutorContext.Metadata` and `Message.Metadata` so the plumbing is proven, but that path must be replaced by the D3(a) signed ES256 caller assertion before any mutating tool is exposed over A2A.
-
-**B0.4 — correction: the ADK half needs no Dapr sidecar at all.** An earlier revision of this note said B0.4 required a running sidecar. That was wrong, and only the final cluster end-to-end check (two real pods resuming `WaitForExternalEvent`) needs one.
-
-The core question — whether a pause produced by one ADK runner can be resumed by a *fresh* runner reading the same `session.Service` — is a plain Go unit test. `runner/agent_node.go` documents the mechanism directly ("HITL rides on LongRunningToolIDs … park on `LongRunningToolIDs`"), and `durabletask-go` ships `sqlite.NewSqliteBackend("")`, which `tests/orchestrations_test.go` uses to drive the whole client → workflow-worker → activity-worker stack in-process.
-
-`internal/adk/resume_test.go` now proves it: runner A emits a `FunctionCall` for an `IsLongRunning: true` tool and parks with a non-empty `LongRunningToolIDs`; runner B — a separate `runner.New(...)` over the same `session.InMemoryService()` — resumes and returns the post-approval answer. No Dapr, no sidecar, no network.
-
-**Still to come:** the HITL bridge and the `pgx` `session.Service`; Part B1 uses `session.InMemoryService()` so the A2A path could land and be verified on its own.
+**B1–B5 delivered.** `internal/a2a/server.go` and `internal/a2a/dapr.go` route `/a2a/<domain>` through Dapr `DomainAgentWorkflow` backed by the `pgx` `session.Service` (`adk_sessions` / `adk_events`), per-domain ES256 caller assertions (`domain-caller-key-*` Secrets verified against `assistant-caller-public-keys` ConfigMap), LiteLLM `agents:` with `agent_card_params` and `agent_access_groups`, embedded Jinja2-rendered instructions for assistant workflows, and `IsLongRunning` / `FunctionResponse` HITL resume. The LiteLLM prompt registry (`prompts/`, `litellm-prompts`, `prompt_id` calls) is retired.
 
 ---
 

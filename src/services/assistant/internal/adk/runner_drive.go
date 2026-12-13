@@ -12,7 +12,7 @@ import (
 
 func (r *Runner) drive(ctx context.Context, domainRunner *runner.Runner, input StepInput, permissions []string) (StepOutput, error) {
 	sessionID := sessionIDFor(input)
-	message := &genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{Text: input.Request}}}
+	message := buildStepMessage(input)
 
 	var reply string
 	for step := 0; step < r.maxSteps; step++ {
@@ -32,6 +32,26 @@ func (r *Runner) drive(ctx context.Context, domainRunner *runner.Runner, input S
 		return StepOutput{Reply: reply, Confirmations: confirmations}, nil
 	}
 	return StepOutput{}, fmt.Errorf("adk: domain agent exceeded %d steps", r.maxSteps)
+}
+
+func buildStepMessage(input StepInput) *genai.Content {
+	var parts []*genai.Part
+	for _, decision := range input.Resume {
+		if decision.ToolCallID == "" {
+			continue
+		}
+		parts = append(parts, &genai.Part{
+			FunctionResponse: &genai.FunctionResponse{
+				ID:       decision.ToolCallID,
+				Name:     decision.Operation,
+				Response: map[string]any{"approved": decision.Approved},
+			},
+		})
+	}
+	if len(parts) > 0 {
+		return &genai.Content{Role: genai.RoleUser, Parts: parts}
+	}
+	return &genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{Text: input.Request}}}
 }
 
 func (r *Runner) step(ctx context.Context, domainRunner *runner.Runner, userID, sessionID string, message *genai.Content) (bool, string, []Confirmation, error) {

@@ -76,7 +76,8 @@ func joinTags(tags []string) string {
 
 func injectBodyIdentity(request *http.Request) error {
 	identity := IdentityFrom(request.Context())
-	if identity.Empty() || request.Body == nil || !strings.Contains(request.Header.Get("Content-Type"), "application/json") {
+	cache := CacheControlFrom(request.Context())
+	if (identity.Empty() && cache.Empty()) || request.Body == nil || !strings.Contains(request.Header.Get("Content-Type"), "application/json") {
 		return nil
 	}
 	raw, err := io.ReadAll(request.Body)
@@ -88,15 +89,30 @@ func injectBodyIdentity(request *http.Request) error {
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return err
 	}
-	if identity.Athlete != "" {
-		payload["user"] = identity.Athlete
+	if !identity.Empty() {
+		if identity.Athlete != "" {
+			payload["user"] = identity.Athlete
+		}
+		payload["metadata"] = map[string]any{
+			"tags":    []string{"assistant"},
+			"user_id": identity.Athlete,
+			"role":    identity.Role,
+			"source":  identity.Source,
+			"person":  identity.Person,
+		}
 	}
-	payload["metadata"] = map[string]any{
-		"tags":    []string{"assistant"},
-		"user_id": identity.Athlete,
-		"role":    identity.Role,
-		"source":  identity.Source,
-		"person":  identity.Person,
+	if !cache.Empty() {
+		cacheMap := map[string]any{}
+		if cache.NoCache {
+			cacheMap["no-cache"] = true
+		}
+		if cache.NoStore {
+			cacheMap["no-store"] = true
+		}
+		if cache.Namespace != "" {
+			cacheMap["namespace"] = cache.Namespace
+		}
+		payload["cache"] = cacheMap
 	}
 	encoded, err := json.Marshal(payload)
 	if err != nil {

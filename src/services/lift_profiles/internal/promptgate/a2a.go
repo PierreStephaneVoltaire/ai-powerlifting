@@ -29,11 +29,15 @@ func NewAgentGateway(client *a2acall.Client, signer a2acall.AssertionSigner) *Ag
 }
 
 func (g *AgentGateway) Send(ctx context.Context, athlete, promptID string, variables map[string]any) (map[string]any, error) {
-	payload, _ := json.Marshal(map[string]any{"prompt_id": promptID, "variables": variables})
+	assertion, err := g.signer.Assertion(ctx, domain, athlete, athlete)
+	if err != nil {
+		return nil, err
+	}
+	payload, _ := json.Marshal(map[string]any{"task": promptID, "variables": variables})
 	result, err := g.client.Send(ctx, a2acall.Request{
-		Caller:   a2acall.Caller{Domain: domain, Person: athlete, Athlete: athlete},
+		Caller:   a2acall.Caller{Domain: domain, Person: athlete, Athlete: athlete, Assertion: assertion},
 		Text:     string(payload),
-		Metadata: map[string]any{"prompt_id": promptID, "athlete": athlete},
+		Metadata: map[string]any{"task": promptID, "athlete": athlete},
 	})
 	if err != nil {
 		return nil, err

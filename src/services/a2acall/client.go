@@ -95,12 +95,14 @@ type rpcResponse struct {
 }
 
 func (c *Client) Send(ctx context.Context, request Request) (Result, error) {
-	taskID, err := c.send(ctx, request, false)
+	initial, taskID, err := c.send(ctx, request, false)
 	if err != nil {
 		return Result{}, err
 	}
-	if taskID == "" {
-		return Result{State: "completed"}, nil
+	if taskID == "" || initial.State == "completed" || initial.State == "failed" || initial.State == "canceled" || initial.State == "rejected" || initial.State == "input-required" {
+		if initial.Text != "" || taskID == "" {
+			return initial, nil
+		}
 	}
 	deadline := c.config.Now().Add(c.config.Budget)
 	for {
@@ -128,12 +130,14 @@ func (c *Client) Send(ctx context.Context, request Request) (Result, error) {
 }
 
 func (c *Client) SendBlocking(ctx context.Context, request Request) (Result, error) {
-	taskID, err := c.send(ctx, request, true)
+	initial, taskID, err := c.send(ctx, request, true)
 	if err != nil {
 		return Result{}, err
 	}
-	if taskID == "" {
-		return Result{State: "completed"}, nil
+	if taskID == "" || initial.State == "completed" || initial.State == "failed" || initial.State == "input-required" {
+		if initial.Text != "" || taskID == "" {
+			return initial, nil
+		}
 	}
 	deadline := c.config.Now().Add(c.config.Budget)
 	for {
@@ -141,7 +145,7 @@ func (c *Client) SendBlocking(ctx context.Context, request Request) (Result, err
 		if err != nil {
 			return Result{}, err
 		}
-		if task.State == "" || task.State == "completed" || task.State == "failed" {
+		if task.State == "" || task.State == "completed" || task.State == "failed" || task.State == "input-required" {
 			return task, nil
 		}
 		if c.config.Now().After(deadline) {
@@ -157,7 +161,7 @@ func (c *Client) SendBlocking(ctx context.Context, request Request) (Result, err
 	}
 }
 
-func (c *Client) send(ctx context.Context, request Request, blocking bool) (string, error) {
+func (c *Client) send(ctx context.Context, request Request, blocking bool) (Result, string, error) {
 	params := map[string]any{
 		"message": map[string]any{
 			"role":  "user",
@@ -184,20 +188,20 @@ func (c *Client) send(ctx context.Context, request Request, blocking bool) (stri
 
 	payload, err := json.Marshal(rpcRequest{JSONRPC: "2.0", ID: 1, Method: "SendMessage", Params: params})
 	if err != nil {
-		return "", err
+		return Result{}, "", err
 	}
 	body, err := c.post(ctx, c.endpoint(request.Caller.Domain), payload)
 	if err != nil {
-		return "", err
+		return Result{}, "", err
 	}
 	var envelope rpcResponse
 	if err := json.Unmarshal(body, &envelope); err != nil {
-		return "", ErrBadResponse
+		return Result{}, "", ErrBadResponse
 	}
 	if envelope.Error != nil {
-		return "", fmt.Errorf("%w: %s", ErrUnavailable, envelope.Error.Message)
+		return Result{}, "", fmt.Errorf("%w: %s", ErrUnavailable, envelope.Error.Message)
 	}
-	return taskFromResult(envelope.Result)
+	return resultFromSend(envelope.Result)
 }
 
 func (c *Client) getTask(ctx context.Context, caller Caller, taskID string) (Result, error) {
@@ -223,7 +227,7 @@ func (c *Client) getTask(ctx context.Context, caller Caller, taskID string) (Res
 }
 
 func (c *Client) endpoint(domain string) string {
-	return c.config.BaseURL + "/a2a/" + strings.TrimPrefix(domain, "pl-")
+	return c.config.BaseURL + "/a2a/pl-" + strings.TrimPrefix(domain, "pl-")
 }
 
 func (c *Client) post(ctx context.Context, url string, payload []byte) ([]byte, error) {
@@ -254,36 +258,59 @@ func (c *Client) post(ctx context.Context, url string, payload []byte) ([]byte, 
 	return body, nil
 }
 
-func taskFromResult(raw json.RawMessage) (string, error) {
-	var direct struct {
-		Task   *taskShape `json:"task"`
-		Status *struct {
-			State string `json:"state"`
-		} `json:"status"`
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(raw, &direct); err != nil {
-		return "", ErrBadResponse
-	}
-	if direct.Task != nil {
-		return direct.Task.ID, nil
-	}
-	if direct.Status != nil && direct.Status.State != "" {
-		return direct.ID, nil
-	}
-	return "", nil
+type partShape struct {
+	Text string `json:"text"`
+}
+
+type messageShape struct {
+	Role  string      `json:"role"`
+	Parts []partShape `json:"parts"`
 }
 
 type taskShape struct {
 	ID     string `json:"id"`
 	Status struct {
-		State string `json:"state"`
+		State   string        `json:"state"`
+		Message *messageShape `json:"message"`
 	} `json:"status"`
 	Artifacts []struct {
-		Parts []struct {
-			Text string `json:"text"`
-		} `json:"parts"`
+		Parts []partShape `json:"parts"`
 	} `json:"artifacts"`
+	History []messageShape `json:"history"`
+}
+
+func resultFromSend(raw json.RawMessage) (Result, string, error) {
+	var envelope struct {
+		Task    *taskShape    `json:"task"`
+		Message *messageShape `json:"message"`
+		Parts   []partShape   `json:"parts"`
+		ID      string        `json:"id"`
+		Status  *struct {
+			State   string        `json:"state"`
+			Message *messageShape `json:"message"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return Result{}, "", ErrBadResponse
+	}
+	if envelope.Task != nil {
+		res := extractTaskResult(envelope.Task, envelope.Task.ID)
+		return res, envelope.Task.ID, nil
+	}
+	if envelope.Status != nil && envelope.Status.State != "" {
+		res, err := resultFromTask(raw, envelope.ID)
+		if err != nil {
+			return Result{}, "", err
+		}
+		return res, envelope.ID, nil
+	}
+	if envelope.Message != nil {
+		return Result{State: "completed", Text: joinParts(envelope.Message.Parts)}, "", nil
+	}
+	if len(envelope.Parts) > 0 {
+		return Result{State: "completed", Text: joinParts(envelope.Parts)}, "", nil
+	}
+	return Result{State: "completed"}, "", nil
 }
 
 func resultFromTask(raw json.RawMessage, fallback string) (Result, error) {
@@ -291,6 +318,10 @@ func resultFromTask(raw json.RawMessage, fallback string) (Result, error) {
 	if err := json.Unmarshal(raw, task); err != nil {
 		return Result{}, ErrBadResponse
 	}
+	return extractTaskResult(task, fallback), nil
+}
+
+func extractTaskResult(task *taskShape, fallback string) Result {
 	result := Result{State: task.Status.State, TaskID: fallback}
 	if task.ID != "" {
 		result.TaskID = task.ID
@@ -301,5 +332,27 @@ func resultFromTask(raw json.RawMessage, fallback string) (Result, error) {
 			result.Artifacts = append(result.Artifacts, part.Text)
 		}
 	}
-	return result, nil
+	if result.Text == "" && task.Status.Message != nil {
+		result.Text = joinParts(task.Status.Message.Parts)
+	}
+	if result.Text == "" {
+		for i := len(task.History) - 1; i >= 0; i-- {
+			msg := task.History[i]
+			if msg.Role == "agent" || msg.Role == "model" || msg.Role == "assistant" {
+				if text := joinParts(msg.Parts); text != "" {
+					result.Text = text
+					break
+				}
+			}
+		}
+	}
+	return result
+}
+
+func joinParts(parts []partShape) string {
+	var text string
+	for _, part := range parts {
+		text += part.Text
+	}
+	return text
 }

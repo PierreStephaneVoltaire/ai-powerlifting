@@ -117,8 +117,8 @@ func TestAgentGatewayTargetsTheAnalyticsAgent(t *testing.T) {
 	defer server.Close()
 
 	_, _ = gatewayFor(server).Prompt(context.Background(), "p", "{}", nil)
-	if path != "/a2a/analytics" {
-		t.Fatalf("path = %q, want /a2a/analytics", path)
+	if path != "/a2a/pl-analytics" {
+		t.Fatalf("path = %q, want /a2a/pl-analytics", path)
 	}
 }
 
@@ -132,7 +132,7 @@ func TestAgentGatewayNamesThePromptInMetadata(t *testing.T) {
 			} `json:"params"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&envelope)
-		if metadata, ok := envelope.Params.Metadata["prompt_id"].(string); ok {
+		if metadata, ok := envelope.Params.Metadata["task"].(string); ok {
 			seen = metadata
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -145,7 +145,7 @@ func TestAgentGatewayNamesThePromptInMetadata(t *testing.T) {
 
 	_, _ = gatewayFor(server).Prompt(context.Background(), "analytics-weekly", "{}", nil)
 	if seen != "analytics-weekly" {
-		t.Fatalf("prompt_id = %q", seen)
+		t.Fatalf("task = %q", seen)
 	}
 }
 
