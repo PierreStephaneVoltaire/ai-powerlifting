@@ -46,7 +46,10 @@ describe`, `kubectl get events`, and AWS resources first. Live cluster is the
    Otherwise give the operator the command. Read-only kubectl and `terraform
 fmt/validate/plan` are fine.
 3. **Never delete AWS resources.** Give the operator the command.
-4. **No git operations on `master` and never merge PRs.** Committing, pushing, and opening PRs from non-`master` branches is allowed; never commit to or push `master` directly, and never merge pull requests (hand merges to the operator).
+4. **No git operations on `master`, never merge PRs, and follow branch naming rules.**
+   - Never commit to or push `master` directly, and never merge pull requests (hand merges to the operator).
+   - **`feature/*` branches** trigger a live deployment when a PR is open. Use `feature/*` **only** for large features touching significant infrastructure, and **never have two open `feature/*` PRs at the same time** (they overwrite each other).
+   - **Non-`feature/*` branches** (e.g. `fix/*`, `chore/*`, `k8s/*`, `ui/*`) only build and test — use these for Kubernetes changes, small service changes, frontend changes, and mobile changes (mobile and frontend changes should not trigger live deploys).
 5. **Code first; don't over-plan.** Start implementing. Plan part 1 → implement →
    plan part 2 → implement. No hours of planning before code.
 6. **No comments in code.** Self-documenting code; default zero comments.
