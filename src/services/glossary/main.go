@@ -66,7 +66,7 @@ func run() error {
 	valkey := cache.Valkey{Client: redis.NewClient(options)}
 	httpClient := &http.Client{}
 	glossary := store.Dynamo{API: api, Table: cfg.GlossaryTable}
-	gateway := promptgate.NewAgentGateway(a2aClient())
+	gateway := promptgate.NewAgentGateway(a2aClient(), nil)
 	estimator := &generic.Estimator{Store: glossary, Infer: gateway.For("", generic.Operation), Interval: cfg.GenericInterval, Now: time.Now}
 	svc, err := service.New(&service.Service{
 		Registry: registry,

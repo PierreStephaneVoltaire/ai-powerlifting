@@ -17,11 +17,15 @@ const domain = "templates"
 var ErrNoToolCall = errors.New("promptgate: the agent returned no structured output")
 
 type AgentGateway struct {
-	client *a2acall.Client
+	client  *a2acall.Client
+	signer  a2acall.AssertionSigner
 }
 
-func NewAgentGateway(client *a2acall.Client) *AgentGateway {
-	return &AgentGateway{client: client}
+func NewAgentGateway(client *a2acall.Client, signer a2acall.AssertionSigner) *AgentGateway {
+	if signer == nil {
+		signer = a2acall.NoSigner{}
+	}
+	return &AgentGateway{client: client, signer: signer}
 }
 
 func (g *AgentGateway) Send(ctx context.Context, athlete, promptID string, variables map[string]any) (map[string]any, error) {

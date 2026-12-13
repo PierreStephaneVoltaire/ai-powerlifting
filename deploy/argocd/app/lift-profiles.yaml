@@ -47,8 +47,6 @@ spec:
           value: http://pl-{domain}.powerlifting.svc.cluster.local:8000
         - name: PL_MODEL
           value: pl-standard
-        - name: PL_LIFT_PROFILES_VIA_AGENT
-          value: "0"
         - name: LITELLM_BASE_URL
           value: http://litellm.powerlifting.svc.cluster.local:4000
         - name: LITELLM_API_KEY

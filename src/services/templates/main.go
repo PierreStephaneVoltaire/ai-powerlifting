@@ -69,7 +69,7 @@ func main() {
 		os.Exit(1)
 	}
 	backend := store.Repository{Client: dynamodb.NewFromConfig(cfg), Table: env("IF_TEMPLATES_TABLE_NAME", "if-health-templates"), HealthTable: env("IF_HEALTH_TABLE_NAME", "if-health"), GlossaryTable: glossaryTable, SessionsTable: env("IF_SESSIONS_TABLE_NAME", "if-sessions")}
-	gateway := promptgate.NewAgentGateway(a2aClient())
+	gateway := promptgate.NewAgentGateway(a2aClient(), nil)
 	svc := &service.Service{Domain: domain.Client{URLTemplate: env("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}:8000")}, Sources: backend, Registry: registry, Access: auth.NewAccess(strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/")), Library: library.Library{Backend: backend, Partition: env("IF_TEMPLATES_LIBRARY_PK", "template_library")}, Evaluations: store.EvaluationObjects{Client: s3.NewFromConfig(cfg), Bucket: evaluationBucket}, Claims: backend, Prompter: gateway}
 	server := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: plotel.WrapHandler(serve.Handler(svc, log), "pl-templates", log), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

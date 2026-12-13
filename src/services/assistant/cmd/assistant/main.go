@@ -152,14 +152,15 @@ func run(cfg config.Config, log *slog.Logger) error {
 			return err
 		}
 		root = a2a.RouterWith(root, &a2a.Server{
-			Agents:   agents,
-			Log:      log,
-			BaseURL:  cfg.LiteLLMBaseURL,
-			APIKey:   cfg.LiteLLMAPIKey,
-			AppName:  "pl-assistant",
-			Sessions: adksession.NewService(adksession.Pool{Pool: db.Pool}),
-			Verifier: a2a.NewVerifier(signer.PublicKey()),
-			Domain:   engine,
+			Agents:      agents,
+			Log:         log,
+			BaseURL:     cfg.LiteLLMBaseURL,
+			APIKey:      cfg.LiteLLMAPIKey,
+			AppName:     "pl-assistant",
+			Sessions:    adksession.NewService(adksession.Pool{Pool: db.Pool}),
+			Verifier:    a2a.NewVerifier(signer.PublicKey()),
+			Domain:      engine,
+			DomainModel: cfg.ADKDomainModel,
 		})
 		log.Info("a2a domain agents mounted", "domains", strings.Join(cfg.ADKDomains, ","))
 	}

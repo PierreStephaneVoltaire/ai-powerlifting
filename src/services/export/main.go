@@ -1,7 +1,6 @@
 package main
 
 import (
-	plotel "powerlifting/otel"
 	"context"
 	"errors"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -11,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	plotel "powerlifting/otel"
 	"strings"
 	"syscall"
 	"time"

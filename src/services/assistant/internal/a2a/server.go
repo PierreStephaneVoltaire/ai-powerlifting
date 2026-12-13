@@ -19,17 +19,18 @@ import (
 type Agent = adk.AgentSpec
 
 type Server struct {
-	Agents    map[string]Agent
-	Log       *slog.Logger
-	BaseURL   string
-	APIKey    string
-	AppName   string
-	Sessions  session.Service
-	Verifier  *Verifier
-	Domain    DomainScheduler
-	MCP       adk.MCP
-	Aliases   []string
-	Separator string
+	Agents      map[string]Agent
+	Log         *slog.Logger
+	BaseURL     string
+	APIKey      string
+	AppName     string
+	Sessions    session.Service
+	Verifier    *Verifier
+	Domain      DomainScheduler
+	MCP         adk.MCP
+	Aliases     []string
+	Separator   string
+	DomainModel string
 
 	once sync.Once
 	mux  http.Handler
@@ -125,6 +126,13 @@ func (s *Server) routeFor(name string) http.Handler {
 		},
 	})
 	return a2asrv.NewJSONRPCHandler(a2asrv.NewHandler(executor, s.handlerOptions()...))
+}
+
+func (s *Server) DomainModelName() string {
+	if s.DomainModel != "" {
+		return s.DomainModel
+	}
+	return adk.DefaultModel
 }
 
 func (s *Server) handlerOptions() []a2asrv.RequestHandlerOption {

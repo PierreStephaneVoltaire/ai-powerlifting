@@ -31,13 +31,16 @@ func newDaprExecutor(s *Server, domain string, runnerConfig runner.Config) a2asr
 				yield(nil, errors.New("a2a request carries no task or context id"))
 				return
 			}
+			identity := adk.IdentityFrom(ctx)
 			input := workflow.DomainInput{
 				Domain:         domain,
 				WorkflowID:     instance,
 				TurnID:         instance,
 				ConversationID: execCtx.ContextID,
+				Person:         identity.Person,
+				Athlete:        identity.Athlete,
 				Request:        requestText(execCtx),
-				Model:          runnerConfig.Agent.Name(),
+				Model:          s.DomainModelName(),
 			}
 			if err := s.Domain.ScheduleDomain(ctx, instance, input); err != nil {
 				yield(nil, fmt.Errorf("schedule domain workflow: %w", err))

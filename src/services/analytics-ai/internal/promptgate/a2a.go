@@ -17,24 +17,28 @@ var ErrNoToolCall = errors.New("promptgate: the agent returned no structured out
 type AgentGateway struct {
 	client    *a2acall.Client
 	domain    string
-	assertion AssertionSigner
+	assertion a2acall.AssertionSigner
 }
 
-type AssertionSigner interface {
-	Sign(ctx context.Context, domain, person, athlete string) (string, error)
-}
-
-func NewAgentGateway(client *a2acall.Client, assertion AssertionSigner) *AgentGateway {
+func NewAgentGateway(client *a2acall.Client, assertion a2acall.AssertionSigner) *AgentGateway {
+	if assertion == nil {
+		assertion = a2acall.NoSigner{}
+	}
 	return &AgentGateway{client: client, domain: analyticsDomain, assertion: assertion}
 }
 
 func (g AgentGateway) Prompt(ctx context.Context, promptID, payload string, tool map[string]any) (map[string]any, error) {
 	scope, _ := ctx.Value(scopeKey{}).(Scope)
+	assertion, err := g.assertion.Assertion(ctx, g.domain, scope.Athlete, scope.Athlete)
+	if err != nil {
+		return nil, err
+	}
 	request := a2acall.Request{
 		Caller: a2acall.Caller{
-			Domain:  g.domain,
-			Person:  scope.Athlete,
-			Athlete: scope.Athlete,
+			Domain:    g.domain,
+			Person:    scope.Athlete,
+			Athlete:   scope.Athlete,
+			Assertion: assertion,
 		},
 		Text: promptRequest(promptID, payload, tool),
 		Metadata: map[string]any{

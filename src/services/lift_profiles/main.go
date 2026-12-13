@@ -61,7 +61,7 @@ func run() error {
 	svc := &service.Service{
 		Registry: registry,
 		Access:   auth.ProfileClient{URL: strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/"), HTTP: httpClient},
-		Prompter: promptgate.NewAgentGateway(a2aClient()),
+		Prompter: promptgate.NewAgentGateway(a2aClient(), nil),
 		Handlers: map[string]func(context.Context, map[string]any, execution.Inferer) (any, error){
 			"program_update_lift_profiles":   programs.Update,
 			"lift_profile_suggest":           service.Suggest(defs),

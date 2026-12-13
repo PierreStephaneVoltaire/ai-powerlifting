@@ -38,7 +38,7 @@ func serverFor(t *testing.T, state, text string) *httptest.Server {
 }
 
 func gatewayFor(server *httptest.Server) *AgentGateway {
-	return NewAgentGateway(a2acall.New(a2acall.Config{BaseURL: server.URL, APIKey: "sk", PollEvery: time.Millisecond, Budget: time.Second}))
+	return NewAgentGateway(a2acall.New(a2acall.Config{BaseURL: server.URL, APIKey: "sk", PollEvery: time.Millisecond, Budget: time.Second}), nil)
 }
 
 func TestSendReturnsTheStructuredOutput(t *testing.T) {

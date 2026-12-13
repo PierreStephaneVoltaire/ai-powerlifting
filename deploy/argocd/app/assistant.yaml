@@ -118,7 +118,7 @@ spec:
               name: assistant-job-token
               optional: false
         - name: PL_ADK_DOMAINS
-          value: imports,analytics,templates,glossary,lift_profiles""
+          value: imports,analytics,templates,glossary,lift_profiles
         - name: PL_ADK_DOMAIN_MODEL
           value: pl-coordinator
         - name: PL_MODEL_COORDINATOR
