@@ -74,7 +74,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if cfg.MCPURL == "" {
 		cfg.MCPURL = cfg.LiteLLMBaseURL + "/mcp/"
 	}
-	db, err := store.Open(ctx, store.ConnConfig{Host: cfg.PGHost, Port: cfg.PGPort, Database: cfg.PGDatabase, User: cfg.PGUser, Password: cfg.PGPassword, SSLMode: cfg.PGSSLMode}, cfg.EmbedDim)
+	db, err := store.Open(ctx, store.ConnConfig{Host: cfg.PGHost, Port: cfg.PGPort, Database: cfg.PGDatabase, User: cfg.PGUser, Password: cfg.PGPassword, SSLMode: cfg.PGSSLMode, CredentialsDir: cfg.PGCredentialsDir}, cfg.EmbedDim)
 	if err != nil {
 		return err
 	}

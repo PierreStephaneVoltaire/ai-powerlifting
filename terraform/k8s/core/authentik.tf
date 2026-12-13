@@ -101,6 +101,22 @@ resource "helm_release" "authentik_powerlifting" {
     name  = "worker.replicas"
     value = "1"
   }
+  set {
+    name  = "global.envFrom[0].secretRef.name"
+    value = "authentik-db-dynamic"
+  }
+  set {
+    name  = "global.envFrom[0].secretRef.optional"
+    value = "true"
+  }
+  set {
+    name  = "server.serviceAccountName"
+    value = "authentik"
+  }
+  set {
+    name  = "worker.serviceAccountName"
+    value = "authentik"
+  }
 
   depends_on = [kubectl_manifest.authentik_postgres]
 }

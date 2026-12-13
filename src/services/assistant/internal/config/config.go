@@ -26,6 +26,7 @@ type Config struct {
 	PGUser               string
 	PGPassword           string
 	PGSSLMode            string
+	PGCredentialsDir     string
 	AWSRegion             string
 	ReferenceVectorBucket string
 	EmbedDim              int
@@ -101,6 +102,7 @@ func Load() Config {
 		PGUser:               env("PGUSER", "assistant"),
 		PGPassword:           env("PGPASSWORD", ""),
 		PGSSLMode:            env("PGSSLMODE", "require"),
+		PGCredentialsDir:     env("PL_DB_CREDENTIALS_DIR", ""),
 		AWSRegion:             env("AWS_REGION", env("AWS_DEFAULT_REGION", "")),
 		ReferenceVectorBucket: env("PL_REFERENCE_VECTOR_BUCKET", ""),
 		EmbedDim:              number("EMBED_DIM", 1536),

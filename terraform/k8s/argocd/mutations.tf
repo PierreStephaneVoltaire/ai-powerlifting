@@ -3,7 +3,7 @@ data "aws_ssm_parameter" "csp_media_base_url" {
 }
 
 locals {
-  hosts = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, argocd = var.argocd_domain }
+  hosts = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
   private_values = {
     app_domain               = var.app_domain
     auth_domain              = var.auth_domain

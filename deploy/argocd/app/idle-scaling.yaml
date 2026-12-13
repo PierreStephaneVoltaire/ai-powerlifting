@@ -29,22 +29,18 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: '-2'
 spec:
-  secretTargetRef:
-  - parameter: host
-    name: assistant-postgres-connection
-    key: host
-  - parameter: port
-    name: assistant-postgres-connection
-    key: port
-  - parameter: dbName
-    name: assistant-postgres-connection
-    key: dbname
-  - parameter: userName
-    name: assistant-postgres-connection
-    key: user
-  - parameter: password
-    name: assistant-postgres-connection
-    key: password
+  hashiCorpVault:
+    address: http://openbao.openbao.svc.cluster.local:8200
+    authentication: kubernetes
+    mount: kubernetes
+    role: keda
+    secrets:
+    - parameter: userName
+      key: username
+      name: database/creds/assistant-keda-ro
+    - parameter: password
+      key: password
+      name: database/creds/assistant-keda-ro
 ---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
@@ -74,6 +70,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -107,6 +106,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -140,6 +142,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -173,6 +178,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -206,6 +214,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -239,6 +250,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -272,6 +286,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -305,6 +322,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -338,6 +358,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -371,6 +394,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -404,6 +430,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -437,6 +466,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -470,6 +502,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -503,6 +538,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -536,6 +574,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -569,6 +610,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -602,6 +646,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -635,6 +682,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -668,6 +718,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -701,6 +754,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'
@@ -734,6 +790,9 @@ spec:
     authenticationRef:
       name: nolift-assistant-work
     metadata:
+      host: assistant-postgres-rw.powerlifting.svc.cluster.local
+      port: '5432'
+      dbName: assistant
       query: SELECT (SELECT COUNT(*) FROM turns WHERE status IN ('queued','running'))
         + (SELECT COUNT(*) FROM domain_jobs WHERE status IN ('queued','running'))
       targetQueryValue: '1'

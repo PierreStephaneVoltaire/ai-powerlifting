@@ -13,6 +13,18 @@ spec:
   storage:
     storageClass: postgres-local-path
     size: 2Gi
+  managed:
+    roles:
+    - name: vault_admin
+      ensure: present
+      login: true
+      createrole: true
+      superuser: true
+      inherit: true
+      inRoles:
+      - assistant
+      passwordSecret:
+        name: assistant-postgres-vault-admin
   bootstrap:
     initdb:
       database: assistant
@@ -36,6 +48,18 @@ spec:
   storage:
     storageClass: postgres-local-path
     size: 1Gi
+  managed:
+    roles:
+    - name: vault_admin
+      ensure: present
+      login: true
+      createrole: true
+      superuser: true
+      inherit: true
+      inRoles:
+      - litellm
+      passwordSecret:
+        name: litellm-postgres-vault-admin
   bootstrap:
     initdb:
       database: litellm

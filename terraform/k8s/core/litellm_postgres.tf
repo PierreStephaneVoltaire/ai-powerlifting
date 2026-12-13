@@ -8,12 +8,6 @@ resource "random_password" "litellm_postgres" {
   special = false
 }
 
-resource "aws_ssm_parameter" "litellm_db_password" {
-  name  = "/powerlifting/litellm/db_password"
-  type  = "SecureString"
-  value = random_password.litellm_postgres.result
-}
-
 resource "kubernetes_secret_v1" "litellm_postgres" {
   metadata {
     name      = local.litellm_db_secret
@@ -24,4 +18,11 @@ resource "kubernetes_secret_v1" "litellm_postgres" {
     password = random_password.litellm_postgres.result
   }
   type = "kubernetes.io/basic-auth"
+}
+
+removed {
+  from = aws_ssm_parameter.litellm_db_password
+  lifecycle {
+    destroy = false
+  }
 }

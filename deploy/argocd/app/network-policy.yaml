@@ -1894,6 +1894,13 @@ spec:
     ports:
     - protocol: TCP
       port: 5432
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: openbao
+    ports:
+    - protocol: TCP
+      port: 5432
   egress:
   - to:
     - podSelector:
@@ -1963,6 +1970,13 @@ spec:
     ports:
     - protocol: TCP
       port: 9187
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: openbao
+    ports:
+    - protocol: TCP
+      port: 5432
   - from:
     - ipBlock:
         cidr: 169.254.7.127/32

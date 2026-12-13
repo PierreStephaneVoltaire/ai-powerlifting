@@ -75,6 +75,8 @@ module "tunnel" {
   llm_origin_url       = var.tunnel_origin_url
   argocd_hostname      = var.argocd_domain
   argocd_origin_url    = var.tunnel_origin_url
+  secrets_hostname     = var.secrets_domain
+  secrets_origin_url   = var.tunnel_origin_url
   token_parameter_name = "/powerlifting/k8s/tunnel-token"
 }
 

@@ -1,0 +1,52 @@
+global:
+  tlsDisable: true
+
+injector:
+  enabled: false
+
+csi:
+  enabled: false
+
+ui:
+  enabled: true
+
+server:
+  ha:
+    enabled: true
+    replicas: 1
+    raft:
+      enabled: true
+      setNodeId: true
+
+  dataStorage:
+    enabled: true
+    size: 10Gi
+    storageClass: local-path-wait
+
+  extraVolumes:
+    - type: secret
+      name: openbao-unseal-key
+      path: /openbao/userconfig/unseal-key
+    - type: secret
+      name: openbao-sso
+      path: /openbao/userconfig/openbao-sso
+    - type: secret
+      name: assistant-postgres-vault-admin
+      path: /openbao/userconfig/vault-admin
+    - type: secret
+      name: litellm-postgres-vault-admin
+      path: /openbao/userconfig/vault-admin
+    - type: secret
+      name: authentik-postgres-vault-admin
+      path: /openbao/userconfig/vault-admin
+
+  serviceAccount:
+    create: true
+    name: openbao
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi

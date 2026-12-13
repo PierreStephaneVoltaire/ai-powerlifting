@@ -49,3 +49,11 @@ variable "argocd_hostname" {
 variable "argocd_origin_url" {
   type = string
 }
+
+variable "secrets_hostname" {
+  type = string
+}
+
+variable "secrets_origin_url" {
+  type = string
+}

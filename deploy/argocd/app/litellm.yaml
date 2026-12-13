@@ -68,6 +68,9 @@ spec:
         - secretRef:
             name: litellm-keys
             optional: false
+        - secretRef:
+            name: litellm-db-dynamic
+            optional: false
         image: nolift:private:litellm_image
         imagePullPolicy: IfNotPresent
         livenessProbe:
@@ -175,3 +178,27 @@ spec:
   selector:
     app: litellm
   type: ClusterIP
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
+metadata:
+  name: litellm-db
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  mount: database
+  path: creds/litellm-app
+  vaultAuthRef: litellm
+  renewalPercent: 67
+  rolloutRestartTargets:
+  - kind: Deployment
+    name: litellm
+  destination:
+    name: litellm-db-dynamic
+    create: true
+    transformation:
+      excludeRaw: true
+      templates:
+        DATABASE_URL:
+          text: postgresql://{{ get .Secrets "username" }}:{{ get .Secrets "password" }}@litellm-postgres-rw.powerlifting.svc.cluster.local:5432/litellm
