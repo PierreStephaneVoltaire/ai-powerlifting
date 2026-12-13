@@ -147,13 +147,12 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
 
   build-backend:
-    needs: [changes, terraform-apply]
+    needs: [changes]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: ubuntu-latest
     if: >-
-      ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.backend == 'true'
-        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true')
-        && (needs.changes.outputs.live_release != 'true' || needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
+      ${{ needs.changes.outputs.backend == 'true'
+        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -184,14 +183,12 @@ jobs:
 
   build-services:
     name: Build ${{ matrix.service.image || 'services' }}
-    needs: [changes, terraform-apply]
+    needs: [changes]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: ubuntu-latest
     if: >-
-      ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.services == 'true'
-        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true')
-        && needs.terraform-apply.result != 'failure' && needs.terraform-apply.result != 'cancelled'
-        && (needs.changes.outputs.live_release != 'true' || needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
+      ${{ needs.changes.outputs.services == 'true'
+        && !(github.event_name == 'workflow_dispatch' && inputs.frontend_only == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -225,13 +222,12 @@ jobs:
             ${{ matrix.service.image }}.pkr.hcl
 
   build-frontend:
-    needs: [changes, terraform-apply]
+    needs: [changes]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: ubuntu-latest
     if: >-
-      ${{ always() && needs.changes.result == 'success' && needs.changes.outputs.frontend == 'true'
-        && !(github.event_name == 'workflow_dispatch' && inputs.backend_only == 'true')
-        && (needs.changes.outputs.live_release != 'true' || needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
+      ${{ needs.changes.outputs.frontend == 'true'
+        && !(github.event_name == 'workflow_dispatch' && inputs.backend_only == 'true') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
