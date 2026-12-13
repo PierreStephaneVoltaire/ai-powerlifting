@@ -522,6 +522,11 @@ jobs:
           umask 077
           aws ssm get-parameter --name /powerlifting/terraform/k8s-tfvars --with-decryption --query Parameter.Value --output text > "$RUNNER_TEMP/k8s.tfvars"
           test -s "$RUNNER_TEMP/k8s.tfvars" || { echo "SSM parameter /powerlifting/terraform/k8s-tfvars is empty" >&2; exit 1; }
+          if aws ssm get-parameter --name /powerlifting/terraform/litellm-tfvars --with-decryption --query Parameter.Value --output text > "$RUNNER_TEMP/litellm.tfvars" 2>/dev/null; then
+            :
+          else
+            rm -f "$RUNNER_TEMP/litellm.tfvars"
+          fi
 
       - env:
           COACH_TFVARS: ${{ secrets.COACH_TFVARS }}
@@ -594,9 +599,13 @@ jobs:
               key=powerlifting-app/coach/terraform.tfstate
               variables="$RUNNER_TEMP/coach.tfvars"
             fi
+            var_files=(-var-file="$variables")
+            if [[ $stack == app && -s "$RUNNER_TEMP/litellm.tfvars" ]]; then
+              var_files+=(-var-file="$RUNNER_TEMP/litellm.tfvars")
+            fi
             terraform -chdir="$directory" init -input=false -backend-config="bucket=$TF_STATE_BUCKET" \
               -backend-config="key=$key" -backend-config="region=$AWS_REGION" -backend-config="encrypt=true" -backend-config="use_lockfile=true"
-            terraform -chdir="$directory" apply -input=false -auto-approve -compact-warnings -var-file="$variables"
+            terraform -chdir="$directory" apply -input=false -auto-approve -compact-warnings "${var_files[@]}"
           done
 
       - name: Reconcile NoLift applications
