@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"powerlifting/assistant/internal/adk"
 	"powerlifting/assistant/internal/store"
 )
 
@@ -98,4 +99,52 @@ func (d *Deps) DomainApproval(ctx context.Context, in DomainApprovalInput) (Doma
 		Approved: proposal.State == store.StateApproved || proposal.State == store.StateCommitting || proposal.State == store.StateCommitted,
 		State:    proposal.State,
 	}, nil
+}
+
+type ADKRunner struct {
+	runner DomainAgent
+}
+
+type DomainAgent interface {
+	Run(ctx context.Context, input adk.StepInput) (adk.StepOutput, error)
+}
+
+func NewADKRunner(agent DomainAgent) *ADKRunner {
+	return &ADKRunner{runner: agent}
+}
+
+func (r *ADKRunner) Run(ctx context.Context, subject Subject, in DomainStepInput) (DomainStepOutput, error) {
+	if r.runner == nil {
+		return DomainStepOutput{}, errors.New("no domain agent is configured")
+	}
+	output, err := r.runner.Run(ctx, adk.StepInput{
+		Domain:         in.Domain,
+		Person:         in.Person,
+		Athlete:        in.Athlete,
+		ConversationID: in.ConversationID,
+		WorkflowID:     in.WorkflowID,
+		Request:        in.Request,
+		Model:          in.Model,
+		Scope:          in.Scope,
+		Decisions:      in.Decisions,
+	})
+	if err != nil {
+		return DomainStepOutput{}, err
+	}
+	converted := DomainStepOutput{Reply: output.Reply}
+	for _, confirmation := range output.Confirmations {
+		converted.Confirmations = append(converted.Confirmations, DomainConfirm{
+			ToolCallID: confirmation.ToolCallID,
+			Operation:  confirmation.Operation,
+			Arguments:  confirmation.Arguments,
+			Summary:    confirmation.Summary,
+			ReadOp:     confirmation.ReadOp,
+			ReadArgs:   confirmation.ReadArgs,
+			TargetID:   confirmation.TargetID,
+		})
+	}
+	for _, decision := range output.Decisions {
+		converted.Decisions = append(converted.Decisions, DomainDecision{Operation: decision.Operation, Approved: decision.Approved})
+	}
+	return converted, nil
 }

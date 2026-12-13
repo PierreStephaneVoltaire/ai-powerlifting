@@ -21,3 +21,5 @@ var (
 	ErrPassageRecitation    = errors.New("adk: output recites a source passage")
 	ErrOutputSchemaMismatch = errors.New("adk: output does not match the schema")
 )
+
+var ErrDomainRequired = errors.New("adk: a domain is required")

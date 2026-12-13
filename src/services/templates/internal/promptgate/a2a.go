@@ -1,0 +1,93 @@
+package promptgate
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	a2acall "powerlifting/a2acall"
+)
+
+const domain = "templates"
+
+var ErrNoToolCall = errors.New("promptgate: the agent returned no structured output")
+
+type AgentGateway struct {
+	client *a2acall.Client
+}
+
+func NewAgentGateway(client *a2acall.Client) *AgentGateway {
+	return &AgentGateway{client: client}
+}
+
+func (g *AgentGateway) Send(ctx context.Context, athlete, promptID string, variables map[string]any) (map[string]any, error) {
+	payload, _ := json.Marshal(map[string]any{"prompt_id": promptID, "variables": variables})
+	result, err := g.client.Send(ctx, a2acall.Request{
+		Caller: a2acall.Caller{Domain: domain, Person: athlete, Athlete: athlete},
+		Text:   string(payload),
+		Metadata: map[string]any{"prompt_id": promptID, "athlete": athlete},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if result.State == "failed" {
+		return nil, fmt.Errorf("promptgate: %s", result.Text)
+	}
+	return decodeOutput(result.Text)
+}
+
+func decodeOutput(text string) (map[string]any, error) {
+	trimmed := trimFence(text)
+	if trimmed == "" {
+		return nil, ErrNoToolCall
+	}
+	var object map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &object); err != nil {
+		return nil, fmt.Errorf("promptgate: agent output is not JSON: %w", err)
+	}
+	return object, nil
+}
+
+func trimFence(text string) string {
+	start := indexAfter(text, "```json")
+	if start < 0 {
+		start = indexAfter(text, "```")
+	}
+	if start < 0 {
+		return text
+	}
+	end := lastIndex(text, "```")
+	if end <= start {
+		return text
+	}
+	return text[start:end]
+}
+
+func indexAfter(text, marker string) int {
+	if at := indexOf(text, marker); at >= 0 {
+		return at + len(marker)
+	}
+	return -1
+}
+
+func lastIndex(text, marker string) int {
+	for i := len(text) - len(marker); i >= 0; i-- {
+		if text[i:i+len(marker)] == marker {
+			return i
+		}
+	}
+	return -1
+}
+
+func indexOf(text, marker string) int {
+	for i := 0; i+len(marker) <= len(text); i++ {
+		if text[i:i+len(marker)] == marker {
+			return i
+		}
+	}
+	return -1
+}
+
+var _ = time.Second

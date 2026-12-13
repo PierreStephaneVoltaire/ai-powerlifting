@@ -63,9 +63,12 @@ require (
 )
 
 require (
+	powerlifting/a2acall v0.0.0-00010101000000-000000000000
 	powerlifting/otel v0.0.0
 	powerlifting/prompts v0.0.0
 )
+
+replace powerlifting/a2acall => ../a2acall
 
 replace powerlifting/otel => ../otel
 

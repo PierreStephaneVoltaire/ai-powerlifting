@@ -1,17 +1,11 @@
 package a2a
 
 import (
-	"embed"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"powerlifting/assistant/internal/adk"
 )
-
-//go:embed instructions/*.md
-var instructions embed.FS
 
 func DomainAgents(domains []string, model string) (map[string]adk.AgentSpec, error) {
 	agents := make(map[string]adk.AgentSpec, len(domains))
@@ -36,12 +30,8 @@ func DomainAgents(domains []string, model string) (map[string]adk.AgentSpec, err
 }
 
 func instructionFor(domain string) (string, error) {
-	raw, err := instructions.ReadFile(filepath.Join("instructions", domain+".md"))
-	if err == nil {
-		return string(raw), nil
-	}
-	if !os.IsNotExist(err) {
-		return "", err
+	if instruction := adk.InstructionFor(domain); instruction != "" {
+		return instruction, nil
 	}
 	return "", fmt.Errorf("%w: %s", adk.ErrInstructionMissing, domain)
 }

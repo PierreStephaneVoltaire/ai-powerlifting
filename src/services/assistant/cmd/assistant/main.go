@@ -18,6 +18,7 @@ import (
 	"powerlifting/assistant/internal/a2a"
 	"powerlifting/assistant/internal/access"
 	"powerlifting/assistant/internal/activities"
+	"powerlifting/assistant/internal/adk"
 	adksession "powerlifting/assistant/internal/adk/session"
 	"powerlifting/assistant/internal/audit"
 	"powerlifting/assistant/internal/config"
@@ -77,6 +78,7 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if cfg.MCPURL == "" {
 		cfg.MCPURL = cfg.LiteLLMBaseURL + "/mcp/"
 	}
+	mcpClient := tools.NewMCPClient(cfg.MCPURL, cfg.LiteLLMAPIKey, cfg.MCPAliases, cfg.MCPSeparator)
 	db, err := store.Open(ctx, store.ConnConfig{Host: cfg.PGHost, Port: cfg.PGPort, Database: cfg.PGDatabase, User: cfg.PGUser, Password: cfg.PGPassword, SSLMode: cfg.PGSSLMode, CredentialsDir: cfg.PGCredentialsDir}, cfg.EmbedDim)
 	if err != nil {
 		return err
@@ -107,9 +109,25 @@ func run(cfg config.Config, log *slog.Logger) error {
 		Config: cfg, Store: db, Access: resolver, Audit: recorder,
 		LLM:     llmClient,
 		Vectors: vectors,
-		MCP:     tools.NewMCPClient(cfg.MCPURL, cfg.LiteLLMAPIKey, cfg.MCPAliases, cfg.MCPSeparator),
+		MCP:     mcpClient,
 		Signer:  signer, Log: log, Slots: make(chan struct{}, cfg.MaxConcurrency), Now: time.Now,
 	}
+	adkRunner, err := adk.NewRunner(adk.RunnerConfig{
+		AppName:   "pl-assistant",
+		Sessions:  adksession.NewService(adksession.Pool{Pool: db.Pool}),
+		BaseURL:   cfg.LiteLLMBaseURL,
+		APIKey:    cfg.LiteLLMAPIKey,
+		MCP:       adk.NewMCP(mcpClient, tokenMinter{signer: signer, scope: tools.Scope}),
+		Aliases:   cfg.MCPAliases,
+		Separator: cfg.MCPSeparator,
+		Toolsets:  true,
+		Resolver:  accessResolver{client: resolver},
+		MaxSteps:  cfg.MaxSteps,
+	})
+	if err != nil {
+		return err
+	}
+	deps.Domain = activities.NewADKRunner(adkRunner)
 	registry := dw.NewRegistry()
 	if err := activities.Register(registry, deps); err != nil {
 		return err
@@ -161,4 +179,31 @@ func run(cfg config.Config, log *slog.Logger) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	return server.Shutdown(shutdown)
+}
+
+type tokenMinter struct {
+	signer *token.Signer
+	scope  func([]string) []string
+}
+
+func (m tokenMinter) MintToken(ctx context.Context, person, athlete string, permissions []string) (string, error) {
+	issued, err := m.signer.Mint(token.Subject{
+		PersonPK: person, AthletePK: athlete, Scope: m.scope(permissions),
+	})
+	if err != nil {
+		return "", err
+	}
+	return issued.Token, nil
+}
+
+type accessResolver struct {
+	client *access.Client
+}
+
+func (r accessResolver) Permissions(ctx context.Context, person, athlete string) ([]string, error) {
+	identity, err := r.client.Resolve(ctx, person, athlete)
+	if err != nil {
+		return nil, err
+	}
+	return identity.Permissions, nil
 }
