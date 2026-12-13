@@ -46,6 +46,8 @@ type Config struct {
 	ReferenceReaderModel  string
 	ReferenceVectorIndex  string
 	SubagentModels       map[string]string
+	ADKDomains           []string
+	ADKDomainModel       string
 }
 
 func env(name, fallback string) string {
@@ -121,6 +123,8 @@ func Load() Config {
 		ReferenceEmbedModel:   env("PL_MODEL_REFERENCE_EMBED", "pl-reference-embed"),
 		ReferenceReaderModel:  env("PL_MODEL_REFERENCE_READER", "pl-reference"),
 		ReferenceVectorIndex:  env("PL_REFERENCE_VECTOR_INDEX", "powerlifting-reference"),
+		ADKDomains:            list("PL_ADK_DOMAINS", ""),
+		ADKDomainModel:        env("PL_ADK_DOMAIN_MODEL", coordinator),
 		SubagentModels: map[string]string{
 			"template-phase": env("PL_MODEL_SUBAGENT_TEMPLATE_PHASE", coordinator),
 			"session-design": env("PL_MODEL_SUBAGENT_SESSION_DESIGN", coordinator),

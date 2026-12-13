@@ -18,7 +18,17 @@ Order: **Phase A (Vault)** → **Phase B (ADK + A2A)**, one domain at a time. Ev
 
 **B0.3 — LiteLLM A2A gateway: PRESENT in the live image.** The running `ghcr.io/berriai/litellm:v1.108.8` container contains `litellm/a2a_protocol` and `litellm/proxy/a2a`, so `agents:` + `POST /a2a/<agent>` JSON-RPC is available without a version bump. (Still to verify at runtime: `input-required` and `tasks/get` behaviour, and whether the A2A gateway is Enterprise-gated in this build.)
 
-**Not yet spiked:** B0.2 (openaimodel → LiteLLM `/v1` with a virtual key, header passthrough), B0.4 (ADK `toolconfirmation` resumed by a *new* Dapr activity on another replica). These need a running LiteLLM and a Dapr sidecar respectively.
+**B0.2 — `openaimodel` header passthrough: does NOT work as planned; resolved at the transport.** The plan assumed `openaimodel` would pass `user`, `metadata` and the `x-litellm-*` headers through to LiteLLM. It passes none of them, and this is deliberate in ADK v2.9.2:
+- `model/openaimodel` **ignores `HTTPOptions.Headers`** — `IgnoredHTTPOptionFields = []string{"Headers"}` (`internal/shared/config.go`), documented at `model/openaimodel/doc.go` ("Ignored `HTTPOptions.Headers` … headers addressed to another backend must not reach OpenAI").
+- `buildParams` (`internal/completions/request.go`) never sets `params.User` or `params.Metadata`, so the body carries neither field either.
+
+Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `internal/adk/transport.go` installs a `Passthrough` `http.RoundTripper` through `openaimodel.ClientConfig.HTTPClient`, which reads the caller `Identity` from the request context and re-applies `x-litellm-customer-id` / `-session-id` / `-tags` plus the `user` and `metadata` body fields that `internal/llm/client.go` already sends. Proven by `TestNewModelForwardsIdentityThroughOpenAIMode` through the real `openaimodel` stack, not just the `RoundTripper`.
+
+**B1 delivered.** `internal/a2a/server.go` now backs the `server_test.go` contract that Part A left orphaned (it existed with no `server.go`, and its `TestMessageSendRoundTrip` passes once the executor is wired). `adka2a.NewExecutor` + `a2asrv.NewHandler` + `a2asrv.NewJSONRPCHandler` compose, and `/a2a/<domain>` is mounted next to the existing httpapi routes via `a2a.RouterWith`, so no current route is shadowed. Domain instructions are `go:embed` files under `internal/a2a/instructions/` (`imports.md`, `analytics.md`), migrated from the dotprompt bodies with a provenance marker, per §0 item 6.
+
+**D3 confirmed by reading the code, and it is a blocker for per-Person attribution.** `adka2a` derives `userID`/`sessionID` from `a2asrv.CallContext.User` (set by *auth middleware*) and `reqCtx.ContextID` — **not** from message metadata. A caller-supplied `metadata` field is therefore unauthenticated, which is exactly the weakness §5-D3(b) describes. Part B1 reads `person`/`athlete`/`source` from `ExecutorContext.Metadata` and `Message.Metadata` so the plumbing is proven, but that path must be replaced by the D3(a) signed ES256 caller assertion before any mutating tool is exposed over A2A.
+
+**Not yet spiked:** B0.4 (ADK `toolconfirmation` resumed by a *new* Dapr activity on another replica) — needs a Dapr sidecar. The HITL bridge in §B1 and the `pgx` `session.Service` are still to come; Part B1 uses `session.InMemoryService()` so the A2A path can land and be verified on its own.
 
 ---
 

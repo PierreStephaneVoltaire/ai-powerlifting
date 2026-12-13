@@ -8,12 +8,15 @@ import (
 	"os"
 	"os/signal"
 	plotel "powerlifting/otel"
+	"strings"
 	"syscall"
 	"time"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	dw "github.com/dapr/durabletask-go/workflow"
+	"google.golang.org/adk/v2/session"
 
+	"powerlifting/assistant/internal/a2a"
 	"powerlifting/assistant/internal/access"
 	"powerlifting/assistant/internal/activities"
 	"powerlifting/assistant/internal/audit"
@@ -124,7 +127,23 @@ func run(cfg config.Config, log *slog.Logger) error {
 	}
 
 	api := &httpapi.Server{Store: db, Access: resolver, Audit: recorder, Engine: engine, Log: log, AllowedCallers: cfg.AllowedCallers, Now: time.Now}
-	server := &http.Server{Addr: cfg.HTTPAddr, Handler: plotel.WrapHandler(api.Handler(), "pl-assistant", log), ReadHeaderTimeout: 10 * time.Second}
+	root := a2a.Router(api.Handler())
+	if len(cfg.ADKDomains) > 0 {
+		agents, err := a2a.DomainAgents(cfg.ADKDomains, cfg.ADKDomainModel)
+		if err != nil {
+			return err
+		}
+		root = a2a.RouterWith(root, &a2a.Server{
+			Agents:   agents,
+			Log:      log,
+			BaseURL:  cfg.LiteLLMBaseURL,
+			APIKey:   cfg.LiteLLMAPIKey,
+			AppName:  "pl-assistant",
+			Sessions: session.InMemoryService(),
+		})
+		log.Info("a2a domain agents mounted", "domains", strings.Join(cfg.ADKDomains, ","))
+	}
+	server := &http.Server{Addr: cfg.HTTPAddr, Handler: plotel.WrapHandler(root, "pl-assistant", log), ReadHeaderTimeout: 10 * time.Second}
 	failures := make(chan error, 1)
 	go func() { failures <- server.ListenAndServe() }()
 	log.Info("started", "http", cfg.HTTPAddr, "dapr", cfg.DaprGRPCEndpoint)
