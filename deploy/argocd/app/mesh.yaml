@@ -1442,6 +1442,7 @@ spec:
         - /a2a/*
         ports:
         - '8000'
-  selector:
-    matchLabels:
-      app: pl-assistant
+  targetRefs:
+  - group: ''
+    kind: Service
+    name: pl-assistant
