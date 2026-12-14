@@ -1,7 +1,10 @@
 import type { Exercise, ExerciseSetData, FailedSetReason, GlossaryExercise, Session, SessionWellness, SetStatus } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter, Stack } from 'expo-router'
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { BottomSheet, Host, Slider, Switch as NativeSwitch } from '@expo/ui'
+import { MenuView, type MenuAction } from '@expo/ui/community/menu'
+import { DateField } from '@/ui/date-field'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { ApiError } from '@/api/http'
@@ -10,8 +13,10 @@ import { useWeightUnit } from '@/domains/settings'
 import { useEntry } from '@/domains/entry'
 import { fetchGlossary } from '@/domains/glossary'
 import { AssistantView } from '@/domains/assistant'
-import { dayName } from '@/domains/designer/dates'
+import { dayName, formatIsoDate, parseIsoDate } from '@/domains/designer/dates'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
+import { AppIcon } from '@/ui/app-icon'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { SurfaceCard } from '@/ui/surface-card'
 import {
   clampWellnessScore,
@@ -31,7 +36,7 @@ import {
 } from './api'
 import { phaseColor } from './phases'
 import { RestTimerConfigurator } from './rest-timer-bar'
-import { getRestTimerState } from './rest-timer'
+import { useRestTimer } from './rest-timer'
 import { useRestTimerManager } from './rest-timer-manager'
 import { isQueueableMutation, readDraft, saveDraft, sessionDraftKey } from './offline-store'
 import { offlinePartition, queueSessionMutation } from './offline-sync'
@@ -52,13 +57,6 @@ const WELLNESS_FIELDS: { key: keyof Omit<SessionWellness, 'recorded_at'>; labelK
   { key: 'stress', labelKey: 'sessions.wellnessStress' },
   { key: 'energy', labelKey: 'sessions.wellnessEnergy' },
 ]
-
-const TOOLBAR_TIMER_ICON =
-  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'timer'
-const TOOLBAR_TOOLKIT_ICON =
-  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'wrench.and.screwdriver'
-const TOOLBAR_ELLIPSIS_ICON =
-  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'ellipsis.circle'
 
 type LoadStatus = 'loading' | 'ready' | 'not-found' | 'error'
 
@@ -85,74 +83,64 @@ function setDisplayValue(
   return String(value)
 }
 
-interface WellnessCardProps {
+interface SessionWellnessSheetProps {
+  open: boolean
   wellness: SessionWellness | undefined
   disabled: boolean
+  onDismiss: () => void
   onToggle: (enabled: boolean) => void
   onScoreChange: (field: keyof Omit<SessionWellness, 'recorded_at'>, value: number) => void
 }
 
-function WellnessCard({ wellness, disabled, onToggle, onScoreChange }: WellnessCardProps) {
+function SessionWellnessSheet({ open, wellness, disabled, onDismiss, onToggle, onScoreChange }: SessionWellnessSheetProps) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   return (
-    <SurfaceCard testID="session-wellness-card" style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>
-          {t('sessions.wellness')}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{t('sessions.wellnessRecord')}</Text>
-          <Switch
-            value={Boolean(wellness)}
-            onValueChange={onToggle}
-            disabled={disabled}
-            trackColor={{ false: colors.bgElevated, true: colors.accent }}
-            testID={`session-wellness-${wellness ? 'record' : 'skip'}-switch`}
-          />
+    <BottomSheet isPresented={open} onDismiss={onDismiss} snapPoints={['half']} contentPadding={0} testID="session-wellness-sheet">
+      <View style={{ gap: 12, paddingHorizontal: 20, paddingBottom: 24 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '700' }}>{t('sessions.wellness')}</Text>
+          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+            <NativeSwitch
+              label=""
+              value={Boolean(wellness)}
+              onValueChange={onToggle}
+              disabled={disabled}
+              testID={`session-wellness-${wellness ? 'record' : 'skip'}-switch`}
+            />
+          </Host>
         </View>
-      </View>
-      {wellness ? (
-        <View style={{ gap: 8 }}>
-          {WELLNESS_FIELDS.map(field => (
-            <View
-              key={field.key}
-              testID={`session-wellness-row-${field.key}`}
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
-            >
-              <Text style={{ color: colors.textSecondary, fontSize: 13, width: 76 }}>{t(field.labelKey)}</Text>
-              <View style={{ flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'flex-end' }}>
-                {([1, 2, 3, 4, 5] as const).map(score => {
-                  const active = wellness[field.key] === score
-                  return (
-                    <Pressable
-                      key={score}
+        <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t('sessions.wellnessSheetHint')}</Text>
+        {wellness ? (
+          <View style={{ gap: 10 }}>
+            {WELLNESS_FIELDS.map(field => {
+              const score = wellness[field.key]
+              return (
+                <View key={field.key} testID={`session-wellness-row-${field.key}`} style={{ gap: 4 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>{t(field.labelKey)}</Text>
+                    <Text style={[{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }, tabularNums]}>{score}</Text>
+                  </View>
+                  <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} style={{ height: 36 }}>
+                    <Slider
+                      value={score}
+                      min={1}
+                      max={5}
+                      step={1}
                       disabled={disabled}
-                      accessibilityRole="button"
-                      testID={`session-wellness-score-${field.key}-${score}`}
-                      onPress={() => { onScoreChange(field.key, score) }}
-                      style={{
-                        width: 34,
-                        height: 32,
-                        borderRadius: 8,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: active ? colors.accent : colors.bgElevated,
-                      }}
-                    >
-                      <Text style={[{ color: active ? colors.onAccent : colors.textPrimary, fontSize: 13, fontWeight: '700' }, tabularNums]}>
-                        {score}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={{ color: colors.textMuted, fontSize: 13 }}>{t('sessions.wellnessNone')}</Text>
-      )}
-    </SurfaceCard>
+                      onValueChange={value => onScoreChange(field.key, Math.round(value))}
+                      testID={`session-wellness-score-${field.key}`}
+                    />
+                  </Host>
+                </View>
+              )
+            })}
+          </View>
+        ) : (
+          <Text style={{ color: colors.textMuted, fontSize: 13 }}>{t('sessions.wellnessNone')}</Text>
+        )}
+      </View>
+    </BottomSheet>
   )
 }
 
@@ -172,6 +160,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const router = useRouter()
   const params = useLocalSearchParams<{ date?: string | string[]; index?: string | string[]; session?: string | string[] }>()
   const { readOnly: entryReadOnly, personPk, selectedAthlete } = useEntry()
+  const restTimer = useRestTimer()
   useRestTimerManager()
 
   const date = firstString(params.date)
@@ -181,7 +170,6 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const [status, setStatus] = useState<LoadStatus>('loading')
   const [baseline, setBaseline] = useState<Session | null>(null)
   const [localSession, setLocalSession] = useState<Session | null>(null)
-  const [dateDraft, setDateDraft] = useState('')
   const [sessionIndex, setSessionIndex] = useState(-1)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
@@ -197,6 +185,9 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const [autoRegulationIndex, setAutoRegulationIndex] = useState<number | null>(null)
   const [notesHelperOpen, setNotesHelperOpen] = useState(false)
   const [e1rmRpeTable, setE1rmRpeTable] = useState<RpeTable>('rts')
+  const [wellnessOpen, setWellnessOpen] = useState(false)
+  const [videosOpen, setVideosOpen] = useState(false)
+  const [rescheduleOpen, setRescheduleOpen] = useState(false)
 
   const hasChanges = useMemo(() => {
     if (!baseline || !localSession) return false
@@ -223,7 +214,6 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       setSessionIndex(dateIndex)
       setBaseline(normalized)
       setLocalSession(normalized)
-      setDateDraft(normalized.date)
       setDrafts({})
       setSaveError(null)
       setSavedAt(null)
@@ -233,7 +223,6 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
         const draft = await readDraft<Session>(sessionDraftKey(saved.id), partition).catch(() => undefined)
         if (draft?.value) {
           setLocalSession(editableSession({ ...normalized, ...draft.value }))
-          setDateDraft(draft.value.date ?? normalized.date)
         }
       }
     } catch {
@@ -529,7 +518,6 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       const result = await replaceSession(baseline.date, sessionIndex, finalized)
       setBaseline(result.session)
       setLocalSession(editableSession(result.session))
-      setDateDraft(result.session.date)
       setDrafts({})
       setSavedAt(new Date().toISOString())
       if (result.session.date !== baseline.date) router.setParams({ date: result.session.date, session: result.session.id })
@@ -642,48 +630,86 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
 
   const phase = localSession.phase
   const accent = phase ? phaseColor(phase, []) : '#94a3b8'
-  const timerActive = getRestTimerState().status !== 'idle'
+  const timerActive = restTimer.status !== 'idle'
+  const totalSets = localSession.exercises.reduce((sum, exercise) => sum + (exercise.sets ?? 0), 0)
+  const activeExerciseIndex = localSession.exercises.findIndex(exercise =>
+    normalizeSetStatuses(exercise, localSession.completed).some(status => status === 'pending'))
+  const wellnessMean = localSession.wellness
+    ? Math.round(((localSession.wellness.sleep + localSession.wellness.soreness + localSession.wellness.mood + localSession.wellness.stress + localSession.wellness.energy) / 5) * 10) / 10
+    : null
+  const bodyWeightLabel = draftFor('session:body_weight_kg')
+  const sessionRpeLabel = draftFor('session:session_rpe')
+  const summaryLine = [
+    `${localSession.exercises.length} ${t('sessions.exercises')}`,
+    `${totalSets} ${t('sessions.setsShort')}`,
+    wellnessMean !== null ? `${t('sessions.wellness')} ${wellnessMean}/5` : null,
+    bodyWeightLabel ? `BW ${bodyWeightLabel} ${unit}` : null,
+    sessionRpeLabel ? `RPE ${sessionRpeLabel}` : null,
+  ].filter(Boolean).join(' · ')
+
+  const sessionMenuActions: MenuAction[] = [
+    { id: 'mark', title: localSession.completed ? t('sessions.markIncomplete') : t('sessions.markDone') },
+    { id: 'reschedule', title: t('sessions.rowReschedule') },
+    { id: 'notes-helper', title: t('sessions.notesHelper') },
+    { id: 'delete', title: t('common.delete'), attributes: { destructive: true } },
+  ]
+
+  const runSessionMenuAction = (id: string) => {
+    if (id === 'mark') toggleComplete()
+    else if (id === 'reschedule') setRescheduleOpen(true)
+    else if (id === 'notes-helper') setNotesHelperOpen(true)
+    else if (id === 'delete') confirmDeleteSession()
+  }
+
+  const handleReschedule = (date: Date) => {
+    const value = formatIsoDate(date)
+    const parsed = new Date(`${value}T00:00:00Z`)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+      Alert.alert(t('sessions.invalidDate'))
+      return
+    }
+    setLocalSession(previous => previous ? { ...previous, date: value, day: dayName(value) } : previous)
+  }
 
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon={TOOLBAR_TIMER_ICON}
-          accessibilityLabel={t('restTimer.startAria')}
-          tintColor={timerActive ? colors.accent : undefined}
+        <ToolbarButton
+          icon="timer"
+          androidIcon="timer"
+          label={t('sessions.manualTimer')}
+          active={timerActive}
           onPress={() => setRestTimerOpen(true)}
         />
         {!readOnly ? (
-          <Stack.Toolbar.Button
-            icon={TOOLBAR_TOOLKIT_ICON}
-            accessibilityLabel={t('sessions.toolkit')}
+          <ToolbarButton
+            icon="wrench.and.screwdriver"
+            androidIcon="build"
+            label={t('sessions.toolkit')}
             onPress={() => { setToolkitExercise(null); setToolkitOpen(true) }}
           />
         ) : null}
+        <ToolbarButton
+          icon="heart.text.square"
+          androidIcon="favorite"
+          label={t('sessions.wellness')}
+          onPress={() => setWellnessOpen(true)}
+        />
+        <ToolbarButton
+          icon="video"
+          androidIcon="videocam"
+          label={t('sessions.videos')}
+          onPress={() => setVideosOpen(true)}
+        />
         {!readOnly ? (
-          <Stack.Toolbar.Button
-            variant="done"
+          <ToolbarButton
+            filled
+            icon="checkmark"
+            androidIcon="save"
+            label={saving ? t('sessions.saving') : t('sessions.save')}
             disabled={saving || !hasChanges}
             onPress={() => { void handleSave() }}
-          >
-            {saving ? t('sessions.saving') : t('sessions.save')}
-          </Stack.Toolbar.Button>
-        ) : null}
-        {!readOnly ? (
-          <Stack.Toolbar.Menu icon={TOOLBAR_ELLIPSIS_ICON} accessibilityLabel={t('sessions.moreActions')}>
-            <Stack.Toolbar.MenuAction
-              icon={localSession.completed ? 'arrow.uturn.backward' : 'checkmark.circle'}
-              onPress={toggleComplete}
-            >
-              {localSession.completed ? t('sessions.markIncomplete') : t('sessions.markDone')}
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction onPress={() => setNotesHelperOpen(true)}>
-              {t('sessions.notesHelper')}
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction destructive disabled={deleting} onPress={confirmDeleteSession}>
-              {t('common.delete')}
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>
+          />
         ) : null}
       </Stack.Toolbar>
       <ScrollView
@@ -695,49 +721,56 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
         <View style={[styles.header, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
           <View style={[styles.headerAccent, { backgroundColor: accent }]} />
           <View style={styles.headerBody}>
-            {readOnly ? <Text style={[styles.headerDate, { color: colors.textPrimary }, tabularNums]}>{localSession.date} · {localSession.day}</Text> : (
-              <TextInput
-                value={dateDraft}
-                onChangeText={setDateDraft}
-                accessibilityLabel={t('designer.fields.date')}
-                testID="session-date"
-                style={[styles.headerDate, { color: colors.textPrimary }, tabularNums]}
-                onEndEditing={({ nativeEvent }) => {
-                  const value = nativeEvent.text.trim()
-                  const parsed = new Date(`${value}T00:00:00Z`)
-                  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
-                    Alert.alert(t('sessions.invalidDate'))
-                    setDateDraft(localSession.date)
-                    return
-                  }
-                  setLocalSession(previous => previous ? { ...previous, date: value, day: dayName(value) } : previous)
-                }}
-              />
-            )}
-            <View style={styles.headerMetaRow}>
+            <View style={styles.headerTopRow}>
+              <Text style={[styles.headerDate, { color: colors.textPrimary }, tabularNums]} numberOfLines={1}>
+                {formatSessionHeading(localSession.date)}
+              </Text>
               <View style={[styles.phasePill, { backgroundColor: colors.bgElevated }]}>
                 <Text style={[styles.phaseText, { color: accent }]} numberOfLines={1}>
                   {phase?.name || t('sessions.fallbackName')}
                 </Text>
               </View>
-              <Text style={[styles.headerMeta, { color: colors.textSecondary }, tabularNums]}>
-                {`${t('sessions.week')} ${localSession.week_number}`}
+              <Text style={[styles.headerMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                {`W${localSession.week_number}`}
               </Text>
               {readOnly ? (
                 <View style={[styles.readOnlyPill, { backgroundColor: colors.accentBlueDim }]}>
                   <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{t('sessions.readOnly')}</Text>
                 </View>
               ) : null}
+              <View style={styles.headerSpacer} />
+              {!readOnly ? (
+                <MenuView
+                  title={formatSessionHeading(localSession.date)}
+                  actions={sessionMenuActions}
+                  onPressAction={event => runSessionMenuAction(event.nativeEvent.event)}
+                  testID="session-menu"
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('sessions.moreActions')}
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.headerMenuButton, { opacity: pressed ? 0.7 : 1 }]}
+                  >
+                    <AppIcon ios="ellipsis.circle" android="more_horiz" size={20} color={colors.accent} />
+                  </Pressable>
+                </MenuView>
+              ) : null}
             </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('sessions.summaryEdit')}
+              testID="session-summary-line"
+              onPress={() => setWellnessOpen(true)}
+              style={({ pressed }) => [styles.summaryLine, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Text style={[styles.summaryText, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                {summaryLine}
+              </Text>
+              <AppIcon ios="pencil" android="edit" size={13} color={colors.accent} />
+            </Pressable>
           </View>
         </View>
-
-        <WellnessCard
-          wellness={localSession.wellness}
-          disabled={readOnly}
-          onToggle={handleWellnessToggle}
-          onScoreChange={handleWellnessScoreChange}
-        />
 
         {localSession.exercises.length === 0 ? (
           <SurfaceCard style={styles.card}>
@@ -751,6 +784,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
               exerciseIndex={exerciseIndex}
               disabled={readOnly}
               sessionCompleted={localSession.completed}
+              active={exerciseIndex === activeExerciseIndex}
               draftFor={draftFor}
               onDraftChange={handleDraftChange}
               onSetChange={updateSet}
@@ -791,12 +825,6 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
           onNotesHelperPress={!readOnly ? () => setNotesHelperOpen(true) : undefined}
         />
 
-        <SessionMediaView
-          sessionDate={localSession.date}
-          sessionId={localSession.id}
-          disabled={readOnly}
-        />
-
         {saveError ? (
           <SurfaceCard style={styles.card}>
             <Text style={{ color: colors.destructive, fontSize: 13 }}>{saveError}</Text>
@@ -810,14 +838,42 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
         ) : null}
       </ScrollView>
       <RestTimerConfigurator open={restTimerOpen} onDismiss={() => setRestTimerOpen(false)} />
-      <Modal visible={assistantExercise !== null} onRequestClose={() => setAssistantExercise(null)} animationType="slide">
-        <View style={[styles.screen, { backgroundColor: colors.bgBase, paddingTop: 48 }]}>
-          <Pressable accessibilityRole="button" onPress={() => setAssistantExercise(null)} style={{ padding: 16 }}>
+      <SessionWellnessSheet
+        open={wellnessOpen}
+        wellness={localSession.wellness}
+        disabled={readOnly}
+        onDismiss={() => setWellnessOpen(false)}
+        onToggle={handleWellnessToggle}
+        onScoreChange={handleWellnessScoreChange}
+      />
+      <BottomSheet isPresented={rescheduleOpen} onDismiss={() => setRescheduleOpen(false)} snapPoints={['half']} contentPadding={0} testID="session-reschedule-sheet">
+        <View style={styles.sheetColumn}>
+          <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('sessions.rescheduleTitle')}</Text>
+          <DateField
+            value={parseIsoDate(localSession.date)}
+            display="inline"
+            accentColor={colors.accent}
+            onValueChange={(date) => handleReschedule(date)}
+            testID="session-reschedule-picker"
+          />
+        </View>
+      </BottomSheet>
+      <BottomSheet isPresented={videosOpen} onDismiss={() => setVideosOpen(false)} snapPoints={['half', 'full']} contentPadding={0} testID="session-videos-sheet">
+        <View style={styles.sheetColumnWide}>
+          <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('sessions.videos')}</Text>
+          {videosOpen ? (
+            <SessionMediaView sessionDate={localSession.date} sessionId={localSession.id} disabled={readOnly} />
+          ) : null}
+        </View>
+      </BottomSheet>
+      <BottomSheet isPresented={assistantExercise !== null} onDismiss={() => setAssistantExercise(null)} snapPoints={['full']} contentPadding={0} testID="session-assistant-sheet">
+        <View style={styles.sheetColumnWide}>
+          <Pressable accessibilityRole="button" onPress={() => setAssistantExercise(null)} style={styles.sheetClose}>
             <Text style={{ color: colors.accent }}>{t('common.close')}</Text>
           </Pressable>
           {assistantExercise !== null ? <AssistantView context={{ session_date: localSession.date, session_index: sessionIndex, exercise_index: assistantExercise }} onApplied={() => { void load() }} /> : null}
         </View>
-      </Modal>
+      </BottomSheet>
       <SessionToolkitModal
         key={toolkitExercise === null ? 'all' : `exercise-${toolkitExercise}`}
         visible={toolkitOpen}
@@ -869,6 +925,15 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   )
 }
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+function formatSessionHeading(dateStr: string): string {
+  const date = parseIsoDate(dateStr)
+  if (Number.isNaN(date.getTime())) return dateStr
+  return `${WEEKDAYS_SHORT[date.getDay()]}, ${MONTHS_SHORT[date.getMonth()]} ${date.getDate()}`
+}
+
 function firstString(value: string | string[] | undefined): string | undefined {
   return typeof value === 'string' ? value : value?.[0]
 }
@@ -898,9 +963,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
     alignItems: 'stretch',
+    minHeight: 52,
   },
   headerAccent: {
     width: 4,
@@ -913,6 +980,49 @@ const styles = StyleSheet.create({
   headerDate: {
     fontSize: 18,
     fontWeight: '700',
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 28,
+  },
+  headerSpacer: {
+    flex: 1,
+  },
+  headerMenuButton: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 24,
+  },
+  summaryText: {
+    flex: 1,
+    fontSize: 12,
+  },
+  sheetColumn: {
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    gap: 12,
+  },
+  sheetColumnWide: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    gap: 12,
+  },
+  sheetTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  sheetClose: {
+    minHeight: 44,
+    justifyContent: 'center',
   },
   headerMetaRow: {
     flexDirection: 'row',

@@ -10,9 +10,9 @@ import type { LiftCategory } from '@/utils/volume'
 import type { GlossaryExercise, Program } from '@powerlifting/types'
 
 const BIG3_COLORS: Record<string, string> = {
-  squat: '#ef4444',
+  squat: '#6366f1',
   bench: '#3b82f6',
-  deadlift: '#22c55e',
+  deadlift: '#f97316',
 }
 
 const BIG3_LABELS: Record<string, string> = {
@@ -45,20 +45,20 @@ function Big3Pie({ maxes }: { maxes: Record<string, number> }) {
           cx="50%"
           cy="50%"
           outerRadius={90}
-          label={({ name, value }: { name: string; value: number }) => `${name}: ${value}kg`}
+          label={({ name, value }: { name: string; value: number }) => `${name}: ${Number(value).toFixed(1)} kg`}
         >
           {data.map((entry) => (
             <Cell key={entry.category} fill={BIG3_COLORS[entry.category]} />
           ))}
         </Pie>
-        <Tooltip formatter={(value: number) => [`${value} kg`]} />
+        <Tooltip formatter={(value: number) => [`${Number(value).toFixed(1)} kg`]} />
         <Legend />
       </PieChart>
     </ResponsiveContainer>
   )
 }
 
-export default function MaxesPage({ viewProgram }: { viewProgram?: Program | null } = {}) {
+export default function MaxesPage({ viewProgram, embedded = false }: { viewProgram?: Program | null; embedded?: boolean } = {}) {
   const { program: ownProgram } = useProgramStore()
   const program = viewProgram !== undefined ? viewProgram : ownProgram
   const { unit } = useSettingsStore()
@@ -135,7 +135,7 @@ export default function MaxesPage({ viewProgram }: { viewProgram?: Program | nul
     <Stack gap="md">
       <Group justify="space-between">
         <div>
-          <Title order={2}>Maxes</Title>
+          {!embedded && <Title order={2}>Maxes</Title>}
           <Text size="sm" c="dimmed">
             Heaviest weight per exercise and big 3 strength distribution
           </Text>

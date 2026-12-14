@@ -1,7 +1,7 @@
 import type { Phase } from '@powerlifting/types'
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { DesignerBanner, DesignerButton, DesignerInput } from './ui'
@@ -108,7 +108,7 @@ export function PhaseEditorModal({ visible, isNew, block, initial, onClose, onSa
   }
 
   return (
-      <BottomSheet index={visible ? 0 : -1} snapPoints={['85%']} onClose={onClose} backgroundStyle={{ backgroundColor: colors.bgSurface }}>
+      <BottomSheet isPresented={visible} onDismiss={onClose} snapPoints={['full']} contentPadding={0} containerColor={colors.bgSurface}>
         <View testID="phase-editor" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {isNew ? t('designer.phases.addTitle') : t('designer.phases.editTitle')}
@@ -213,7 +213,7 @@ interface PhaseDeleteConfirmProps {
 export function PhaseDeleteConfirm({ visible, phaseName, pending, onCancel, onConfirm }: PhaseDeleteConfirmProps) {
   const colors = useThemeColors()
   return (
-      <BottomSheet index={visible ? 0 : -1} snapPoints={['40%']} onClose={onCancel} backgroundStyle={{ backgroundColor: colors.bgSurface }}>
+      <BottomSheet isPresented={visible} onDismiss={onCancel} snapPoints={['half']} contentPadding={0} containerColor={colors.bgSurface}>
         <View testID="phase-delete-confirm" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>{t('designer.phases.deleteTitle')}</Text>
           <Text style={[styles.message, { color: colors.textSecondary }]}>

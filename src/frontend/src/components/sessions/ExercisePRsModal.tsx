@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Center, Loader, Modal, ScrollArea, Stack, Text } from '@mantine/core'
+import { Center, Loader, ScrollArea, Stack, Text } from '@mantine/core'
 import type { ExercisePRRecord } from '@powerlifting/types'
 import { fetchExercisePRs } from '@/api/client'
 import { useSettingsStore } from '@/store/settingsStore'
 import { toDisplayUnit } from '@/utils/units'
+import ResponsiveSheet from '@/components/shared/ResponsiveSheet'
 
 interface ExercisePRsModalProps {
   opened: boolean
@@ -49,13 +50,12 @@ export default function ExercisePRsModal({
   }, [opened, exerciseName])
 
   return (
-    <Modal
+    <ResponsiveSheet
       opened={opened}
       onClose={onClose}
       title={`${exerciseName} PRs`}
       size="md"
-      centered
-      data-testid="exercise-prs-modal"
+      testId="exercise-prs-modal"
     >
       <ScrollArea.Autosize mah={420}>
         {loading ? (
@@ -84,6 +84,6 @@ export default function ExercisePRsModal({
           </Stack>
         )}
       </ScrollArea.Autosize>
-    </Modal>
+    </ResponsiveSheet>
   )
 }

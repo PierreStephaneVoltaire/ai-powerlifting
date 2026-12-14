@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Drawer, Button, Group, Stack, Paper, SimpleGrid, Textarea, Autocomplete, ActionIcon, Text, Box, Divider, SegmentedControl, Slider, Modal, Badge, Menu, Tooltip, Checkbox } from '@mantine/core'
+import { Drawer, Button, Group, Stack, Paper, SimpleGrid, ActionIcon, Text, Box, Divider, Menu, Modal, Checkbox } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { useTranslation } from 'react-i18next'
 import { useProgramStore } from '@/store/programStore'
@@ -12,7 +12,7 @@ import { phaseColor } from '@/utils/phases'
 import { fetchGlossary } from '@/api/client'
 import { readDraft, removeDraftIfMatch, saveDraft, sessionDraftKey, type Draft } from '@/api/drafts'
 import { requestPartition } from '@/api/context'
-import { X, Check, Save, RotateCcw, Plus, GripVertical, Trash2, Film, HeartPulse, ArrowLeft, Calculator, Circle, CheckCircle2, XCircle, Minus, Bot, MoreHorizontal, AlertTriangle, History, Trophy } from 'lucide-react'
+import { X, Check, Save, RotateCcw, Plus, Trash2, Film, ArrowLeft, MoreHorizontal, ListChecks, Calculator } from 'lucide-react'
 import {
   DndContext,
   closestCenter,
@@ -27,36 +27,41 @@ import {
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
-  useSortable,
 } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import type { Session, Exercise, ExerciseSetData, SessionVideo, SessionWellness, GlossaryExercise, SetStatus, FailedSetReason } from '@powerlifting/types'
+import type { Session, Exercise, ExerciseSetData, SessionWellness, GlossaryExercise, SetStatus, FailedSetReason } from '@powerlifting/types'
 import VideoGrid from './VideoGrid'
 import DraftNumberInput from './DraftNumberInput'
 import VideoUploadModal from './VideoUploadModal'
 import SessionToolkitModal from './SessionToolkitModal'
+import SessionNotesHelperModal from './SessionNotesHelperModal'
 import ExerciseHistoryModal from './ExerciseHistoryModal'
 import ExercisePRsModal from './ExercisePRsModal'
+import ExerciseCard from './ExerciseCard'
+import WellnessSummaryStrip, { wellnessAverage } from './WellnessSummaryStrip'
+import ResponsiveSheet from '@/components/shared/ResponsiveSheet'
 import AssistantChat from '../assistant/AssistantChat'
 import { useAssistant } from '../assistant/useAssistant'
 import RestTimerHeaderButton from './RestTimerHeaderButton'
 import { normalizeExerciseName } from '@/utils/volume'
 import { lastPerformance } from '@/utils/lastPerformance'
 import { hydrateSessionExercisesFromPlanned } from '@/utils/sessionEditable'
-import { formatPlannedExercise } from '@/utils/plannedPrescription'
+import { plannedSets as expandPlannedSets } from '@/utils/plannedPrescription'
 import { uploadBelongsTo, useVideoUploadStore } from '@/store/videoUploadStore'
 import { useAuth } from '@/auth/AuthProvider'
-
-const WELLNESS_FIELDS: Array<{
-  key: keyof Omit<SessionWellness, 'recorded_at'>
-  label: string
-}> = [
-  { key: 'sleep', label: 'Sleep' },
-  { key: 'soreness', label: 'Soreness' },
-  { key: 'mood', label: 'Mood' },
-  { key: 'stress', label: 'Stress' },
-  { key: 'energy', label: 'Energy' },
-]
+import {
+  FAILED_SET_REASON_OPTIONS,
+  FAILED_SET_REASON_VALUES,
+  exerciseDragId,
+  failedReasonLabels,
+  finalizeSessionForSave,
+  isPositiveInteger,
+  isValidRpe,
+  normalizeFailedSetReasons,
+  normalizeSetData,
+  normalizeSetStatuses,
+  videosBySet,
+  withSetStatusFields,
+} from '@/utils/sessionSets'
 
 function clampWellnessScore(value: number): 1 | 2 | 3 | 4 | 5 {
   return Math.max(1, Math.min(5, Math.round(value))) as 1 | 2 | 3 | 4 | 5
@@ -73,153 +78,6 @@ function createDefaultWellness(existing?: SessionWellness | null): SessionWellne
   }
 }
 
-const SET_STATUS_META: Record<SetStatus, { label: string; color: string }> = {
-  pending: { label: 'Pending', color: 'gray' },
-  completed: { label: 'Completed', color: 'green' },
-  failed: { label: 'Failed', color: 'red' },
-  skipped: { label: 'Skipped', color: 'yellow' },
-}
-
-const FAILED_SET_REASON_OPTIONS: Array<{ value: FailedSetReason; label: string }> = [
-  { value: 'strength_failure', label: 'Strength failure' },
-  { value: 'technical_failure', label: 'Technical failure' },
-  { value: 'command_failure', label: 'Command failure' },
-  { value: 'grip', label: 'Grip' },
-  { value: 'depth', label: 'Depth' },
-  { value: 'pause', label: 'Pause' },
-  { value: 'lockout', label: 'Lockout' },
-  { value: 'balance', label: 'Balance' },
-  { value: 'pain', label: 'Pain' },
-  { value: 'fatigue', label: 'Fatigue' },
-  { value: 'misload_bad_attempt_selection', label: 'Misload / bad attempt selection' },
-]
-
-const FAILED_SET_REASON_VALUES = new Set(FAILED_SET_REASON_OPTIONS.map((option) => option.value))
-const FAILED_SET_REASON_LABELS = new Map(FAILED_SET_REASON_OPTIONS.map((option) => [option.value, option.label]))
-
-function normalizeSetStatuses(exercise: Exercise, sessionCompleted = false): SetStatus[] {
-  const setCount = Math.max(0, Math.round(Number(exercise.sets) || 0))
-  const fallbackStatus: SetStatus = sessionCompleted ? 'completed' : 'pending'
-  const source = Array.isArray(exercise.set_statuses)
-    ? exercise.set_statuses
-    : Array.from({ length: setCount }, () => fallbackStatus)
-  const normalized = source.slice(0, setCount).map((status) =>
-    status === 'completed' || status === 'failed' || status === 'skipped' || status === 'pending'
-      ? status
-      : fallbackStatus
-  )
-  while (normalized.length < setCount) normalized.push(fallbackStatus)
-  return normalized
-}
-
-function normalizeFailedSetReasons(exercise: Exercise, statuses = normalizeSetStatuses(exercise)): FailedSetReason[][] {
-  const source = Array.isArray(exercise.failed_set_reasons) ? exercise.failed_set_reasons : []
-  return statuses.map((status, setIndex) => {
-    if (status !== 'failed') return []
-    const rawReasons = Array.isArray(source[setIndex]) ? source[setIndex] : []
-    const reasons: FailedSetReason[] = []
-    for (const rawReason of rawReasons) {
-      if (
-        typeof rawReason === 'string' &&
-        FAILED_SET_REASON_VALUES.has(rawReason as FailedSetReason) &&
-        !reasons.includes(rawReason as FailedSetReason)
-      ) {
-        reasons.push(rawReason as FailedSetReason)
-      }
-    }
-    return reasons
-  })
-}
-
-function withSetStatusFields(exercise: Exercise, sessionCompleted = false): Exercise {
-  const set_statuses = normalizeSetStatuses(exercise, sessionCompleted)
-  const failed_set_reasons = normalizeFailedSetReasons(exercise, set_statuses)
-  return {
-    ...exercise,
-    set_statuses,
-    failed_set_reasons,
-  }
-}
-
-function normalizeSetData(exercise: Exercise): ExerciseSetData[] {
-  const count = Math.max(0, Math.round(Number(exercise.sets) || 0))
-  const source = Array.isArray(exercise.sets_data) ? exercise.sets_data : []
-  return Array.from({ length: count }, (_, index) => {
-    const stored = source[index]
-    if (stored) return { reps: stored.reps ?? null, kg: stored.kg ?? null, rpe: stored.rpe ?? null }
-    return { reps: exercise.reps ?? null, kg: exercise.kg ?? null, rpe: exercise.rpe ?? null }
-  })
-}
-
-type ExerciseLayout = 'straight' | 'per-set'
-
-function hasStraightSets(sets: ExerciseSetData[]): boolean {
-  const [first, ...rest] = sets
-  return !first || rest.every((set) => set.reps === first.reps && set.kg === first.kg && set.rpe === first.rpe)
-}
-
-function isValidRpe(value: number): boolean {
-  return value >= 1 && value <= 10 && (value * 2) % 1 === 0
-}
-
-function isNonNegative(value: number): boolean {
-  return value >= 0
-}
-
-function isNonNegativeInteger(value: number): boolean {
-  return value >= 0 && Number.isInteger(value)
-}
-
-function isPositiveInteger(value: number): boolean {
-  return value > 0 && Number.isInteger(value)
-}
-
-function cumulativeSetNumber(exercises: Exercise[], exerciseIndex: number, setIndex: number): number {
-  const name = exercises[exerciseIndex].name
-  const offset = exercises
-    .slice(0, exerciseIndex)
-    .filter((candidate) => candidate.name === name)
-    .reduce((total, candidate) => total + Math.max(0, Math.round(Number(candidate.sets) || 0)), 0)
-  return offset + setIndex + 1
-}
-
-function videosBySet(exercises: Exercise[], exerciseIndex: number, videos: SessionVideo[] = []): SessionVideo[][] {
-  const exercise = exercises[exerciseIndex]
-  const count = Math.max(0, Math.round(Number(exercise.sets) || 0))
-  return Array.from({ length: count }, (_, setIndex) => {
-    const setNumber = cumulativeSetNumber(exercises, exerciseIndex, setIndex)
-    return videos.filter((video) => video.exercise_name === exercise.name && video.set_number === setNumber)
-  })
-}
-
-function finalizeSessionForSave(session: Session): Session {
-  return {
-    ...session,
-    status: session.completed ? 'completed' : (session.status || 'planned'),
-    exercises: session.exercises.map((exercise) => {
-      const set_statuses = normalizeSetStatuses(exercise, session.completed).map((status) =>
-        session.completed && status === 'pending' ? 'completed' : status
-      )
-      return withSetStatusFields({ ...exercise, set_statuses }, session.completed)
-    }),
-  }
-}
-
-function statusCounts(exercise: Exercise): Record<SetStatus, number> {
-  return normalizeSetStatuses(exercise).reduce<Record<SetStatus, number>>(
-    (counts, status) => ({ ...counts, [status]: counts[status] + 1 }),
-    { pending: 0, completed: 0, failed: 0, skipped: 0 }
-  )
-}
-
-function failedReasonLabels(reasons: FailedSetReason[]): string {
-  return reasons.map((reason) => FAILED_SET_REASON_LABELS.get(reason) || reason).join(', ')
-}
-
-function exerciseDragId(exercise: Exercise, index: number): string {
-  return exercise.id || `ex-${index}`
-}
-
 interface SessionDrawerProps {
   isOpen: boolean
   onClose: () => void
@@ -231,335 +89,6 @@ interface SessionDrawerProps {
   onDeleteSuccess?: () => void
 }
 
-function SortableExerciseItem({ 
-  exercise, 
-  index, 
-  lastTime,
-  onRemove, 
-  onUpdate, 
-  onUpdateSets,
-  onUpdateStraight,
-  onUpdateSet,
-  setVideos,
-  onShowVideos,
-  glossaryNames,
-  unit,
-  renderMobileMenu,
-  renderDesktopActions,
-  renderSetStatusControls,
-  renderStatusBadges,
-  disabled = false,
-}: { 
-  exercise: Exercise;
-  index: number;
-  lastTime?: string;
-  onRemove: (i: number) => void;
-  onUpdate: (i: number, field: keyof Exercise, v: any) => void;
-  onUpdateSets: (i: number, sets: number) => void;
-  onUpdateStraight: (i: number, field: keyof ExerciseSetData, value: number | null) => void;
-  onUpdateSet: (exerciseIndex: number, setIndex: number, patch: Partial<ExerciseSetData>) => void;
-  setVideos: SessionVideo[][];
-  onShowVideos: () => void;
-  glossaryNames: string[];
-  unit: string;
-  renderMobileMenu: (ex: Exercise, i: number) => React.ReactNode;
-  renderDesktopActions: (ex: Exercise, i: number) => React.ReactNode;
-  renderSetStatusControls: (ex: Exercise, i: number) => React.ReactNode;
-  renderStatusBadges: (ex: Exercise) => React.ReactNode;
-  disabled?: boolean;
-}) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({ id: exerciseDragId(exercise, index), disabled })
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    zIndex: isDragging ? 1000 : undefined,
-    opacity: isDragging ? 0.5 : 1,
-  }
-
-  const setStatuses = normalizeSetStatuses(exercise)
-  const setData = normalizeSetData(exercise)
-  const [layout, setLayout] = useState<ExerciseLayout>(() => hasStraightSets(setData) ? 'straight' : 'per-set')
-  const straight: ExerciseSetData = setData[0] ?? { reps: exercise.reps ?? null, kg: exercise.kg ?? null, rpe: exercise.rpe ?? null }
-  const displayUnit = unit as 'kg' | 'lb'
-  const toDisplay = (kg: number) => toDisplayUnit(kg, displayUnit)
-  const fromDisplay = (value: number) => fromDisplayUnit(value, displayUnit)
-  const failedIndicator = setStatuses.includes('failed') ? (
-    <Tooltip label="Contains failed sets">
-      <AlertTriangle size={14} color="var(--mantine-color-red-6)" />
-    </Tooltip>
-  ) : null
-
-  return (
-    <Paper ref={setNodeRef} style={style} withBorder p={0} radius={10} className="if-exercise-card" data-testid={`session-exercise-${index}`}>
-      <Group gap="xs" className="if-exercise-header">
-        <Box
-          ref={setActivatorNodeRef}
-          {...(disabled ? {} : attributes)}
-          {...(disabled ? {} : listeners)}
-          className="if-exercise-drag"
-          style={{ cursor: disabled ? 'default' : 'grab', touchAction: 'none' }}
-          data-testid={`exercise-drag-handle-${index}`}
-        >
-          <GripVertical size={16} />
-        </Box>
-        <span
-          className="if-mock-pill"
-          style={{ background: 'var(--color-background-secondary)', borderColor: 'transparent', color: 'var(--color-text-secondary)', fontSize: 11, flexShrink: 0 }}
-          data-testid={`exercise-index-${index}`}
-        >
-          #{index + 1}
-        </span>
-        <Autocomplete
-          value={exercise.name}
-          onChange={(newName) => onUpdate(index, 'name', newName)}
-          data={glossaryNames}
-          placeholder="Exercise name"
-          size="sm"
-          style={{ flex: 1 }}
-          styles={{
-            input: {
-              background: 'transparent',
-              borderColor: 'transparent',
-              color: 'var(--text-primary)',
-              fontSize: 15,
-              fontWeight: 500,
-            },
-          }}
-          disabled={disabled}
-          data-testid={`exercise-name-${index}`}
-        />
-        <Group gap={4} wrap="nowrap">
-          {renderMobileMenu(exercise, index)}
-          {renderDesktopActions(exercise, index)}
-          <ActionIcon
-            visibleFrom="sm"
-            variant="subtle"
-            color="red"
-            size="sm"
-            onClick={() => onRemove(index)}
-            disabled={disabled}
-            data-testid={`exercise-delete-${index}`}
-          >
-            <Trash2 size={16} />
-          </ActionIcon>
-        </Group>
-      </Group>
-
-      {lastTime && (
-        <Text
-          size="xs"
-          c="dimmed"
-          px={16}
-          py={6}
-          bg="var(--color-background-secondary)"
-          style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
-          data-testid={`exercise-last-time-${index}`}
-        >
-          {lastTime}
-        </Text>
-      )}
-
-      <Box p={16}>
-        <Group mb="xs">
-          <SegmentedControl
-            size="xs"
-            value={exercise.rep_mode === 'amrap' ? 'amrap' : exercise.rep_unit ?? 'reps'}
-            onChange={(value) => {
-              if ((value === 'minutes' || value === 'seconds') && (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds') && exercise.rep_unit !== value) {
-                setData.forEach((set, setIndex) => {
-                  if (set.reps != null) onUpdateSet(index, setIndex, { reps: value === 'seconds' ? set.reps * 60 : set.reps / 60 })
-                })
-              }
-              onUpdate(index, 'rep_unit', value === 'minutes' || value === 'seconds' ? value : 'reps')
-              onUpdate(index, 'rep_mode', value === 'amrap' ? 'amrap' : undefined)
-            }}
-            data={[{ label: 'Reps', value: 'reps' }, { label: 'AMRAP', value: 'amrap' }, { label: 'Minutes', value: 'minutes' }, { label: 'Seconds', value: 'seconds' }]}
-            disabled={disabled}
-          />
-        </Group>
-        <Group justify="flex-end" mb="xs">
-          <SegmentedControl
-            size="xs"
-            value={layout}
-            onChange={(next) => setLayout(next as ExerciseLayout)}
-            data={[
-              { label: 'Straight sets', value: 'straight' },
-              { label: 'Per set', value: 'per-set' },
-            ]}
-            data-testid={`exercise-layout-${index}`}
-          />
-        </Group>
-
-        {layout === 'straight' ? (
-          <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs" mb="xs">
-            <Box>
-              <Text className="if-small-label">Sets</Text>
-              <DraftNumberInput
-                value={exercise.sets}
-                onValueChange={(next) => next !== null && onUpdateSets(index, next)}
-                isValid={isPositiveInteger}
-                nullable={false}
-                commitOnlyValid
-                size="sm"
-                classNames={{ input: 'if-control-input' }}
-                disabled={disabled}
-                data-testid={`exercise-sets-${index}`}
-              />
-            </Box>
-            <Box>
-              <Text className="if-small-label">{exercise.rep_mode === 'amrap' ? 'AMRAP reps completed' : exercise.rep_unit === 'minutes' ? 'Minutes' : exercise.rep_unit === 'seconds' ? 'Seconds' : 'Reps'}</Text>
-              <DraftNumberInput
-                value={straight.reps}
-                onValueChange={(next) => onUpdateStraight(index, 'reps', next)}
-                isValid={exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds' ? isNonNegative : isNonNegativeInteger}
-                size="sm"
-                classNames={{ input: 'if-control-input' }}
-                disabled={disabled}
-                data-testid={`exercise-reps-${index}`}
-              />
-            </Box>
-            <Box>
-              <Text className="if-small-label">{unit}</Text>
-              <DraftNumberInput
-                value={straight.kg}
-                onValueChange={(next) => onUpdateStraight(index, 'kg', next)}
-                isValid={isNonNegative}
-                toDisplay={toDisplay}
-                fromDisplay={fromDisplay}
-                size="sm"
-                classNames={{ input: 'if-control-input' }}
-                disabled={disabled}
-                data-testid={`exercise-weight-${index}`}
-                rightSection={failedIndicator}
-              />
-            </Box>
-            <Box>
-              <Text className="if-small-label">RPE</Text>
-              <DraftNumberInput
-                value={straight.rpe}
-                onValueChange={(next) => onUpdateStraight(index, 'rpe', next)}
-                isValid={isValidRpe}
-                placeholder="1-10"
-                size="sm"
-                classNames={{ input: 'if-control-input' }}
-                disabled={disabled}
-                data-testid={`exercise-rpe-${index}`}
-              />
-            </Box>
-          </SimpleGrid>
-        ) : (
-          <Stack gap={6} mb="xs">
-            <Box maw={120}>
-              <Text className="if-small-label">Sets</Text>
-              <DraftNumberInput
-                value={exercise.sets}
-                onValueChange={(next) => next !== null && onUpdateSets(index, next)}
-                isValid={isPositiveInteger}
-                nullable={false}
-                commitOnlyValid
-                size="sm"
-                classNames={{ input: 'if-control-input' }}
-                disabled={disabled}
-                data-testid={`exercise-sets-${index}`}
-              />
-            </Box>
-            <SimpleGrid cols={4} spacing="xs">
-              <Text className="if-small-label">Set</Text>
-              <Text className="if-small-label">{exercise.rep_mode === 'amrap' ? 'AMRAP reps completed' : exercise.rep_unit === 'minutes' ? 'Minutes' : exercise.rep_unit === 'seconds' ? 'Seconds' : 'Reps'}</Text>
-              <Text className="if-small-label">{unit}</Text>
-              <Text className="if-small-label">RPE</Text>
-            </SimpleGrid>
-            {setData.map((set, setIndex) => {
-              const linkedVideos = setVideos[setIndex] ?? []
-              return (
-                <Box key={setIndex} data-testid={`exercise-${index}-set-${setIndex + 1}`}>
-                  <SimpleGrid cols={4} spacing="xs">
-                    <Group h={36} gap={6} wrap="nowrap">
-                      <Text size="sm" c="dimmed">{setIndex + 1}</Text>
-                    </Group>
-                    <DraftNumberInput
-                      value={set.reps}
-                      onValueChange={(next) => onUpdateSet(index, setIndex, { reps: next })}
-                      isValid={exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds' ? isNonNegative : isNonNegativeInteger}
-                      size="sm"
-                      classNames={{ input: 'if-control-input' }}
-                      disabled={disabled}
-                      aria-label={`Set ${setIndex + 1} reps`}
-                    />
-                    <DraftNumberInput
-                      value={set.kg}
-                      onValueChange={(next) => onUpdateSet(index, setIndex, { kg: next })}
-                      isValid={isNonNegative}
-                      toDisplay={toDisplay}
-                      fromDisplay={fromDisplay}
-                      size="sm"
-                      classNames={{ input: 'if-control-input' }}
-                      disabled={disabled}
-                      aria-label={`Set ${setIndex + 1} weight`}
-                    />
-                    <DraftNumberInput
-                      value={set.rpe}
-                      onValueChange={(next) => onUpdateSet(index, setIndex, { rpe: next })}
-                      isValid={isValidRpe}
-                      size="sm"
-                      classNames={{ input: 'if-control-input' }}
-                      disabled={disabled}
-                      aria-label={`Set ${setIndex + 1} RPE`}
-                    />
-                  </SimpleGrid>
-                  {linkedVideos.length > 0 && (
-                    <Group gap="xs" mt={2}>
-                      <Button size="compact-xs" variant="subtle" leftSection={<Film size={12} />} onClick={onShowVideos}>
-                        {linkedVideos.length} video{linkedVideos.length === 1 ? '' : 's'}
-                      </Button>
-                    </Group>
-                  )}
-                </Box>
-              )
-            })}
-          </Stack>
-        )}
-
-        <Box mt="xs">
-          <Text className="if-small-label">Notes</Text>
-          <Textarea
-            value={exercise.notes || ''}
-            onChange={(e) => onUpdate(index, 'notes', e.currentTarget.value)}
-            placeholder="Exercise notes..."
-            size="sm"
-            autosize
-            minRows={1}
-            maxRows={4}
-            className="if-exercise-notes"
-            disabled={disabled}
-            data-testid={`exercise-notes-${index}`}
-          />
-        </Box>
-
-        {setStatuses.length > 0 && (
-          <Box mt={6}>
-            <Group gap={4} align="center" wrap="nowrap">
-              <Text className="if-small-label" style={{ flexShrink: 0 }}>Sets</Text>
-              <Box style={{ flex: 1, minWidth: 0 }}>
-                {renderSetStatusControls(exercise, index)}
-              </Box>
-            </Group>
-            {renderStatusBadges(exercise)}
-          </Box>
-        )}
-      </Box>
-    </Paper>
-  )
-}
 function editableSession(session: Session): Session {
   const clone = hydrateSessionExercisesFromPlanned(session)
   clone.exercises = clone.exercises.map((ex) => ({
@@ -596,12 +125,23 @@ export default function SessionDrawer({
     for (const ex of localSession.exercises) {
       if (labels.has(ex.name)) continue
       const last = lastPerformance(programSessions, localSession, ex.name)
-      if (!last) continue
-      const groups = last.groups.map((g) => `${g.sets}x${g.reps ?? '?'}${g.kg !== null ? ` @${toDisplayUnit(g.kg, unit as 'kg' | 'lb')}${unit}` : ''}`).join(', ')
-      labels.set(ex.name, `${format(parseLocalDate(last.date), 'MMM d')}: ${groups}`)
+      const group = last?.groups[0]
+      if (!group) continue
+      const load = group.kg !== null ? `@${toDisplayUnit(group.kg, unit as 'kg' | 'lb')}` : ''
+      labels.set(ex.name, `${group.sets}x${group.reps ?? '?'}${load}`)
     }
     return labels
   }, [programSessions, exerciseNamesKey, localSession?.date, localSession?.block, localSession?.block_id, localSession?.id, unit])
+  const plannedSetsByExercise = useMemo(() => {
+    if (!baseline) return [] as ExerciseSetData[][]
+    return (baseline.exercises ?? []).map((exercise, index) => {
+      if (exercise.sets_data?.length) return normalizeSetData(exercise)
+      const planned = baseline.planned_exercises?.[index]
+      if (!planned) return [] as ExerciseSetData[]
+      return expandPlannedSets(planned).map((set) => ({ reps: set.reps, kg: set.kg, rpe: set.rpe_target ?? null }))
+    })
+  }, [baseline])
+
   const backgroundUploads = useVideoUploadStore(s => s.uploads)
   const consumeUpload = useVideoUploadStore(s => s.consume)
   useEffect(() => {
@@ -636,6 +176,8 @@ export default function SessionDrawer({
   } | null>(null)
   const [historyExerciseName, setHistoryExerciseName] = useState<string | null>(null)
   const [prsExerciseName, setPrsExerciseName] = useState<string | null>(null)
+  const [notesHelperOpen, setNotesHelperOpen] = useState(false)
+  const [focusedExercise, setFocusedExercise] = useState<number | null>(null)
   const savedDateRef = useRef('')
   const draftKeyRef = useRef('')
   const draftPartitionRef = useRef('')
@@ -807,7 +349,10 @@ export default function SessionDrawer({
   const phaseColorValue = baseline && phases ? phaseColor(baseline.phase, phases) : 'var(--mantine-color-gray-6)'
 
   if (!baseline || !localSession) return null
-  const wellness = localSession.wellness
+  const firstPendingExercise = localSession.exercises.findIndex((exercise) =>
+    normalizeSetStatuses(exercise, localSession.completed).includes('pending'),
+  )
+  const activeExerciseIndex = focusedExercise ?? (firstPendingExercise >= 0 ? firstPendingExercise : null)
 
   const enqueueDraft = (value: Session, key: string, partition: string) => {
     const write = draftWriteRef.current.then(() => saveDraft(key, value, partition))
@@ -1193,243 +738,28 @@ export default function SessionDrawer({
     })
   }
 
-  const renderMobileExerciseMenu = (exercise: Exercise, exerciseIndex: number) => (
-    <Menu withinPortal position="bottom-end" shadow="md" width={220}>
-      <Menu.Target>
-        <ActionIcon
-          hiddenFrom="sm"
-          variant="subtle"
-          color="gray"
-          size="md"
-          style={{ minHeight: 44, minWidth: 44 }}
-          title="Exercise actions"
-          aria-label={`Exercise actions for ${exercise.name || 'unnamed'}`}
-        >
-          <MoreHorizontal size={18} />
-        </ActionIcon>
-      </Menu.Target>
-      <Menu.Dropdown>
-        <Menu.Item
-          leftSection={<History size={16} />}
-          onClick={() => setHistoryExerciseName(exercise.name)}
-          disabled={!exercise.name.trim()}
-          styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-        >
-          History
-        </Menu.Item>
-        <Menu.Item
-          leftSection={<Trophy size={16} />}
-          onClick={() => setPrsExerciseName(exercise.name)}
-          disabled={!exercise.name.trim()}
-          styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-        >
-          PRs
-        </Menu.Item>
-        <Menu.Item
-          leftSection={<Bot size={16} />}
-          onClick={() => setAssistantExerciseIndex(exerciseIndex)}
-          disabled={readOnly}
-          styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-        >
-          Assistant
-        </Menu.Item>
-        <Menu.Item
-          leftSection={<Calculator size={16} />}
-          onClick={() => openToolkitForExercise(exercise)}
-          disabled={readOnly}
-          styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-        >
-          Plate calculator
-        </Menu.Item>
-        <Menu.Divider />
-        <Menu.Item
-          color="red"
-          leftSection={<Trash2 size={16} />}
-          disabled={readOnly}
-          styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-          onClick={() => {
-            const label = exercise.name || 'this exercise'
-            if (window.confirm(t('confirm.deleteExerciseFromSession', { name: label }))) {
-              removeExercise(exerciseIndex)
-            }
-          }}
-        >
-          {t('session.deleteExercise')}
-        </Menu.Item>
-      </Menu.Dropdown>
-    </Menu>
-  )
-
-  const renderDesktopExerciseActions = (exercise: Exercise, exerciseIndex: number, iconSize = 16) => (
-    <>
-      <ActionIcon
-        visibleFrom="sm"
-        variant="subtle"
-        color="gray"
-        size="md"
-        style={{ minHeight: 44, minWidth: 44 }}
-        onClick={() => setHistoryExerciseName(exercise.name)}
-        title="History"
-        disabled={!exercise.name.trim()}
-        data-testid={`exercise-history-${exerciseIndex}`}
-      >
-        <History size={iconSize} />
-      </ActionIcon>
-      <ActionIcon
-        visibleFrom="sm"
-        variant="subtle"
-        color="yellow"
-        size="md"
-        style={{ minHeight: 44, minWidth: 44 }}
-        onClick={() => setPrsExerciseName(exercise.name)}
-        title="PRs"
-        disabled={!exercise.name.trim()}
-        data-testid={`exercise-prs-${exerciseIndex}`}
-      >
-        <Trophy size={iconSize} />
-      </ActionIcon>
-      <ActionIcon
-        visibleFrom="sm"
-        variant="subtle"
-        color="violet"
-        size="md"
-        style={{ minHeight: 44, minWidth: 44 }}
-        onClick={() => setAssistantExerciseIndex(exerciseIndex)}
-        title="Assistant"
-        disabled={readOnly}
-        data-testid={`exercise-assistant-${exerciseIndex}`}
-      >
-        <Bot size={iconSize} />
-      </ActionIcon>
-      <ActionIcon
-        visibleFrom="sm"
-        variant="subtle"
-        color="blue"
-        size="md"
-        style={{ minHeight: 44, minWidth: 44 }}
-        onClick={() => openToolkitForExercise(exercise)}
-        title="Plate calculator"
-        disabled={readOnly}
-        data-testid={`exercise-toolkit-${exerciseIndex}`}
-      >
-        <Calculator size={iconSize} />
-      </ActionIcon>
-    </>
-  )
-
-  const statusIcon = (status: SetStatus, size = 14) => {
-    if (status === 'completed') return <CheckCircle2 size={size} />
-    if (status === 'failed') return <XCircle size={size} />
-    if (status === 'skipped') return <Minus size={size} />
-    return <Circle size={size} />
-  }
-
-  const statusDotClass = (status: SetStatus) => {
-    if (status === 'completed') return 'if-set-dot if-set-dot-completed'
-    if (status === 'failed') return 'if-set-dot if-set-dot-failed'
-    if (status === 'skipped') return 'if-set-dot if-set-dot-skipped'
-    return 'if-set-dot'
-  }
-
-  const renderSetStatusControls = (exercise: Exercise, exerciseIndex: number, size: 'xs' | 'sm' = 'xs') => {
-    const statuses = normalizeSetStatuses(exercise, localSession.completed)
-    const failedReasons = normalizeFailedSetReasons(exercise, statuses)
-    return (
-      <Group gap={2} wrap="wrap" style={{ flexShrink: 0 }}>
-        {statuses.map((status, setIndex) => {
-          const reasonLabel = failedReasonLabels(failedReasons[setIndex] || [])
-          const tooltip = reasonLabel
-            ? `Set ${setIndex + 1}: ${SET_STATUS_META[status].label} - ${reasonLabel}`
-            : `Set ${setIndex + 1}: ${SET_STATUS_META[status].label}`
-          return (
-            <Menu key={setIndex} withinPortal position="bottom-start" shadow="md" width={200}>
-              <Menu.Target>
-                <Tooltip label={tooltip}>
-                  <ActionIcon
-                    size={40}
-                    radius="xl"
-                    variant="transparent"
-                    className={statusDotClass(status)}
-                    disabled={readOnly}
-                    data-testid={`set-status-${exerciseIndex}-${setIndex}`}
-                    aria-label={`Set ${setIndex + 1} status: ${SET_STATUS_META[status].label}`}
-                  >
-                    {statusIcon(status, size === 'xs' ? 15 : 17)}
-                  </ActionIcon>
-                </Tooltip>
-              </Menu.Target>
-              <Menu.Dropdown>
-                {(Object.keys(SET_STATUS_META) as SetStatus[]).map((option) => (
-                  <Menu.Item
-                    key={option}
-                    leftSection={statusIcon(option)}
-                    color={SET_STATUS_META[option].color}
-                    onClick={() => handleSetStatusSelection(exerciseIndex, setIndex, option)}
-                    styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-                  >
-                    {SET_STATUS_META[option].label}
-                  </Menu.Item>
-                ))}
-                {status === 'failed' && (
-                  <>
-                    <Menu.Divider />
-                    <Menu.Item
-                      onClick={() => openFailedSetReasons(exerciseIndex, setIndex)}
-                      styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-                    >
-                      Edit reasons
-                    </Menu.Item>
-                  </>
-                )}
-              </Menu.Dropdown>
-            </Menu>
-          )
-        })}
-      </Group>
-    )
-  }
-
-  const renderStatusBadges = (exercise: Exercise) => {
-    const counts = statusCounts(exercise)
-    return (
-      <Group gap={4}>
-        {(['completed', 'failed', 'skipped'] as SetStatus[]).map((status) =>
-          counts[status] > 0 ? (
-            <Badge key={status} size="xs" variant="light" color={SET_STATUS_META[status].color}>
-              {counts[status]} {SET_STATUS_META[status].label}
-            </Badge>
-          ) : null
-        )}
-      </Group>
-    )
-  }
-
   const editorContent = (
     <Stack
       gap={10}
       pb={mode === 'page' ? 'calc(120px + env(safe-area-inset-bottom, 0px))' : undefined}
       className="if-mock-page"
-      style={{ maxWidth: mode === 'page' ? 680 : '100vw', margin: mode === 'page' ? '0 auto' : undefined, overflowX: 'hidden' }}
+      style={{ maxWidth: mode === 'page' ? 680 : '100vw', margin: mode === 'page' ? '0 auto' : undefined, overflowX: 'clip' }}
       data-testid="session-detail"
     >
-      <Box
-        className="if-mock-card if-mock-card-compact"
-        style={{
-          alignItems: 'center',
-          display: 'flex',
-          gap: 12,
-          zIndex: 20,
-          minHeight: 48,
-          position: mode === 'page' ? 'sticky' : 'static',
-          top: 0,
-        }}
-      >
-        <button className="if-mock-button" onClick={handleCloseWithCheck} title={mode === 'page' ? 'Back' : 'Close'} style={{ minWidth: 34, padding: '4px 8px' }}>
-          {mode === 'page' ? <ArrowLeft size={13} /> : <X size={13} />}
-        </button>
+      <div className="if-session-topbar">
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          size={44}
+          onClick={handleCloseWithCheck}
+          aria-label={mode === 'page' ? 'Back' : 'Close'}
+          data-testid="session-back"
+        >
+          {mode === 'page' ? <ArrowLeft size={16} /> : <X size={16} />}
+        </ActionIcon>
         <span style={{ background: hasChanges ? 'var(--accent-blue)' : phaseColorValue, borderRadius: '50%', flexShrink: 0, height: 8, width: 8 }} title={hasChanges ? 'Unsaved changes' : localSession.phase?.name || 'Phase'} />
         <Box style={{ flex: 1, minWidth: 0 }}>
-          <Group gap="xs" align="center" wrap="wrap">
+          <Group gap={6} align="center" wrap="wrap">
             <DatePickerInput
               value={localSession.date}
               valueFormat="YYYY-MM-DD"
@@ -1445,7 +775,6 @@ export default function SessionDrawer({
                   border: '0',
                   color: 'var(--color-text-primary)',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 14,
                   fontWeight: 500,
                   minHeight: 24,
                   padding: 0,
@@ -1456,6 +785,11 @@ export default function SessionDrawer({
             <span className="if-mock-pill" style={{ background: 'var(--color-background-secondary)', borderColor: 'transparent', color: 'var(--color-text-secondary)', fontSize: 11 }}>
               {localSession.day}
             </span>
+            {localSession.week && (
+              <span className="if-mock-pill" style={{ background: 'var(--color-background-secondary)', borderColor: 'transparent', color: 'var(--color-text-secondary)', fontSize: 11 }}>
+                {localSession.week}
+              </span>
+            )}
             {localSession.phase?.name && (
               <span className="if-mock-pill" style={{ background: `color-mix(in srgb, ${phaseColorValue} 22%, transparent)`, borderColor: 'transparent', color: phaseColorValue, fontSize: 11 }}>
                 {localSession.phase.name}
@@ -1463,69 +797,107 @@ export default function SessionDrawer({
             )}
           </Group>
         </Box>
-        <Box style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <Group gap={2} wrap="nowrap">
           {programAssistant.button}
           <RestTimerHeaderButton />
-        </Box>
-      </Box>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size={40}
+            onClick={() => setToolkitExercise({ name: '', targetKg: null, reps: null, isBarbell: true })}
+            aria-label="Plate calculator"
+            title="Plate calculator"
+            data-testid="session-plates"
+          >
+            <Calculator size={16} />
+          </ActionIcon>
+          <Menu withinPortal position="bottom-end" shadow="md" width={230}>
+            <Menu.Target>
+              <ActionIcon variant="subtle" color="gray" size={44} aria-label="Session actions" data-testid="session-menu">
+                <MoreHorizontal size={18} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item
+                leftSection={<ListChecks size={16} />}
+                onClick={() => setNotesHelperOpen(true)}
+                styles={{ item: { minHeight: 44, paddingInline: 12 } }}
+                data-testid="session-notes-helper"
+              >
+                {t('session.notesHelper')}
+              </Menu.Item>
+              <Box visibleFrom="sm">
+                <Menu.Item
+                  leftSection={<Check size={16} />}
+                  onClick={toggleComplete}
+                  disabled={readOnly}
+                  styles={{ item: { minHeight: 44, paddingInline: 12 } }}
+                  data-testid="session-toggle-complete"
+                >
+                  {localSession.completed ? t('session.markIncomplete') : t('session.markDone')}
+                </Menu.Item>
+              </Box>
+              <Menu.Divider />
+              <Menu.Item
+                leftSection={<RotateCcw size={16} />}
+                onClick={() => setDiscardIntent('reset')}
+                disabled={!hasChanges || isSaving || readOnly}
+                styles={{ item: { minHeight: 44, paddingInline: 12 } }}
+                data-testid="session-discard"
+              >
+                {t('common.discard')}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item
+                color="red"
+                leftSection={<Trash2 size={16} />}
+                disabled={readOnly}
+                styles={{ item: { minHeight: 44, paddingInline: 12 } }}
+                onClick={async () => {
+                  if (confirm(t('confirm.deleteSession'))) {
+                    await deleteSession(localSession.date, sessionArrayIndex, localSession.id)
+                    pushToast({ message: t('session.deletedToast'), type: 'success' })
+                    onClose()
+                    if (onDeleteSuccess) onDeleteSuccess()
+                  }
+                }}
+                data-testid="session-delete"
+              >
+                {t('session.deleteButton')}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+          <Button
+            size="compact-sm"
+            onClick={() => void handleSave()}
+            disabled={!hasChanges || isSaving || readOnly}
+            loading={isSaving}
+            style={{ minHeight: 44 }}
+            data-testid="session-save-top"
+          >
+            {t('common.save')}
+          </Button>
+        </Group>
+      </div>
+
+      <WellnessSummaryStrip
+        exerciseCount={localSession.exercises.length}
+        setCount={localSession.exercises.reduce((total, exercise) => total + Math.max(0, Math.round(Number(exercise.sets) || 0)), 0)}
+        wellness={localSession.wellness}
+        bodyWeightKg={localSession.body_weight_kg ?? null}
+        sessionRpe={localSession.session_rpe ?? null}
+        notes={localSession.session_notes || ''}
+        unit={unit as 'kg' | 'lb'}
+        readOnly={readOnly}
+        onWellnessToggle={setWellnessMode}
+        onWellnessChange={updateWellness}
+        onBodyWeightChange={updateBodyWeight}
+        onRpeChange={updateRpe}
+        onNotesChange={updateNotes}
+      />
 
       <Paper withBorder p={0} radius={10} className="if-card">
         <Box p="12px 16px">
-          <Group justify="space-between" align="center" mb="sm">
-            <Group gap="xs">
-              <HeartPulse size={16} />
-              <Text size="sm" fw={500}>Subjective wellness</Text>
-            </Group>
-            <SegmentedControl
-              size="xs"
-              value={localSession.wellness ? 'record' : 'skip'}
-              onChange={(value) => setWellnessMode(value === 'record')}
-              data={[
-                { label: 'Skip', value: 'skip' },
-                { label: 'Record', value: 'record' },
-              ]}
-              disabled={readOnly}
-            />
-          </Group>
-
-          {wellness ? (
-            <Stack gap="sm">
-              {WELLNESS_FIELDS.map((field) => (
-                <Box key={field.key}>
-                  <Group justify="space-between" mb={4}>
-                    <Text size="xs" c="dimmed">{field.label}</Text>
-                    <Text size="xs" fw={500}>{wellness[field.key] ?? 3}/5</Text>
-                  </Group>
-                  <Slider
-                    value={wellness[field.key]}
-                    onChange={(value) => updateWellness(field.key, value)}
-                    min={1}
-                    max={5}
-                    step={1}
-                    marks={[
-                      { value: 1, label: '1' },
-                      { value: 2, label: '2' },
-                      { value: 3, label: '3' },
-                      { value: 4, label: '4' },
-                      { value: 5, label: '5' },
-                    ]}
-                    color={field.key === 'soreness' || field.key === 'stress' ? 'orange' : 'blue'}
-                    disabled={readOnly}
-                  />
-                </Box>
-              ))}
-              <Text size="xs" c="dimmed">
-                Higher scores are better. Soreness and stress are inverted in readiness math.
-              </Text>
-            </Stack>
-          ) : (
-            <Text size="xs" c="dimmed">No wellness captured for this session.</Text>
-          )}
-        </Box>
-        </Paper>
-
-        <Paper withBorder p={0} radius={10} className="if-card">
-          <Box p="12px 16px">
           <Group justify="space-between" align="center" mb="md">
             <Text size="sm" fw={500}>Workout</Text>
             <Button
@@ -1540,19 +912,6 @@ export default function SessionDrawer({
           </Group>
 
           <Stack gap="sm">
-          {/* Planned exercises reference */}
-          {(localSession.planned_exercises?.length ?? 0) > 0 && (
-            <Paper bg="var(--bg-elevated)" p="xs" radius="md" style={{ border: '1px solid var(--border-subtle)' }}>
-              <Text size="xs" c="dimmed" fw={500} mb={4}>Planned</Text>
-              <Group gap="md" wrap="wrap">
-                {localSession.planned_exercises!.map((pe, i) => (
-                  <Text key={i} size="xs" c="dimmed" span>
-                    {pe.name} {formatPlannedExercise(pe, (kg) => `${toDisplayUnit(kg, unit as 'kg' | 'lb')}${unit}`)}
-                  </Text>
-                ))}
-              </Group>
-            </Paper>
-          )}
           <Stack gap="xs">
             <DndContext
               sensors={sensors}
@@ -1565,33 +924,41 @@ export default function SessionDrawer({
               >
                 <Stack gap="sm">
                   {localSession.exercises.map((ex, i) => (
-                    <SortableExerciseItem
+                    <div
                       key={exerciseDragId(ex, i)}
-                      exercise={ex}
-                      index={i}
-                      lastTime={lastTimeByName.get(ex.name)}
-                      onRemove={removeExercise}
-                      onUpdate={updateExercise}
-                      onUpdateSets={updateSetsWithResize}
-                      onUpdateStraight={updateExerciseStraight}
-                      onUpdateSet={updateExerciseSet}
-                      setVideos={videosBySet(localSession.exercises, i, localSession.videos)}
-                      onShowVideos={() => document.getElementById('session-videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      glossaryNames={glossaryNames}
-                      unit={unit}
-                      renderMobileMenu={renderMobileExerciseMenu}
-                      renderDesktopActions={renderDesktopExerciseActions}
-                      renderSetStatusControls={renderSetStatusControls}
-                      renderStatusBadges={renderStatusBadges}
-                      disabled={readOnly}
-                    />
+                      onFocusCapture={() => setFocusedExercise(i)}
+                      onBlurCapture={() => setFocusedExercise((current) => (current === i ? null : current))}
+                    >
+                      <ExerciseCard
+                        exercise={ex}
+                        index={i}
+                        plannedSets={plannedSetsByExercise[i] ?? []}
+                        lastLabel={lastTimeByName.get(ex.name) ?? null}
+                        setVideos={videosBySet(localSession.exercises, i, localSession.videos)}
+                        glossaryNames={glossaryNames}
+                        unit={unit as 'kg' | 'lb'}
+                        active={activeExerciseIndex === i}
+                        disabled={readOnly}
+                        onRemove={removeExercise}
+                        onUpdate={updateExercise}
+                        onUpdateSets={updateSetsWithResize}
+                        onUpdateStraight={updateExerciseStraight}
+                        onUpdateSet={updateExerciseSet}
+                        onSelectStatus={handleSetStatusSelection}
+                        onEditReasons={openFailedSetReasons}
+                        onOpenHistory={() => setHistoryExerciseName(ex.name)}
+                        onOpenPrs={() => setPrsExerciseName(ex.name)}
+                        onOpenAssistant={() => setAssistantExerciseIndex(i)}
+                        onOpenToolkit={() => openToolkitForExercise(ex)}
+                        onShowVideos={() => document.getElementById('session-videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      />
+                    </div>
                   ))}
                 </Stack>
               </SortableContext>
             </DndContext>
           </Stack>
 
-          {/* Videos Section */}
           <Divider my="sm" />
           <Group justify="space-between" mb="sm" id="session-videos">
             <Group gap="xs">
@@ -1634,126 +1001,33 @@ export default function SessionDrawer({
           </Box>
         </Paper>
 
-        <Paper withBorder p={0} radius={10} className="if-card">
-          <Box p="12px 16px">
-          <Stack gap="sm">
-            <Group justify="space-between">
-              <Text size="sm" fw={500}>Session summary</Text>
-            </Group>
-          <SimpleGrid cols={2} spacing="sm">
-            <Box>
-              <Text className="if-small-label">Session RPE</Text>
-              <DraftNumberInput
-                value={localSession.session_rpe ?? null}
-                onValueChange={updateRpe}
-                isValid={isValidRpe}
-                placeholder="1-10"
-                size="sm"
-                classNames={{ input: 'if-control-input' }}
-                disabled={readOnly}
-                data-testid="session-rpe"
-              />
-            </Box>
-            <Box>
-              <Text className="if-small-label">Body Weight ({unit})</Text>
-              <DraftNumberInput
-                value={localSession.body_weight_kg ?? null}
-                onValueChange={updateBodyWeight}
-                isValid={(value) => value > 0}
-                toDisplay={(kg) => toDisplayBodyweight(kg, unit as 'kg' | 'lb')}
-                fromDisplay={(value) => fromDisplayBodyweight(value, unit as 'kg' | 'lb')}
-                placeholder={unit}
-                size="sm"
-                classNames={{ input: 'if-control-input' }}
-                disabled={readOnly}
-                data-testid="session-body-weight"
-              />
-            </Box>
-          </SimpleGrid>
-
-          <Box>
-            <Text className="if-small-label">Session Notes</Text>
-            <Textarea
-              value={localSession.session_notes || ''}
-              onChange={(e) => updateNotes(e.currentTarget.value)}
-              placeholder="How did the session feel?"
-              autosize
-              minRows={1}
-              maxRows={mode === 'page' ? 4 : 6}
-              size="sm"
-              className="if-exercise-notes"
-              disabled={readOnly}
-              data-testid="session-notes"
-            />
-          </Box>
-          </Stack>
-          </Box>
-        </Paper>
-
-        <Stack gap="sm">
-          <Button
-            variant="default"
-            color="red"
-            onClick={async () => {
-              if (confirm(t('confirm.deleteSession'))) {
-                await deleteSession(localSession.date, sessionArrayIndex, localSession.id)
-                pushToast({ message: t('session.deletedToast'), type: 'success' })
-                onClose()
-                if (onDeleteSuccess) onDeleteSuccess()
-              }
-            }}
-            leftSection={<Trash2 size={16} />}
-            disabled={readOnly}
-            data-testid="session-delete"
-            fullWidth
-            h={44}
-            style={{
-              background: 'var(--color-background-primary)',
-              border: '0.5px solid var(--color-border-danger)',
-              borderRadius: 'var(--border-radius-lg)',
-              color: 'var(--color-text-danger)',
-              fontWeight: 500,
-            }}
-          >
-            {t('session.deleteButton')}
-          </Button>
-          <Group gap="sm" wrap="wrap" className="if-session-action-bar">
-            <Text size="xs" c={hasChanges ? 'yellow' : 'dimmed'} style={{ alignSelf: 'center' }}>
-              {isSaving ? t('common.saving') : hasChanges ? t('common.unsavedChanges') : lastSavedAt ? t('common.saved') : t('common.noChanges')}
-            </Text>
-            <Button
-              variant="default"
-              color="gray"
-              h={44}
-              onClick={() => setDiscardIntent('reset')}
-              disabled={!hasChanges || isSaving || readOnly}
-              leftSection={<RotateCcw size={16} />}
-              data-testid="session-discard"
-            >
-              {t('common.discard')}
-            </Button>
-            <Button
-              h={44}
-              onClick={() => void handleSave()}
-              disabled={!hasChanges || isSaving || readOnly}
-              loading={isSaving}
-              leftSection={<Save size={16} />}
-              data-testid="session-save"
-            >
-              {t('common.save')}
-            </Button>
+        <Group gap="sm" wrap="wrap" className="if-session-action-bar">
+          <Text size="xs" c={hasChanges ? 'yellow' : 'dimmed'} style={{ alignSelf: 'center' }}>
+            {isSaving ? t('common.saving') : hasChanges ? t('common.unsavedChanges') : lastSavedAt ? t('common.saved') : t('common.noChanges')}
+          </Text>
+          <Box hiddenFrom="sm">
             <Button
               h={44}
               variant={localSession.completed ? 'filled' : 'default'}
               onClick={toggleComplete}
               leftSection={<Check size={16} />}
               disabled={readOnly}
-              data-testid="session-toggle-complete"
+              data-testid="session-toggle-complete-mobile"
             >
               {localSession.completed ? t('session.markIncomplete') : t('session.markDone')}
             </Button>
-          </Group>
-        </Stack>
+          </Box>
+          <Button
+            h={44}
+            onClick={() => void handleSave()}
+            disabled={!hasChanges || isSaving || readOnly}
+            loading={isSaving}
+            leftSection={<Save size={16} />}
+            data-testid="session-save"
+          >
+            {t('common.save')}
+          </Button>
+        </Group>
       </Stack>
   )
 
@@ -1827,7 +1101,7 @@ export default function SessionDrawer({
         onApplied={refreshSession}
       />
 
-      <Modal
+      <ResponsiveSheet
         opened={failedReasonTarget !== null}
         onClose={() => {
           setFailedReasonTarget(null)
@@ -1835,7 +1109,7 @@ export default function SessionDrawer({
         }}
         title={failedReasonTarget ? t('session.failureReasonsTitle', { number: failedReasonTarget.setIndex + 1 }) : t('session.failureReasonsFallback')}
         size="lg"
-        centered
+        testId="failed-set-reasons-sheet"
       >
         <Stack gap="md">
           <Checkbox.Group
@@ -1868,7 +1142,18 @@ export default function SessionDrawer({
             </Button>
           </Group>
         </Stack>
-      </Modal>
+      </ResponsiveSheet>
+
+      <SessionNotesHelperModal
+        opened={notesHelperOpen}
+        onClose={() => setNotesHelperOpen(false)}
+        session={localSession}
+        sessionIndex={sessionArrayIndex}
+        onInsert={(value) => {
+          updateNotes(value)
+          setNotesHelperOpen(false)
+        }}
+      />
 
       <SessionToolkitModal
         opened={toolkitExercise !== null}

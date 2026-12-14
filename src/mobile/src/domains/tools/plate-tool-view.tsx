@@ -11,7 +11,8 @@ import {
 } from '@/domains/sessions/toolkit-calcs'
 import { normalizePlateInventory, plateColor, plateSummaryRows, resolvePlateInventory } from './tools-calc'
 import { PlateInventoryEditor } from './plate-inventory-editor'
-import { CardTitle, FieldLabel, HintText, SectionLabel, Segmented, StatCell, StatRow, ToolCard, ToolInput } from './tools-ui'
+import { CollapsibleSection } from '@/ui/collapsible-section'
+import { FieldLabel, HintText, SectionLabel, Segmented, StatCell, StatRow, ToolCard, ToolInput } from './tools-ui'
 
 type PlateUnit = 'kg' | 'lb'
 type BarPreset = 'standard' | 'womens' | 'deadlift' | 'custom'
@@ -30,6 +31,7 @@ export function PlateToolView() {
   const [customBarText, setCustomBarText] = useState('20')
   const [inventoryKg, setInventoryKg] = useState<number[]>([])
   const [inventoryLb, setInventoryLb] = useState<number[]>([])
+  const [inventoryOpen, setInventoryOpen] = useState(false)
 
   const switchUnit = (next: PlateUnit) => {
     if (next === unit) return
@@ -117,7 +119,6 @@ export function PlateToolView() {
       keyboardShouldPersistTaps="handled"
     >
       <ToolCard testID="plate-inputs-card">
-        <CardTitle>{t('tools.plate.title')}</CardTitle>
         <Segmented
           options={[
             { value: 'kg' as PlateUnit, label: t('tools.unitKg') },
@@ -131,12 +132,18 @@ export function PlateToolView() {
         <ToolInput value={targetText} onChangeText={setTargetText} placeholder="0" testID="plate-target-weight" />
         <FieldLabel>{t('tools.plate.barWeight')}</FieldLabel>
         <Segmented
-          options={[
-            { value: 'standard' as BarPreset, label: t('tools.plate.barStandard') },
-            { value: 'womens' as BarPreset, label: t('tools.plate.barWomens') },
-            { value: 'deadlift' as BarPreset, label: t('tools.plate.barDeadlift') },
-            { value: 'custom' as BarPreset, label: t('tools.plate.barCustom') },
-          ]}
+          options={(unit === 'kg'
+            ? [
+              { value: 'standard' as BarPreset, label: '20' },
+              { value: 'womens' as BarPreset, label: '15' },
+              { value: 'deadlift' as BarPreset, label: '25' },
+            ]
+            : [
+              { value: 'standard' as BarPreset, label: '45' },
+              { value: 'womens' as BarPreset, label: '35' },
+              { value: 'deadlift' as BarPreset, label: '55' },
+            ]
+          ).concat([{ value: 'custom' as BarPreset, label: t('tools.plate.barCustom') }])}
           value={barPreset}
           onChange={setBarPreset}
           testIDPrefix="plate-bar-preset"
@@ -160,15 +167,17 @@ export function PlateToolView() {
         )}
       </ToolCard>
 
-      <PlateInventoryEditor
-        unit={unit}
-        plates={unit === 'kg' ? inventoryKg : inventoryLb}
-        onChange={plates => {
-          const normalized = normalizePlateInventory(plates)
-          if (unit === 'kg') setInventoryKg(normalized)
-          else setInventoryLb(normalized)
-        }}
-      />
+      <CollapsibleSection label={t('tools.plate.inventoryTitle')} isOpen={inventoryOpen} onOpenChange={setInventoryOpen}>
+        <PlateInventoryEditor
+          unit={unit}
+          plates={unit === 'kg' ? inventoryKg : inventoryLb}
+          onChange={plates => {
+            const normalized = normalizePlateInventory(plates)
+            if (unit === 'kg') setInventoryKg(normalized)
+            else setInventoryLb(normalized)
+          }}
+        />
+      </CollapsibleSection>
 
       {!result ? (
         <ToolCard testID="plate-empty-card">

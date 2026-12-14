@@ -1,5 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs'
+import { usePathname } from 'expo-router'
 import { Platform, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '@/i18n/strings'
 import { useOfflineMutationSync } from '@/domains/sessions/offline-sync'
 import { useRestTimer } from '@/domains/sessions/rest-timer'
@@ -11,14 +13,20 @@ function AppRestAccessory() {
   return <RestTimerAccessory placement={placement} />
 }
 
+function isWorkoutRoute(pathname: string): boolean {
+  return /^\/(session|list)\/[^/]+/.test(pathname)
+}
+
 export default function AppTabsLayout() {
   useOfflineMutationSync()
+  const pathname = usePathname()
+  const insets = useSafeAreaInsets()
   const restActive = useRestTimer().status !== 'idle'
   const useNativeAccessory = restActive && Platform.OS === 'ios' && canUseLiquidGlass()
   const showFloatingBar = restActive && !useNativeAccessory
   return (
     <View style={styles.container}>
-      <NativeTabs minimizeBehavior="onScrollDown">
+      <NativeTabs minimizeBehavior="onScrollDown" hidden={isWorkoutRoute(pathname)}>
         {useNativeAccessory ? (
           <NativeTabs.BottomAccessory>
             <AppRestAccessory />
@@ -43,9 +51,13 @@ export default function AppTabsLayout() {
           <NativeTabs.Trigger.Icon sf="list.bullet" md="list" />
           <NativeTabs.Trigger.Label>{t('nav.log')}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="(more)">
+          <NativeTabs.Trigger.Icon sf="ellipsis.circle" md="more_horiz" />
+          <NativeTabs.Trigger.Label>{t('nav.more')}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
       </NativeTabs>
       {showFloatingBar ? (
-        <View pointerEvents="box-none" style={styles.floatingOverlay}>
+        <View pointerEvents="box-none" style={[styles.floatingOverlay, { bottom: insets.bottom }]}>
           <RestTimerFloatingBar />
         </View>
       ) : null}

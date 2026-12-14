@@ -11,6 +11,8 @@ import {
   Select,
   Button,
   Badge,
+  Chip,
+  Menu,
   Modal,
   Paper,
   Accordion,
@@ -93,6 +95,8 @@ const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   obliques: 'Obliques',
   serratus: 'Serratus',
 }
+
+const GLOSSARY_CATEGORIES: ExerciseCategory[] = ['squat', 'bench', 'deadlift', 'back', 'chest', 'arm', 'legs', 'core', 'lower_back']
 
 const CATEGORY_LABELS: Record<ExerciseCategory, string> = {
   squat: 'Squat',
@@ -191,6 +195,7 @@ export default function GlossaryPage() {
   const [e1rmEstimate, setE1rmEstimate] = useState<GlossaryExercise['e1rm_estimate'] | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [hasE1rmFilter, setHasE1rmFilter] = useState<'all' | 'with' | 'without'>('all')
+  const [categoryFilter, setCategoryFilter] = useState<ExerciseCategory | 'all'>('all')
   const [formEstimating, setFormEstimating] = useState<api.EstimateAspect[] | null>(null)
   const [bulkEstimating, setBulkEstimating] = useState<api.EstimateAspect | null>(null)
 
@@ -456,6 +461,9 @@ export default function GlossaryPage() {
     } else if (hasE1rmFilter === 'without') {
       result = result.filter(e => !e.e1rm_estimate?.value_kg)
     }
+    if (categoryFilter !== 'all') {
+      result = result.filter((exercise) => exercise.category === categoryFilter)
+    }
     if (!searchQuery.trim()) return result
     const query = searchQuery.toLowerCase()
     return result.filter(
@@ -469,7 +477,7 @@ export default function GlossaryPage() {
         e.secondary_muscles.some((m) => m.toLowerCase().includes(query)) ||
         (e.tertiary_muscles ?? []).some((m) => m.toLowerCase().includes(query))
     )
-  }, [exercises, searchQuery, showArchived, hasE1rmFilter])
+  }, [exercises, searchQuery, showArchived, hasE1rmFilter, categoryFilter])
 
   const groupedExercises = useMemo(() => {
     const groups: Record<ExerciseCategory, GlossaryExercise[]> = {
@@ -511,36 +519,31 @@ export default function GlossaryPage() {
           <div className="if-mock-subtitle">Browse and manage exercise definitions.</div>
         </Stack>
         <Group className="if-mock-toolbar">
-          <Button
-            variant="light"
-            color="blue"
-            leftSection={<RefreshCw size={16} />}
-            onClick={() => handleBulkEstimate('fatigue')}
-            loading={bulkEstimating === 'fatigue'}
-            disabled={bulkEstimating !== null || readOnly}
-          >
-            Personalize Fatigue
-          </Button>
-          <Button
-            variant="light"
-            color="cyan"
-            leftSection={<RefreshCw size={16} />}
-            onClick={() => handleBulkEstimate('muscles')}
-            loading={bulkEstimating === 'muscles'}
-            disabled={bulkEstimating !== null || readOnly}
-          >
-            Estimate Muscles
-          </Button>
-          <Button
-            variant="light"
-            color="green"
-            leftSection={<RefreshCw size={16} />}
-            onClick={() => handleBulkEstimate('e1rm')}
-            loading={bulkEstimating === 'e1rm'}
-            disabled={bulkEstimating !== null || readOnly}
-          >
-            Estimate e1RM
-          </Button>
+          <Menu withinPortal position="bottom-end" shadow="md" width={230}>
+            <Menu.Target>
+              <Button
+                variant="light"
+                color="blue"
+                leftSection={<RefreshCw size={16} />}
+                loading={bulkEstimating !== null}
+                disabled={bulkEstimating !== null || readOnly}
+                data-testid="glossary-ai-estimates"
+              >
+                AI Estimates
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item onClick={() => handleBulkEstimate('fatigue')} disabled={bulkEstimating !== null || readOnly}>
+                Personalize Fatigue
+              </Menu.Item>
+              <Menu.Item onClick={() => handleBulkEstimate('muscles')} disabled={bulkEstimating !== null || readOnly}>
+                Estimate Muscles
+              </Menu.Item>
+              <Menu.Item onClick={() => handleBulkEstimate('e1rm')} disabled={bulkEstimating !== null || readOnly}>
+                Estimate e1RM
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
           <Button
             leftSection={<Plus size={16} />}
             onClick={() => {
@@ -607,6 +610,21 @@ export default function GlossaryPage() {
           </Button>
         </Group>
       </Paper>
+
+      <Box style={{ overflowX: 'auto' }} data-testid="glossary-category-bar">
+        <Chip.Group
+          multiple={false}
+          value={categoryFilter}
+          onChange={(value) => setCategoryFilter((value as ExerciseCategory | 'all') || 'all')}
+        >
+          <Group gap={6} wrap="nowrap">
+            <Chip value="all" size="sm">All</Chip>
+            {GLOSSARY_CATEGORIES.map((category) => (
+              <Chip key={category} value={category} size="sm">{CATEGORY_LABELS[category]}</Chip>
+            ))}
+          </Group>
+        </Chip.Group>
+      </Box>
 
       {/* Add/Edit Form Modal */}
       <Modal

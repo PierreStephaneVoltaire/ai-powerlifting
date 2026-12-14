@@ -8,7 +8,9 @@ import {
   View,
 } from 'react-native'
 import type { AthleteGoal, GoalPriority, GoalType, MasterFederation, UserCompetition } from '@powerlifting/types'
+import { Stack } from 'expo-router'
 import { t } from '@/i18n/strings'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { useEntry } from '@/domains/entry'
 import { fetchFederations } from '@/domains/federations'
 import { fetchUserCompetitions, targetableCompetitions } from '@/domains/competitions'
@@ -106,45 +108,28 @@ export function GoalsView() {
 
   const targetable = useMemo(() => targetableCompetitions(competitions), [competitions])
 
-  const toolbar = (
-    <View style={[styles.toolbar, { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle }]}>
-      <Text style={[styles.hint, { color: colors.textSecondary }]}>
-        {t('goals.heading')}
-      </Text>
-      <View style={styles.toolbarActions}>
-        <Pressable
-          accessibilityRole="button"
-          testID="goals-add"
-          disabled={readOnly}
-          onPress={addGoal}
-          style={({ pressed }) => [
-            styles.toolbarButton,
-            { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle, opacity: readOnly ? 0.5 : pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>{t('goals.addGoal')}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          testID="goals-save"
-          disabled={readOnly || !dirty || saving}
-          onPress={() => void save()}
-          style={({ pressed }) => [
-            styles.toolbarButton,
-            { backgroundColor: colors.accent, opacity: readOnly || !dirty || saving ? 0.5 : pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.onAccent, fontSize: 13, fontWeight: '700' }}>
-            {saving ? t('common.saving') : dirty ? t('common.save') : t('common.saved')}
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  )
-
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      {toolbar}
+      <Stack.Toolbar placement="right">
+        {!readOnly ? (
+          <ToolbarButton
+            icon="plus"
+            androidIcon="add"
+            label={t('goals.addGoal')}
+            onPress={addGoal}
+          />
+        ) : null}
+        {!readOnly ? (
+          <ToolbarButton
+            filled
+            icon="checkmark"
+            androidIcon="save"
+            label={saving ? t('common.saving') : t('common.save')}
+            disabled={!dirty || saving}
+            onPress={() => void save()}
+          />
+        ) : null}
+      </Stack.Toolbar>
       {loading ? (
         <View style={styles.centerBlock}>
           <ActivityIndicator color={colors.accent} />

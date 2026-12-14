@@ -3,7 +3,7 @@ import { Alert, Button, Group, Paper, Radio, SimpleGrid, Stack, Text, Textarea }
 import { Sparkles } from 'lucide-react'
 import type { LiftProfile } from '@powerlifting/types'
 import { suggestLiftProfile } from '@/api/client'
-import { cleanOptions, liftProfileFields, lockedValue, missingOptions, VOLUME_TOLERANCE_FIELD, type LiftProfileField } from '@/utils/liftProfile'
+import { cleanOptions, liftProfileFields, lockedValue, missingOptions, type LiftProfileField } from '@/utils/liftProfile'
 
 interface Props {
   profile: LiftProfile
@@ -113,14 +113,6 @@ export function LiftProfileForm({ profile, onChange, readOnly = false }: Props) 
 
       <Paper withBorder p="md">
         <Stack gap="md">
-          <OptionGroup
-            field={VOLUME_TOLERANCE_FIELD}
-            value={profile.volume_tolerance}
-            locked={null}
-            highlighted={false}
-            disabled={readOnly}
-            onSelect={(value) => onChange({ ...profile, volume_tolerance: value as LiftProfile['volume_tolerance'] })}
-          />
           <Textarea
             label="Notes"
             description="Optional"

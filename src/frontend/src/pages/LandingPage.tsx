@@ -130,43 +130,45 @@ export default function LandingPage() {
               <Text size="xs" c="dimmed" ff="monospace">83 kg · Raw · BW 82.6 kg</Text>
             </Group>
 
-            <Table fz="xs" horizontalSpacing="md" verticalSpacing="xs">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Lift</Table.Th>
-                  <Table.Th ta="right">e1RM</Table.Th>
-                  <Table.Th ta="right">1st</Table.Th>
-                  <Table.Th ta="right">2nd</Table.Th>
-                  <Table.Th ta="right">3rd</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {EXAMPLE_LIFTS.map((row) => (
-                  <Table.Tr key={row.lift}>
-                    <Table.Td fw={600}>
-                      <Group gap={8} wrap="nowrap">
-                        <Box
-                          component="span"
-                          style={{
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            background: row.color,
-                            display: 'inline-block',
-                            flexShrink: 0,
-                          }}
-                        />
-                        <span>{row.lift}</span>
-                      </Group>
-                    </Table.Td>
-                    <Table.Td ta="right" ff="monospace">{row.e1rm}</Table.Td>
-                    <Table.Td ta="right" ff="monospace">{row.first}</Table.Td>
-                    <Table.Td ta="right" ff="monospace">{row.second}</Table.Td>
-                    <Table.Td ta="right" ff="monospace" fw={600} c="var(--accent-blue)">{row.third}</Table.Td>
+            <Table.ScrollContainer minWidth={320}>
+              <Table fz="xs" horizontalSpacing="md" verticalSpacing="xs">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Lift</Table.Th>
+                    <Table.Th ta="right">e1RM</Table.Th>
+                    <Table.Th ta="right">1st</Table.Th>
+                    <Table.Th ta="right">2nd</Table.Th>
+                    <Table.Th ta="right">3rd</Table.Th>
                   </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
+                </Table.Thead>
+                <Table.Tbody>
+                  {EXAMPLE_LIFTS.map((row) => (
+                    <Table.Tr key={row.lift}>
+                      <Table.Td fw={600}>
+                        <Group gap={8} wrap="nowrap">
+                          <Box
+                            component="span"
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              background: row.color,
+                              display: 'inline-block',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span>{row.lift}</span>
+                        </Group>
+                      </Table.Td>
+                      <Table.Td ta="right" ff="monospace">{row.e1rm}</Table.Td>
+                      <Table.Td ta="right" ff="monospace">{row.first}</Table.Td>
+                      <Table.Td ta="right" ff="monospace">{row.second}</Table.Td>
+                      <Table.Td ta="right" ff="monospace" fw={600} c="var(--accent-blue)">{row.third}</Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
 
             <Group
               justify="space-between"

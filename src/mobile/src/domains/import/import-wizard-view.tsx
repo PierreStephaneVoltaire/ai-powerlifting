@@ -1,7 +1,8 @@
 import type { ExerciseCategory, ImportPending, ImportType, MergeStrategy } from '@powerlifting/types'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { router } from 'expo-router'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { applyImport, fetchPendingImport, uploadImport } from './import-api'
@@ -80,6 +81,7 @@ function autoAddDrafts(pending: ImportPending | null): AutoAddDraft[] {
 export function ImportWizardView({ importId: initialImportId }: { importId?: string }) {
   const colors = useThemeColors()
   const [step, setStep] = useState<WizardStep>('upload')
+  const colorScheme = useColorScheme()
   const [importType, setImportType] = useState<ImportType>('template')
   const [instructions, setInstructions] = useState('')
   const [file, setFile] = useState<{ uri: string; name: string } | null>(null)
@@ -226,6 +228,8 @@ export function ImportWizardView({ importId: initialImportId }: { importId?: str
     .map(session => (typeof session?.date === 'string' ? session.date : null))
     .filter((value): value is string => value != null)
 
+  const currentStepIndex = STEPS.indexOf(step === 'done' ? 'apply' : step)
+
   if (loading && step === 'upload' && !pending) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
@@ -239,29 +243,18 @@ export function ImportWizardView({ importId: initialImportId }: { importId?: str
       <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="automatic">
         <View testID="import-wizard-view" style={styles.container}>
           <SectionHeading title={t('imports.title')} testID="import-wizard-heading" />
-          <View style={styles.stepsRow}>
-            {STEPS.map((item, index) => {
-              const currentIndex = STEPS.indexOf(step === 'done' ? 'apply' : step)
-              const state = step === 'done' || index < currentIndex ? 'done' : index === currentIndex ? 'active' : 'todo'
-              return (
-                <View key={item} style={styles.stepItem} testID={`import-step-${item}`}>
-                  <Badge
-                    label={`${index + 1}`}
-                    tone={state === 'active' ? 'accent' : state === 'done' ? 'success' : 'neutral'}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: state === 'todo' ? colors.textMuted : colors.textSecondary,
-                      fontSize: 11,
-                      fontWeight: '600',
-                    }}
-                  >
-                    {stepLabel(item)}
-                  </Text>
-                </View>
-              )
-            })}
+          <View style={styles.stepHeaderRow}>
+            <Text style={[styles.stepHeaderLabel, { color: colors.textPrimary }]} testID="import-step-counter">
+              {`${t('imports.stepOf')} ${currentStepIndex + 1} ${t('imports.of')} ${STEPS.length} · ${stepLabel(step === 'done' ? 'apply' : step)}`}
+            </Text>
+            <Text style={[styles.stepHeaderPercent, { color: colors.textSecondary }, tabularNums]}>
+              {`${Math.round(((currentStepIndex + 1) / STEPS.length) * 100)}%`}
+            </Text>
+          </View>
+          <View style={[styles.progressTrack, { backgroundColor: colors.bgElevated }]} testID="import-progress">
+            <View
+              style={[styles.progressFill, { backgroundColor: colors.accent, width: `${((currentStepIndex + 1) / STEPS.length) * 100}%` }]}
+            />
           </View>
           {error ? <Banner message={error} testID="import-wizard-error" /> : null}
 
@@ -269,38 +262,17 @@ export function ImportWizardView({ importId: initialImportId }: { importId?: str
             <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="import-step-upload-card">
               <SectionHeading title={t('imports.stepUpload')} />
               <Text style={[styles.helper, { color: colors.textSecondary }]}>{t('imports.importAsHint')}</Text>
-              <View style={styles.chipRow}>
-                {CLASSIFICATIONS.map(option => {
-                  const active = importType === option
-                  return (
-                    <Pressable
-                      key={option}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      testID={`import-type-${option}`}
-                      onPress={() => setImportType(option)}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          backgroundColor: active ? colors.accent : colors.bgElevated,
-                          borderColor: colors.borderSubtle,
-                          opacity: pressed ? 0.85 : 1,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: active ? colors.onAccent : colors.textSecondary,
-                          fontSize: 13,
-                          fontWeight: '600',
-                        }}
-                      >
-                        {option === 'template' ? t('imports.templateBadge') : t('imports.sessionBadge')}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </View>
+              <SegmentedControl
+                values={CLASSIFICATIONS.map(option => (option === 'template' ? t('imports.templateBadge') : t('imports.sessionBadge')))}
+                selectedIndex={Math.max(0, CLASSIFICATIONS.indexOf(importType))}
+                tintColor={colors.accent}
+                appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+                onChange={event => {
+                  const option = CLASSIFICATIONS[event.nativeEvent.selectedSegmentIndex]
+                  if (option) setImportType(option)
+                }}
+                testID="import-type-control"
+              />
               <NumericField
                 label={t('imports.instructionsLabel')}
                 value={instructions}
@@ -750,6 +722,30 @@ const styles = StyleSheet.create({
   },
   container: {
     gap: 14,
+  },
+  stepHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  stepHeaderLabel: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  stepHeaderPercent: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  progressTrack: {
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 2,
   },
   stepsRow: {
     flexDirection: 'row',

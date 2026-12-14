@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
-import { Slider as CommunitySlider } from '@expo/ui/community/slider'
+import { BottomSheet, Host, Slider } from '@expo/ui'
 import type { AndroidSymbol } from 'expo-symbols'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
@@ -227,6 +226,7 @@ export function RestTimerAccessory({
 
 export function RestTimerConfigurator({ open, onDismiss }: { open: boolean; onDismiss: () => void }) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [draftSeconds, setDraftSeconds] = useState(() => {
     const { status, totalSeconds } = getRestTimerState()
     if (status !== 'idle' && totalSeconds >= REST_TIMER_MIN_SECONDS) return totalSeconds
@@ -234,41 +234,76 @@ export function RestTimerConfigurator({ open, onDismiss }: { open: boolean; onDi
   })
 
   return (
-      <BottomSheet index={open ? 0 : -1} snapPoints={['60%']} onClose={onDismiss} testID="rest-timer-config-sheet">
-        <View style={[styles.sheetColumn, { gap: 14 }]}>
-          <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('restTimer.dialogTitle')}</Text>
-          <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.quickPresets')}</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {REST_PRESETS_SECONDS.map((seconds) => (
-              <View key={seconds} style={styles.presetWrap}>
-                <Pressable accessibilityRole="button" testID={`rest-timer-preset-${seconds}`} onPress={() => setDraftSeconds(seconds)} style={({ pressed }) => [{ minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: draftSeconds === seconds ? colors.accent : colors.borderSubtle, backgroundColor: draftSeconds === seconds ? colors.accent : 'transparent', opacity: pressed ? 0.7 : 1 }]}><Text style={[tabularNums, { color: draftSeconds === seconds ? colors.onAccent : colors.textPrimary, fontWeight: '600' }]}>{formatRestMs(seconds * 1000)}</Text></Pressable>
-              </View>
-            ))}
-          </View>
-          <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.customDuration')}</Text>
-          <Text style={[styles.sheetValue, { color: colors.textPrimary }, tabularNums]}>
-            {formatRestMs(draftSeconds * 1000)}
-          </Text>
-          <CommunitySlider
+    <BottomSheet
+      isPresented={open}
+      onDismiss={onDismiss}
+      snapPoints={['half']}
+      contentPadding={0}
+      testID="rest-timer-config-sheet"
+    >
+      <View style={[styles.sheetColumn, { gap: 14 }]}>
+        <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('restTimer.dialogTitle')}</Text>
+        <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.quickPresets')}</Text>
+        <View style={styles.presetRow}>
+          {REST_PRESETS_SECONDS.map(seconds => (
+            <Pressable
+              key={seconds}
+              accessibilityRole="button"
+              testID={`rest-timer-preset-${seconds}`}
+              onPress={() => setDraftSeconds(seconds)}
+              style={({ pressed }) => [
+                styles.presetButton,
+                {
+                  borderColor: draftSeconds === seconds ? colors.accent : colors.borderSubtle,
+                  backgroundColor: draftSeconds === seconds ? colors.accent : 'transparent',
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              <Text style={[tabularNums, { color: draftSeconds === seconds ? colors.onAccent : colors.textPrimary, fontWeight: '600' }]}>
+                {formatRestMs(seconds * 1000)}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>{t('restTimer.customDuration')}</Text>
+        <Text style={[styles.sheetValue, { color: colors.textPrimary }, tabularNums]}>
+          {formatRestMs(draftSeconds * 1000)}
+        </Text>
+        <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} style={styles.sliderHost}>
+          <Slider
             value={draftSeconds}
-            minimumValue={REST_TIMER_MIN_SECONDS}
-            maximumValue={REST_TIMER_MAX_SECONDS}
+            min={REST_TIMER_MIN_SECONDS}
+            max={REST_TIMER_MAX_SECONDS}
             step={REST_TIMER_STEP_SECONDS}
-            minimumTrackTintColor={colors.accent}
-            onValueChange={(value) => setDraftSeconds(Math.round(value))}
-            accessibilityLabel={t('restTimer.customDuration')}
+            onValueChange={value => setDraftSeconds(Math.round(value))}
             testID="rest-timer-duration-slider"
           />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={styles.sheetAction}>
-              <Pressable accessibilityRole="button" testID="rest-timer-config-cancel" onPress={onDismiss} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.7 : 1 }]}><Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text></Pressable>
-            </View>
-            <View style={styles.sheetAction}>
-              <Pressable accessibilityRole="button" testID="rest-timer-config-confirm" onPress={() => { startRestTimer(draftSeconds); onDismiss() }} style={({ pressed }) => [{ minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 }]}><Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{t('restTimer.start')}</Text></Pressable>
-            </View>
+        </Host>
+        <View style={styles.sheetActions}>
+          <View style={styles.sheetActionCell}>
+            <Pressable
+              accessibilityRole="button"
+              testID="rest-timer-config-cancel"
+              onPress={onDismiss}
+              style={({ pressed }) => [styles.sheetCancel, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15 }}>{t('common.cancel')}</Text>
+            </Pressable>
+          </View>
+          <View style={styles.sheetActionCell}>
+            <Pressable
+              accessibilityRole="button"
+              testID="rest-timer-config-confirm"
+              onPress={() => { startRestTimer(draftSeconds); onDismiss() }}
+              style={({ pressed }) => [styles.sheetConfirm, { backgroundColor: colors.accent, opacity: pressed ? 0.8 : 1 }]}
+            >
+              <Text style={{ color: colors.onAccent, fontWeight: '600', fontSize: 15 }}>{t('restTimer.start')}</Text>
+            </Pressable>
           </View>
         </View>
-      </BottomSheet>
+      </View>
+    </BottomSheet>
   )
 }
 
@@ -368,6 +403,44 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 24,
   },
+  presetRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  presetButton: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+  },
+  sliderHost: {
+    height: 44,
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  sheetActionCell: {
+    flex: 1,
+  },
+  sheetCancel: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  sheetConfirm: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+  },
   sheetTitle: {
     fontSize: 17,
     fontWeight: '700',
@@ -384,9 +457,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   presetWrap: {
-    flex: 1,
-  },
-  sheetAction: {
     flex: 1,
   },
   idleWrap: {

@@ -1,7 +1,7 @@
 import type { ExerciseHistoryEntry, ExercisePRRecord } from '@powerlifting/types'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { fetchExerciseHistory, fetchExercisePRs } from './api'
@@ -48,7 +48,7 @@ export function ExerciseHistoryView({ exerciseName, excludeSessionId, onClose }:
   }, [exerciseName, excludeSessionId, reloadToken])
 
   return (
-      <BottomSheet index={0} snapPoints={['85%']} onClose={onClose}>
+      <BottomSheet isPresented onDismiss={onClose} snapPoints={['full']} contentPadding={0}>
         <View testID="exercise-history-sheet">
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>

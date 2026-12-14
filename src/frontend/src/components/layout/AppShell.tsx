@@ -16,9 +16,10 @@ interface AppShellProps {
 
 export default function AppShell({ children }: AppShellProps) {
   const location = useLocation()
-  const { user, readOnly } = useAuth('program')
+  const { user, readOnly, is_onboarded } = useAuth('program')
   const { drawerOpen, drawerType, closeDrawer } = useUiStore()
   const isLogin = location.pathname === '/login' || location.pathname === '/auth/callback'
+  const hideChrome = location.pathname === '/onboarding' && !is_onboarded
 
   useEffect(() => {
     const handleViewportChange = () => {
@@ -50,14 +51,14 @@ export default function AppShell({ children }: AppShellProps) {
 
   return (
     <MantineAppShell
-      header={{ height: 60 }}
+      header={{ height: 'var(--app-header-height, 60px)' }}
       navbar={{
         width: 200,
         breakpoint: 'md',
-        collapsed: { mobile: true },
+        collapsed: { desktop: hideChrome, mobile: true },
       }}
       footer={{
-        height: 'calc(68px + env(safe-area-inset-bottom, 0px))',
+        height: 'calc(var(--app-footer-height, 68px) + env(safe-area-inset-bottom, 0px))',
         offset: false,
       }}
       padding="md"
@@ -78,46 +79,53 @@ export default function AppShell({ children }: AppShellProps) {
         <TopBar />
       </MantineAppShell.Header>
 
-      <MantineAppShell.Navbar
-        style={{
-          height: 'calc(var(--app-viewport-height, 100dvh) - 60px)',
-          maxHeight: 'calc(var(--app-viewport-height, 100dvh) - 60px)',
-          background: 'var(--bg-surface)',
-          borderRight: '1px solid var(--border-subtle)',
-        }}
-      >
-        <Sidebar />
-      </MantineAppShell.Navbar>
+      {!hideChrome && (
+        <MantineAppShell.Navbar
+          style={{
+            height: 'calc(var(--app-viewport-height, 100dvh) - var(--app-header-height, 60px))',
+            maxHeight: 'calc(var(--app-viewport-height, 100dvh) - var(--app-header-height, 60px))',
+            background: 'var(--bg-surface)',
+            borderRight: '1px solid var(--border-subtle)',
+          }}
+        >
+          <Sidebar />
+        </MantineAppShell.Navbar>
+      )}
 
       <MantineAppShell.Main
         data-login-page={isLogin || undefined}
-        pb={{
-          base: 'calc(188px + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px))',
-          md: 140
-        }}
+        pb={
+          hideChrome
+            ? 24
+            : {
+                base: 'calc(188px + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px))',
+                md: 140
+              }
+        }
         style={{ flex: 1 }}
       >
         <ReadOnlyBanner />
         {children}
       </MantineAppShell.Main>
 
-      {/* Mobile bottom navigation */}
-      <MantineAppShell.Footer
-        hiddenFrom="md"
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 'calc(68px + env(safe-area-inset-bottom, 0px))',
-          paddingBottom: 'calc(8px + env(safe-area-inset-bottom, 0px))',
-          backgroundColor: 'var(--bg-surface)',
-          borderTop: '1px solid var(--border-subtle)',
-          zIndex: 100
-        }}
-      >
-        <Sidebar mobile />
-      </MantineAppShell.Footer>
+      {!hideChrome && (
+        <MantineAppShell.Footer
+          hiddenFrom="md"
+          style={{
+            position: 'fixed',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: 'calc(var(--app-footer-height, 68px) + env(safe-area-inset-bottom, 0px))',
+            paddingBottom: 'calc(8px + env(safe-area-inset-bottom, 0px))',
+            backgroundColor: 'var(--bg-surface)',
+            borderTop: '1px solid var(--border-subtle)',
+            zIndex: 100
+          }}
+        >
+          <Sidebar mobile />
+        </MantineAppShell.Footer>
+      )}
 
       <SettingsDrawer />
       {user && (

@@ -12,6 +12,7 @@ import type {
   FederationStandardEntry,
   MasterFederation,
 } from '@powerlifting/types'
+import { Stack } from 'expo-router'
 import { t } from '@/i18n/strings'
 import { useEntry } from '@/domains/entry'
 import { useThemeColors } from '@/theme/colors'
@@ -37,6 +38,7 @@ export function FederationsView() {
   const [savingId, setSavingId] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     let active = true
@@ -189,17 +191,20 @@ export function FederationsView() {
     }
   }, [pending])
 
-  const header = (
-    <View style={[styles.header, { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle }]}>
-      <Text style={[styles.heading, { color: colors.textSecondary }]}>
-        {t('federations.heading')}
-      </Text>
-    </View>
-  )
+  const visibleFederations = query.trim()
+    ? federations.filter(federation => {
+        const label = `${federation.name ?? ''} ${federation.abbreviation ?? ''} ${federation.region ?? ''}`.toLowerCase()
+        return label.includes(query.trim().toLowerCase())
+      })
+    : federations
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      {header}
+      <Stack.SearchBar
+        placeholder={t('federations.searchPlaceholder')}
+        onChangeText={event => setQuery(event.nativeEvent.text)}
+        onSearchButtonPress={event => setQuery(event.nativeEvent.text)}
+      />
       {loading ? (
         <View style={styles.centerBlock}>
           <ActivityIndicator color={colors.accent} />
@@ -225,7 +230,7 @@ export function FederationsView() {
         </View>
       ) : (
         <FlatList
-          data={federations}
+          data={visibleFederations}
           keyExtractor={(item) => federationId(item)}
           renderItem={({ item }) => {
             const id = federationId(item)

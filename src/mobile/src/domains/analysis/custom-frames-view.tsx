@@ -6,12 +6,14 @@ import {
   Text,
   TextInput,
   View,
+  useColorScheme,
 } from 'react-native'
-import { router } from 'expo-router'
+import { Host, Slider } from '@expo/ui'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { NativeChart } from '@/ui/native-chart'
+import { CollapsibleSection } from '@/ui/collapsible-section'
 import { DASH, formatDateLabel, formatMetricValue, formatNumber, titleCase } from './format'
 import { Badge, Body, Card, CardTitle, Chip, DataRow, LinkButton, Muted, Row } from './ui'
 import {
@@ -84,6 +86,7 @@ function zoneThresholds(
 
 export function CustomFramesView() {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const { access, readOnly } = useEntry()
   const canWrite = !readOnly && Boolean(access?.permissions.includes('analytics:write'))
 
@@ -92,6 +95,7 @@ export function CustomFramesView() {
   const [templates, setTemplates] = useState<CustomFrameTemplate[]>([])
   const [schema, setSchema] = useState<SemanticSchemaDoc | null>(null)
   const [schemaOpen, setSchemaOpen] = useState(false)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
   const [savedMetrics, setSavedMetrics] = useState<MetricSummary[]>([])
 
   const [metricId, setMetricId] = useState('')
@@ -302,15 +306,6 @@ export function CustomFramesView() {
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
       contentContainerStyle={styles.content}
     >
-      <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{t('frames.title')}</Text>
-        <LinkButton
-          label={t('analysis.backToAnalysis')}
-          testID="frames-back-link"
-          onPress={() => router.back()}
-        />
-      </View>
-      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('frames.subtitle')}</Text>
 
       {!canWrite ? (
         <Card testID="frames-readonly-card">
@@ -350,19 +345,27 @@ export function CustomFramesView() {
           ))
         )}
         {templates.length > 0 ? (
-          <>
-            <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>{t('frames.templates')}</Text>
-            {templates.map((template) => (
-              <PressableCard
-                key={template.id}
-                title={template.name}
-                subtitle={template.description}
-                active={false}
-                testID={`frames-template-${template.id}`}
-                onPress={() => applyTemplate(template)}
-              />
-            ))}
-          </>
+          <CollapsibleSection label={t('frames.templates')} isOpen={templatesOpen} onOpenChange={setTemplatesOpen}>
+            <View style={styles.templateList}>
+              <Text style={[styles.templateTitle, { color: colors.textPrimary }]}>{t('frames.templates')}</Text>
+              <Text style={[styles.templateSubtitle, { color: colors.textMuted }]}>{t('frames.templatesHint')}</Text>
+              {templates.map((template) => (
+                <View key={template.id} style={styles.templateItem}>
+                  <Text style={[styles.templateTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {template.name}
+                  </Text>
+                  <Text style={[styles.templateSubtitle, { color: colors.textMuted }]} numberOfLines={2}>
+                    {template.description}
+                  </Text>
+                  <LinkButton
+                    label={t('frames.useTemplate')}
+                    testID={`frames-template-${template.id}`}
+                    onPress={() => applyTemplate(template)}
+                  />
+                </View>
+              ))}
+            </View>
+          </CollapsibleSection>
         ) : null}
       </Card>
 
@@ -459,32 +462,20 @@ export function CustomFramesView() {
                     {formatNumber(paramValues[parameter.name] ?? parameter.default, 2)} {parameter.unit}
                   </Muted>
                 </View>
-                <View style={styles.paramControls}>
-                  <LinkButton
-                    label="−"
-                    testID={`frames-param-dec-${parameter.name}`}
+                <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} style={styles.paramSlider}>
+                  <Slider
+                    value={paramValues[parameter.name] ?? parameter.default}
+                    min={parameter.min}
+                    max={parameter.max}
+                    step={parameter.step}
                     disabled={!canWrite}
-                    onPress={() => setParamValues((previous) => ({
+                    onValueChange={(value) => setParamValues((previous) => ({
                       ...previous,
-                      [parameter.name]: Math.max(
-                        parameter.min,
-                        Number(((previous[parameter.name] ?? parameter.default) - parameter.step).toFixed(4)),
-                      ),
+                      [parameter.name]: Math.min(parameter.max, Math.max(parameter.min, value)),
                     }))}
+                    testID={`frames-param-slider-${parameter.name}`}
                   />
-                  <LinkButton
-                    label="+"
-                    testID={`frames-param-inc-${parameter.name}`}
-                    disabled={!canWrite}
-                    onPress={() => setParamValues((previous) => ({
-                      ...previous,
-                      [parameter.name]: Math.min(
-                        parameter.max,
-                        Number(((previous[parameter.name] ?? parameter.default) + parameter.step).toFixed(4)),
-                      ),
-                    }))}
-                  />
-                </View>
+                </Host>
               </View>
             ))}
           </>
@@ -817,6 +808,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  paramSlider: {
+    height: 40,
+  },
+  templateList: {
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+  },
+  templateItem: {
+    gap: 4,
+  },
+  templateTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  templateSubtitle: {
+    fontSize: 12,
+    fontWeight: '500',
   },
   paramControls: {
     flexDirection: 'row',

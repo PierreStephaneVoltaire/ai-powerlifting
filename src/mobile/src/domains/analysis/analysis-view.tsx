@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
-import { router } from 'expo-router'
+import { Stack, router } from 'expo-router'
 import type { LiftProfile, MuscleGroup, Program } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -11,6 +11,9 @@ import { toDisplayWeight } from '@/lib/units'
 import { DropdownSelect } from '@/ui/dropdown-select'
 import { NativeChart } from '@/ui/native-chart'
 import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
+import { ToolbarButton, ToolbarMenu } from '@/ui/toolbar-actions'
+import { runExport } from '@/domains/exports'
+import type { ExportFormat } from '@/domains/exports'
 import {
   fetchAnalysisManifest,
   fetchAnalysisSection,
@@ -158,6 +161,12 @@ function e1rmDelta(weekly: WeeklyE1rmRow[], lift: ChartLift): number | null {
   return values[values.length - 1] - values[values.length - 2]
 }
 
+
+const EXPORT_FORMATS: { format: ExportFormat; labelKey: StringKey }[] = [
+  { format: 'xlsx', labelKey: 'exports.format.xlsx' },
+  { format: 'markdown', labelKey: 'exports.format.markdown' },
+  { format: 'pdf', labelKey: 'exports.format.pdf' },
+]
 
 export function AnalysisView() {
   const colors = useThemeColors()
@@ -475,6 +484,14 @@ export function AnalysisView() {
     return () => { active = false }
   }, [program, loadAiReports])
 
+  const handleExport = useCallback(async (format: ExportFormat) => {
+    try {
+      await runExport({ kind: 'program', format })
+    } catch {
+      setSectionsError(t('exports.failed'))
+    }
+  }, [])
+
   const handleRegenerate = async () => {
     setRegenerating(true)
     setSectionsError(null)
@@ -502,6 +519,42 @@ export function AnalysisView() {
       : colors.liftDeadlift
 
   return (
+    <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
+      <Stack.Toolbar placement="right">
+        <ToolbarMenu
+          icon="square.and.arrow.up"
+          androidIcon="download"
+          label={t('analysis.export')}
+          items={EXPORT_FORMATS.map(entry => ({
+            id: entry.format,
+            title: t(entry.labelKey),
+            icon: 'square.and.arrow.up' as const,
+            androidIcon: 'download' as const,
+          }))}
+          onSelect={id => { void handleExport(id as ExportFormat) }}
+        />
+        <ToolbarMenu
+          icon="ellipsis.circle"
+          androidIcon="more_horiz"
+          label={t('analysis.moreActions')}
+          items={[
+            { id: 'rankings', title: t('analysis.rankingsTab'), icon: 'list.number' as const, androidIcon: 'leaderboard' as const },
+            { id: 'custom-frames', title: t('nav.customFrames'), icon: 'chart.xyaxis.line' as const, androidIcon: 'monitoring' as const },
+            { id: 'regenerate', title: t('analysis.regenerate'), icon: 'arrow.clockwise' as const, androidIcon: 'refresh' as const, disabled: readOnly || regenerating },
+          ]}
+          onSelect={id => {
+            if (id === 'rankings') router.push('/rankings')
+            else if (id === 'custom-frames') router.push('/analysis/custom-frames')
+            else void handleRegenerate()
+          }}
+        />
+        <ToolbarButton
+          icon="arrow.left.arrow.right"
+          androidIcon="swap_horiz"
+          label={t('settings.unit')}
+          onPress={toggleWeightUnit}
+        />
+      </Stack.Toolbar>
     <ScrollView
       testID="analysis-view"
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
@@ -544,29 +597,6 @@ export function AnalysisView() {
               label={t('analysis.maxesTab')}
               testID="analysis-maxes-link"
               onPress={() => router.push('/maxes')}
-            />
-            <LinkButton
-              label={t('analysis.rankingsTab')}
-              testID="analysis-rankings-link"
-              onPress={() => router.push('/rankings')}
-            />
-            <LinkButton
-              label={t('nav.customFrames')}
-              testID="analysis-custom-frames-link"
-              onPress={() => router.push('/analysis/custom-frames')}
-            />
-          </View>
-          <View style={styles.row}>
-            <LinkButton
-              label={unit.toUpperCase()}
-              testID="analysis-unit-toggle"
-              onPress={toggleWeightUnit}
-            />
-            <LinkButton
-              label={regenerating ? t('analysis.regenerating') : t('analysis.regenerate')}
-              testID="analysis-regenerate"
-              disabled={readOnly || regenerating}
-              onPress={() => { void handleRegenerate() }}
             />
           </View>
         </View>
@@ -659,19 +689,31 @@ export function AnalysisView() {
           ) : null}
           <BanisterCard data={data} />
           {mode === 'charts' && banisterSeries.length > 0 ? (
-            <>
-              {(['ctl', 'atl', 'tsb'] as const).map((key) => (
-                <NativeChart
-                  key={key}
-                  type="line"
-                  data={banisterSeries.filter(point => Number.isFinite(point[key])).map(point => ({ x: formatDateLabel(point.date), y: point[key] }))}
-                  color={key === 'ctl' ? colors.fatigueLow : key === 'atl' ? colors.fatigueHigh : colors.accent}
-                  height={180}
-                  title={`${t('analysis.fitnessFormChart')} · ${key.toUpperCase()}`}
-                  testID={`analysis-banister-${key}-chart`}
-                />
-              ))}
-            </>
+            <NativeChart
+              type="line"
+              data={[]}
+              series={[
+                {
+                  label: t('analysis.ctl'),
+                  color: colors.fatigueLow,
+                  points: banisterSeries.filter(point => Number.isFinite(point.ctl)).map(point => ({ x: formatDateLabel(point.date), y: point.ctl })),
+                },
+                {
+                  label: t('analysis.atl'),
+                  color: colors.fatigueHigh,
+                  points: banisterSeries.filter(point => Number.isFinite(point.atl)).map(point => ({ x: formatDateLabel(point.date), y: point.atl })),
+                },
+                {
+                  label: t('analysis.tsb'),
+                  color: colors.accent,
+                  points: banisterSeries.filter(point => Number.isFinite(point.tsb)).map(point => ({ x: formatDateLabel(point.date), y: point.tsb })),
+                },
+              ]}
+              height={200}
+              showLegend
+              title={t('analysis.fitnessFormChart')}
+              testID="analysis-banister-chart"
+            />
           ) : null}
           <PeakingSection data={data} />
           <VolumeInolSection data={data} />
@@ -790,11 +832,13 @@ export function AnalysisView() {
           </Muted>
         </>
       ) : null}
-      <PastBlocksPanel key={selectedAthlete ?? 'self'} readOnly={readOnly} />
-      <LifetimeComparePanel key={selectedAthlete ?? 'self'} readOnly={readOnly} />
+      <PastBlocksPanel key={`past-${selectedAthlete ?? 'self'}`} readOnly={readOnly} />
+      <LifetimeComparePanel key={`compare-${selectedAthlete ?? 'self'}`} readOnly={readOnly} />
     </ScrollView>
+    </View>
   )
 }
+
 
 const styles = StyleSheet.create({
   screen: {

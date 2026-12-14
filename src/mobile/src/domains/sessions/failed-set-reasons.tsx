@@ -1,7 +1,7 @@
 import type { FailedSetReason } from '@powerlifting/types'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import {
@@ -41,7 +41,7 @@ export function FailedSetReasonsEditor({
   }
 
   return (
-      <BottomSheet index={0} snapPoints={['60%']} onClose={onCancel}>
+      <BottomSheet isPresented onDismiss={onCancel} snapPoints={['half']} contentPadding={0}>
         <View style={styles.sheet}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {`${t('sessions.failureReasons.title')} ${setIndex + 1}`}

@@ -114,6 +114,7 @@
     "revokeAccess": "Remove {{role}} access for {{name}}?"
   },
   "session": {
+    "notesHelper": "Session notes helper",
     "deleteButton": "Delete session",
     "deleteExercise": "Remove exercise",
     "markDone": "Mark done",

@@ -9,11 +9,13 @@ import {
   Eye,
   GitCompare,
   History,
+  MoreHorizontal,
   RefreshCw,
   Save,
   Trophy,
 } from 'lucide-react'
 import {
+  ActionIcon,
   Badge,
   Box,
   Button,
@@ -21,6 +23,7 @@ import {
   Checkbox,
   Group,
   Loader,
+  Menu,
   TextInput,
   Paper,
   SimpleGrid,
@@ -71,9 +74,9 @@ function flagColor(flag: DataQualityFlag): string {
 
 function cacheBadge(block: ProgramBlockIndexEntry) {
   if (block.stored) {
-    return <Badge color="green" variant="light" size="sm">Saved</Badge>
+    return <Badge color="green" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Saved</Badge>
   }
-  return <Badge color="gray" variant="light" size="sm">Not run</Badge>
+  return <Badge color="gray" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Not run</Badge>
 }
 
 function kg(value: number | null | undefined, unit: WeightUnit): string {
@@ -96,12 +99,12 @@ function sortedPastBlocks(blocks: ProgramBlockIndexEntry[]): ProgramBlockIndexEn
 
 function QualityBadges({ flags }: { flags: DataQualityFlag[] }) {
   if (!flags.length) {
-    return <Badge color="green" variant="light" size="sm">Complete</Badge>
+    return <Badge color="green" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Complete</Badge>
   }
   return (
     <Group gap={6} wrap="wrap">
       {flags.map((flag) => (
-        <Badge key={flag.code} color={flagColor(flag)} variant="light" size="sm">{flag.label}</Badge>
+        <Badge key={flag.code} color={flagColor(flag)} variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{flag.label}</Badge>
       ))}
     </Group>
   )
@@ -595,6 +598,59 @@ export function PastBlocksPanel({ unit, readOnly = false, viewAthlete, viewProgr
     )
   }
 
+  const renderBlockActions = (block: ProgramBlockIndexEntry) => (
+    <Group gap={6} justify="flex-end" wrap="nowrap">
+      <Button size="xs" variant="light" leftSection={<Eye size={14} />} onClick={() => loadAnalysis(block.blockKey, false)}>
+        View
+      </Button>
+      {!viewAthlete && (
+        <Menu withinPortal position="bottom-end" shadow="md" width={190}>
+          <Menu.Target>
+            <ActionIcon size="md" variant="subtle" color="gray" aria-label={`More actions for ${block.label}`} data-testid={`block-actions-${block.blockKey}`}>
+              <MoreHorizontal size={16} />
+            </ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item leftSection={<RefreshCw size={14} />} onClick={() => loadAnalysis(block.blockKey, true)} disabled={readOnly}>
+              Refresh
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item component="a" href={blockAnalysisExportUrl(block.blockKey, 'xlsx')} download leftSection={<Download size={14} />}>
+              Excel
+            </Menu.Item>
+            <Menu.Item component="a" href={blockAnalysisExportUrl(block.blockKey, 'markdown')} download leftSection={<Download size={14} />}>
+              Markdown
+            </Menu.Item>
+            <Menu.Item component="a" href={blockAnalysisExportUrl(block.blockKey, 'pdf')} download leftSection={<Download size={14} />}>
+              PDF
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      )}
+    </Group>
+  )
+
+  const renderBlockCard = (block: ProgramBlockIndexEntry) => (
+    <Paper key={block.blockKey} withBorder p="sm" data-testid={`past-block-card-${block.blockKey}`}>
+      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+        <Stack gap={0} style={{ minWidth: 0 }}>
+          <Text fw={500} lineClamp={1}>{block.label}</Text>
+          <Text fz="xs" c="dimmed">{block.startDate} to {block.endDate} · W{block.weekStart}-{block.weekEnd}</Text>
+        </Stack>
+        <Badge variant="light" style={{ flexShrink: 0 }}>{block.completedSessions}/{block.totalSessions}</Badge>
+      </Group>
+      <Group justify="space-between" align="center" mt="xs" wrap="wrap" gap="xs">
+        <Group gap={4} wrap="wrap">
+          {block.linkedCompetition
+            ? <Badge color="blue" variant="light" size="sm">{block.linkedCompetition.name}</Badge>
+            : <Badge color="gray" variant="light" size="sm" style={{ whiteSpace: 'nowrap' }}>Training only</Badge>}
+          {cacheBadge(block)}
+        </Group>
+        {renderBlockActions(block)}
+      </Group>
+    </Paper>
+  )
+
   return (
     <Stack gap="md">
       {error && (
@@ -611,17 +667,17 @@ export function PastBlocksPanel({ unit, readOnly = false, viewAthlete, viewProgr
           </Group>
           <Badge variant="light">{pastBlocks.length} blocks</Badge>
         </Group>
-        <Box style={{ overflowX: 'auto' }}>
-          <Table fz="sm">
+        <Box visibleFrom="md" style={{ overflowX: 'auto' }}>
+          <Table fz="sm" style={{ tableLayout: 'auto' }}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Block</Table.Th>
-                <Table.Th>Date Range</Table.Th>
-                <Table.Th visibleFrom="sm">Sessions</Table.Th>
-                <Table.Th visibleFrom="sm">Competition</Table.Th>
-                <Table.Th visibleFrom="sm">Quality</Table.Th>
-                <Table.Th visibleFrom="sm">Report</Table.Th>
-                <Table.Th ta="right">Actions</Table.Th>
+                <Table.Th style={{ whiteSpace: 'nowrap' }}>Block</Table.Th>
+                <Table.Th style={{ whiteSpace: 'nowrap' }}>Date Range</Table.Th>
+                <Table.Th visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>Sessions</Table.Th>
+                <Table.Th visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>Competition</Table.Th>
+                <Table.Th visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>Quality</Table.Th>
+                <Table.Th visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>Report</Table.Th>
+                <Table.Th ta="right" style={{ whiteSpace: 'nowrap' }}>Actions</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -643,60 +699,20 @@ export function PastBlocksPanel({ unit, readOnly = false, viewAthlete, viewProgr
                         <Text fz="xs" c="dimmed">{block.linkedCompetition.date}</Text>
                       </Stack>
                     ) : (
-                      <Badge color="gray" variant="light" size="sm">Training only</Badge>
+                      <Badge color="gray" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Training only</Badge>
                     )}
                   </Table.Td>
-                  <Table.Td visibleFrom="sm"><QualityBadges flags={block.dataQualityFlags} /></Table.Td>
-                  <Table.Td visibleFrom="sm">{cacheBadge(block)}</Table.Td>
-                  <Table.Td ta="right">
-                    <Group gap={6} justify="flex-end" wrap="nowrap">
-                      <Button size="xs" variant="light" leftSection={<Eye size={14} />} onClick={() => loadAnalysis(block.blockKey, false)}>
-                        View
-                      </Button>
-                      {!viewAthlete && (
-                        <>
-                          <Button size="xs" variant="subtle" leftSection={<RefreshCw size={14} />} onClick={() => loadAnalysis(block.blockKey, true)} disabled={readOnly}>
-                            Refresh
-                          </Button>
-                          <Button
-                            component="a"
-                            href={blockAnalysisExportUrl(block.blockKey, 'xlsx')}
-                            download
-                            size="xs"
-                            variant="subtle"
-                            leftSection={<Download size={14} />}
-                          >
-                            Excel
-                          </Button>
-                          <Button
-                            component="a"
-                            href={blockAnalysisExportUrl(block.blockKey, 'markdown')}
-                            download
-                            size="xs"
-                            variant="subtle"
-                            leftSection={<Download size={14} />}
-                          >
-                            Markdown
-                          </Button>
-                          <Button
-                            component="a"
-                            href={blockAnalysisExportUrl(block.blockKey, 'pdf')}
-                            download
-                            size="xs"
-                            variant="subtle"
-                            leftSection={<Download size={14} />}
-                          >
-                            PDF
-                          </Button>
-                        </>
-                      )}
-                    </Group>
-                  </Table.Td>
+                  <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}><QualityBadges flags={block.dataQualityFlags} /></Table.Td>
+                  <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>{cacheBadge(block)}</Table.Td>
+                  <Table.Td ta="right">{renderBlockActions(block)}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
         </Box>
+        <Stack hiddenFrom="md" gap="xs">
+          {pastBlocks.map((block) => renderBlockCard(block))}
+        </Stack>
       </Paper>
 
       {loadingAnalysis && <Center mih="12vh"><Loader size="sm" /></Center>}

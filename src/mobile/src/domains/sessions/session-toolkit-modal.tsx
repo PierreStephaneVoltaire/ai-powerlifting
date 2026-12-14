@@ -1,7 +1,7 @@
 import type { Exercise } from '@powerlifting/types'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { normalizeSetData } from './api'
@@ -61,11 +61,13 @@ export function SessionToolkitModal({ visible, onClose, exercises, rpeTable = 'r
   return (
     <>
         <BottomSheet
-          index={visible && phase === 'choose' ? 0 : -1}
-          snapPoints={['85%']}
-          onClose={() => {
+          isPresented={visible && phase === 'choose'}
+          onDismiss={() => {
             if (phase === 'choose') closeAll()
           }}
+          snapPoints={['full']}
+          contentPadding={0}
+          testID="toolkit-chooser-sheet"
         >
           <View testID="toolkit-chooser">
             <View style={styles.sheetHeader}>

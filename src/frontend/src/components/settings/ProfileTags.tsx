@@ -43,7 +43,7 @@ export default function ProfileTags({ settings, onChange }: { settings: UserSett
         </Group>)}
       </Group>
       {shown.length === 0 && <Text size="sm" c="dimmed">Choose a tag or suggest a new one. You can keep up to twenty.</Text>}
-      <Button mih={44} variant="light" onClick={() => setPickerOpen(true)} disabled={busy || !settings} aria-label="Add profile tag">+ Add tag</Button>
+      <Button mih={44} w="fit-content" variant="light" onClick={() => setPickerOpen(true)} disabled={busy || !settings} aria-label="Add profile tag">+ Add tag</Button>
       <Modal opened={pickerOpen} onClose={() => setPickerOpen(false)} title="Add profile tag" centered>
         <Stack>
           <Autocomplete label="Tag" data={[...approved]} value={name} onChange={setName} disabled={busy} />

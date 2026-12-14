@@ -26,7 +26,7 @@ export default function RestTimerHeaderButton() {
       <ActionIcon
         variant={isActive ? 'light' : 'subtle'}
         color={color}
-        size="md"
+        size={44}
         onClick={openDialog}
         aria-label={label}
         data-testid="rest-timer-header"

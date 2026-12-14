@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { launchCameraAsync, launchImageLibraryAsync, MediaTypeOptions, requestCameraPermissionsAsync, requestMediaLibraryPermissionsAsync } from 'expo-image-picker'
 import { File } from 'expo-file-system'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
@@ -35,9 +35,12 @@ function todayIso(): string {
 export interface VideoUploadPanelProps {
   onUploaded: () => void
   testID?: string
+  request?: 'library' | 'camera' | null
+  onRequestHandled?: () => void
+  hideActions?: boolean
 }
 
-export function VideoUploadPanel({ onUploaded, testID = 'video-upload-panel' }: VideoUploadPanelProps) {
+export function VideoUploadPanel({ onUploaded, testID = 'video-upload-panel', request = null, onRequestHandled, hideActions = false }: VideoUploadPanelProps) {
   const colors = useThemeColors()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
@@ -125,8 +128,16 @@ export function VideoUploadPanel({ onUploaded, testID = 'video-upload-panel' }: 
     abortRef.current?.abort()
   }, [])
 
+  useEffect(() => {
+    if (!request) return
+    onRequestHandled?.()
+    const timer = setTimeout(() => { void pickAndUpload(request) }, 0)
+    return () => clearTimeout(timer)
+  }, [request, onRequestHandled, pickAndUpload])
+
   return (
     <View style={styles.container} testID={testID}>
+      {hideActions ? null : (
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
@@ -153,6 +164,7 @@ export function VideoUploadPanel({ onUploaded, testID = 'video-upload-panel' }: 
           <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '700' }}>{t('sessions.videoRecord')}</Text>
         </Pressable>
       </View>
+      )}
       {busy && progress !== null ? (
         <View style={[styles.progressCard, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]} testID={`${testID}-progress`}>
           <View style={styles.progressRow}>

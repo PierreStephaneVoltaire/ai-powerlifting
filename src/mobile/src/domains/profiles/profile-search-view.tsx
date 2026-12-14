@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform } from 'react-native'
 import {
   ActivityIndicator,
   FlatList,
@@ -33,9 +33,6 @@ import {
 export interface ProfileSearchViewProps {
   signedIn?: boolean
 }
-
-const FILTERS_TOOLBAR_ICON =
-  Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'line.3.horizontal.decrease.circle'
 
 function toSearchInput(filters: ProfileSearchFilters): ProfileSearchInput {
   return {
@@ -272,22 +269,21 @@ export function ProfileSearchView({ signedIn = false }: ProfileSearchViewProps) 
         )}
       </View>
 
-      <Stack.Screen.Title>{signedIn ? t('profiles.heading') : t('nav.search')}</Stack.Screen.Title>
+      <Stack.Screen.Title>{t('profiles.directoryTitle')}</Stack.Screen.Title>
       <Stack.SearchBar
         placeholder={t('profiles.searchPlaceholder')}
         onChangeText={handleSearchBarChange}
         onSearchButtonPress={handleSearchBarChange}
         onCancelButtonPress={handleSearchCancel}
       />
-      <Stack.Toolbar placement='right'>
-        <Stack.Toolbar.Button
-          icon={FILTERS_TOOLBAR_ICON}
-          accessibilityLabel={t('profiles.filters')}
-          selected={sheetOpen}
+      <Stack.Toolbar placement="right">
+        <ToolbarButton
+          icon="line.3.horizontal.decrease.circle"
+          androidIcon="filter_list"
+          label={activeFilterCount > 0 ? `${t('profiles.filters')} (${activeFilterCount})` : t('profiles.filters')}
+          active={sheetOpen || activeFilterCount > 0}
           onPress={() => setSheetOpen(true)}
-        >
-          {activeFilterCount > 0 ? <Stack.Toolbar.Badge>{String(activeFilterCount)}</Stack.Toolbar.Badge> : null}
-        </Stack.Toolbar.Button>
+        />
       </Stack.Toolbar>
 
       <ProfileFilterSheet

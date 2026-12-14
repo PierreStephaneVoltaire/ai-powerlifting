@@ -223,7 +223,10 @@ export function GrantsPanel() {
                     </Text>
                     {g.tied_competition_ids.length > 0 && (
                       <Text size="xs" c="dimmed">
-                        Linked meets: {g.tied_competition_ids.map(id => competitions.find(c => c.master_id === id)?.name || id).join(', ')}
+                        Linked meets: {g.tied_competition_ids.map((id) => {
+                          const competition = competitions.find((entry) => entry.master_id === id)
+                          return competition ? `${competition.name} (${competition.start_date})` : 'Linked meet'
+                        }).join(', ')}
                       </Text>
                     )}
                     {g.note && <Text size="xs">\u201c{g.note}\u201d</Text>}

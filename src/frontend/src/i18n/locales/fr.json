@@ -114,6 +114,7 @@
     "revokeAccess": "Retirer l'accès {{role}} de {{name}} ?"
   },
   "session": {
+    "notesHelper": "Assistant notes de séance",
     "deleteButton": "Supprimer la séance",
     "deleteExercise": "Retirer l'exercice",
     "markDone": "Terminer",

@@ -327,3 +327,11 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 })
+
+
+export function durationMeta(weeks: number, days: number): string {
+  if (weeks === 1 && days === 1) return t('templates.weeksDaysMetaOneBoth')
+  if (weeks === 1) return t('templates.weeksDaysMetaOneWeek', { days })
+  if (days === 1) return t('templates.weeksDaysMetaOneDay', { weeks })
+  return t('templates.weeksDaysMeta', { weeks, days })
+}

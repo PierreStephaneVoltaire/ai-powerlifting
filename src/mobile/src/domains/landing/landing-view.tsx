@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { GlassContainer } from 'expo-glass-effect'
 import { router } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppIcon } from '@/ui/app-icon'
 import { GlassSurface } from '@/ui/glass-surface'
 import { SurfaceCard } from '@/ui/surface-card'
@@ -81,26 +80,6 @@ function BrandHero({ colors }: BrandHeroProps) {
           </View>
           <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '700' }}>NoLift</Text>
         </View>
-        <Pressable
-          accessibilityRole='button'
-          testID='landing-header-about'
-          onPress={() => router.push('/about')}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            paddingHorizontal: 12,
-            minHeight: 36,
-            borderRadius: 999,
-            backgroundColor: colors.bgSurface,
-            borderWidth: 1,
-            borderColor: colors.borderSubtle,
-            opacity: pressed ? 0.75 : 1,
-          })}
-        >
-          <AppIcon ios='info.circle' android='info' size={15} color={colors.accent} />
-          <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '600' }}>{t('nav.about')}</Text>
-        </Pressable>
       </View>
       <Text style={{ color: colors.textPrimary, fontSize: 34, fontWeight: '800', lineHeight: 38 }}>
         {t('landing.title')}
@@ -379,62 +358,19 @@ function HighlightsCard({ colors }: HighlightsCardProps) {
   )
 }
 
-interface AboutRowProps {
-  colors: ThemeColors
-}
-
-function AboutRow({ colors }: AboutRowProps) {
-  return (
-    <SurfaceCard style={{ padding: 0, overflow: 'hidden' }} testID='landing-about-row'>
-      <Pressable
-        accessibilityRole='button'
-        testID='landing-about-item'
-        onPress={() => router.push('/about')}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingVertical: 14,
-          minHeight: 52,
-          opacity: pressed ? 0.75 : 1,
-        })}
-      >
-        <View
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 16,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: colors.accentBlueDim,
-          }}
-        >
-          <AppIcon ios='info.circle' android='info' size={18} color={colors.accent} />
-        </View>
-        <Text style={{ flex: 1, color: colors.textPrimary, fontSize: 15, fontWeight: '600' }}>
-          {t('landing.aboutRow')}
-        </Text>
-        <AppIcon ios='chevron.right' android='chevron_right' size={14} color={colors.textMuted} />
-      </Pressable>
-    </SurfaceCard>
-  )
-}
-
 export function LandingView() {
   const colors = useThemeColors()
-  const insets = useSafeAreaInsets()
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bgBase }}
       contentContainerStyle={{
-        paddingTop: insets.top + 16,
+        paddingTop: 12,
         paddingHorizontal: 16,
-        paddingBottom: insets.bottom + 40,
+        paddingBottom: 32,
         gap: 24,
       }}
-      contentInsetAdjustmentBehavior='never'
+      contentInsetAdjustmentBehavior='automatic'
     >
       <BrandHero colors={colors} />
       <View style={{ gap: 10 }}>
@@ -454,7 +390,6 @@ export function LandingView() {
         <HighlightsCard colors={colors} />
       </View>
 
-      <AboutRow colors={colors} />
     </ScrollView>
   )
 }

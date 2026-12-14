@@ -2,20 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useProgramStore } from '@/store/programStore'
 import { useSettingsStore } from '@/store/settingsStore'
-import { useUiStore } from '@/store/uiStore'
-import { findClosestSessionToToday, groupSessionsByWeek, formatDateShort, getDayOfWeek } from '@/utils/dates'
+import { findClosestSessionToToday, groupSessionsByWeek, formatDateShort } from '@/utils/dates'
 import { sessionRoute } from '@/utils/sessionRoute'
 import { displayWeight } from '@/utils/units'
 import { phaseColor } from '@/utils/phases'
 import { normalizeExerciseName } from '@/utils/volume'
 import { Check, Dumbbell, Plus } from 'lucide-react'
 import {
-  Paper, Text, Group, Stack, Button, ActionIcon,
-  Modal, Loader, Center, Box,
+  Paper, Text, Group, Stack, Button,
+  Loader, Center, Box,
 } from '@mantine/core'
-import { DatePickerInput } from '@mantine/dates'
 import type { Session } from '@powerlifting/types'
 import Num from '@/components/shared/Num'
+import AddSessionButton from './AddSessionButton'
 
 function countUniqueExerciseNames(session: Session): number {
   const entries = session.exercises.length > 0 ? session.exercises : session.planned_exercises ?? []
@@ -28,9 +27,8 @@ interface SessionsCompactViewProps {
 }
 
 export function SessionsCompactView({ backTo = '/sessions?view=Compact', readOnly = false }: SessionsCompactViewProps) {
-  const { program, isLoading, createSession } = useProgramStore()
+  const { program, isLoading } = useProgramStore()
   const { unit } = useSettingsStore()
-  const { pushToast } = useUiStore()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -77,38 +75,6 @@ export function SessionsCompactView({ backTo = '/sessions?view=Compact', readOnl
     })
   }, [closestWeek])
 
-  const handleAddSession = async () => {
-    if (!newDate || readOnly) {
-      if (!newDate) pushToast({ message: 'Please select a date', type: 'error' })
-      return
-    }
-
-    try {
-      const dayOfWeek = getDayOfWeek(newDate)
-      const createdSession = await createSession({
-        date: newDate,
-        day: dayOfWeek,
-        exercises: [],
-      })
-      const currentSessions = useProgramStore.getState().program?.sessions ?? []
-      const createdIndex = createdSession.id
-        ? currentSessions.findIndex((session) => session.id === createdSession.id)
-        : currentSessions.reduce(
-            (found, session, idx) => (session.date === createdSession.date ? idx : found),
-            -1
-          )
-
-      pushToast({ message: 'Session created', type: 'success' })
-      setShowAddModal(false)
-      setNewDate('')
-      navigate(sessionRoute(createdSession, createdIndex), {
-        state: { backTo, backScrollY: window.scrollY, expandedWeeks: [...expandedWeeks] },
-      })
-    } catch {
-      pushToast({ message: 'Failed to create session', type: 'error' })
-    }
-  }
-
   const toggleWeek = (week: number) => {
     setExpandedWeeks((prev) => {
       const next = new Set(prev)
@@ -128,91 +94,6 @@ export function SessionsCompactView({ backTo = '/sessions?view=Compact', readOnl
 
   return (
     <Stack gap="md" style={{ position: 'relative' }}>
-      <Box
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 10,
-          background: 'var(--bg-base)',
-          borderBottom: '1px solid var(--border-subtle)',
-          paddingBottom: 8,
-          marginBottom: 0,
-        }}
-      >
-        <Group justify="flex-end" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap">
-            <Button
-              size="sm"
-              leftSection={<Plus size={16} />}
-              onClick={() => setShowAddModal(true)}
-              visibleFrom="sm"
-              disabled={readOnly}
-              data-testid="session-list-add-session"
-            >
-              Add Session
-            </Button>
-          </Group>
-        </Group>
-      </Box>
-
-      <ActionIcon
-        size="xl"
-        radius="xl"
-        variant="filled"
-        hiddenFrom="sm"
-        onClick={() => setShowAddModal(true)}
-        aria-label="Add Session"
-        disabled={readOnly}
-        data-testid="session-list-add-session-mobile"
-        style={{
-          position: 'fixed',
-          bottom: 'calc(84px + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px))',
-          right: 16,
-          zIndex: 120,
-          width: 52,
-          height: 52,
-        }}
-      >
-        <Plus size={24} />
-      </ActionIcon>
-
-      <Modal
-        opened={showAddModal}
-        onClose={() => {
-          setShowAddModal(false)
-          setNewDate('')
-        }}
-        title="Add New Session"
-        centered
-      >
-        <Stack gap="md">
-          <Box>
-            <Text size="sm" c="dimmed" mb={4}>Date</Text>
-            <DatePickerInput
-              value={newDate || null}
-              valueFormat="YYYY-MM-DD"
-              onChange={(d) => setNewDate(d || '')}
-              disabled={readOnly}
-              data-testid="session-create-date"
-            />
-          </Box>
-          <Group justify="flex-end" gap="xs">
-            <Button
-              variant="default"
-              onClick={() => {
-                setShowAddModal(false)
-                setNewDate('')
-              }}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleAddSession} disabled={readOnly} data-testid="session-create-submit">
-              Create Session
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
-
       {sessionsByWeek.size === 0 ? (
         <Paper withBorder p="xl" data-testid="session-list-empty">
           <Stack align="center" gap="xs">
@@ -220,14 +101,7 @@ export function SessionsCompactView({ backTo = '/sessions?view=Compact', readOnl
             <Text c="dimmed" ta="center">
               Add a session to start planning and logging training.
             </Text>
-            <Button
-              leftSection={<Plus size={16} />}
-              onClick={() => setShowAddModal(true)}
-              disabled={readOnly}
-              data-testid="session-list-empty-add-session"
-            >
-              Add Session
-            </Button>
+            <AddSessionButton backTo={backTo} readOnly={readOnly} testId="session-list-empty-add-session" />
           </Stack>
         </Paper>
       ) : (
@@ -355,7 +229,7 @@ export function SessionsCompactView({ backTo = '/sessions?view=Compact', readOnl
                                 ? `${uniqueExerciseCount} planned`
                                 : 'No exercises'}
                           </Text>
-                          {session.session_rpe !== null && (
+                          {session.session_rpe != null && (
                             <Num size="xs" c="var(--text-secondary)">
                               RPE {session.session_rpe}
                             </Num>

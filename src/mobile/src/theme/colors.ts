@@ -43,6 +43,7 @@ export interface ThemeColors {
   fatigueHigh: string
 }
 
+export const accentBlue = '#3b82f6'
 export const liftSquat = '#6366f1'
 export const liftBench = '#3b82f6'
 export const liftDeadlift = '#f97316'
@@ -84,7 +85,7 @@ export const lightColors: ThemeColors = {
   textPrimary: '#111827',
   textSecondary: '#526071',
   textMuted: '#94a3b8',
-  accent: '#208AEF',
+  accent: '#3b82f6',
   accentBlueDim: '#dbeafe',
   destructive: '#ef4444',
   onAccent: '#ffffff',
@@ -110,7 +111,7 @@ export const darkColors: ThemeColors = {
   textPrimary: '#e2e6f0',
   textSecondary: '#8891aa',
   textMuted: '#4a5068',
-  accent: '#208AEF',
+  accent: '#3b82f6',
   accentBlueDim: '#1e3a5f',
   destructive: '#ef4444',
   onAccent: '#ffffff',

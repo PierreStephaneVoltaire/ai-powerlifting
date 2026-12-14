@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router'
 import { Calendar, Film } from 'lucide-react'
-import { Select, Loader, Paper, Stack, Text, Group, Button, Center, Box } from '@mantine/core'
+import { Select, Loader, Pagination, Paper, Stack, Text, Group, Button, Center, Box } from '@mantine/core'
 import { useProgramStore } from '@/store/programStore'
 import * as api from '@/api/client'
 import VideoCard from '@/components/videos/VideoCard'
@@ -10,12 +10,22 @@ import { VIDEO_SORTS, type VideoSort } from '@/utils/videoSort'
 import { useVideoModalFromUrl } from '@/utils/useVideoModalFromUrl'
 import type { VideoLibraryItem } from '@powerlifting/types'
 
+const VIDEOS_PAGE_SIZE = 24
+
 export default function VideosPage() {
   const [videos, setVideos] = useState<VideoLibraryItem[]>([])
   const [exercises, setExercises] = useState<string[]>([])
   const [exerciseFilter, setExerciseFilter] = useState<string | null>(null)
   const [sortOrder, setSortOrder] = useState<VideoSort>('newest')
   const [isLoading, setIsLoading] = useState(true)
+  const [page, setPage] = useState(1)
+
+  useEffect(() => {
+    setPage(1)
+  }, [exerciseFilter, sortOrder])
+
+  const totalPages = Math.max(1, Math.ceil(videos.length / VIDEOS_PAGE_SIZE))
+  const pagedVideos = videos.slice((page - 1) * VIDEOS_PAGE_SIZE, page * VIDEOS_PAGE_SIZE)
 
   const { selectedVideo, openVideo, closeVideo } = useVideoModalFromUrl(videos, !isLoading)
 
@@ -101,7 +111,7 @@ export default function VideosPage() {
 
       {!isLoading && videos.length > 0 && (
         <Box className="if-video-grid">
-          {videos.map((item) => (
+          {pagedVideos.map((item) => (
             <VideoCard
               key={item.video.video_id}
               item={item}
@@ -109,6 +119,12 @@ export default function VideosPage() {
             />
           ))}
         </Box>
+      )}
+
+      {!isLoading && totalPages > 1 && (
+        <Group justify="center" mt="sm">
+          <Pagination total={totalPages} value={page} onChange={setPage} size="sm" data-testid="videos-pagination" />
+        </Group>
       )}
 
       <VideoPlayerModal

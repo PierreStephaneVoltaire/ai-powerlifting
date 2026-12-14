@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Stack, router } from 'expo-router'
 import type { AthleteGoal, Program, UserCompetition, WeightEntry } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { ToolbarButton, ToolbarMenu } from '@/ui/toolbar-actions'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
 import { runExport } from '@/domains/exports'
 import type { ExportFormat } from '@/domains/exports'
@@ -588,51 +589,45 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          accessibilityLabel={t('settings.unit')}
+        <ToolbarButton
+          icon="scalemass"
+          androidIcon="scale"
+          label={unit.toUpperCase()}
           onPress={toggleWeightUnit}
-        >
-          {unit.toUpperCase()}
-        </Stack.Toolbar.Button>
-        <Stack.Toolbar.Menu
-          icon={Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'square.and.arrow.up'}
-          accessibilityLabel={t('dashboard.exportsMenu')}
-        >
-          {EXPORT_FORMATS.map((entry) => (
-            <Stack.Toolbar.MenuAction
-              key={entry.format}
-              icon={Platform.OS === 'android' ? require('../../../assets/images/toolbar-share.png') : 'square.and.arrow.up'}
-              onPress={() => {
-                void runQuickExport(entry.format)
-              }}
-            >
-              {t(entry.labelKey)}
-            </Stack.Toolbar.MenuAction>
-          ))}
-          <Stack.Toolbar.MenuAction onPress={() => router.push('/exports')}>
-            {t('exports.quickActions')}
-          </Stack.Toolbar.MenuAction>
-          {showQuickSwitch && delegateName ? (
-            <Stack.Toolbar.Menu inline title={t('common.quickSwitch')}>
-              {roster.map((athlete) => (
-                <Stack.Toolbar.MenuAction
-                  key={athlete.athlete_pk}
-                  onPress={() => {
-                    void selectAthlete(athlete.athlete_pk)
-                  }}
-                >
-                  {athlete.display_name}
-                </Stack.Toolbar.MenuAction>
-              ))}
-              <Stack.Toolbar.MenuAction onPress={() => router.push('/roster')}>
-                {t('nav.roster')}
-              </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.MenuAction onPress={() => { void selectAthlete(null) }}>
-                {delegateName}
-              </Stack.Toolbar.MenuAction>
-            </Stack.Toolbar.Menu>
-          ) : null}
-        </Stack.Toolbar.Menu>
+        />
+        <ToolbarMenu
+          icon="square.and.arrow.up"
+          androidIcon="share"
+          label={t('dashboard.exportsMenu')}
+          items={[
+            ...EXPORT_FORMATS.map(entry => ({
+              id: entry.format,
+              title: t(entry.labelKey),
+              icon: 'square.and.arrow.up' as const,
+              androidIcon: 'share' as const,
+            })),
+            { id: 'exports', title: t('exports.quickActions'), icon: 'slider.horizontal.3', androidIcon: 'tune' },
+            ...(showQuickSwitch && delegateName
+              ? [
+                  ...roster.map(athlete => ({
+                    id: `athlete-${athlete.athlete_pk}`,
+                    title: athlete.display_name,
+                    icon: 'person' as const,
+                    androidIcon: 'person' as const,
+                  })),
+                  { id: 'roster', title: t('nav.roster'), icon: 'person.3' as const, androidIcon: 'groups' as const },
+                  { id: 'clear-delegate', title: delegateName, icon: 'xmark.circle' as const, androidIcon: 'close' as const },
+                ]
+              : []),
+          ]}
+          onSelect={(id) => {
+            if (id === 'exports') router.push('/exports')
+            else if (id === 'roster') router.push('/roster')
+            else if (id === 'clear-delegate') void selectAthlete(null)
+            else if (id.startsWith('athlete-')) void selectAthlete(id.replace('athlete-', ''))
+            else void runQuickExport(id as ExportFormat)
+          }}
+        />
       </Stack.Toolbar>
       <ScrollView
         contentContainerStyle={styles.content}
@@ -642,28 +637,6 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
         }
       >
         <ReadOnlyBanner />
-        <View style={styles.unitRow}>
-          <Pressable
-            accessibilityRole="button"
-            testID="dashboard-unit-toggle"
-            onPress={toggleWeightUnit}
-            style={({ pressed }) => [
-              styles.unitPill,
-              {
-                backgroundColor: colors.bgSurface,
-                borderColor: colors.borderSubtle,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-              {t('settings.unit')}:
-            </Text>
-            <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '800' }}>
-              {unit.toUpperCase()}
-            </Text>
-          </Pressable>
-        </View>
         {exportError ? (
           <Text style={[styles.body, { color: colors.destructive }]} testID="dashboard-export-error">
             {exportError}
@@ -868,18 +841,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  unitRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  unitPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    minHeight: 34,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
   },
 })

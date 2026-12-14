@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   Alert,
+  Pagination,
   Avatar,
   Badge,
   Button,
@@ -128,6 +129,8 @@ const PROFILE_SECTIONS: { value: ProfileSection; label: string }[] = [
   { value: 'analysis', label: 'Analysis' },
 ]
 
+const PROFILE_VIDEOS_PAGE_SIZE = 24
+
 export default function ProfilePage() {
   const { nickname: targetNickname } = useParams<{ nickname?: string }>()
   const { user, loading: authLoading, readOnly } = useAuth('settings')
@@ -149,6 +152,8 @@ export default function ProfilePage() {
   const [videosLoading, setVideosLoading] = useState(false)
   const [videoFilter, setVideoFilter] = useState<LiftFilter>('all')
   const [videoSort, setVideoSort] = useState<VideoSort>('newest')
+  const [videoPage, setVideoPage] = useState(1)
+
   const [avatarUploading, setAvatarUploading] = useState(false)
   const [avatarProgress, setAvatarProgress] = useState(0)
   const [ageClass, setAgeClass] = useState<AgeCategory>('open')
@@ -156,6 +161,10 @@ export default function ProfilePage() {
   const [weightClasses, setWeightClasses] = useState<string[]>([])
   const [federations, setFederations] = useState<MasterFederation[]>([])
   const [otherExercise, setOtherExercise] = useState<string | null>(null)
+
+  useEffect(() => {
+    setVideoPage(1)
+  }, [videoFilter, videoSort, otherExercise])
   const viewingOther = Boolean(targetNickname) && publicProfile?.is_self !== true
 
   const profilePageMeta = useMemo(() => {
@@ -505,6 +514,9 @@ export default function ProfilePage() {
         shownVideos: filteredVideos,
         tags: (settings?.tags ?? []).filter((tag) => tag.approved).map((tag) => tag.tag),
       }
+  const videoPageCount = Math.max(1, Math.ceil(view.shownVideos.length / PROFILE_VIDEOS_PAGE_SIZE))
+  const pagedVideos = view.shownVideos.slice((videoPage - 1) * PROFILE_VIDEOS_PAGE_SIZE, videoPage * PROFILE_VIDEOS_PAGE_SIZE)
+
   const federationOptions = federations.length
     ? federations.map((federation) => ({ value: federation.abbreviation || federation.name, label: federation.abbreviation ? `${federation.abbreviation} — ${federation.name}` : federation.name }))
     : view.federation ? [{ value: view.federation, label: view.federation }] : []
@@ -750,15 +762,22 @@ export default function ProfilePage() {
               <Loader size="sm" />
             </Group>
           ) : view.shownVideos.length > 0 ? (
-            <div className="if-video-grid">
-              {view.shownVideos.map((item) => (
-                <VideoCard
-                  key={item.video.video_id}
-                  item={item}
-                  onClick={() => openVideo(item.video.video_id)}
-                />
-              ))}
-            </div>
+            <>
+              <div className="if-video-grid">
+                {pagedVideos.map((item) => (
+                  <VideoCard
+                    key={item.video.video_id}
+                    item={item}
+                    onClick={() => openVideo(item.video.video_id)}
+                  />
+                ))}
+              </div>
+              {videoPageCount > 1 && (
+                <Group justify="center" mt="sm">
+                  <Pagination total={videoPageCount} value={videoPage} onChange={setVideoPage} size="sm" data-testid="profile-videos-pagination" />
+                </Group>
+              )}
+            </>
           ) : (
             <Paper className="if-metric-card" p="lg">
               <Stack align="center" gap="xs">

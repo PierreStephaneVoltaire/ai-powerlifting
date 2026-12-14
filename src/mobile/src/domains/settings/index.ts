@@ -1,4 +1,4 @@
-export { SettingsView } from './settings-view'
+export { SettingsView, SettingsProfileView, SettingsPreferencesView, SettingsAccessView, SettingsAccountView } from './settings-view'
 export { InboxView } from './inbox-view'
 export { OnboardingEditView } from './onboarding-edit-view'
 export {

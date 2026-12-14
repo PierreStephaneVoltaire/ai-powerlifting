@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native'
+import { MenuView } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
+import { AppIcon } from '@/ui/app-icon'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import {
@@ -241,33 +243,38 @@ export function AssistantView({ onApplied, testID = 'assistant-view', context }:
 
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.scopeBar}
-        contentContainerStyle={styles.scopeBarContent}
-      >
-        {SCOPES.map(option => {
-          const active = scope === option && conversation === null
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              testID={`assistant-scope-${option}`}
-              onPress={() => { setConversation(null); setScope(option) }}
-              style={({ pressed }) => [
-                styles.scopeChip,
-                { backgroundColor: active ? colors.accent : colors.bgElevated, opacity: pressed ? 0.85 : 1 },
-              ]}
-            >
-              <Text style={{ color: active ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                {scopeLabel(option)}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </ScrollView>
+      <View style={[styles.scopeHeader, { borderBottomColor: colors.borderSubtle }]}>
+        <MenuView
+          title={t('assistant.scopeLabel')}
+          actions={SCOPES.map(option => ({
+            id: option,
+            title: scopeLabel(option),
+            state: scope === option && conversation === null ? ('on' as const) : ('off' as const),
+          }))}
+          onPressAction={(event: { nativeEvent: { event: string } }) => {
+            const next = SCOPES.find(option => option === event.nativeEvent.event)
+            if (!next) return
+            setConversation(null)
+            setScope(next)
+          }}
+          testID="assistant-scope-menu"
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('assistant.scopeLabel')}
+            style={({ pressed }) => [
+              styles.scopeTrigger,
+              { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            <AppIcon ios="line.3.horizontal.decrease.circle" android="filter_list" size={16} color={colors.accent} />
+            <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+              {scopeLabel(scope)}
+            </Text>
+            <AppIcon ios="chevron.up.chevron.down" android="unfold_more" size={13} color={colors.textMuted} />
+          </Pressable>
+        </MenuView>
+      </View>
 
       {conversationsError ? (
         <View style={[styles.banner, { borderColor: colors.destructive }]} testID="assistant-conversations-error">
@@ -468,6 +475,23 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
     gap: 10,
+  },
+  scopeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  scopeTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
   },
   scopeBar: {
     flexGrow: 0,

@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { ScrollView, Text as RNText, View } from 'react-native'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
+import { CollapsibleSection } from '@/ui/collapsible-section'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, type ThemeColors } from '@/theme/colors'
 import { CAPTURED_DATA_ITEMS } from './captured-data'
@@ -92,10 +94,12 @@ interface FormulaBlockProps {
 }
 
 function FormulaBlock({ formula, colors }: FormulaBlockProps) {
+  const [open, setOpen] = useState(false)
   return (
-    <View style={{ paddingVertical: 12, gap: 12 }}>
-      <RNText style={{ color: colors.textPrimary, fontSize: 14, fontWeight: '600' }}>{formula.title}</RNText>
-      <RNText style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>{formula.summary}</RNText>
+    <View style={{ paddingVertical: 4 }}>
+      <CollapsibleSection label={formula.title} isOpen={open} onOpenChange={setOpen}>
+        <View style={{ gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
+          <RNText style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>{formula.summary}</RNText>
       <View
         style={{
           borderRadius: 10,
@@ -140,6 +144,8 @@ function FormulaBlock({ formula, colors }: FormulaBlockProps) {
                 ))}
         </View>
       ) : null}
+        </View>
+      </CollapsibleSection>
     </View>
   )
 }

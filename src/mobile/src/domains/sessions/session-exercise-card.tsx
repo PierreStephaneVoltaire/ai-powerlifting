@@ -3,12 +3,11 @@ import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
-import { formatWeightWithUnit, type WeightUnit } from '@/lib/units'
+import { formatWeightNumber, type WeightUnit } from '@/lib/units'
 import { useWeightUnit } from '@/domains/settings'
 import { useThemeColors, tabularNums, type ThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
-import { DropdownSelect } from '@/ui/dropdown-select'
 import { normalizeFailedSetReasons, normalizeSetData, normalizeSetStatuses } from './api'
 import { draftSetIndexes, hasStraightSets } from './set-data'
 import { failedSetReasonSummary, FAILED_SET_REASON_LABEL_KEYS, SET_STATUS_LABEL_KEYS, SET_STATUS_ORDER, displaySetStatus } from './set-status-model'
@@ -36,9 +35,19 @@ export interface SessionExerciseCardProps {
   onRemove?: (exerciseIndex: number) => void
   isFirst?: boolean
   isLast?: boolean
+  active?: boolean
 }
 
 export type RepMode = 'reps' | 'amrap' | 'minutes' | 'seconds'
+
+const REP_MODES: RepMode[] = ['reps', 'amrap', 'minutes', 'seconds']
+
+function repModeLabelKey(mode: RepMode) {
+  if (mode === 'amrap') return 'sessions.repModeAmrap' as const
+  if (mode === 'minutes') return 'sessions.repModeMinutes' as const
+  if (mode === 'seconds') return 'sessions.repModeSeconds' as const
+  return 'sessions.repModeReps' as const
+}
 
 function currentRepMode(exercise: Exercise): RepMode {
   if (exercise.rep_mode === 'amrap') return 'amrap'
@@ -56,36 +65,30 @@ function disciplineFor(exercise: Exercise): Discipline | null {
   return null
 }
 
-function statusPalette(status: SetStatus, colors: ThemeColors): { background: string; text: string } {
-  if (status === 'completed') return { background: colors.statusCompletedDim, text: colors.statusCompleted }
-  if (status === 'failed') return { background: colors.statusFailedDim, text: colors.statusFailed }
-  if (status === 'skipped') return { background: colors.statusSkippedDim, text: colors.statusSkipped }
-  return { background: 'transparent', text: colors.textMuted }
+function statusPalette(status: SetStatus, colors: ThemeColors): { background: string; text: string; border: string } {
+  if (status === 'completed') return { background: colors.statusCompletedDim, text: colors.statusCompleted, border: colors.statusCompleted }
+  if (status === 'failed') return { background: colors.statusFailedDim, text: colors.statusFailed, border: colors.statusFailed }
+  if (status === 'skipped') return { background: colors.statusSkippedDim, text: colors.statusSkipped, border: colors.statusSkipped }
+  return { background: 'transparent', text: colors.textMuted, border: colors.borderSubtle }
 }
 
-function formatTarget(exercise: Exercise, unit: WeightUnit): string {
-  const setData = normalizeSetData(exercise)
-  const isMixed = setData.length > 1 && setData.some(
-    (set) => set.reps !== setData[0]?.reps || set.kg !== setData[0]?.kg,
-  )
-  if (isMixed) {
-    const groups: { count: number; reps: number | null; kg: number | null }[] = []
-    for (const set of setData) {
-      const last = groups[groups.length - 1]
-      if (last && last.reps === set.reps && last.kg === set.kg) {
-        last.count += 1
-      } else {
-        groups.push({ count: 1, reps: set.reps, kg: set.kg })
-      }
-    }
-    return groups
-      .map((group) => `${group.count} × ${group.reps ?? '--'}${group.kg != null ? ` @ ${formatWeightWithUnit(group.kg, unit)}` : ''}`)
-      .join(', ')
-  }
-  const parts: string[] = [`${exercise.sets} × ${exercise.reps ?? '--'}`]
-  if (exercise.kg !== null && exercise.kg !== undefined) parts.push(`@ ${formatWeightWithUnit(exercise.kg, unit)}`)
-  if (exercise.rpe_target !== null && exercise.rpe_target !== undefined) parts.push(`RPE ${exercise.rpe_target}`)
-  return parts.join(' · ')
+function statusIcon(status: SetStatus): { ios: 'checkmark' | 'xmark' | 'minus' | 'circle'; android: 'check' | 'close' | 'remove' | 'circle' } {
+  if (status === 'completed') return { ios: 'checkmark', android: 'check' }
+  if (status === 'failed') return { ios: 'xmark', android: 'close' }
+  if (status === 'skipped') return { ios: 'minus', android: 'remove' }
+  return { ios: 'circle', android: 'circle' }
+}
+
+function targetText(set: ExerciseSetData, unit: WeightUnit): string {
+  const weight = formatWeightNumber(set.kg, unit)
+  const reps = set.reps ?? null
+  const rpe = set.rpe ?? null
+  if (weight === '--' && reps === null) return '--'
+  const parts: string[] = []
+  if (weight !== '--') parts.push(weight)
+  if (reps !== null) parts.push(`× ${reps}`)
+  if (rpe !== null) parts.push(`@${rpe}`)
+  return parts.join(' ')
 }
 
 export function SessionExerciseCard({
@@ -95,7 +98,6 @@ export function SessionExerciseCard({
   sessionCompleted,
   draftFor,
   onDraftChange,
-  onSetChange,
   onStatusChange,
   onRequestReasons,
   onHistoryPress,
@@ -111,8 +113,12 @@ export function SessionExerciseCard({
   onRemove,
   isFirst = false,
   isLast = false,
+  active = false,
 }: SessionExerciseCardProps) {
   const [editingName, setEditingName] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const [focusedSet, setFocusedSet] = useState<number | null>(null)
+  const [noteOpen, setNoteOpen] = useState(() => Boolean(exercise.notes?.trim()))
   const [straight, setStraight] = useState(() => hasStraightSets(normalizeSetData(exercise)))
   const colors = useThemeColors()
   const { unit } = useWeightUnit()
@@ -125,23 +131,46 @@ export function SessionExerciseCard({
     : discipline === 'bench' ? colors.liftBench
     : discipline === 'deadlift' ? colors.liftDeadlift
     : colors.textMuted
+  const repMode = currentRepMode(exercise)
 
-  const headerActions: MenuAction[] = []
-  if (onAutoRegulatePress) headerActions.push({ id: 'auto-regulate', title: t('sessions.autoRegulationAction') })
-  if (onToolkitPress) headerActions.push({ id: 'toolkit', title: t('sessions.toolkit') })
-  if (onAssistantPress) headerActions.push({ id: 'assistant', title: t('more.assistant') })
-  if (onHistoryPress) headerActions.push({ id: 'history', title: t('sessions.exerciseHistory') })
-  if (!disabled && onMove) {
-    headerActions.push({ id: 'move-up', title: t('sessions.moveUp'), attributes: { disabled: isFirst } })
-    headerActions.push({ id: 'move-down', title: t('sessions.moveDown'), attributes: { disabled: isLast } })
+  const menuActions: MenuAction[] = []
+  if (onAutoRegulatePress) menuActions.push({ id: 'auto-regulate', title: t('sessions.autoRegulationAction') })
+  if (onToolkitPress) menuActions.push({ id: 'toolkit', title: t('sessions.plateCalculator') })
+  if (onAssistantPress) menuActions.push({ id: 'assistant', title: t('more.assistant') })
+  if (onRepModeChange && !disabled) {
+    menuActions.push({
+      id: 'rep-mode-group',
+      title: t('sessions.repMode'),
+      displayInline: true,
+      subactions: REP_MODES.map(mode => ({
+        id: `rep-mode-${mode}`,
+        title: t(repModeLabelKey(mode)),
+        state: mode === repMode ? ('on' as const) : ('off' as const),
+      })),
+    })
   }
-  if (!disabled && onRemove) headerActions.push({ id: 'remove', title: t('common.delete'), attributes: { destructive: true } })
+  if (onSetsChange && !disabled && exercise.sets > 1) {
+    menuActions.push({ id: 'layout', title: straight ? t('sessions.perSet') : t('sessions.straightSets') })
+  }
+  if (onNotesChange && !disabled) {
+    menuActions.push({ id: 'note', title: exercise.notes?.trim() ? t('sessions.editNote') : t('sessions.addNote') })
+  }
+  if (!disabled && onMove) {
+    menuActions.push({ id: 'move-up', title: t('sessions.moveUp'), attributes: { disabled: isFirst } })
+    menuActions.push({ id: 'move-down', title: t('sessions.moveDown'), attributes: { disabled: isLast } })
+  }
+  if (!disabled && onRemove) menuActions.push({ id: 'remove', title: t('common.delete'), attributes: { destructive: true } })
 
-  const runHeaderAction = (id: string) => {
+  const runMenuAction = (id: string) => {
+    if (id.startsWith('rep-mode-')) {
+      onRepModeChange?.(exerciseIndex, id.replace('rep-mode-', '') as RepMode)
+      return
+    }
     if (id === 'auto-regulate') onAutoRegulatePress?.()
     else if (id === 'toolkit') onToolkitPress?.()
     else if (id === 'assistant') onAssistantPress?.()
-    else if (id === 'history') onHistoryPress?.()
+    else if (id === 'layout') setStraight(previous => !previous)
+    else if (id === 'note') setNoteOpen(true)
     else if (id === 'move-up') onMove?.(exerciseIndex, -1)
     else if (id === 'move-down') onMove?.(exerciseIndex, 1)
     else if (id === 'remove') {
@@ -153,7 +182,10 @@ export function SessionExerciseCard({
   }
 
   return (
-    <SurfaceCard testID={`session-exercise-${exerciseIndex}`} style={styles.card}>
+    <SurfaceCard
+      testID={`session-exercise-${exerciseIndex}`}
+      style={[styles.card, active ? { borderWidth: 1.5, borderColor: colors.accent } : null]}
+    >
       <View style={styles.cardHeader}>
         <View style={[styles.disciplineDot, { backgroundColor: disciplineColor }]} />
         <View style={styles.headerText}>
@@ -173,220 +205,225 @@ export function SessionExerciseCard({
               {exercise.name}
             </Text>
           )}
-          {editingName && exercise.name.trim() ? exerciseNames
-            .filter(name => name.toLowerCase().includes(exercise.name.trim().toLowerCase()) && name.toLowerCase() !== exercise.name.trim().toLowerCase())
-            .slice(0, 5)
-            .map(name => (
-              <Pressable key={name} accessibilityRole="button" onPress={() => { onNameChange?.(exerciseIndex, name); setEditingName(false) }}>
-                <Text style={{ color: colors.accent, paddingVertical: 8 }}>{name}</Text>
-              </Pressable>
-            )) : null}
-          <Text style={[styles.target, { color: colors.textSecondary }, tabularNums]}>
-            {formatTarget(exercise, unit)}
+          <Text style={[styles.headerMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+            {`${exercise.sets} × ${exercise.reps ?? '--'}${exercise.rpe_target != null ? ` · RPE ${exercise.rpe_target}` : ''} · ${t(repModeLabelKey(repMode))}`}
           </Text>
         </View>
-        {headerActions.length > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={collapsed ? t('common.showMore') : t('common.close')}
+          testID={`exercise-collapse-${exerciseIndex}`}
+          hitSlop={8}
+          onPress={() => setCollapsed(previous => !previous)}
+          style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <AppIcon
+            ios={collapsed ? 'chevron.down' : 'chevron.up'}
+            android={collapsed ? 'expand_more' : 'expand_less'}
+            size={18}
+            color={colors.textSecondary}
+          />
+        </Pressable>
+      </View>
+
+      {editingName && exercise.name.trim() ? exerciseNames
+        .filter(name => name.toLowerCase().includes(exercise.name.trim().toLowerCase()) && name.toLowerCase() !== exercise.name.trim().toLowerCase())
+        .slice(0, 5)
+        .map(name => (
+          <Pressable key={name} accessibilityRole="button" onPress={() => { onNameChange?.(exerciseIndex, name); setEditingName(false) }}>
+            <Text style={{ color: colors.accent, paddingVertical: 8 }}>{name}</Text>
+          </Pressable>
+        )) : null}
+
+      {!collapsed ? (
+        <View style={styles.body}>
+          <View style={styles.gridHeader}>
+            <Text style={[styles.setNumber, { color: colors.textMuted }]} numberOfLines={1}>
+              {t('sessions.setLabel')}
+            </Text>
+            <Text style={[styles.targetHeader, { color: colors.textMuted }]} numberOfLines={1}>
+              {t('sessions.targetLast')}
+            </Text>
+            <View style={styles.capsuleHeader}>
+              <Text style={[styles.capsuleLabel, { color: colors.textMuted }]} numberOfLines={1}>{unit}</Text>
+              <Text style={[styles.capsuleLabel, { color: colors.textMuted }]} numberOfLines={1}>{t('sessions.repsLabel')}</Text>
+              <Text style={[styles.capsuleLabel, { color: colors.textMuted }]} numberOfLines={1}>{t('sessions.rpeLabel')}</Text>
+            </View>
+            <Text style={[styles.statusHeader, { color: colors.textMuted }]} numberOfLines={1}>{'✓'}</Text>
+          </View>
+
+          {setData.map((set, setIndex) => {
+            const status = statuses[setIndex] ?? 'pending'
+            const shownStatus = displaySetStatus(status, sessionCompleted)
+            const palette = statusPalette(shownStatus, colors)
+            const icon = statusIcon(shownStatus)
+            const actions: MenuAction[] = SET_STATUS_ORDER.map(option => ({
+              id: option,
+              title: t(SET_STATUS_LABEL_KEYS[option]),
+              state: option === shownStatus ? ('on' as const) : ('off' as const),
+            }))
+            if (status === 'failed') {
+              actions.push({ id: 'edit-reasons', title: t('sessions.failureReasons.edit') })
+            }
+            const rowTint = shownStatus === 'completed'
+              ? colors.statusCompletedDim
+              : shownStatus === 'failed'
+                ? colors.statusFailedDim
+                : shownStatus === 'skipped'
+                  ? colors.statusSkippedDim
+                  : 'transparent'
+            return (
+              <View key={setIndex} style={styles.setBlock} testID={`session-set-${exerciseIndex}-${setIndex}`}>
+                <View style={[styles.setRow, rowTint !== 'transparent' && { backgroundColor: rowTint }]}>
+                  <Text style={[styles.setNumber, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                    {setIndex + 1}
+                  </Text>
+                  <Text style={[styles.targetText, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                    {targetText(set, unit)}
+                  </Text>
+                  <View style={[styles.capsule, { backgroundColor: colors.bgBase, borderColor: focusedSet === setIndex ? colors.accent : colors.borderSubtle }]}>
+                    <TextInput
+                      value={draftFor(`${exerciseIndex}:${setIndex}:kg`)}
+                      onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:kg`, text)) }}
+                      editable={!disabled}
+                      keyboardType="decimal-pad"
+                      placeholder="--"
+                      placeholderTextColor={colors.textMuted}
+                      accessibilityLabel={`${unit} ${setIndex + 1}`}
+                      onFocus={() => setFocusedSet(setIndex)}
+                      onBlur={() => setFocusedSet(current => current === setIndex ? null : current)}
+                      style={[styles.capsuleInput, styles.capsuleInputWeight, { color: colors.textPrimary }, tabularNums]}
+                    />
+                    <View style={[styles.capsuleDivider, { backgroundColor: colors.borderSubtle }]} />
+                    <TextInput
+                      value={draftFor(`${exerciseIndex}:${setIndex}:reps`)}
+                      onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:reps`, text)) }}
+                      editable={!disabled}
+                      keyboardType="number-pad"
+                      placeholder="--"
+                      placeholderTextColor={colors.textMuted}
+                      accessibilityLabel={`${t('sessions.repsLabel')} ${setIndex + 1}`}
+                      onFocus={() => setFocusedSet(setIndex)}
+                      onBlur={() => setFocusedSet(current => current === setIndex ? null : current)}
+                      style={[styles.capsuleInput, { color: colors.textPrimary }, tabularNums]}
+                    />
+                    <View style={[styles.capsuleDivider, { backgroundColor: colors.borderSubtle }]} />
+                    <TextInput
+                      value={draftFor(`${exerciseIndex}:${setIndex}:rpe`)}
+                      onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:rpe`, text)) }}
+                      editable={!disabled}
+                      keyboardType="decimal-pad"
+                      placeholder="--"
+                      placeholderTextColor={colors.textMuted}
+                      accessibilityLabel={`${t('sessions.rpeLabel')} ${setIndex + 1}`}
+                      onFocus={() => setFocusedSet(setIndex)}
+                      onBlur={() => setFocusedSet(current => current === setIndex ? null : current)}
+                      style={[styles.capsuleInput, { color: colors.textPrimary }, tabularNums]}
+                    />
+                  </View>
+                  <View style={styles.statusColumn}>
+                    <MenuView
+                      title={`${t('sessions.setStatus.label')} ${setIndex + 1}`}
+                      actions={actions}
+                      shouldOpenOnLongPress={shownStatus === 'pending'}
+                      onPressAction={event => {
+                        const id = event.nativeEvent.event
+                        if (id === 'edit-reasons') {
+                          onRequestReasons(exerciseIndex, setIndex)
+                          return
+                        }
+                        if (id === 'completed' || id === 'pending' || id === 'failed' || id === 'skipped') {
+                          onStatusChange(exerciseIndex, setIndex, id)
+                          if (id === 'failed') onRequestReasons(exerciseIndex, setIndex)
+                        }
+                      }}
+                      testID={`set-status-${exerciseIndex}-${setIndex}`}
+                    >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t('sessions.setStatus.label')} ${setIndex + 1}: ${t(SET_STATUS_LABEL_KEYS[shownStatus])}`}
+                        disabled={disabled}
+                        onPress={() => {
+                          if (status === 'pending') onStatusChange(exerciseIndex, setIndex, 'completed')
+                        }}
+                        style={({ pressed }) => [
+                          styles.statusCircle,
+                          { backgroundColor: palette.background, borderColor: palette.border, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 },
+                        ]}
+                      >
+                        <AppIcon ios={icon.ios} android={icon.android} size={18} color={palette.text} weight="bold" />
+                      </Pressable>
+                    </MenuView>
+                  </View>
+                </View>
+                {status === 'failed' && failedReasons[setIndex]?.length ? (
+                  <Text style={[styles.reasonText, { color: colors.destructive }]} numberOfLines={2}>
+                    {failedSetReasonSummary(failedReasons[setIndex], reason => t(FAILED_SET_REASON_LABEL_KEYS[reason]))}
+                  </Text>
+                ) : null}
+              </View>
+            )
+          })}
+
+          {noteOpen && onNotesChange ? (
+            <TextInput
+              value={exercise.notes ?? ''}
+              onChangeText={text => onNotesChange(exerciseIndex, text)}
+              editable={!disabled}
+              multiline
+              placeholder={t('sessions.exerciseNotesPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              testID={`exercise-notes-${exerciseIndex}`}
+              style={[styles.notesInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+            />
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={styles.footer}>
+        {!disabled && onSetsChange ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('sessions.addSet')}
+            testID={`exercise-add-set-${exerciseIndex}`}
+            onPress={() => onSetsChange(exerciseIndex, exercise.sets + 1)}
+            style={({ pressed }) => [styles.footerButton, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            <AppIcon ios="plus" android="add" size={15} color={colors.accent} />
+            <Text style={[styles.footerText, { color: colors.accent }]}>{t('sessions.addSet')}</Text>
+          </Pressable>
+        ) : null}
+        {onHistoryPress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('sessions.exerciseHistory')}
+            testID={`exercise-history-${exerciseIndex}`}
+            onPress={onHistoryPress}
+            style={({ pressed }) => [styles.footerButton, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            <AppIcon ios="clock.arrow.circlepath" android="history" size={15} color={colors.accent} />
+            <Text style={[styles.footerText, { color: colors.accent }]}>{t('sessions.exerciseHistory')}</Text>
+          </Pressable>
+        ) : null}
+        <View style={styles.footerSpacer} />
+        {menuActions.length > 0 ? (
           <MenuView
             title={exercise.name || t('sessions.exerciseNamePlaceholder')}
-            actions={headerActions}
-            onPressAction={event => runHeaderAction(event.nativeEvent.event)}
+            actions={menuActions}
+            onPressAction={event => runMenuAction(event.nativeEvent.event)}
             testID={`exercise-menu-${exerciseIndex}`}
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('nav.more')}
+              accessibilityLabel={t('sessions.moreActions')}
               hitSlop={6}
-              style={({ pressed }) => [styles.historyButton, { opacity: pressed ? 0.7 : 1 }]}
+              style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.7 : 1 }]}
             >
               <AppIcon ios="ellipsis.circle" android="more_horiz" size={20} color={colors.accent} />
             </Pressable>
           </MenuView>
         ) : null}
       </View>
-      {!disabled && exercise.sets > 1 ? (
-        <Pressable accessibilityRole="button" onPress={() => setStraight(previous => !previous)} style={{ paddingVertical: 8 }} testID={`exercise-layout-${exerciseIndex}`}>
-          <Text style={{ color: colors.accent }}>{straight ? t('sessions.straightSets') : t('sessions.perSet')}</Text>
-        </Pressable>
-      ) : null}
-
-      {!disabled && (onSetsChange || onRepModeChange) ? (
-        <View style={styles.controlsRow}>
-          {onSetsChange ? (
-            <View style={styles.stepper}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('sessions.removeSet')}
-                testID={`exercise-sets-minus-${exerciseIndex}`}
-                disabled={exercise.sets <= 1}
-                onPress={() => onSetsChange(exerciseIndex, exercise.sets - 1)}
-                style={[styles.stepButton, { backgroundColor: colors.bgElevated, opacity: exercise.sets <= 1 ? 0.4 : 1 }]}
-              >
-                <Text style={[styles.stepText, { color: colors.textPrimary }]}>−</Text>
-              </Pressable>
-              <Text style={[styles.stepValue, { color: colors.textPrimary }, tabularNums]}>
-                {`${exercise.sets} ${t('sessions.setsShort')}`}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('sessions.addSet')}
-                testID={`exercise-sets-plus-${exerciseIndex}`}
-                onPress={() => onSetsChange(exerciseIndex, exercise.sets + 1)}
-                style={[styles.stepButton, { backgroundColor: colors.bgElevated }]}
-              >
-                <Text style={[styles.stepText, { color: colors.textPrimary }]}>+</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          {onRepModeChange ? (
-            <View style={styles.modeWrap}>
-              <DropdownSelect<RepMode>
-                value={currentRepMode(exercise)}
-                options={[
-                  { value: 'reps', label: t('sessions.repModeReps') },
-                  { value: 'amrap', label: t('sessions.repModeAmrap') },
-                  { value: 'minutes', label: t('sessions.repModeMinutes') },
-                  { value: 'seconds', label: t('sessions.repModeSeconds') },
-                ]}
-                onChange={mode => onRepModeChange(exerciseIndex, mode)}
-                testID={`exercise-rep-mode-${exerciseIndex}`}
-              />
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      <View style={styles.gridHeader}>
-        <Text style={[styles.gridColumn, styles.gridColumnNarrow, { color: colors.textMuted }]} numberOfLines={1}>
-          {t('sessions.setLabel')}
-        </Text>
-        <Text style={[styles.gridColumn, styles.gridColumnWeight, { color: colors.textMuted }]}>{unit}</Text>
-        <Text style={[styles.gridColumn, { color: colors.textMuted }]}>{t('sessions.repsLabel')}</Text>
-        <Text style={[styles.gridColumn, { color: colors.textMuted }]}>{t('sessions.rpeLabel')}</Text>
-        <Text style={[styles.gridColumn, styles.gridColumnStatus, { color: colors.textMuted }]}>
-          {t('sessions.setStatus.label')}
-        </Text>
-      </View>
-
-      {setData.map((set, setIndex) => {
-        const status = statuses[setIndex] ?? 'pending'
-        const shownStatus = displaySetStatus(status, sessionCompleted)
-        const palette = statusPalette(shownStatus, colors)
-        const actions: MenuAction[] = SET_STATUS_ORDER.map(option => ({
-          id: option,
-          title: t(SET_STATUS_LABEL_KEYS[option]),
-          state: option === shownStatus ? ('on' as const) : ('off' as const),
-        }))
-        if (status === 'failed') {
-          actions.push({
-            id: 'edit-reasons',
-            title: t('sessions.failureReasons.edit'),
-          })
-        }
-        const rowTint = shownStatus === 'completed'
-          ? colors.statusCompletedDim
-          : shownStatus === 'failed'
-            ? colors.statusFailedDim
-            : shownStatus === 'skipped'
-              ? colors.statusSkippedDim
-              : 'transparent'
-        return (
-          <View key={setIndex} style={styles.setBlock} testID={`session-set-${exerciseIndex}-${setIndex}`}>
-            <View style={[styles.setRow, rowTint !== 'transparent' && { backgroundColor: rowTint }]}>
-              <Text style={[styles.gridColumn, styles.gridColumnNarrow, { color: colors.textSecondary }, tabularNums]}>
-                {setIndex + 1}
-              </Text>
-              <TextInput
-                value={draftFor(`${exerciseIndex}:${setIndex}:kg`)}
-                onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:kg`, text)) }}
-                editable={!disabled}
-                keyboardType="decimal-pad"
-                placeholder="--"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel={`${unit} ${setIndex + 1}`}
-                style={[styles.input, styles.inputWeight, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }, tabularNums]}
-              />
-              <TextInput
-                value={draftFor(`${exerciseIndex}:${setIndex}:reps`)}
-                onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:reps`, text)) }}
-                editable={!disabled}
-                keyboardType="number-pad"
-                placeholder="--"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel={`${t('sessions.repsLabel')} ${setIndex + 1}`}
-                style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }, tabularNums]}
-              />
-              <TextInput
-                value={draftFor(`${exerciseIndex}:${setIndex}:rpe`)}
-                onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:rpe`, text)) }}
-                editable={!disabled}
-                keyboardType="decimal-pad"
-                placeholder="--"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel={`${t('sessions.rpeLabel')} ${setIndex + 1}`}
-                style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }, tabularNums]}
-              />
-              <View style={styles.gridColumnStatus}>
-                <MenuView
-                  title={`${t('sessions.setStatus.label')} ${setIndex + 1}`}
-                  actions={actions}
-                  onPressAction={event => {
-                    const id = event.nativeEvent.event
-                    if (id === 'edit-reasons') {
-                      onRequestReasons(exerciseIndex, setIndex)
-                      return
-                    }
-                    if (id === 'completed' || id === 'pending' || id === 'failed' || id === 'skipped') {
-                      onStatusChange(exerciseIndex, setIndex, id)
-                      if (id === 'failed') onRequestReasons(exerciseIndex, setIndex)
-                    }
-                  }}
-                  testID={`set-status-${exerciseIndex}-${setIndex}`}
-                >
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t('sessions.setStatus.label')} ${setIndex + 1}: ${t(SET_STATUS_LABEL_KEYS[shownStatus])}`}
-                    disabled={disabled}
-                    style={({ pressed }) => [
-                      styles.statusBadge,
-                      { backgroundColor: palette.background, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 },
-                    ]}
-                  >
-                    <Text style={[styles.statusBadgeText, { color: palette.text }]} numberOfLines={1}>
-                      {t(SET_STATUS_LABEL_KEYS[shownStatus])}
-                    </Text>
-                  </Pressable>
-                </MenuView>
-              </View>
-            </View>
-            {status === 'failed' && failedReasons[setIndex]?.length ? (
-              <Text style={[styles.reasonText, { color: colors.destructive }]} numberOfLines={2}>
-                {failedSetReasonSummary(failedReasons[setIndex], reason => t(FAILED_SET_REASON_LABEL_KEYS[reason]))}
-              </Text>
-            ) : null}
-          </View>
-        )
-      })}
-
-      {onNotesChange ? (
-        <TextInput
-          value={exercise.notes ?? ''}
-          onChangeText={text => onNotesChange(exerciseIndex, text)}
-          editable={!disabled}
-          multiline
-          placeholder={t('sessions.exerciseNotesPlaceholder')}
-          placeholderTextColor={colors.textMuted}
-          testID={`exercise-notes-${exerciseIndex}`}
-          style={[styles.notesInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
-        />
-      ) : null}
-
-      {statuses.some(status => status === 'failed') ? (
-        <View style={styles.failedRow}>
-          <Text style={{ color: colors.destructive, fontSize: 12 }}>
-            {t('publicProfile.failedSets')}
-          </Text>
-        </View>
-      ) : null}
     </SurfaceCard>
   )
 }
@@ -397,14 +434,13 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 10,
   },
   disciplineDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    marginTop: 5,
   },
   headerText: {
     flex: 1,
@@ -416,40 +452,55 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     lineHeight: 21,
   },
-  target: {
+  headerMeta: {
     fontSize: 12,
   },
-  historyButton: {
-    width: 32,
-    height: 32,
+  headerButton: {
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  nameInput: {
+    padding: 0,
+  },
+  body: {
+    gap: 6,
+  },
   gridHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
-  gridColumn: {
+  setNumber: {
+    width: 22,
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  targetHeader: {
     flex: 1,
     minWidth: 0,
     fontSize: 11,
     fontWeight: '600',
+  },
+  capsuleHeader: {
+    flex: 2.6,
+    flexDirection: 'row',
+    gap: 2,
+  },
+  capsuleLabel: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '600',
     textAlign: 'center',
   },
-  gridColumnNarrow: {
-    flex: undefined,
-    flexGrow: 0,
-    flexShrink: 0,
-    width: 30,
-  },
-  gridColumnWeight: {
-    flex: 1.35,
-  },
-  gridColumnStatus: {
-    flex: 1.3,
-    minWidth: 0,
-    justifyContent: 'center',
+  statusHeader: {
+    width: 48,
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   setBlock: {
     gap: 4,
@@ -460,84 +511,84 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 10,
     borderCurve: 'continuous',
-    paddingHorizontal: 4,
-    paddingVertical: 4,
+    paddingHorizontal: 2,
+    paddingVertical: 3,
   },
-  statusBadge: {
-    minHeight: 34,
-    borderRadius: 9,
+  targetText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+  },
+  capsule: {
+    flex: 2.6,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderRadius: 10,
     borderCurve: 'continuous',
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+  capsuleInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 40,
+    paddingHorizontal: 2,
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  capsuleInputWeight: {
+    flex: 1.1,
+  },
+  capsuleDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+  },
+  statusColumn: {
+    width: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderCurve: 'continuous',
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   reasonText: {
     fontSize: 12,
     lineHeight: 16,
     paddingLeft: 4,
   },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 40,
+  notesInput: {
+    minHeight: 44,
     borderRadius: 10,
     borderCurve: 'continuous',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 4,
-    fontSize: 14,
-    textAlign: 'center',
-  },
-  inputWeight: {
-    flex: 1.35,
-  },
-  nameInput: {
-    padding: 0,
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepText: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  stepValue: {
-    minWidth: 52,
-    textAlign: 'center',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  modeWrap: {
-    flex: 1,
-  },
-  notesInput: {
-    minHeight: 40,
-    borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 13,
     textAlignVertical: 'top',
   },
-  failedRow: {
-    paddingTop: 2,
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  footerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingHorizontal: 6,
+  },
+  footerText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  footerSpacer: {
+    flex: 1,
   },
 })

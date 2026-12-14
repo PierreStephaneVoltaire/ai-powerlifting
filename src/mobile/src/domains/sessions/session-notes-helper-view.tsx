@@ -1,7 +1,7 @@
 import type { Session } from '@powerlifting/types'
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { draftSessionNotes } from './api'
@@ -72,7 +72,7 @@ ${trimmed}` : trimmed)
   }
 
   return (
-      <BottomSheet index={0} snapPoints={['90%']} onClose={onClose}>
+      <BottomSheet isPresented onDismiss={onClose} snapPoints={['full']} contentPadding={0}>
         <View testID="session-notes-helper-sheet">
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>

@@ -11,9 +11,9 @@ export interface LiftProfileFieldDefinition {
   locked?: { when: Record<string, string>; value: string }
 }
 
-export type LiftProfileDiscipline = 'bench' | 'squat' | 'deadlift'
+export type LiftProfileDiscipline = 'squat' | 'bench' | 'deadlift'
 
-export const LIFT_PROFILE_DISCIPLINES: LiftProfileDiscipline[] = ['bench', 'squat', 'deadlift']
+export const LIFT_PROFILE_DISCIPLINES: LiftProfileDiscipline[] = ['squat', 'bench', 'deadlift']
 
 export const VOLUME_TOLERANCE_OPTIONS: LiftProfileOptionChoice[] = [
   { value: "low", label: "Low" },

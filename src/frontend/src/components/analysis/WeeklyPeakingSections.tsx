@@ -1,6 +1,7 @@
 import { AlertTriangle, Dumbbell, Info, TrendingUp, Trophy } from 'lucide-react'
 import { Accordion, Badge, Box, Group, Paper, SimpleGrid, Stack, Table, Text, Tooltip } from '@mantine/core'
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from 'recharts'
+import { formatChartDate } from '@/utils/chartDates'
 import type { WeeklyAnalysis } from '@/api/analytics'
 import type { Competition } from '@powerlifting/types'
 import { FORMULA_DESCRIPTIONS } from '@/constants/formulaDescriptions'
@@ -143,7 +144,7 @@ export function PeakingSection({
                           />
                           <XAxis
                             dataKey="date"
-                            tickFormatter={(value) => String(value).slice(5)}
+                            tickFormatter={formatChartDate}
                             minTickGap={18}
                             tick={{ fill: 'var(--mantine-color-dimmed)' }}
                             axisLine={{ stroke: 'var(--mantine-color-default-border)' }}

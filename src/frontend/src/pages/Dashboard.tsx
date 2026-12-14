@@ -27,13 +27,19 @@ import { resolveTrainingWeekForDate, weekStartForBlock } from '@/utils/weekStart
 import SetupOnboarding from '@/components/setup/SetupOnboarding'
 import { MuscleWorkloadMap } from '@/components/analysis/MuscleWorkloadMap'
 import { Activity, Scale, Trophy, TrendingUp, Edit2, Save, X, Plus, Trash2, Download, Dumbbell, Ruler, HeartPulse, User } from 'lucide-react'
+import { useMediaQuery } from '@mantine/hooks'
 import {
-  Stack,
+  Accordion,
+  Button,
+  Divider,
   Group,
+  Loader,
+  Menu,
+  SimpleGrid,
   Text,
   TextInput,
   Select,
-  Loader,
+  Stack,
   Box
 } from '@mantine/core'
 import { useAuth } from '@/auth/AuthProvider'
@@ -85,6 +91,12 @@ const LIFT_COLORS: Record<LiftProfile['lift'], string> = {
   bench: 'var(--lift-bench)',
   deadlift: 'var(--lift-deadlift)',
 }
+
+const DISCIPLINE_ROWS: Array<{ lift: BigThreeLift; label: string; meanKey: keyof RankingPercentileCard }> = [
+  { lift: 'squat', label: 'Squat', meanKey: 'top10_mean_squat' },
+  { lift: 'bench', label: 'Bench', meanKey: 'top10_mean_bench' },
+  { lift: 'deadlift', label: 'Deadlift', meanKey: 'top10_mean_deadlift' },
+]
 
 const WELLNESS_METRICS: Array<{ key: keyof Omit<SessionWellness, 'recorded_at'>; label: string }> = [
   { key: 'sleep', label: 'Sleep' },
@@ -274,6 +286,7 @@ export default function Dashboard() {
   const [rankingRegion, setRankingRegion] = useState<string | null>(null)
   const [settingsLoaded, setSettingsLoaded] = useState(false)
   const dashboardAsOfDate = useMemo(() => format(new Date(), 'yyyy-MM-dd'), [])
+  const wideReferencePanels = useMediaQuery('(min-width: 1200px)', true, { getInitialValueInEffect: false })
 
   useEffect(() => {
     if (program && !needsSetup) {
@@ -479,7 +492,6 @@ export default function Dashboard() {
   )
   const profileFederation = profileSnippet?.federation || meta.federation || 'Federation unset'
   const profileWeightClass = profileSnippet?.weight_class_kg ?? meta.weight_class_kg
-  const profileBio = profileSnippet?.bio?.trim()
 
   const upcomingComps = userCompetitions
     .filter((c) => c.user_status !== 'skipped' && c.user_status !== 'completed' && c.user_status !== 'available' && new Date(c.start_date) >= new Date())
@@ -680,68 +692,58 @@ export default function Dashboard() {
     { label: 'Leg length', value: meta.leg_length_cm ? `${meta.leg_length_cm}` : '--', unit: 'cm' },
     { label: 'Body fat', value: bodyFatLabel ?? '--', unit: '' },
   ]
+  const disciplineRows = DISCIPLINE_ROWS
+  const topMuscleSets = Object.entries(dashboardMuscleSets)
+    .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
 
   return (
     <Stack gap={0} className="if-mock-page" data-testid="dashboard-page">
       <div className="if-mock-header">
-        <h1 className="if-mock-title">Dashboard</h1>
+        <div style={{ minWidth: 0 }}>
+          <h1 className="if-mock-title">Dashboard</h1>
+          {profileSnippet && (
+            <Link
+              to="/profile"
+              className="if-profile-pill"
+              data-testid="dashboard-profile-link"
+            >
+              <User size={12} />
+              <span className="if-profile-pill-name">{profileSnippet.display_name}</span>
+              <span className="if-profile-pill-divider" />
+              <span>{profileFederation}</span>
+              <span className="if-profile-pill-divider" />
+              <span>{profileWeightClass || '--'} kg</span>
+              <span className="if-profile-pill-divider" />
+              <span style={{ color: 'var(--accent-blue)' }}>Profile</span>
+            </Link>
+          )}
+        </div>
         <div className="if-mock-toolbar">
-          <a className="if-mock-button" href={programExportUrl('xlsx')} download="program_history.xlsx">
-            <Download size={12} /> Excel
-          </a>
-          <a className="if-mock-button" href={programExportUrl('markdown')} download="program_history.md">
-            <Download size={12} /> Markdown
-          </a>
-          <a className="if-mock-button" href={programExportUrl('pdf')} download="program_history.pdf">
-            <Download size={12} /> PDF
-          </a>
+          <Menu withinPortal position="bottom-end" shadow="md" width={180}>
+            <Menu.Target>
+              <Button variant="default" size="xs" leftSection={<Download size={12} />} data-testid="dashboard-export-menu">
+                Export
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item component="a" href={programExportUrl('xlsx')} download="program_history.xlsx" leftSection={<Download size={14} />}>
+                Excel
+              </Menu.Item>
+              <Menu.Item component="a" href={programExportUrl('markdown')} download="program_history.md" leftSection={<Download size={14} />}>
+                Markdown
+              </Menu.Item>
+              <Menu.Item component="a" href={programExportUrl('pdf')} download="program_history.pdf" leftSection={<Download size={14} />}>
+                PDF
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
         </div>
       </div>
 
-      {profileSnippet && (
-        <Link
-          to="/profile"
-          className="if-mock-card"
-          data-testid="dashboard-profile-link"
-          style={{
-            alignItems: 'center',
-            color: 'inherit',
-            display: 'flex',
-            gap: 16,
-            justifyContent: 'space-between',
-            marginBottom: 12,
-            textDecoration: 'none',
-          }}
-        >
-          <div style={{ minWidth: 0 }}>
-            <div className="if-mock-card-label"><User size={12} /> Profile</div>
-            <Text fw={600} c="var(--color-text-primary)" truncate>
-              {profileSnippet.display_name}
-            </Text>
-            <Text size="xs" c="var(--color-text-secondary)" mt={2}>
-              {profileFederation} - {profileWeightClass || '--'} kg
-              {profileSnippet.practicing_for ? ` - ${profileSnippet.practicing_for}` : ''}
-            </Text>
-            {profileBio && (
-              <Text size="sm" c="var(--color-text-secondary)" mt={6} lineClamp={2}>
-                {profileBio}
-              </Text>
-            )}
-          </div>
-          <span className="if-mock-badge">View</span>
-        </Link>
-      )}
-
-      <div className="if-dashboard-row if-dashboard-row-top">
-        <section
-          className="if-mock-card"
-          data-testid="dashboard-next-workout"
-          style={nextWorkout ? { cursor: 'pointer', textDecoration: 'none', color: 'inherit', display: 'block' } : undefined}
-          onClick={nextWorkout ? () => navigate(sessionRoute(nextWorkout, program.sessions.indexOf(nextWorkout)), { state: { backTo: '/', backScrollY: window.scrollY } }) : undefined}
-          role={nextWorkout ? 'link' : undefined}
-          tabIndex={nextWorkout ? 0 : undefined}
-          onKeyDown={nextWorkout ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(sessionRoute(nextWorkout, program.sessions.indexOf(nextWorkout)), { state: { backTo: '/', backScrollY: window.scrollY } }) } } : undefined}
-        >
+      <div className="if-dashboard-hero">
+        <section className="if-mock-card" data-testid="dashboard-next-workout" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="if-mock-card-label"><Dumbbell size={12} /> Next workout</div>
           {nextWorkout ? (() => {
             const planned = nextWorkout.planned_exercises?.length ? nextWorkout.planned_exercises : nextWorkout.exercises
@@ -772,10 +774,28 @@ export default function Dashboard() {
                 {remaining > 0 && (
                   <div style={{ color: 'var(--color-text-secondary)', fontSize: 11, paddingTop: 4 }}>+{remaining} more</div>
                 )}
+                <Button
+                  mt="sm"
+                  onClick={() => navigate(sessionRoute(nextWorkout, program.sessions.indexOf(nextWorkout)), { state: { backTo: '/', backScrollY: window.scrollY } })}
+                  style={{ minHeight: 44, marginTop: 'auto' }}
+                  data-testid="dashboard-open-next-session"
+                >
+                  Open Next Session
+                </Button>
               </>
             )
           })() : (
-            <Text size="sm" c="dimmed">No planned workouts.</Text>
+            <>
+              <Text size="sm" c="dimmed" mb="sm">No planned workouts.</Text>
+              <Button
+                component={Link}
+                to="/sessions"
+                style={{ minHeight: 44, marginTop: 'auto' }}
+                data-testid="dashboard-schedule-session"
+              >
+                Schedule Session
+              </Button>
+            </>
           )}
         </section>
 
@@ -801,226 +821,141 @@ export default function Dashboard() {
             <Text size="sm" c="dimmed">No upcoming competitions.</Text>
           )}
         </section>
-
-        <section className="if-mock-card">
-          <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
-            <div className="if-mock-card-label" style={{ marginBottom: 0 }}><TrendingUp size={12} /> Actual vs target maxes</div>
-            {editingMaxes ? (
-              <div style={{ display: 'flex', gap: 4 }}>
-                <button className="if-mock-icon-button" onClick={saveMaxes} aria-label="Save target maxes" data-testid="dashboard-save-target-maxes"><Save size={15} /></button>
-                <button className="if-mock-icon-button" onClick={() => setEditingMaxes(false)} aria-label="Cancel target maxes edit" data-testid="dashboard-cancel-target-maxes"><X size={15} /></button>
-              </div>
-            ) : (
-              <button className="if-mock-icon-button" onClick={startEditingMaxes} disabled={readOnly} aria-label="Edit target maxes" data-testid="dashboard-edit-target-maxes"><Edit2 size={15} /></button>
-            )}
-          </div>
-          {maxRows.map(({ lift, label, actual, target, color }) => {
-            const pct = target > 0 ? Math.min(100, (actual / target) * 100) : 0
-            return (
-              <div className="if-progress-row" key={lift}>
-                <span className="if-progress-label">{label}</span>
-                <div className="if-progress-track"><div className="if-progress-fill" style={{ width: `${pct}%`, background: color }} /></div>
-                <span className="if-progress-value">{actual > 0 ? displayWeight(actual, unit) : '--'}</span>
-                {editingMaxes ? (
-                  <TextInput
-                    type="number"
-                    inputMode="decimal"
-                    value={localMaxes[lift]}
-                    onChange={(e) => {
-                      const value = e.currentTarget.value
-                      setLocalMaxes(prev => ({ ...prev, [lift]: value }))
-                    }}
-                    aria-label={`${lift} target max`}
-                    data-testid={`dashboard-target-${lift}`}
-                    size="xs"
-                    styles={{ input: { fontFamily: 'var(--font-mono)', fontSize: 11, minHeight: 24, padding: '2px 4px', width: 64 } }}
-                  />
-                ) : (
-                  <span className="if-progress-target">↑ {target > 0 ? displayWeight(target, unit) : '--'}</span>
-                )}
-              </div>
-            )
-          })}
-          <div className="if-divider-top" style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>Total</span>
-            <span className="if-mock-num" style={{ fontSize: 13, fontWeight: 500 }}>
-              {actualTotalKg > 0 ? displayWeight(actualTotalKg, unit) : '--'}
-              <span className="if-mock-muted" style={{ fontSize: 11 }}> / {targetTotalKg > 0 ? displayWeight(targetTotalKg, unit) : '--'} target</span>
-            </span>
-          </div>
-        </section>
-
-        <section className="if-mock-card">
-          <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-            <div className="if-mock-card-label" style={{ marginBottom: 0 }}><Ruler size={12} /> Anthropometrics</div>
-            {editingMeasurements ? (
-              <div style={{ display: 'flex', gap: 4 }}>
-                <button className="if-mock-icon-button" onClick={saveMeasurements} aria-label="Save measurements" data-testid="dashboard-save-measurements"><Save size={15} /></button>
-                <button className="if-mock-icon-button" onClick={() => setEditingMeasurements(false)} aria-label="Cancel measurements edit" data-testid="dashboard-cancel-measurements"><X size={15} /></button>
-              </div>
-            ) : (
-              <button className="if-mock-icon-button" onClick={startEditingMeasurements} disabled={readOnly} aria-label="Edit measurements" data-testid="dashboard-edit-measurements"><Edit2 size={15} /></button>
-            )}
-          </div>
-          {editingMeasurements ? (
-            <Stack gap={8}>
-              {[
-                { label: 'Height', value: localHeight, set: setLocalHeight, test: 'dashboard-height' },
-                { label: 'Arm wingspan', value: localWingspan, set: setLocalWingspan, test: 'dashboard-wingspan' },
-                { label: 'Leg length', value: localLegLength, set: setLocalLegLength, test: 'dashboard-leg-length' },
-              ].map((row) => (
-                <Group key={row.label} gap="xs" wrap="nowrap">
-                  <Text size="xs" c="dimmed" w={86}>{row.label}</Text>
-                  <TextInput type="number" value={row.value} onChange={(e) => row.set(e.currentTarget.value)} size="xs" style={{ flex: 1 }} data-testid={row.test} />
-                  <Text size="xs" c="dimmed">cm</Text>
-                </Group>
-              ))}
-              <Select
-                label="Leg length measurement"
-                description="Choose whether you measured from crotch to floor or hip to floor."
-                data={[{ value: 'inseam', label: 'Inseam (crotch to floor)' }, { value: 'trochanterion', label: 'Hip to floor' }]}
-                value={localLegLengthLandmark}
-                onChange={(value) => setLocalLegLengthLandmark(value as 'inseam' | 'trochanterion' | null)}
-                placeholder="Select method"
-                clearable
-                size="xs"
-              />
-              <Group gap="xs" wrap="nowrap">
-                <Text size="xs" c="dimmed" w={86}>Body fat</Text>
-                <Select data={BODY_FAT_OPTIONS} value={localBodyFat} onChange={setLocalBodyFat} placeholder="Not set" clearable size="xs" style={{ flex: 1 }} data-testid="dashboard-body-fat" />
-              </Group>
-            </Stack>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {measurementRows.map((row) => (
-                <div key={row.label}>
-                  <div style={{ color: 'var(--color-text-secondary)', fontSize: 10, marginBottom: 2 }}>{row.label}</div>
-                  <div className="if-mock-num" style={{ fontSize: 22, fontWeight: 500 }}>
-                    {row.value} <span className="if-mock-muted" style={{ fontSize: 13 }}>{row.unit}</span>
-                  </div>
-                </div>
-              ))}
-              {meta.leg_length_cm && !meta.leg_length_landmark && <Text size="xs" c="yellow">Select how you measured leg length</Text>}
-            </div>
-          )}
-          <Select
-            label="RPE chart"
-            description="Used to estimate 1RM from RPE sets."
-            data={[{ value: 'rts', label: 'RTS' }, { value: 'helms', label: 'Helms' }]}
-            value={meta.e1rm_rpe_table ?? 'rts'}
-            onChange={saveRpeTable}
-            disabled={readOnly}
-            size="xs"
-            mt="sm"
-          />
-        </section>
-
-
-         {/* Percentile rankings — one card per lift (Squat, Bench, Deadlift).
-             Each card shows only that lift's worldwide / national / regional
-             percentile bars so the row stays compact instead of one giant
-             9-bar card. */}
-         {(() => {
-           type CardKey = keyof RankingPercentileCard
-           const LIFT_ROWS: Array<{ key: CardKey; meanKey: CardKey; label: string; userKg: number; color: string }> = [
-             { key: 'squat',    meanKey: 'top10_mean_squat',    label: 'Squat',    userKg: actualMaxes.squat,    color: LIFT_COLORS.squat },
-             { key: 'bench',    meanKey: 'top10_mean_bench',    label: 'Bench',    userKg: actualMaxes.bench,    color: LIFT_COLORS.bench },
-             { key: 'deadlift', meanKey: 'top10_mean_deadlift', label: 'Deadlift', userKg: actualMaxes.deadlift, color: LIFT_COLORS.deadlift },
-           ]
-           const fmtTop = (beaten: number | null | undefined): string | null => {
-             if (typeof beaten !== 'number') return null
-             return `top ${Math.max(1, Math.round((100 - beaten) / 10) * 10)}%`
-           }
-           const barPct = (userKg: number, mean: number | null | undefined, beaten: number | null | undefined): number => {
-             if (mean && mean > 0) return Math.min(100, (userKg / mean) * 100)
-             if (typeof beaten === 'number') return Math.min(100, Math.max(0, beaten))
-             return 0
-           }
-           return LIFT_ROWS.map(({ key, meanKey, label, userKg, color }) => {
-             const g  = rankingPercentile?.global?.[key]    ?? null
-             const n  = rankingPercentile?.national?.[key]  ?? null
-             const r  = rankingPercentile?.regional?.[key]  ?? null
-             const gMean = rankingPercentile?.global?.[meanKey]    ?? null
-             const nMean = rankingPercentile?.national?.[meanKey]  ?? null
-             const rMean = rankingPercentile?.regional?.[meanKey]  ?? null
-             const hasData = typeof g === 'number' || typeof n === 'number' || typeof r === 'number'
-             return (
-               <section
-                 key={key}
-                 className="if-mock-card"
-                 data-testid={`dashboard-ranking-percentile-${key}`}
-               >
-                 <div style={{ alignItems: 'baseline', display: 'flex', gap: 6, marginBottom: 8 }}>
-                   <div className="if-mock-card-label" style={{ marginBottom: 0, color }}>
-                     <Trophy size={12} /> {label}
-                   </div>
-                   {userKg > 0 && (
-                     <span className="if-mock-num" style={{ fontSize: 12, fontWeight: 500 }}>
-                       {displayWeight(userKg, unit)}
-                     </span>
-                   )}
-                 </div>
-                 {rankingPercentileLoading ? (
-                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                     <Loader size="xs" />
-                     <Text size="xs" c="dimmed">Loading...</Text>
-                   </div>
-                 ) : !rankingPercentile ? (
-                   <Text size="xs" c="dimmed">
-                     {meta.current_body_weight_kg > 0
-                       ? 'Unavailable — dataset may be loading.'
-                       : 'Set body weight to see rankings.'}
-                   </Text>
-                 ) : !hasData || userKg <= 0 ? (
-                   <Text size="xs" c="dimmed">No ranking data for this lift.</Text>
-                 ) : (() => {
-                   const SCOPES: Array<{ beaten: number | null; mean: number | null; label: string }> = [
-                     { beaten: g, mean: gMean, label: 'worldwide' },
-                     ...(rankingCountry ? [{ beaten: n, mean: nMean, label: `in ${rankingCountry}` }] : []),
-                     ...(rankingRegion  ? [{ beaten: r, mean: rMean, label: `in ${rankingRegion}`  }] : []),
-                   ]
-                   return (
-                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                       {SCOPES.map(({ beaten, mean, label: scopeLabel }) => {
-                         const top = fmtTop(beaten)
-                         if (!top) return null
-                         const pct = barPct(userKg, mean, beaten)
-                         return (
-                           <div key={scopeLabel}>
-                             <div style={{ color: 'var(--color-text-secondary)', fontSize: 10, marginBottom: 3 }}>
-                               {top} {scopeLabel}
-                             </div>
-                             <div style={{ alignItems: 'center', display: 'flex', gap: 6 }}>
-                               <div className="if-progress-track" style={{ flex: 1 }}>
-                                 <div className="if-progress-fill" style={{ width: `${pct}%`, background: color }} />
-                               </div>
-                               {mean && mean > 0 && (
-                                 <span className="if-progress-target" style={{ width: 'auto', flexShrink: 0 }}>
-                                   {'\u2191'} {displayWeight(mean, unit)} avg
-                                 </span>
-                               )}
-                             </div>
-                           </div>
-                         )
-                       })}
-                     </div>
-                   )
-                 })()}
-               </section>
-             )
-           })
-         })()}
-         {rankingPercentile?.weight_class_label && (
-           <section className="if-mock-card" style={{ display: 'flex', alignItems: 'center' }}>
-             <Text size="xs" c="dimmed">
-               {rankingPercentile.weight_class_label} class {'\u00b7'} last 3 years {'\u00b7'} deduplicated by lifter
-             </Text>
-           </section>
-         )}
       </div>
 
-      <div className="if-dashboard-row if-dashboard-row-mid">
-        <section className="if-mock-card">
+      <div className="if-dashboard-subtitle" data-testid="dashboard-class-subtitle">
+        {rankingPercentile?.weight_class_label
+          ? `${rankingPercentile.weight_class_label} class · last 3 years · deduplicated`
+          : 'Last 3 years · deduplicated'}
+      </div>
+
+      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm" mb="md">
+        {disciplineRows.map(({ lift, label, meanKey }) => {
+          const scopes = [
+            { beaten: rankingPercentile?.global?.[lift] ?? null, mean: rankingPercentile?.global?.[meanKey] ?? null, label: 'worldwide' },
+            ...(rankingCountry ? [{ beaten: rankingPercentile?.national?.[lift] ?? null, mean: rankingPercentile?.national?.[meanKey] ?? null, label: `in ${rankingCountry}` }] : []),
+            ...(rankingRegion ? [{ beaten: rankingPercentile?.regional?.[lift] ?? null, mean: rankingPercentile?.regional?.[meanKey] ?? null, label: `in ${rankingRegion}` }] : []),
+          ]
+          const breakdown = liftBreakdownRows.find((row) => row.lift === lift)
+          const target = lift === 'squat' ? meta.target_squat_kg : lift === 'bench' ? meta.target_bench_kg : meta.target_dl_kg
+          const color = LIFT_COLORS[lift]
+          const actual = actualMaxes[lift]
+          const progress = target > 0 ? Math.min(100, (actual / target) * 100) : 0
+          const topPercent = (beaten: number | null): string | null =>
+            typeof beaten === 'number' ? `top ${Math.max(1, Math.round((100 - beaten) / 10) * 10)}%` : null
+          const barWidth = (userKg: number, mean: number | null, beaten: number | null): number => {
+            if (typeof mean === 'number' && mean > 0) return Math.min(100, (userKg / mean) * 100)
+            if (typeof beaten === 'number') return Math.min(100, Math.max(0, beaten))
+            return 0
+          }
+          return (
+            <section key={lift} className="if-mock-card" data-testid={`dashboard-discipline-${lift}`}>
+              <div style={{ alignItems: 'center', display: 'flex', gap: 6, justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ color, fontSize: 11, fontWeight: 500, letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</span>
+                {editingMaxes ? (
+                  <div style={{ alignItems: 'center', display: 'flex', gap: 4 }}>
+                    <TextInput
+                      type="number"
+                      inputMode="decimal"
+                      size="xs"
+                      w={84}
+                      value={localMaxes[lift]}
+                      onChange={(e) => setLocalMaxes((prev) => ({ ...prev, [lift]: e.currentTarget.value }))}
+                      data-testid={`dashboard-max-input-${lift}`}
+                    />
+                    <button className="if-mock-icon-button" onClick={() => void saveMaxes()} aria-label={`Save ${label} target max`} data-testid={`dashboard-save-max-${lift}`}><Save size={15} /></button>
+                    <button className="if-mock-icon-button" onClick={() => setEditingMaxes(false)} aria-label={`Cancel ${label} target max edit`} data-testid={`dashboard-cancel-max-${lift}`}><X size={15} /></button>
+                  </div>
+                ) : (
+                  <div style={{ alignItems: 'baseline', display: 'flex', gap: 6 }}>
+                    <button className="if-mock-icon-button" onClick={startEditingMaxes} disabled={readOnly} aria-label={`Edit ${label} target max`} data-testid={`dashboard-edit-max-${lift}`}><Edit2 size={15} /></button>
+                    <span className="if-mock-num" style={{ fontSize: 15, fontWeight: 500 }}>
+                      {actual > 0 ? displayWeight(actual, unit) : '--'}
+                      <span className="if-mock-muted" style={{ fontSize: 11 }}> / {target > 0 ? displayWeight(target, unit) : '--'}</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="if-progress-track"><div className="if-progress-fill" style={{ width: `${progress}%`, background: color }} /></div>
+              <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', margin: '6px 0 10px' }}>
+                <span style={{ color: 'var(--color-text-secondary)', fontSize: 10, letterSpacing: '0.07em', textTransform: 'uppercase' }}>e1RM trend</span>
+                <span className="if-mock-num" style={{ color: typeof breakdown?.progressionRate === 'number' && breakdown.progressionRate > 0 ? 'var(--color-text-success)' : 'var(--color-text-secondary)', fontSize: 12 }}>
+                  {typeof breakdown?.progressionRate === 'number' ? `${formatSignedKg(breakdown.progressionRate, unit)}/wk` : '--'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {rankingPercentileLoading ? (
+                  <Group gap="xs"><Loader size="xs" /><Text size="xs" c="dimmed">Loading rankings...</Text></Group>
+                ) : !rankingPercentile ? (
+                  <Text size="xs" c="dimmed">{meta.current_body_weight_kg > 0 ? 'Rankings unavailable.' : 'Set body weight to see rankings.'}</Text>
+                ) : (
+                  scopes.map(({ beaten, mean, label: scopeLabel }) => {
+                    const top = topPercent(beaten)
+                    if (!top) return null
+                    return (
+                      <div key={scopeLabel}>
+                        <div style={{ color: 'var(--color-text-secondary)', fontSize: 10, marginBottom: 3 }}>{top} {scopeLabel}</div>
+                        <div style={{ alignItems: 'center', display: 'flex', gap: 6 }}>
+                          <div className="if-progress-track" style={{ flex: 1 }}>
+                            <div className="if-progress-fill" style={{ width: `${barWidth(actual, mean, beaten)}%`, background: color }} />
+                          </div>
+                          {typeof mean === 'number' && mean > 0 && (
+                            <span className="if-mock-muted" style={{ flexShrink: 0, fontSize: 10 }}>{displayWeight(mean, unit)} avg</span>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </section>
+          )
+        })}
+      </SimpleGrid>
+
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm" mb="md">
+        <section className="if-mock-card" data-testid="dashboard-fatigue">
+          <div className="if-mock-card-label"><Activity size={12} /> Fatigue state</div>
+          {fatigueSectionLoading ? (
+            <Group gap="xs"><Loader size="sm" /><Text size="sm" c="dimmed">Loading...</Text></Group>
+          ) : currentBlockFatigueComponents || currentBlockFatigue !== null ? (
+            <>
+              <div className="if-mock-num" style={{ color: fatigueColor(currentBlockFatigue), fontSize: 32, fontWeight: 500, lineHeight: 1, marginBottom: 4 }}>
+                {currentBlockFatigue !== null ? `${(currentBlockFatigue * 100).toFixed(0)}%` : 'N/A'}
+              </div>
+              <div style={{ color: 'var(--color-text-secondary)', fontSize: 11 }}>{fatigueLabel(currentBlockFatigue)} current state</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+                {typeof currentBlockFatigueComponents?.window_mean_fi === 'number' && <span className="if-mock-pill">Mean {(currentBlockFatigueComponents.window_mean_fi * 100).toFixed(0)}%</span>}
+                {typeof currentBlockFatigueComponents?.window_peak_fi === 'number' && <span className="if-mock-pill" style={{ background: 'var(--color-background-warning)', borderColor: 'var(--color-border-warning)', color: 'var(--color-text-warning)' }}>Peak {(currentBlockFatigueComponents.window_peak_fi * 100).toFixed(0)}%</span>}
+              </div>
+            </>
+          ) : dashboardAnalysisError ? (
+            <Text size="sm" c="red">Analysis unavailable.</Text>
+          ) : (
+            <Text size="sm" c="dimmed">Fatigue analysis unavailable.</Text>
+          )}
+        </section>
+
+        <section className="if-mock-card" data-testid="dashboard-wellness">
+          <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+            <div className="if-mock-card-label" style={{ marginBottom: 0 }}><HeartPulse size={12} /> Subjective wellness</div>
+            {wellnessTrend.overallAverage !== null && <span className="if-mock-muted" style={{ fontSize: 10 }}>{wellnessTrend.overallAverage.toFixed(1)}/5</span>}
+          </div>
+          {wellnessTrend.overallAverage !== null ? (
+            <div style={{ display: 'grid', gap: 4, gridTemplateColumns: 'repeat(4, 1fr)', textAlign: 'center' }}>
+              {wellnessTrend.buckets.map((bucket) => (
+                <div key={bucket.label}>
+                  <div style={{ color: 'var(--color-text-secondary)', fontSize: 10 }}>{bucket.label}</div>
+                  <div className="if-mock-num" style={{ color: bucket.average !== null && bucket.average < 3 ? 'hsl(25,80%,60%)' : 'var(--color-text-primary)', fontSize: 13, fontWeight: 500 }}>{bucket.average !== null ? bucket.average.toFixed(1) : '--'}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Text size="sm" c="dimmed">No wellness entries yet.</Text>
+          )}
+        </section>
+
+        <section className="if-mock-card" data-testid="dashboard-body-weight">
           <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
             <div className="if-mock-card-label" style={{ marginBottom: 0 }}><Scale size={12} /> Body weight</div>
             {editingWeight ? (
@@ -1035,98 +970,15 @@ export default function Dashboard() {
           {editingWeight ? (
             <TextInput type="number" inputMode="decimal" value={localWeight} onChange={(e) => setLocalWeight(e.currentTarget.value)} data-testid="dashboard-body-weight" />
           ) : (
-            <div className="if-mock-num" style={{ fontSize: 'clamp(28px, 2.4vw, 36px)', fontWeight: 500, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{displayWeight(latestWeightKg, unit)}</div>
+            <div className="if-mock-num" style={{ fontSize: 26, fontWeight: 500, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{displayWeight(latestWeightKg, unit)}</div>
           )}
           <div style={{ color: 'var(--color-text-secondary)', fontSize: 11, marginTop: 3 }}>Target: {meta.weight_class_kg} kg class</div>
-          <div className="if-progress-track" style={{ marginTop: 10, width: '100%' }}><div className="if-progress-fill" style={{ width: `${weightClassProgress}%`, background: 'var(--accent-blue)' }} /></div>
+          <div className="if-progress-track" style={{ marginTop: 8, width: '100%' }}><div className="if-progress-fill" style={{ width: `${weightClassProgress}%`, background: 'var(--accent-blue)' }} /></div>
           <div style={{ color: 'var(--color-text-secondary)', fontSize: 10, marginTop: 4 }}>{weightClassProgress.toFixed(0)}% to class limit</div>
         </section>
 
-        <section className="if-mock-card">
-          <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-            <div className="if-mock-card-label" style={{ marginBottom: 0 }}><HeartPulse size={12} /> Subjective wellness</div>
-            {wellnessTrend.overallAverage !== null && <span className="if-mock-muted" style={{ fontSize: 11 }}>{wellnessTrend.overallAverage.toFixed(1)} / 5 avg</span>}
-          </div>
-          {wellnessTrend.overallAverage !== null ? (
-            <>
-              <div style={{ display: 'grid', gap: 4, gridTemplateColumns: 'repeat(4, 1fr)', marginBottom: 10, textAlign: 'center' }}>
-                {wellnessTrend.buckets.map((bucket) => (
-                  <div key={bucket.label}>
-                    <div style={{ color: 'var(--color-text-secondary)', fontSize: 10 }}>{bucket.label}</div>
-                    <div className="if-mock-num" style={{ color: bucket.average !== null && bucket.average < 3 ? 'hsl(25,80%,60%)' : 'var(--color-text-primary)', fontSize: 15, fontWeight: 500 }}>{bucket.average !== null ? bucket.average.toFixed(1) : '--'}</div>
-                  </div>
-                ))}
-              </div>
-              <div className="if-divider-top" style={{ display: 'grid', gap: 4, gridTemplateColumns: 'repeat(5, 1fr)', textAlign: 'center' }}>
-                {WELLNESS_METRICS.map(({ key, label }) => {
-                  const average = wellnessTrend.metricAverages[key]
-                  return (
-                    <div key={key}>
-                      <div style={{ color: 'var(--color-text-secondary)', fontSize: 10 }}>{label}</div>
-                      <div className="if-mock-num" style={{ color: average !== null && average < 3 ? 'hsl(25,80%,60%)' : 'var(--color-text-primary)', fontSize: 13 }}>{average !== null ? average.toFixed(1) : '--'}</div>
-                    </div>
-                  )
-                })}
-              </div>
-            </>
-          ) : (
-            <Text size="sm" c="dimmed">No wellness entries yet.</Text>
-          )}
-        </section>
-
-        <section className="if-mock-card">
-          <div className="if-mock-card-label"><Activity size={12} /> Fatigue state</div>
-          {fatigueSectionLoading ? (
-            <Group gap="xs"><Loader size="sm" /><Text size="sm" c="dimmed">Loading...</Text></Group>
-          ) : currentBlockFatigueComponents || currentBlockFatigue !== null ? (
-            <>
-              <div className="if-mock-num" style={{ color: fatigueColor(currentBlockFatigue), fontSize: 42, fontWeight: 500, lineHeight: 1, marginBottom: 4 }}>
-                {currentBlockFatigue !== null ? `${(currentBlockFatigue * 100).toFixed(0)}%` : 'N/A'}
-              </div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: 12, marginBottom: 8 }}>{fatigueLabel(currentBlockFatigue)} current state</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
-                {typeof currentBlockFatigueComponents?.window_mean_fi === 'number' && <span className="if-mock-pill">Mean {(currentBlockFatigueComponents.window_mean_fi * 100).toFixed(0)}%</span>}
-                {typeof currentBlockFatigueComponents?.window_peak_fi === 'number' && <span className="if-mock-pill" style={{ background: 'var(--color-background-warning)', borderColor: 'var(--color-border-warning)', color: 'var(--color-text-warning)' }}>Peak {(currentBlockFatigueComponents.window_peak_fi * 100).toFixed(0)}%</span>}
-                {currentBlockFatigueComponents?.fatigue_context_confidence && <span className="if-mock-pill" style={{ background: 'var(--color-background-success)', borderColor: 'var(--color-border-success)', color: 'var(--color-text-success)' }}>{currentBlockFatigueComponents.fatigue_context_confidence} confidence</span>}
-              </div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: 11, lineHeight: 1.6 }}>
-                Failures {((currentBlockFatigueComponents?.failure_stress ?? 0) * 100).toFixed(0)}% · Spike {((currentBlockFatigueComponents?.acute_spike_stress ?? 0) * 100).toFixed(0)}% · RPE {((currentBlockFatigueComponents?.rpe_stress ?? 0) * 100).toFixed(0)}% · Reservoir {((currentBlockFatigueComponents?.chronic_load_stress ?? 0) * 100).toFixed(0)}% · Strain {((currentBlockFatigueComponents?.monotony_stress ?? 0) * 100).toFixed(0)}%
-              </div>
-              <div style={{ color: 'var(--color-text-secondary)', fontSize: 10, marginTop: 4 }}>
-                {dashboardAnalysisWindow ? `${dashboardAnalysisWindow.start} -> ${dashboardAnalysisWindow.end}` : 'Current block'}
-              </div>
-            </>
-          ) : dashboardAnalysisError ? (
-            <Text size="sm" c="red">Analysis unavailable.</Text>
-          ) : (
-            <Text size="sm" c="dimmed">Fatigue analysis unavailable.</Text>
-          )}
-        </section>
-
-        <section className="if-mock-card" style={{ minWidth: 0 }}>
-          <div className="if-mock-card-label"><TrendingUp size={12} /> Per-lift breakdown</div>
-          <div style={{ borderBottom: '0.5px solid var(--color-border-tertiary)', color: 'var(--color-text-secondary)', display: 'grid', fontSize: 10, gap: 4, gridTemplateColumns: '1fr 80px 60px', letterSpacing: '0.07em', marginBottom: 4, paddingBottom: 5, textTransform: 'uppercase' }}>
-            <span>Lift</span><span style={{ textAlign: 'right' }}>Current</span><span style={{ textAlign: 'right' }}>Trend</span>
-          </div>
-          {workloadSectionLoading ? (
-            <Text size="sm" c="dimmed">Loading lift data...</Text>
-          ) : currentBlockWeekly?.lifts ? liftBreakdownRows.map((row) => (
-            <div className="if-lift-row" key={row.lift}>
-              <span style={{ color: 'var(--color-text-primary)', fontSize: 13 }}>{LIFT_LABELS[row.lift]}</span>
-              <span className="if-mock-num" style={{ fontSize: 13, textAlign: 'right' }}>{row.endStrength !== null ? displayWeight(row.endStrength, unit) : '--'}</span>
-              <span className="if-mock-num" style={{ color: typeof row.progressionRate === 'number' && row.progressionRate > 0 ? 'var(--color-text-success)' : 'var(--color-text-secondary)', fontSize: 11, textAlign: 'right' }}>{typeof row.progressionRate === 'number' ? `${formatSignedKg(row.progressionRate, unit)}/wk` : '--'}</span>
-            </div>
-          )) : dashboardAnalysisError ? (
-            <Text size="sm" c="red">Lift analysis unavailable.</Text>
-          ) : (
-            <Text size="sm" c="dimmed">Lift breakdown unavailable.</Text>
-          )}
-        </section>
-      </div>
-
-      <div className="if-dashboard-row if-dashboard-row-bottom">
-        <section className="if-mock-card if-dashboard-phases-card">
-          <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+        <section className="if-mock-card if-dashboard-phases-card" data-testid="dashboard-program-phases">
+          <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
             <div>
               <div className="if-mock-card-label" style={{ marginBottom: 0 }}><TrendingUp size={12} /> Program phases</div>
               <div className="if-dashboard-phase-week">Week {currentWeekNumber}</div>
@@ -1147,9 +999,8 @@ export default function Dashboard() {
                 <Group key={`${phase.name}-${idx}`} gap="xs" wrap="nowrap">
                   <Box w={9} h={9} style={{ borderRadius: '50%', backgroundColor: phaseColor({ ...phase, block: 'current' }, localPhases), flexShrink: 0 }} />
                   <TextInput value={phase.name} onChange={(e) => updatePhase(idx, 'name', e.currentTarget.value)} size="xs" style={{ flex: 1 }} />
-                  <TextInput type="number" value={phase.start_week} onChange={(e) => updatePhase(idx, 'start_week', Number(e.currentTarget.value) || 0)} size="xs" style={{ width: 48 }} />
-                  <Text size="xs" c="dimmed">-</Text>
-                  <TextInput type="number" value={phase.end_week} onChange={(e) => updatePhase(idx, 'end_week', Number(e.currentTarget.value) || 0)} size="xs" style={{ width: 48 }} />
+                  <TextInput type="number" value={phase.start_week} onChange={(e) => updatePhase(idx, 'start_week', Number(e.currentTarget.value) || 0)} size="xs" style={{ width: 44 }} />
+                  <TextInput type="number" value={phase.end_week} onChange={(e) => updatePhase(idx, 'end_week', Number(e.currentTarget.value) || 0)} size="xs" style={{ width: 44 }} />
                   <button className="if-mock-icon-button" onClick={() => removePhase(idx)} aria-label="Remove phase"><Trash2 size={13} /></button>
                 </Group>
               ))}
@@ -1174,55 +1025,154 @@ export default function Dashboard() {
               })}
             </div>
           ) : (
-            <Text size="sm" c="dimmed">No phases defined for the current block.</Text>
+            <Text size="sm" c="dimmed">No phases defined.</Text>
           )}
         </section>
+      </SimpleGrid>
 
-        <section className="if-mock-card">
-          <div style={{ alignItems: 'center', display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', marginBottom: 12 }}>
-            <div className="if-mock-card-label" style={{ marginBottom: 0 }}><Dumbbell size={12} /> Lift style profiles</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-              {LIFT_ORDER.map((lift) => (
-                <Link key={lift} className="if-mock-button" to={`/lift-profiles/${lift}`} aria-disabled={readOnly} style={{ fontSize: 11, minHeight: 24, padding: '3px 9px' }}>
-                  <Edit2 size={11} /> {LIFT_LABELS[lift]}
-                </Link>
-              ))}
-            </div>
-          </div>
-          <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-            {displayProfiles.map((profile) => {
-              const color = LIFT_COLORS[profile.lift]
-              const hasData = describeLiftProfile(profile).length > 0 || Boolean(profile.notes)
-              return (
-                <div key={profile.lift} style={{ minWidth: 0 }}>
-                  <div style={{ color, fontSize: 11, fontWeight: 500, letterSpacing: '0.06em', marginBottom: 6, textTransform: 'uppercase' }}>{LIFT_LABELS[profile.lift]}</div>
-                  {hasData ? (
-                    <>
-                      <LiftProfileSummary profile={profile} />
-                      <div style={{ marginTop: 8 }}>
-                        <span className="if-mock-pill" style={{ background: 'var(--color-background-warning)', borderColor: 'var(--color-border-warning)', color: 'var(--color-text-warning)' }}>
-                          {profile.volume_tolerance} volume tolerance
-                        </span>
-                      </div>
-                    </>
+      <Accordion
+        variant="separated"
+        radius="md"
+        className="if-mock-accordion"
+        defaultValue={wideReferencePanels ? 'reference' : undefined}
+        mb="md"
+        data-testid="dashboard-reference-accordion"
+      >
+        <Accordion.Item value="reference">
+          <Accordion.Control>
+            <div className="if-mock-card-label" style={{ marginBottom: 0 }}><Ruler size={12} /> Lift style profiles & Anthropometrics</div>
+          </Accordion.Control>
+          <Accordion.Panel>
+            <Stack gap="sm">
+              <Stack gap="sm">
+                <Group justify="space-between" align="center">
+                  <Text size="xs" c="dimmed" fw={500}>Anthropometrics</Text>
+                  {editingMeasurements ? (
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <button className="if-mock-icon-button" onClick={saveMeasurements} aria-label="Save measurements" data-testid="dashboard-save-measurements"><Save size={15} /></button>
+                      <button className="if-mock-icon-button" onClick={() => setEditingMeasurements(false)} aria-label="Cancel measurements edit" data-testid="dashboard-cancel-measurements"><X size={15} /></button>
+                    </div>
                   ) : (
-                    <Text size="xs" c="dimmed">No profile yet.</Text>
+                    <button className="if-mock-icon-button" onClick={startEditingMeasurements} disabled={readOnly} aria-label="Edit measurements" data-testid="dashboard-edit-measurements"><Edit2 size={15} /></button>
                   )}
+                </Group>
+                {editingMeasurements ? (
+                  <Stack gap={8}>
+                    {[
+                      { label: 'Height', value: localHeight, set: setLocalHeight, test: 'dashboard-height' },
+                      { label: 'Arm wingspan', value: localWingspan, set: setLocalWingspan, test: 'dashboard-wingspan' },
+                      { label: 'Leg length', value: localLegLength, set: setLocalLegLength, test: 'dashboard-leg-length' },
+                    ].map((row) => (
+                      <Group key={row.label} gap="xs" wrap="nowrap">
+                        <Text size="xs" c="dimmed" w={86}>{row.label}</Text>
+                        <TextInput type="number" value={row.value} onChange={(e) => row.set(e.currentTarget.value)} size="xs" style={{ flex: 1 }} data-testid={row.test} />
+                        <Text size="xs" c="dimmed">cm</Text>
+                      </Group>
+                    ))}
+                    <Select
+                      label="Leg length measurement"
+                      description="Choose whether you measured from crotch to floor or hip to floor."
+                      data={[{ value: 'inseam', label: 'Inseam (crotch to floor)' }, { value: 'trochanterion', label: 'Hip to floor' }]}
+                      value={localLegLengthLandmark}
+                      onChange={(value) => setLocalLegLengthLandmark(value as 'inseam' | 'trochanterion' | null)}
+                      placeholder="Select method"
+                      clearable
+                      size="xs"
+                    />
+                    <Group gap="xs" wrap="nowrap">
+                      <Text size="xs" c="dimmed" w={86}>Body fat</Text>
+                      <Select data={BODY_FAT_OPTIONS} value={localBodyFat} onChange={setLocalBodyFat} placeholder="Not set" clearable size="xs" style={{ flex: 1 }} data-testid="dashboard-body-fat" />
+                    </Group>
+                  </Stack>
+                ) : (
+                  <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))' }}>
+                    {measurementRows.map((row) => (
+                      <div key={row.label}>
+                        <div style={{ color: 'var(--color-text-secondary)', fontSize: 10, marginBottom: 2 }}>{row.label}</div>
+                        <div className="if-mock-num" style={{ fontSize: 18, fontWeight: 500 }}>
+                          {row.value} <span className="if-mock-muted" style={{ fontSize: 12 }}>{row.unit}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {meta.leg_length_cm && !meta.leg_length_landmark && <Text size="xs" c="yellow">Select how you measured leg length</Text>}
+                <Select
+                  label="RPE chart"
+                  description="Used to estimate 1RM from RPE sets."
+                  data={[{ value: 'rts', label: 'RTS' }, { value: 'helms', label: 'Helms' }]}
+                  value={meta.e1rm_rpe_table ?? 'rts'}
+                  onChange={saveRpeTable}
+                  disabled={readOnly}
+                  size="xs"
+                  maw={240}
+                />
+              </Stack>
+
+              <Divider />
+
+              <Stack gap="sm">
+                <Group justify="space-between" align="center">
+                  <Text size="xs" c="dimmed" fw={500}>Lift style profiles</Text>
+                  <Group gap={4}>
+                    {LIFT_ORDER.map((lift) => (
+                      <Link key={lift} className="if-mock-button" to={`/lift-profiles/${lift}`} aria-disabled={readOnly} style={{ fontSize: 11, minHeight: 24, padding: '3px 9px' }}>
+                        <Edit2 size={11} /> {LIFT_LABELS[lift]}
+                      </Link>
+                    ))}
+                  </Group>
+                </Group>
+                <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+                  {displayProfiles.map((profile) => {
+                    const color = LIFT_COLORS[profile.lift]
+                    const hasData = describeLiftProfile(profile).length > 0 || Boolean(profile.notes)
+                    return (
+                      <div key={profile.lift} style={{ minWidth: 0 }}>
+                        <div style={{ color, fontSize: 11, fontWeight: 500, letterSpacing: '0.06em', marginBottom: 6, textTransform: 'uppercase' }}>{LIFT_LABELS[profile.lift]}</div>
+                        {hasData ? (
+                          <>
+                            <LiftProfileSummary profile={profile} />
+                            <div style={{ marginTop: 8 }}>
+                              <span className="if-mock-pill" style={{ background: 'var(--color-background-warning)', borderColor: 'var(--color-border-warning)', color: 'var(--color-text-warning)' }}>
+                                {profile.volume_tolerance} volume tolerance
+                              </span>
+                            </div>
+                          </>
+                        ) : (
+                          <Text size="xs" c="dimmed">No profile yet.</Text>
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
-              )
-            })}
-          </div>
-        </section>
-      </div>
+              </Stack>
+            </Stack>
+          </Accordion.Panel>
+        </Accordion.Item>
+      </Accordion>
 
       {Object.keys(dashboardMuscleSets).length > 0 && (
-        <section className="if-mock-card">
-          <MuscleWorkloadMap
-            setsPerWeek={dashboardMuscleSets}
-            analysisWeeks={dashboardAnalysisWindow?.weeks ?? currentBlockWeekly?.muscle_volume?.weeks ?? 1}
-            title="Muscle workload (current block)"
-          />
-        </section>
+        <Accordion variant="separated" radius="md" className="if-mock-accordion" data-testid="dashboard-muscle-accordion">
+          <Accordion.Item value="workload">
+            <Accordion.Control>
+              <Group justify="space-between" wrap="nowrap" gap="xs">
+                <div className="if-mock-card-label" style={{ marginBottom: 0 }}><Dumbbell size={12} /> Muscle workload (current block)</div>
+                <Group gap={4} wrap="wrap">
+                  {topMuscleSets.map(([muscle, sets]) => (
+                    <span key={muscle} className="if-mock-pill">{muscle} {sets}</span>
+                  ))}
+                </Group>
+              </Group>
+            </Accordion.Control>
+            <Accordion.Panel>
+              <MuscleWorkloadMap
+                setsPerWeek={dashboardMuscleSets}
+                analysisWeeks={dashboardAnalysisWindow?.weeks ?? currentBlockWeekly?.muscle_volume?.weeks ?? 1}
+                title="Weighted sets per muscle"
+              />
+            </Accordion.Panel>
+          </Accordion.Item>
+        </Accordion>
       )}
     </Stack>
   )

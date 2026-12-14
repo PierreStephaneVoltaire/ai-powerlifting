@@ -448,9 +448,71 @@
 }
 
 .if-dashboard-row {
+  align-items: start;
   display: grid;
   gap: 10px;
   margin-bottom: 10px;
+}
+
+.if-dashboard-hero {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 10px;
+}
+
+.if-dashboard-hero > * {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .if-dashboard-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.if-dashboard-subtitle {
+  color: var(--text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.if-profile-pill {
+  align-items: center;
+  background: var(--bg-surface);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  font-size: 11px;
+  gap: 6px;
+  margin-top: 4px;
+  max-width: 100%;
+  min-height: 26px;
+  overflow: hidden;
+  padding: 3px 10px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.if-profile-pill:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.if-profile-pill-name {
+  color: var(--text-primary);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.if-profile-pill-divider {
+  background: var(--border-subtle);
+  flex: 0 0 1px;
+  height: 12px;
 }
 
 .if-dashboard-row-top {
@@ -737,6 +799,16 @@
   padding: 10px 14px;
 }
 
+.if-exercise-header .mantine-Autocomplete-input {
+  font-size: 15px;
+}
+
+@media (max-width: 639px) {
+  .if-exercise-header .mantine-Autocomplete-input {
+    font-size: 16px;
+  }
+}
+
 .if-session-action-bar {
   align-items: center;
   background: var(--color-background-primary);
@@ -1002,6 +1074,12 @@
   opacity: 1;
 }
 
+@media (hover: none) {
+  .if-video-play {
+    opacity: 0.85;
+  }
+}
+
 .if-video-body {
   display: flex;
   flex: 1 1 auto;
@@ -1014,6 +1092,41 @@
   flex-direction: column;
   gap: 2px;
   margin-top: auto;
+}
+
+.if-calendar-day[data-selected='true'] {
+  background: var(--color-background-info);
+  border-color: var(--color-border-info);
+}
+
+.if-calendar-dots {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  margin-top: 3px;
+}
+
+.if-calendar-dot {
+  border-radius: 50%;
+  display: inline-block;
+  height: 5px;
+  width: 5px;
+}
+
+.if-calendar-day-compact {
+  height: 44px;
+  min-height: 44px;
+  padding: 3px;
+  text-align: center;
+}
+
+@media (max-width: 639px) {
+  .if-calendar-day {
+    height: 44px;
+    min-height: 44px;
+    padding: 3px;
+  }
 }
 
 .if-set-dot {
@@ -1247,7 +1360,7 @@
   }
 
   [data-login-page] .mantine-Center-root {
-    height: calc(var(--app-viewport-height, 100dvh) - 60px) !important;
+    height: calc(var(--app-viewport-height, 100dvh) - var(--app-header-height)) !important;
   }
 
   [data-login-page] .mantine-Paper-root {
@@ -1261,11 +1374,12 @@
   }
 
   .if-session-action-bar {
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px));
+    bottom: calc(var(--app-footer-height) + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px));
     box-shadow: 0 -10px 24px color-mix(in srgb, #000 18%, transparent);
     left: 0;
     margin-left: 0;
     margin-right: 0;
+    min-height: var(--if-session-action-bar-height);
     position: fixed;
     right: 0;
     z-index: 110;
@@ -1312,11 +1426,35 @@
 
 @media (max-width: 639px) {
   .if-rest-timer-bar {
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px) + 12px);
+    bottom: calc(var(--app-footer-height) + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px) + 12px);
     border-radius: 12px;
     max-width: calc(100% - 16px);
-    padding: 6px 10px;
+    padding: 3px 10px;
     width: calc(100% - 16px);
+  }
+
+  body:has(.if-session-action-bar) .if-rest-timer-bar {
+    border-radius: 0;
+    border-width: 1px 0 0;
+    bottom: calc(var(--app-footer-height) + env(safe-area-inset-bottom, 0px) + var(--app-browser-bottom-overlap, 0px) + var(--if-session-action-bar-height));
+    height: 34px;
+    left: 0;
+    max-width: 100%;
+    padding: 0 10px;
+    right: 0;
+    transform: none;
+    width: 100%;
+  }
+
+  .if-rest-timer-bar .mantine-RingProgress-root {
+    display: none;
+  }
+
+  .if-rest-timer-bar .mantine-ActionIcon-root {
+    height: 28px;
+    min-height: 28px;
+    min-width: 28px;
+    width: 28px;
   }
 }
 
@@ -1358,10 +1496,20 @@
   }
 }
 
-/* Prevent iOS auto-zoom on input focus using the 16px + transform-scale hack.
-   iOS auto-zooms when an input font-size is below 16px. Mantine size="sm" renders ~14px.
-   We set 16px to prevent the zoom, then scale(0.875) back to ~14px visually.
-   Width is divided by 0.875 so the element still fits in its grid cell. */
+:root {
+  --app-header-height: 60px;
+  --app-footer-height: 68px;
+  --if-session-action-bar-height: 64px;
+}
+
+@media (max-width: 639px) {
+  :root {
+    --app-header-height: 48px;
+    --app-footer-height: 56px;
+    --if-session-action-bar-height: 88px;
+  }
+}
+
 @media (max-width: 639px) {
   .mantine-TextInput-input,
   .mantine-Textarea-input,
@@ -1370,9 +1518,6 @@
   .mantine-NumberInput-input,
   .mantine-DatePickerInput-input {
     font-size: 16px;
-    transform: scale(0.875);
-    transform-origin: left center;
-    width: calc(100% / 0.875);
   }
 }
 
@@ -1553,6 +1698,12 @@
   text-align: center;
 }
 
+@media (max-width: 639px) {
+  .if-control-input {
+    font-size: 16px;
+  }
+}
+
 .if-small-label {
   color: var(--color-text-secondary);
   font-size: 10px;
@@ -1570,6 +1721,12 @@
   font-size: 12px;
   min-height: 36px;
   padding: 6px 10px;
+}
+
+@media (max-width: 639px) {
+  .if-exercise-notes textarea {
+    font-size: 16px;
+  }
 }
 
 .if-session-action-bar {
@@ -2261,5 +2418,216 @@
 
   .if-supp-narrow-label {
     display: inline-block;
+  }
+}
+
+.if-exercise-card[data-active='true'] {
+  border-color: var(--accent-blue);
+  border-width: 1.5px;
+}
+
+.if-exercise-collapse {
+  color: var(--text-secondary);
+  transition: transform 140ms ease;
+}
+
+.if-exercise-collapse[data-collapsed='true'] {
+  transform: rotate(-90deg);
+}
+
+.if-set-grid {
+  align-items: center;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 20px minmax(0, 1fr) 132px 44px;
+  padding: 3px 0;
+}
+
+.if-set-grid-header {
+  color: var(--text-secondary);
+  display: grid;
+  font-size: 9px;
+  gap: 6px;
+  grid-template-columns: 20px minmax(0, 1fr) 132px 44px;
+  letter-spacing: 0.07em;
+  padding-bottom: 2px;
+  text-transform: uppercase;
+}
+
+.if-set-grid-labels {
+  display: grid;
+  grid-template-columns: minmax(58px, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  text-align: center;
+}
+
+.if-set-capsule {
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  display: grid;
+  grid-template-columns: minmax(58px, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.if-set-capsule > * + * {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.if-set-capsule .mantine-TextInput-input {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  min-height: 36px;
+  padding: 6px 4px;
+  text-align: center;
+}
+
+@media (max-width: 639px) {
+  .if-set-capsule .mantine-TextInput-input {
+    font-size: 16px;
+  }
+}
+
+.if-set-capsule .mantine-TextInput-input:focus {
+  box-shadow: inset 0 0 0 1.5px var(--accent-blue);
+}
+
+.if-set-target-last {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.if-set-check {
+  border: 1.5px solid var(--border-default);
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+
+.if-set-check[data-status='completed'] {
+  background: color-mix(in srgb, #22c55e 18%, transparent);
+  border-color: #22c55e;
+  color: #22c55e;
+}
+
+.if-set-check[data-status='failed'] {
+  background: color-mix(in srgb, #ef4444 18%, transparent);
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+.if-set-check[data-status='skipped'] {
+  background: color-mix(in srgb, #f59e0b 18%, transparent);
+  border-color: #f59e0b;
+  color: #f59e0b;
+}
+
+.if-wellness-strip {
+  align-items: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 40px;
+  overflow-x: auto;
+  padding: 0 12px;
+}
+
+.if-wellness-strip-value {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.if-wellness-strip-label {
+  color: var(--text-secondary);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.if-wellness-strip-divider {
+  background: var(--border-subtle);
+  flex: 0 0 1px;
+  height: 16px;
+}
+
+.if-exercise-footer {
+  align-items: center;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 10px;
+}
+
+.if-session-topbar {
+  align-items: center;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  display: flex;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 10px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+[data-session-mode='page'] .if-session-topbar {
+  top: var(--app-header-height, 60px);
+}
+
+.if-session-topbar .mantine-DatePickerInput-input {
+  font-size: 14px;
+}
+
+@media (max-width: 639px) {
+  .if-session-topbar {
+    border-radius: 0;
+    border-width: 0 0 1px;
+    margin-left: -16px;
+    margin-right: -16px;
+    padding: 4px 10px;
+  }
+
+  .if-session-topbar .mantine-DatePickerInput-input {
+    font-size: 16px;
+  }
+
+  .if-set-grid,
+  .if-set-grid-header {
+    gap: 4px;
+    grid-template-columns: 16px minmax(0, 1fr) 116px 44px;
+  }
+}
+
+.if-sticky-save-bar {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  border-top: 1px solid var(--border-subtle);
+  bottom: 0;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  position: sticky;
+  z-index: 40;
+}
+
+@media (max-width: 991.98px) {
+  .if-sticky-save-bar {
+    bottom: calc(var(--app-footer-height, 68px) + env(safe-area-inset-bottom, 0px));
   }
 }
