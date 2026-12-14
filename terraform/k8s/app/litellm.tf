@@ -191,6 +191,11 @@ locals {
     ])
   }
 
+  litellm_forward_header_models = sort([
+    for alias, deployments in var.litellm_models : alias
+    if anytrue([for deployment in deployments : coalesce(try(deployment.forward_client_headers_to_llm_api, null), false)])
+  ])
+
   litellm_config = merge(
     {
       model_list = flatten([for alias, deployments in var.litellm_models : [for deployment in deployments : {
@@ -210,7 +215,6 @@ locals {
           try(deployment.turn_off_message_logging, null) != null ? { turn_off_message_logging = deployment.turn_off_message_logging } : {},
           try(deployment.max_budget, null) != null ? { max_budget = deployment.max_budget } : {},
           try(deployment.budget_duration, null) != null ? { budget_duration = deployment.budget_duration } : {},
-          try(deployment.forward_client_headers_to_llm_api, null) != null ? { forward_client_headers_to_llm_api = deployment.forward_client_headers_to_llm_api } : {},
         )
       }]])
       general_settings = {
@@ -256,6 +260,11 @@ locals {
         },
         contains(keys(var.litellm_models), "pl-embed") ? { skill_search_embedding_model = "pl-embed" } : {},
         local.litellm_cache_params != null ? { cache_params = local.litellm_cache_params } : {},
+        length(local.litellm_forward_header_models) > 0 ? {
+          model_group_settings = {
+            forward_client_headers_to_llm_api = local.litellm_forward_header_models
+          }
+        } : {},
       )
     },
   )

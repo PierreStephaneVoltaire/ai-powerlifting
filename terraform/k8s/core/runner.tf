@@ -74,12 +74,6 @@ resource "helm_release" "runner_scale_set" {
       namespace = kubernetes_namespace_v1.runner.metadata[0].name
       name      = "arc-gha-rs-controller"
     }
-    listenerTemplate = {
-      spec = {
-        tolerations = local.spot_tolerations
-        affinity    = local.spot_affinity
-      }
-    }
     template = {
       spec = {
         serviceAccountName = local.runner_service_account
