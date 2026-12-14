@@ -45,7 +45,7 @@ locals {
       namespace       = "keda"
       repo_url        = "https://kedacore.github.io/charts"
       chart           = "keda"
-      version         = "2.18.3"
+      version         = "2.21.1"
       release_name    = "keda"
       prune           = true
       values_file     = "values.yaml"
