@@ -3,6 +3,7 @@ variable "litellm_providers" {
     type            = string
     base_url        = optional(string)
     aws_region_name = optional(string)
+    headers         = optional(map(string))
   }))
 
   validation {
@@ -212,6 +213,7 @@ locals {
           ),
           try(deployment.weight, null) != null ? { weight = deployment.weight } : {},
           try(deployment.extra_body, null) != null ? { extra_body = deployment.extra_body } : {},
+          try(var.litellm_providers[deployment.provider].headers, null) != null ? { extra_headers = var.litellm_providers[deployment.provider].headers } : {},
           try(deployment.turn_off_message_logging, null) != null ? { turn_off_message_logging = deployment.turn_off_message_logging } : {},
           try(deployment.max_budget, null) != null ? { max_budget = deployment.max_budget } : {},
           try(deployment.budget_duration, null) != null ? { budget_duration = deployment.budget_duration } : {},
