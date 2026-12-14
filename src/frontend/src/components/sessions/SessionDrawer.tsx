@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Drawer, Button, Group, Stack, Paper, SimpleGrid, Textarea, ActionIcon, Text, Box, Divider, Menu, Modal, Checkbox } from '@mantine/core'
+import { Drawer, Button, Group, Stack, Paper, SimpleGrid, ActionIcon, Text, Box, Divider, Menu, Modal, Checkbox } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { useTranslation } from 'react-i18next'
 import { useProgramStore } from '@/store/programStore'
@@ -12,7 +12,7 @@ import { phaseColor } from '@/utils/phases'
 import { fetchGlossary } from '@/api/client'
 import { readDraft, removeDraftIfMatch, saveDraft, sessionDraftKey, type Draft } from '@/api/drafts'
 import { requestPartition } from '@/api/context'
-import { X, Check, Save, RotateCcw, Plus, Trash2, Film, ArrowLeft, MoreHorizontal, ListChecks, Calculator, Upload } from 'lucide-react'
+import { X, Check, Save, RotateCcw, Plus, Trash2, Film, ArrowLeft, MoreHorizontal, ListChecks, Calculator } from 'lucide-react'
 import {
   DndContext,
   closestCenter,
@@ -743,14 +743,14 @@ export default function SessionDrawer({
       gap={10}
       pb={mode === 'page' ? 'calc(120px + env(safe-area-inset-bottom, 0px))' : undefined}
       className="if-mock-page"
-      style={{ maxWidth: mode === 'page' ? 680 : '100vw', margin: mode === 'page' ? '0 auto' : undefined, overflowX: 'hidden' }}
+      style={{ maxWidth: mode === 'page' ? 680 : '100vw', margin: mode === 'page' ? '0 auto' : undefined, overflowX: 'clip' }}
       data-testid="session-detail"
     >
       <div className="if-session-topbar">
         <ActionIcon
           variant="subtle"
           color="gray"
-          size={40}
+          size={44}
           onClick={handleCloseWithCheck}
           aria-label={mode === 'page' ? 'Back' : 'Close'}
           data-testid="session-back"
@@ -775,7 +775,6 @@ export default function SessionDrawer({
                   border: '0',
                   color: 'var(--color-text-primary)',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: 14,
                   fontWeight: 500,
                   minHeight: 24,
                   padding: 0,
@@ -814,7 +813,7 @@ export default function SessionDrawer({
           </ActionIcon>
           <Menu withinPortal position="bottom-end" shadow="md" width={230}>
             <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" size={40} aria-label="Session actions" data-testid="session-menu">
+              <ActionIcon variant="subtle" color="gray" size={44} aria-label="Session actions" data-testid="session-menu">
                 <MoreHorizontal size={18} />
               </ActionIcon>
             </Menu.Target>
@@ -840,6 +839,16 @@ export default function SessionDrawer({
               </Box>
               <Menu.Divider />
               <Menu.Item
+                leftSection={<RotateCcw size={16} />}
+                onClick={() => setDiscardIntent('reset')}
+                disabled={!hasChanges || isSaving || readOnly}
+                styles={{ item: { minHeight: 44, paddingInline: 12 } }}
+                data-testid="session-discard"
+              >
+                {t('common.discard')}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item
                 color="red"
                 leftSection={<Trash2 size={16} />}
                 disabled={readOnly}
@@ -863,6 +872,7 @@ export default function SessionDrawer({
             onClick={() => void handleSave()}
             disabled={!hasChanges || isSaving || readOnly}
             loading={isSaving}
+            style={{ minHeight: 44 }}
             data-testid="session-save-top"
           >
             {t('common.save')}
@@ -995,17 +1005,6 @@ export default function SessionDrawer({
           <Text size="xs" c={hasChanges ? 'yellow' : 'dimmed'} style={{ alignSelf: 'center' }}>
             {isSaving ? t('common.saving') : hasChanges ? t('common.unsavedChanges') : lastSavedAt ? t('common.saved') : t('common.noChanges')}
           </Text>
-          <Button
-            variant="default"
-            color="gray"
-            h={44}
-            onClick={() => setDiscardIntent('reset')}
-            disabled={!hasChanges || isSaving || readOnly}
-            leftSection={<RotateCcw size={16} />}
-            data-testid="session-discard"
-          >
-            {t('common.discard')}
-          </Button>
           <Box hiddenFrom="sm">
             <Button
               h={44}

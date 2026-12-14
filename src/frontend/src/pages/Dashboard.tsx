@@ -286,7 +286,7 @@ export default function Dashboard() {
   const [rankingRegion, setRankingRegion] = useState<string | null>(null)
   const [settingsLoaded, setSettingsLoaded] = useState(false)
   const dashboardAsOfDate = useMemo(() => format(new Date(), 'yyyy-MM-dd'), [])
-  const wideReferencePanels = useMediaQuery('(min-width: 1200px)')
+  const wideReferencePanels = useMediaQuery('(min-width: 1200px)', true, { getInitialValueInEffect: false })
 
   useEffect(() => {
     if (program && !needsSetup) {
@@ -850,12 +850,31 @@ export default function Dashboard() {
           }
           return (
             <section key={lift} className="if-mock-card" data-testid={`dashboard-discipline-${lift}`}>
-              <div style={{ alignItems: 'baseline', display: 'flex', gap: 6, justifyContent: 'space-between', marginBottom: 8 }}>
+              <div style={{ alignItems: 'center', display: 'flex', gap: 6, justifyContent: 'space-between', marginBottom: 8 }}>
                 <span style={{ color, fontSize: 11, fontWeight: 500, letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</span>
-                <span className="if-mock-num" style={{ fontSize: 15, fontWeight: 500 }}>
-                  {actual > 0 ? displayWeight(actual, unit) : '--'}
-                  <span className="if-mock-muted" style={{ fontSize: 11 }}> / {target > 0 ? displayWeight(target, unit) : '--'}</span>
-                </span>
+                {editingMaxes ? (
+                  <div style={{ alignItems: 'center', display: 'flex', gap: 4 }}>
+                    <TextInput
+                      type="number"
+                      inputMode="decimal"
+                      size="xs"
+                      w={84}
+                      value={localMaxes[lift]}
+                      onChange={(e) => setLocalMaxes((prev) => ({ ...prev, [lift]: e.currentTarget.value }))}
+                      data-testid={`dashboard-max-input-${lift}`}
+                    />
+                    <button className="if-mock-icon-button" onClick={() => void saveMaxes()} aria-label={`Save ${label} target max`} data-testid={`dashboard-save-max-${lift}`}><Save size={15} /></button>
+                    <button className="if-mock-icon-button" onClick={() => setEditingMaxes(false)} aria-label={`Cancel ${label} target max edit`} data-testid={`dashboard-cancel-max-${lift}`}><X size={15} /></button>
+                  </div>
+                ) : (
+                  <div style={{ alignItems: 'baseline', display: 'flex', gap: 6 }}>
+                    <button className="if-mock-icon-button" onClick={startEditingMaxes} disabled={readOnly} aria-label={`Edit ${label} target max`} data-testid={`dashboard-edit-max-${lift}`}><Edit2 size={15} /></button>
+                    <span className="if-mock-num" style={{ fontSize: 15, fontWeight: 500 }}>
+                      {actual > 0 ? displayWeight(actual, unit) : '--'}
+                      <span className="if-mock-muted" style={{ fontSize: 11 }}> / {target > 0 ? displayWeight(target, unit) : '--'}</span>
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="if-progress-track"><div className="if-progress-fill" style={{ width: `${progress}%`, background: color }} /></div>
               <div style={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', margin: '6px 0 10px' }}>
@@ -1138,7 +1157,7 @@ export default function Dashboard() {
             <Accordion.Control>
               <Group justify="space-between" wrap="nowrap" gap="xs">
                 <div className="if-mock-card-label" style={{ marginBottom: 0 }}><Dumbbell size={12} /> Muscle workload (current block)</div>
-                <Group gap={4} wrap="nowrap">
+                <Group gap={4} wrap="wrap">
                   {topMuscleSets.map(([muscle, sets]) => (
                     <span key={muscle} className="if-mock-pill">{muscle} {sets}</span>
                   ))}

@@ -74,9 +74,9 @@ function flagColor(flag: DataQualityFlag): string {
 
 function cacheBadge(block: ProgramBlockIndexEntry) {
   if (block.stored) {
-    return <Badge color="green" variant="light" size="sm">Saved</Badge>
+    return <Badge color="green" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Saved</Badge>
   }
-  return <Badge color="gray" variant="light" size="sm">Not run</Badge>
+  return <Badge color="gray" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Not run</Badge>
 }
 
 function kg(value: number | null | undefined, unit: WeightUnit): string {
@@ -99,12 +99,12 @@ function sortedPastBlocks(blocks: ProgramBlockIndexEntry[]): ProgramBlockIndexEn
 
 function QualityBadges({ flags }: { flags: DataQualityFlag[] }) {
   if (!flags.length) {
-    return <Badge color="green" variant="light" size="sm">Complete</Badge>
+    return <Badge color="green" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Complete</Badge>
   }
   return (
     <Group gap={6} wrap="wrap">
       {flags.map((flag) => (
-        <Badge key={flag.code} color={flagColor(flag)} variant="light" size="sm">{flag.label}</Badge>
+        <Badge key={flag.code} color={flagColor(flag)} variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{flag.label}</Badge>
       ))}
     </Group>
   )
@@ -699,11 +699,11 @@ export function PastBlocksPanel({ unit, readOnly = false, viewAthlete, viewProgr
                         <Text fz="xs" c="dimmed">{block.linkedCompetition.date}</Text>
                       </Stack>
                     ) : (
-                      <Badge color="gray" variant="light" size="sm">Training only</Badge>
+                      <Badge color="gray" variant="light" size="sm" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Training only</Badge>
                     )}
                   </Table.Td>
-                  <Table.Td visibleFrom="sm"><QualityBadges flags={block.dataQualityFlags} /></Table.Td>
-                  <Table.Td visibleFrom="sm">{cacheBadge(block)}</Table.Td>
+                  <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}><QualityBadges flags={block.dataQualityFlags} /></Table.Td>
+                  <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>{cacheBadge(block)}</Table.Td>
                   <Table.Td ta="right">{renderBlockActions(block)}</Table.Td>
                 </Table.Tr>
               ))}

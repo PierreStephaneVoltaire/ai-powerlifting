@@ -55,7 +55,7 @@ export default function AppShell({ children }: AppShellProps) {
       navbar={{
         width: 200,
         breakpoint: 'md',
-        collapsed: { mobile: true },
+        collapsed: { desktop: hideChrome, mobile: true },
       }}
       footer={{
         height: 'calc(var(--app-footer-height, 68px) + env(safe-area-inset-bottom, 0px))',

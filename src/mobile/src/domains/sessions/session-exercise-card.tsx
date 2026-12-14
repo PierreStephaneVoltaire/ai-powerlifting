@@ -1,6 +1,7 @@
 import type { Exercise, ExerciseSetData, SetStatus } from '@powerlifting/types'
 import { useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
+import { Collapsible, Host } from '@expo/ui'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
 import { formatWeightNumber, type WeightUnit } from '@/lib/units'
@@ -117,9 +118,11 @@ export function SessionExerciseCard({
 }: SessionExerciseCardProps) {
   const [editingName, setEditingName] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const [focusedSet, setFocusedSet] = useState<number | null>(null)
   const [noteOpen, setNoteOpen] = useState(() => Boolean(exercise.notes?.trim()))
   const [straight, setStraight] = useState(() => hasStraightSets(normalizeSetData(exercise)))
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const { unit } = useWeightUnit()
   const setData = normalizeSetData(exercise)
   const statuses = normalizeSetStatuses(exercise, sessionCompleted)
@@ -234,8 +237,9 @@ export function SessionExerciseCard({
           </Pressable>
         )) : null}
 
-      {collapsed ? null : (
-        <View style={styles.body}>
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <Collapsible isOpen={!collapsed} onOpenChange={open => setCollapsed(!open)}>
+          <View style={styles.body}>
           <View style={styles.gridHeader}>
             <Text style={[styles.setNumber, { color: colors.textMuted }]} numberOfLines={1}>
               {t('sessions.setLabel')}
@@ -280,7 +284,7 @@ export function SessionExerciseCard({
                   <Text style={[styles.targetText, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
                     {targetText(set, unit)}
                   </Text>
-                  <View style={[styles.capsule, { backgroundColor: colors.bgBase, borderColor: colors.borderSubtle }]}>
+                  <View style={[styles.capsule, { backgroundColor: colors.bgBase, borderColor: focusedSet === setIndex ? colors.accent : colors.borderSubtle }]}>
                     <TextInput
                       value={draftFor(`${exerciseIndex}:${setIndex}:kg`)}
                       onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:kg`, text)) }}
@@ -289,6 +293,8 @@ export function SessionExerciseCard({
                       placeholder="--"
                       placeholderTextColor={colors.textMuted}
                       accessibilityLabel={`${unit} ${setIndex + 1}`}
+                      onFocus={() => setFocusedSet(setIndex)}
+                      onBlur={() => setFocusedSet(current => current === setIndex ? null : current)}
                       style={[styles.capsuleInput, styles.capsuleInputWeight, { color: colors.textPrimary }, tabularNums]}
                     />
                     <View style={[styles.capsuleDivider, { backgroundColor: colors.borderSubtle }]} />
@@ -300,6 +306,8 @@ export function SessionExerciseCard({
                       placeholder="--"
                       placeholderTextColor={colors.textMuted}
                       accessibilityLabel={`${t('sessions.repsLabel')} ${setIndex + 1}`}
+                      onFocus={() => setFocusedSet(setIndex)}
+                      onBlur={() => setFocusedSet(current => current === setIndex ? null : current)}
                       style={[styles.capsuleInput, { color: colors.textPrimary }, tabularNums]}
                     />
                     <View style={[styles.capsuleDivider, { backgroundColor: colors.borderSubtle }]} />
@@ -311,6 +319,8 @@ export function SessionExerciseCard({
                       placeholder="--"
                       placeholderTextColor={colors.textMuted}
                       accessibilityLabel={`${t('sessions.rpeLabel')} ${setIndex + 1}`}
+                      onFocus={() => setFocusedSet(setIndex)}
+                      onBlur={() => setFocusedSet(current => current === setIndex ? null : current)}
                       style={[styles.capsuleInput, { color: colors.textPrimary }, tabularNums]}
                     />
                   </View>
@@ -371,7 +381,8 @@ export function SessionExerciseCard({
             />
           ) : null}
         </View>
-      )}
+        </Collapsible>
+      </Host>
 
       <View style={styles.footer}>
         {!disabled && onSetsChange ? (

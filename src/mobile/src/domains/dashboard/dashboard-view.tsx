@@ -5,6 +5,7 @@ import type { AthleteGoal, Program, UserCompetition, WeightEntry } from '@powerl
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
+import { ToolbarButton, ToolbarMenu } from '@/ui/toolbar-actions'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
 import { runExport } from '@/domains/exports'
 import type { ExportFormat } from '@/domains/exports'
@@ -588,48 +589,45 @@ export function DashboardView({ testID = 'dashboard-view' }: DashboardViewProps)
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          accessibilityLabel={t('settings.unit')}
+        <ToolbarButton
+          icon="scalemass"
+          androidIcon="scale"
+          label={unit.toUpperCase()}
           onPress={toggleWeightUnit}
-        >
-          {unit.toUpperCase()}
-        </Stack.Toolbar.Button>
-        <Stack.Toolbar.Menu icon="square.and.arrow.up" accessibilityLabel={t('dashboard.exportsMenu')}>
-          {EXPORT_FORMATS.map((entry) => (
-            <Stack.Toolbar.MenuAction
-              key={entry.format}
-              icon="square.and.arrow.up"
-              onPress={() => {
-                void runQuickExport(entry.format)
-              }}
-            >
-              {t(entry.labelKey)}
-            </Stack.Toolbar.MenuAction>
-          ))}
-          <Stack.Toolbar.MenuAction icon="slider.horizontal.3" onPress={() => router.push('/exports')}>
-            {t('exports.quickActions')}
-          </Stack.Toolbar.MenuAction>
-          {showQuickSwitch && delegateName ? (
-            <Stack.Toolbar.Menu inline title={t('common.quickSwitch')}>
-              {roster.map((athlete) => (
-                <Stack.Toolbar.MenuAction
-                  key={athlete.athlete_pk}
-                  onPress={() => {
-                    void selectAthlete(athlete.athlete_pk)
-                  }}
-                >
-                  {athlete.display_name}
-                </Stack.Toolbar.MenuAction>
-              ))}
-              <Stack.Toolbar.MenuAction onPress={() => router.push('/roster')}>
-                {t('nav.roster')}
-              </Stack.Toolbar.MenuAction>
-              <Stack.Toolbar.MenuAction onPress={() => { void selectAthlete(null) }}>
-                {delegateName}
-              </Stack.Toolbar.MenuAction>
-            </Stack.Toolbar.Menu>
-          ) : null}
-        </Stack.Toolbar.Menu>
+        />
+        <ToolbarMenu
+          icon="square.and.arrow.up"
+          androidIcon="share"
+          label={t('dashboard.exportsMenu')}
+          items={[
+            ...EXPORT_FORMATS.map(entry => ({
+              id: entry.format,
+              title: t(entry.labelKey),
+              icon: 'square.and.arrow.up' as const,
+              androidIcon: 'share' as const,
+            })),
+            { id: 'exports', title: t('exports.quickActions'), icon: 'slider.horizontal.3', androidIcon: 'tune' },
+            ...(showQuickSwitch && delegateName
+              ? [
+                  ...roster.map(athlete => ({
+                    id: `athlete-${athlete.athlete_pk}`,
+                    title: athlete.display_name,
+                    icon: 'person' as const,
+                    androidIcon: 'person' as const,
+                  })),
+                  { id: 'roster', title: t('nav.roster'), icon: 'person.3' as const, androidIcon: 'groups' as const },
+                  { id: 'clear-delegate', title: delegateName, icon: 'xmark.circle' as const, androidIcon: 'close' as const },
+                ]
+              : []),
+          ]}
+          onSelect={(id) => {
+            if (id === 'exports') router.push('/exports')
+            else if (id === 'roster') router.push('/roster')
+            else if (id === 'clear-delegate') void selectAthlete(null)
+            else if (id.startsWith('athlete-')) void selectAthlete(id.replace('athlete-', ''))
+            else void runQuickExport(id as ExportFormat)
+          }}
+        />
       </Stack.Toolbar>
       <ScrollView
         contentContainerStyle={styles.content}

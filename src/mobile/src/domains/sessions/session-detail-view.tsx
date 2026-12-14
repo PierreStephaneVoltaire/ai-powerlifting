@@ -36,7 +36,7 @@ import {
 } from './api'
 import { phaseColor } from './phases'
 import { RestTimerConfigurator } from './rest-timer-bar'
-import { getRestTimerState } from './rest-timer'
+import { useRestTimer } from './rest-timer'
 import { useRestTimerManager } from './rest-timer-manager'
 import { isQueueableMutation, readDraft, saveDraft, sessionDraftKey } from './offline-store'
 import { offlinePartition, queueSessionMutation } from './offline-sync'
@@ -160,6 +160,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const router = useRouter()
   const params = useLocalSearchParams<{ date?: string | string[]; index?: string | string[]; session?: string | string[] }>()
   const { readOnly: entryReadOnly, personPk, selectedAthlete } = useEntry()
+  const restTimer = useRestTimer()
   useRestTimerManager()
 
   const date = firstString(params.date)
@@ -629,7 +630,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
 
   const phase = localSession.phase
   const accent = phase ? phaseColor(phase, []) : '#94a3b8'
-  const timerActive = getRestTimerState().status !== 'idle'
+  const timerActive = restTimer.status !== 'idle'
   const totalSets = localSession.exercises.reduce((sum, exercise) => sum + (exercise.sets ?? 0), 0)
   const activeExerciseIndex = localSession.exercises.findIndex(exercise =>
     normalizeSetStatuses(exercise, localSession.completed).some(status => status === 'pending'))

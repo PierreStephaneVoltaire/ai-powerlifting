@@ -1,9 +1,8 @@
 import type { BlockTransitionInput, Program, TrainingBlock, WeekStartDay } from '@powerlifting/types'
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { MenuView } from '@expo/ui/community/menu'
-import { DropdownSelect } from '@/ui/dropdown-select'
 import { AppIcon } from '@/ui/app-icon'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -215,14 +214,15 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
       </View>
 
         <BottomSheet
-          index={form !== null && preview === null ? 0 : -1}
-          snapPoints={['85%']}
-          onClose={() => {
+          isPresented={form !== null && preview === null}
+          onDismiss={() => {
             if (!pending) {
               setForm(null)
               setPreview(null)
             }
           }}
+          snapPoints={['full']}
+          contentPadding={0}
         >
           {form ? (
             <View testID="block-transition-form" style={styles.sheet}>
@@ -230,19 +230,35 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
               <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
                 {form.action === 'rename' && blocks.length > 0 ? (
                   <>
-                    <DropdownSelect
-                      label={t('designer.blocks.blockLabel')}
-                      value={form.blockId}
-                      options={blocks.map(block => ({
-                        value: blockIdOf(block),
-                        label: block.name || blockIdOf(block),
+                    <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('designer.blocks.blockLabel')}</Text>
+                    <MenuView
+                      title={t('designer.blocks.blockLabel')}
+                      actions={blocks.map(block => ({
+                        id: blockIdOf(block),
+                        title: block.name || blockIdOf(block),
+                        attributes: blockIdOf(block) === form.blockId ? { disabled: true } : undefined,
                       }))}
-                      onChange={(nextId) => {
+                      onPressAction={event => {
+                        const nextId = event.nativeEvent.event
                         const found = blocks.find(block => blockIdOf(block) === nextId)
                         setForm(previous => previous ? { ...previous, blockId: nextId, name: found?.name ?? previous.name } : previous)
                       }}
                       testID="block-transition-rename-target"
-                    />
+                    >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('designer.blocks.blockLabel')}
+                        style={({ pressed }) => [
+                          styles.selectTrigger,
+                          { borderColor: colors.borderSubtle, backgroundColor: colors.bgSurface, opacity: pressed ? 0.8 : 1 },
+                        ]}
+                      >
+                        <Text style={[styles.selectText, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {blocks.find(block => blockIdOf(block) === form.blockId)?.name || form.blockId}
+                        </Text>
+                        <AppIcon ios="chevron.up.chevron.down" android="unfold_more" size={14} color={colors.textMuted} />
+                      </Pressable>
+                    </MenuView>
                     <DesignerInput
                       label={t('designer.blocks.blockName')}
                       value={form.name}
@@ -342,11 +358,12 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
         </BottomSheet>
 
         <BottomSheet
-          index={preview !== null ? 0 : -1}
-          snapPoints={['60%']}
-          onClose={() => {
+          isPresented={preview !== null}
+          onDismiss={() => {
             if (!pending) setPreview(null)
           }}
+          snapPoints={['half']}
+          contentPadding={0}
         >
           {preview ? (
             <View testID="block-transition-preview" style={styles.sheet}>
@@ -464,6 +481,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
+  },
+  selectTrigger: {
+    minHeight: 42,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  selectText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
   },
   chip: {
     minHeight: 36,

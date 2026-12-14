@@ -1,7 +1,7 @@
 import type { GlossaryExercise, Phase, PlannedExercise, Session } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { fetchDesignerGlossary } from './api'
@@ -178,7 +178,7 @@ export function SessionEditorModal({
   const inferredDay = isValidIsoDate(date) ? dayName(date) : ''
 
   return (
-      <BottomSheet index={0} snapPoints={['92%']} onClose={onClose} backgroundStyle={{ backgroundColor: colors.bgSurface }}>
+      <BottomSheet isPresented={editing !== null} onDismiss={onClose} snapPoints={['full']} contentPadding={0} containerColor={colors.bgSurface}>
         <View testID="designer-session-editor" style={[styles.sheet, { backgroundColor: colors.bgSurface }]}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {editing ? t('designer.sessions.editTitle') : t('designer.sessions.planTitle')}

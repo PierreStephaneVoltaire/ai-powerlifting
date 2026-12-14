@@ -137,13 +137,6 @@ export function NativeChart({
   const series = normalizeChartSeries(data)
   const seriesColor = color ?? colors.accent
   const plotHeight = Math.max(60, height - PLOT_TOP - PLOT_BOTTOM - 8)
-  const scale = buildScale(series, referenceLines)
-  const { min, max } = scale
-  const plotWidth = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT
-  const bodyHeight = PLOT_TOP + plotHeight + PLOT_BOTTOM
-  const baselineY = yFor(Math.max(min, 0), min, max, plotHeight)
-  const piePalette = [seriesColor, '#f59e0b', '#6366f1', '#3b82f6', '#f97316', '#ef4444', '#22c55e', '#94a3b8']
-
   const multiSeries = (seriesGroups ?? []).filter(group => group.points.length > 0)
   const multiScale = multiSeries.length > 0
     ? (() => {
@@ -156,6 +149,14 @@ export function NativeChart({
         return { min: rawMin - pad, max: rawMax + pad }
       })()
     : null
+  const scale = buildScale(series, referenceLines)
+  const { min, max } = scale
+  const axisMin = multiScale ? multiScale.min : min
+  const axisMax = multiScale ? multiScale.max : max
+  const plotWidth = CHART_WIDTH - PLOT_LEFT - PLOT_RIGHT
+  const bodyHeight = PLOT_TOP + plotHeight + PLOT_BOTTOM
+  const baselineY = yFor(Math.max(axisMin, 0), axisMin, axisMax, plotHeight)
+  const piePalette = [seriesColor, '#f59e0b', '#6366f1', '#3b82f6', '#f97316', '#ef4444', '#22c55e', '#94a3b8']
 
   const renderMultiSeries = () => {
     if (!multiScale || multiSeries.length === 0) return null
@@ -299,8 +300,6 @@ export function NativeChart({
   }
 
   const isCartesian = type !== 'pie'
-  const axisMin = multiScale ? multiScale.min : min
-  const axisMax = multiScale ? multiScale.max : max
   const ticks: number[] = [axisMax, (axisMax + axisMin) / 2, axisMin]
   const gridRatios = [0, 0.25, 0.5, 0.75, 1]
 
@@ -380,7 +379,7 @@ export function NativeChart({
         </Svg>
         {isCartesian ? (
           <View style={styles.xLabels}>
-            {axisTicks(series).map((point, index) => (
+            {axisTicks(multiSeries.length > 0 ? multiSeries[0].points : series).map((point, index) => (
               <Text key={`xl-${index}`} style={[styles.xLabel, { color: colors.textMuted }]} numberOfLines={1}>
                 {formatAxisLabel(String(point.x))}
               </Text>

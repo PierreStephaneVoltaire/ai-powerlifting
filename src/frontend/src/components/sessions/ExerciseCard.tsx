@@ -124,7 +124,7 @@ export default function ExerciseCard({
   const straight: ExerciseSetData = setData[0] ?? { reps: exercise.reps ?? null, kg: exercise.kg ?? null, rpe: exercise.rpe ?? null }
   const linkedVideoCount = setVideos.reduce((total, videos) => total + videos.length, 0)
   const hasFailedSet = setStatuses.includes('failed')
-  const targetLabels = setData.map((set, setIndex) => targetLabel(plannedSets[setIndex] ?? set, unit))
+  const targetLabels = setData.map((_, setIndex) => targetLabel(plannedSets[setIndex], unit))
   const hasNotes = notesOpen || Boolean(exercise.notes)
 
   const setRepMode = (value: string) => {
@@ -180,7 +180,6 @@ export default function ExerciseCard({
               background: 'transparent',
               borderColor: 'transparent',
               color: 'var(--text-primary)',
-              fontSize: 15,
               fontWeight: 500,
             },
           }}

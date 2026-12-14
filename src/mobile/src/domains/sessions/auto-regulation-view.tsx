@@ -1,7 +1,7 @@
 import type { Exercise, Session } from '@powerlifting/types'
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { BottomSheet } from '@expo/ui'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { requestAutoRegulation, type AutoRegulationConversationEntry, type AutoRegulationMode, type AutoRegulationResponse } from './api'
@@ -127,7 +127,7 @@ export function AutoRegulationView({ session, sessionIndex, exerciseIndex, onClo
   }
 
   return (
-      <BottomSheet index={0} snapPoints={['90%']} onClose={onClose}>
+      <BottomSheet isPresented onDismiss={onClose} snapPoints={['full']} contentPadding={0}>
         <View testID="auto-regulation-sheet">
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: colors.textPrimary }]} numberOfLines={1}>

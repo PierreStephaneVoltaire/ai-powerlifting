@@ -323,10 +323,6 @@ export default function CompetitionsPage() {
                 <Accordion.Control>
                   <Group gap="sm" wrap="nowrap">
                     <Trophy size={20} style={{ color: isCancelled ? 'var(--mantine-color-gray-6)' : view.user_status === 'completed' ? 'var(--mantine-color-green-6)' : view.user_status === 'confirmed' ? 'var(--mantine-color-blue-6)' : 'var(--mantine-color-yellow-6)' }} />
-                    <Stack gap={0}>
-                      <Text fw={500}>{comp.name}</Text>
-                      <Text size="xs" c="dimmed">{formatDateRange(comp)} {'\u2022'} {comp.federation_label || 'No federation'} {'\u2022'} {venueDisplay(comp)}</Text>
-                    </Stack>
                     <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
                       <Text fw={500} truncate>{comp.name}</Text>
                       <Text size="xs" c="dimmed" truncate>{formatDateRange(comp)} {'\u2022'} {comp.federation_label || 'No federation'} {'\u2022'} {venueDisplay(comp)}</Text>

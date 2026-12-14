@@ -33,7 +33,7 @@ export default function TopBar() {
         ) : null}
       </Group>
 
-      <Group gap="xs">
+      <Group gap="xs" ml="auto">
         <UploadIndicator />
         <Button variant="subtle" size="sm" onClick={toggleUnit} data-testid="unit-toggle">
           {unit.toUpperCase()}

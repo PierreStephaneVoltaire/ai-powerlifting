@@ -158,14 +158,16 @@ export default function AboutPage() {
           </Group>
           <Text>
             Every number surfaced in the portal comes from one of the formulas below.
-            They fall into five families: <b>scoring</b> (DOTS, estimated 1RM),{' '}
-            <b>progression</b> (Theil-Sen regression on effective weeks, diminishing-returns
-            projection, fit quality), <b>stress</b> (phase-adjusted INOL, EWMA ACWR,
-            current fatigue state, RPE drift),{' '}
-            <b>quality</b> (specificity ratio, relative-intensity distribution, compliance),
-            and <b>peaking</b> (Banister fitness-fatigue, monotony/strain, decoupling,
-            taper quality, attempt selection, readiness score). Each card lists the
-            exact formula, its variables, and the thresholds used to interpret output.
+            They fall into four families: <b>Strength &amp; projection</b> (DOTS, e1RM,
+            Theil-Sen regression on effective weeks, diminishing-returns projection, fit
+            quality), <b>Fatigue &amp; readiness</b> (phase-adjusted INOL, EWMA ACWR,
+            current fatigue state, RPE drift, Banister fitness-fatigue, monotony/strain,
+            decoupling, taper quality, readiness score),{' '}
+            <b>Programming &amp; specificity</b> (specificity ratio, relative-intensity
+            distribution, compliance, volume landmarks), and{' '}
+            <b>Competition scoring</b> (attempt selection, total projection). Each card
+            lists the exact formula, its variables, and the thresholds used to interpret
+            output.
           </Text>
           <Alert icon={<Info size={16} />} color="blue" title="How date windows affect metrics">
             The selected week filter narrows window summaries such as exercise stats, INOL,

@@ -54,10 +54,10 @@ export function PeakingSection({ data }: { data: WeeklyAnalysis }) {
           testID="analysis-tsb-chart"
         />
       ) : null}
-      {timeline.specificity_bands?.length ? (
+      {timeline.series?.length || timeline.specificity_bands?.length ? (
         <CollapsibleSection label={t('analysis.specificityBands')} isOpen={dailyOpen} onOpenChange={setDailyOpen}>
           <>
-            {timeline.specificity_bands.map(band => <Muted key={`${band.label}-${band.start_date}`}>{`${specificityLabel(band.label)} (${band.start_date}-${band.end_date}) · ${t('analysis.specificityNarrow')} ${band.narrow.min.toFixed(2)}-${band.narrow.max.toFixed(2)} · ${t('analysis.specificityBroad')} ${band.broad.min.toFixed(2)}-${band.broad.max.toFixed(2)}`}</Muted>)}
+            {(timeline.specificity_bands ?? []).map(band => <Muted key={`${band.label}-${band.start_date}`}>{`${specificityLabel(band.label)} (${band.start_date}-${band.end_date}) · ${t('analysis.specificityNarrow')} ${band.narrow.min.toFixed(2)}-${band.narrow.max.toFixed(2)} · ${t('analysis.specificityBroad')} ${band.broad.min.toFixed(2)}-${band.broad.max.toFixed(2)}`}</Muted>)}
             {timeline.series?.map(point => <Muted key={`daily-${point.date}`}>{`${point.date}: ${point.actual_tsb != null ? `${t('analysis.actualForm')} ${point.actual_tsb.toFixed(1)}` : ''}${point.actual_tsb != null && point.projected_tsb != null ? ' · ' : ''}${point.projected_tsb != null ? `${t('analysis.projectedForm')} ${point.projected_tsb.toFixed(1)}` : ''}`}</Muted>)}
             {timeline.specificity_points?.map(point => <Muted key={`spec-${point.date}`}>{`${point.date}: ${t('analysis.specificityNarrow')} ${point.narrow.toFixed(2)} · ${t('analysis.specificityBroad')} ${point.broad.toFixed(2)}`}</Muted>)}
           </>

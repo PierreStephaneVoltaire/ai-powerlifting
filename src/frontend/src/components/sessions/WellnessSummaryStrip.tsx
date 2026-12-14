@@ -65,7 +65,7 @@ export default function WellnessSummaryStrip({
         <span className="if-wellness-strip-divider" />
         <span className="if-wellness-strip-label">BW</span>
         <span className="if-wellness-strip-value">
-          {bodyWeightKg ? `${toDisplayBodyweight(bodyWeightKg, unit)} ${unit}` : '—'}
+          {bodyWeightKg ? `${toDisplayBodyweight(bodyWeightKg, unit).toFixed(1)} ${unit}` : '—'}
         </span>
         <span className="if-wellness-strip-divider" />
         <span className="if-wellness-strip-label">RPE</span>
