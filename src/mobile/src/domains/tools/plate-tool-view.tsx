@@ -132,12 +132,18 @@ export function PlateToolView() {
         <ToolInput value={targetText} onChangeText={setTargetText} placeholder="0" testID="plate-target-weight" />
         <FieldLabel>{t('tools.plate.barWeight')}</FieldLabel>
         <Segmented
-          options={[
-            { value: 'standard' as BarPreset, label: `20 ${t('tools.unitKg')}` },
-            { value: 'womens' as BarPreset, label: `15 ${t('tools.unitKg')}` },
-            { value: 'deadlift' as BarPreset, label: `25 ${t('tools.unitKg')}` },
-            { value: 'custom' as BarPreset, label: t('tools.plate.barCustom') },
-          ]}
+          options={(unit === 'kg'
+            ? [
+              { value: 'standard' as BarPreset, label: '20' },
+              { value: 'womens' as BarPreset, label: '15' },
+              { value: 'deadlift' as BarPreset, label: '25' },
+            ]
+            : [
+              { value: 'standard' as BarPreset, label: '45' },
+              { value: 'womens' as BarPreset, label: '35' },
+              { value: 'deadlift' as BarPreset, label: '55' },
+            ]
+          ).concat([{ value: 'custom' as BarPreset, label: t('tools.plate.barCustom') }])}
           value={barPreset}
           onChange={setBarPreset}
           testIDPrefix="plate-bar-preset"

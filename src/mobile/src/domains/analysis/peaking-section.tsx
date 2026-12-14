@@ -22,7 +22,7 @@ function specificityLabel(label: string): string {
 }
 
 function stripDeviationPrefix(message: string): string {
-  return message.replace(/^\s*significant deviation:\s*/i, '')
+  return message.replace(/^(?:significant deviation\s*[:\-–—]\s*)+/i, '')
 }
 
 export function PeakingSection({ data }: { data: WeeklyAnalysis }) {

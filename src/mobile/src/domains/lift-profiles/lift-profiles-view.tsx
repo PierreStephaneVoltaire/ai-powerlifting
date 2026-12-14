@@ -7,6 +7,7 @@ import {
   Text,
   View,
   useColorScheme,
+  useWindowDimensions,
 } from 'react-native'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { MenuView } from '@expo/ui/community/menu'
@@ -51,6 +52,8 @@ const DISCIPLINE_KEY: Record<LiftProfileDiscipline, StringKey> = {
 
 export function LiftProfilesView() {
   const colors = useThemeColors()
+  const { width: windowWidth } = useWindowDimensions()
+  const selectWidth = Math.max(240, windowWidth - 32)
   const colorScheme = useColorScheme()
   const { readOnly } = useEntry()
   const params = useLocalSearchParams<{ lift?: string | string[] }>()
@@ -327,6 +330,7 @@ export function LiftProfilesView() {
                   {field.label}
                 </Text>
                 <MenuView
+                  style={{ alignSelf: 'stretch', width: '100%' }}
                   title={field.label}
                   actions={[{ value: '', label: '—' }, ...field.options].map((option: { value: string; label: string }) => ({
                     id: option.value,
@@ -345,6 +349,7 @@ export function LiftProfilesView() {
                     style={({ pressed }) => [
                       styles.techniqueValue,
                       {
+                        width: selectWidth,
                         backgroundColor: colors.bgElevated,
                         borderColor: colors.borderSubtle,
                         opacity: readOnly || locked != null ? 0.6 : pressed ? 0.8 : 1,
@@ -469,7 +474,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    minHeight: 44,
+    width: '100%',
+    alignSelf: 'stretch',
+    minHeight: 48,
     borderRadius: 10,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,

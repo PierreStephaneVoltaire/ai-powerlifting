@@ -776,6 +776,7 @@ const styles = StyleSheet.create({
   weightRowItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 10,
     borderRadius: 12,
     borderWidth: 1,
@@ -826,6 +827,7 @@ const styles = StyleSheet.create({
   entryHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
   entryDateInput: {
