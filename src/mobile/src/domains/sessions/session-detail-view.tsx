@@ -4,7 +4,7 @@ import { useLocalSearchParams, usePreventRemove, useRouter, Stack } from 'expo-r
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { BottomSheet, Host, Slider, Switch as NativeSwitch } from '@expo/ui'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
-import { DateTimePicker } from '@expo/ui/community/datetime-picker'
+import { DateField } from '@/ui/date-field'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { ApiError } from '@/api/http'
@@ -849,13 +849,11 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       <BottomSheet isPresented={rescheduleOpen} onDismiss={() => setRescheduleOpen(false)} snapPoints={['half']} contentPadding={0} testID="session-reschedule-sheet">
         <View style={styles.sheetColumn}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t('sessions.rescheduleTitle')}</Text>
-          <DateTimePicker
+          <DateField
             value={parseIsoDate(localSession.date)}
-            mode="date"
             display="inline"
-            presentation="inline"
             accentColor={colors.accent}
-            onValueChange={(_event, date) => handleReschedule(date)}
+            onValueChange={(date) => handleReschedule(date)}
             testID="session-reschedule-picker"
           />
         </View>

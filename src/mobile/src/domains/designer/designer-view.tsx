@@ -1,9 +1,9 @@
 import type { Program } from '@powerlifting/types'
 import { routePermission } from '@powerlifting/types'
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { router } from 'expo-router'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host, List, ListItem } from '@expo/ui'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host, List, ListItem, Text as UIText } from '@expo/ui'
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
@@ -80,42 +80,41 @@ export function DesignerView() {
   }, [selectedAthlete, reloadKey])
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.bgBase }}
-      contentContainerStyle={styles.screen}
-      contentInsetAdjustmentBehavior="automatic"
-      testID="designer-view"
-    >
-      {readOnly ? <DesignerBanner tone="info" title={t('designer.readOnly')} testID="designer-read-only" /> : null}
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      ) : null}
-      {error ? (
-        <>
-          <DesignerBanner tone="danger" title={t('designer.loadFailed')} testID="designer-load-error" />
-          <DesignerCard testID="designer-retry-card">
-            <Pressable
-              accessibilityRole="button"
-              testID="designer-retry"
-              onPress={() => { void reload() }}
-              style={({ pressed }) => [styles.retry, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 }]}
-            >
-              <Text style={[styles.retryText, { color: colors.textPrimary }]}>{t('common.retry')}</Text>
-            </Pressable>
-          </DesignerCard>
-        </>
-      ) : null}
-      {program ? <BlockTransitionPanel program={program} reload={reload} /> : null}
-      {SECTIONS.map(section => {
-        const items = section.items.filter(item => destinationVisible(item.path, signedIn, permissions))
-        if (items.length === 0) return null
-        return (
-          <View key={section.title} style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t(section.title)}</Text>
-            <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-              <List>
+    <View style={[styles.screen, { backgroundColor: colors.bgBase }]} testID="designer-view">
+      <View style={styles.header}>
+        {readOnly ? <DesignerBanner tone="info" title={t('designer.readOnly')} testID="designer-read-only" /> : null}
+        {loading ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={colors.accent} />
+          </View>
+        ) : null}
+        {error ? (
+          <>
+            <DesignerBanner tone="danger" title={t('designer.loadFailed')} testID="designer-load-error" />
+            <DesignerCard testID="designer-retry-card">
+              <Pressable
+                accessibilityRole="button"
+                testID="designer-retry"
+                onPress={() => { void reload() }}
+                style={({ pressed }) => [styles.retry, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle, opacity: pressed ? 0.85 : 1 }]}
+              >
+                <Text style={[styles.retryText, { color: colors.textPrimary }]}>{t('common.retry')}</Text>
+              </Pressable>
+            </DesignerCard>
+          </>
+        ) : null}
+        {program ? <BlockTransitionPanel program={program} reload={reload} /> : null}
+      </View>
+      <Host style={styles.listHost} colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}>
+        <List>
+          {SECTIONS.map(section => {
+            const items = section.items.filter(item => destinationVisible(item.path, signedIn, permissions))
+            if (items.length === 0) return null
+            return (
+              <Fragment key={section.title}>
+                <UIText textStyle={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: colors.textMuted }}>
+                  {t(section.title).toUpperCase()}
+                </UIText>
                 {items.map(item => (
                   <ListItem
                     key={item.path}
@@ -129,28 +128,26 @@ export function DesignerView() {
                     {t(item.title)}
                   </ListItem>
                 ))}
-              </List>
-            </Host>
-          </View>
-        )
-      })}
-    </ScrollView>
+              </Fragment>
+            )
+          })}
+        </List>
+      </Host>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   screen: {
+    flex: 1,
+  },
+  header: {
     padding: 16,
+    paddingBottom: 8,
     gap: 14,
   },
-  section: {
-    gap: 8,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+  listHost: {
+    flex: 1,
   },
   center: {
     paddingVertical: 24,

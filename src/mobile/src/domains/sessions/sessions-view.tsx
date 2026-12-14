@@ -13,7 +13,7 @@ import {
 } from 'react-native'
 import { BottomSheet } from '@expo/ui'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
-import { DateTimePicker } from '@expo/ui/community/datetime-picker'
+import { DateField } from '@/ui/date-field'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
@@ -339,10 +339,10 @@ function DateSheet({
         <View style={[styles.sheetColumn, { gap: 14 }]}>
           <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>{t(titleKey)}</Text>
           <Text style={[styles.sheetLabel, { color: colors.textMuted }]}>{t('sessions.addSessionDate')}</Text>
-          <DateTimePicker
+          <DateField
             value={pickerValue}
-            mode="date"
-            onValueChange={(_event, date) => {
+            accentColor={colors.accent}
+            onValueChange={(date) => {
               onChangeDate(formatIsoDate(date))
             }}
             testID={`sessions-${confirmTestId}-date`}

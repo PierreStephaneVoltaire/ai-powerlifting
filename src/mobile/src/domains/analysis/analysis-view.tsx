@@ -832,8 +832,8 @@ export function AnalysisView() {
           </Muted>
         </>
       ) : null}
-      <PastBlocksPanel key={selectedAthlete ?? 'self'} readOnly={readOnly} />
-      <LifetimeComparePanel key={selectedAthlete ?? 'self'} readOnly={readOnly} />
+      <PastBlocksPanel key={`past-${selectedAthlete ?? 'self'}`} readOnly={readOnly} />
+      <LifetimeComparePanel key={`compare-${selectedAthlete ?? 'self'}`} readOnly={readOnly} />
     </ScrollView>
     </View>
   )

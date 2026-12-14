@@ -1,5 +1,5 @@
 import { router } from 'expo-router'
-import { ScrollView, StyleSheet, useColorScheme } from 'react-native'
+import { StyleSheet, View, useColorScheme } from 'react-native'
 import { Host, List, ListItem } from '@expo/ui'
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols'
 import { t, type StringKey } from '@/i18n/strings'
@@ -60,14 +60,14 @@ export function LogView({ testID = 'log-view' }: LogViewProps) {
   const colorScheme = useColorScheme()
 
   return (
-    <ScrollView
+    <View
       testID={testID}
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
-      contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic"
     >
-      <ReadOnlyBanner />
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <View style={styles.header}>
+        <ReadOnlyBanner />
+      </View>
+      <Host style={styles.listHost} colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}>
         <List>
           {LOG_ITEMS.map(item => (
             <ListItem
@@ -84,7 +84,7 @@ export function LogView({ testID = 'log-view' }: LogViewProps) {
           ))}
         </List>
       </Host>
-    </ScrollView>
+    </View>
   )
 }
 
@@ -92,7 +92,10 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
-  content: {
+  header: {
     paddingVertical: 12,
+  },
+  listHost: {
+    flex: 1,
   },
 })

@@ -97,13 +97,11 @@ export function SettingsView({ testID = 'settings-view' }: SettingsViewProps) {
   const colors = useThemeColors()
   const colorScheme = useColorScheme()
   return (
-    <ScrollView
+    <View
       testID={testID}
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
-      contentContainerStyle={styles.sectionContent}
-      contentInsetAdjustmentBehavior="automatic"
     >
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <Host style={styles.listHost} colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}>
         <List>
           {SETTINGS_HUB.map(item => (
             <ListItem
@@ -120,7 +118,7 @@ export function SettingsView({ testID = 'settings-view' }: SettingsViewProps) {
           ))}
         </List>
       </Host>
-    </ScrollView>
+    </View>
   )
 }
 
@@ -746,6 +744,9 @@ function MetricLine({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   screen: {
+    flex: 1,
+  },
+  listHost: {
     flex: 1,
   },
   sectionTabs: {

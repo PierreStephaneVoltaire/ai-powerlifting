@@ -12,7 +12,7 @@ import {
   useColorScheme,
 } from 'react-native'
 import { Host, Picker } from '@expo/ui'
-import { DateTimePicker } from '@expo/ui/community/datetime-picker'
+import { DateField } from '@/ui/date-field'
 import { MenuView } from '@expo/ui/community/menu'
 import { AppIcon } from '@/ui/app-icon'
 import { SwipeToDeleteRow } from '@/ui/swipe-to-delete-row'
@@ -359,13 +359,10 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
           {!readOnly ? (
             <View style={styles.weightRow}>
               <View style={[styles.input, styles.weightDateInput, styles.dateField, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}>
-                <DateTimePicker
+                <DateField
                   value={isValidIsoDate(weightDate) ? parseIsoDateInput(weightDate) : new Date()}
-                  mode="date"
-                  display="compact"
-                  presentation="inline"
                   accentColor={colors.accent}
-                  onValueChange={(_event, date) => setWeightDate(formatIsoDateInput(date))}
+                  onValueChange={(date) => setWeightDate(formatIsoDateInput(date))}
                   testID="biometrics-weight-date"
                 />
               </View>
@@ -417,7 +414,7 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
                   disabled={readOnly}
                   onRequestDelete={() => { void deleteWeight(entry.date) }}
                 >
-                  <View style={[styles.weightRowItem, { borderColor: colors.borderSubtle }]}>
+                  <View style={[styles.weightRowItem, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
                     <Text style={{ color: colors.textPrimary, fontSize: 14, ...tabularNums }}>{entry.date}</Text>
                     <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600', ...tabularNums }}>
                       {formatWeight(entry.kg)}
@@ -781,7 +778,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
+    width: '100%',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },

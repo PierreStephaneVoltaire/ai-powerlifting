@@ -1,6 +1,7 @@
-import { Host, List, ListItem } from '@expo/ui'
+import { Fragment } from 'react'
+import { Host, List, ListItem, Text } from '@expo/ui'
 import { router } from 'expo-router'
-import { ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { StyleSheet, View, useColorScheme } from 'react-native'
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols'
 import { routePermission } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
@@ -62,22 +63,23 @@ export function MoreView() {
   const permissions = access?.permissions ?? user?.permissions ?? []
 
   return (
-    <ScrollView
+    <View
       testID="more-view"
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
+      style={[styles.screen, { backgroundColor: colors.bgBase }]}
     >
-      {SECTIONS.map(section => {
-        const destinations = section.destinations.filter(destination =>
-          isDestinationVisible(destination.path, signedIn, permissions),
-        )
-        const showSignIn = !signedIn && section.title === 'more.sections.account'
-        if (destinations.length === 0 && !showSignIn) return null
-        return (
-          <View key={section.title} style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textMuted }]}>{t(section.title)}</Text>
-            <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-              <List>
+      <Host style={styles.listHost} colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}>
+        <List>
+          {SECTIONS.map(section => {
+            const destinations = section.destinations.filter(destination =>
+              isDestinationVisible(destination.path, signedIn, permissions),
+            )
+            const showSignIn = !signedIn && section.title === 'more.sections.account'
+            if (destinations.length === 0 && !showSignIn) return null
+            return (
+              <Fragment key={section.title}>
+                <Text textStyle={{ fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: colors.textMuted }}>
+                  {t(section.title).toUpperCase()}
+                </Text>
                 {destinations.map(destination => (
                   <ListItem
                     key={destination.path}
@@ -98,29 +100,20 @@ export function MoreView() {
                     {t('nav.signIn')}
                   </ListItem>
                 ) : null}
-              </List>
-            </Host>
-          </View>
-        )
-      })}
-    </ScrollView>
+              </Fragment>
+            )
+          })}
+        </List>
+      </Host>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingTop: 12,
-    paddingBottom: 32,
-    gap: 20,
+  screen: {
+    flex: 1,
   },
-  section: {
-    gap: 8,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    paddingHorizontal: 16,
+  listHost: {
+    flex: 1,
   },
 })

@@ -12,7 +12,7 @@ import {
   useColorScheme,
 } from 'react-native'
 import { Host, Switch } from '@expo/ui'
-import { DateTimePicker } from '@expo/ui/community/datetime-picker'
+import { DateField } from '@/ui/date-field'
 import { SwipeToDeleteRow } from '@/ui/swipe-to-delete-row'
 import { MenuView } from '@expo/ui/community/menu'
 import { AppIcon } from '@/ui/app-icon'
@@ -259,13 +259,10 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
           <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
             <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('notes.dateLabel')}</Text>
             <View style={[styles.dateRow, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}>
-              <DateTimePicker
+              <DateField
                 value={isValidDate(newDate) ? parseDate(newDate) : new Date()}
-                mode="date"
-                display="compact"
-                presentation="inline"
                 accentColor={colors.accent}
-                onValueChange={(_event, date) => setNewDate(formatDateInput(date))}
+                onValueChange={(date) => setNewDate(formatDateInput(date))}
                 testID="notes-new-date"
               />
               <Text style={[{ color: colors.textSecondary }, tabularNums]}>{newDate}</Text>
@@ -404,14 +401,11 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
                       </View>
                       <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('notes.dateLabel')}</Text>
                       <View style={[styles.dateRow, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}>
-                        <DateTimePicker
+                        <DateField
                           value={isValidDate(editDate) ? parseDate(editDate) : new Date()}
-                          mode="date"
-                          display="compact"
-                          presentation="inline"
                           accentColor={colors.accent}
                           disabled={readOnly}
-                          onValueChange={(_event, date) => setEditDate(formatDateInput(date))}
+                          onValueChange={(date) => setEditDate(formatDateInput(date))}
                           testID="notes-edit-date"
                         />
                         <Text style={[{ color: colors.textSecondary }, tabularNums]}>{editDate}</Text>

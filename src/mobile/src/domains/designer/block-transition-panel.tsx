@@ -193,9 +193,9 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
             numberOfLines={1}
           >
             {active
-              ? `${active.name} · ${activeBlockId(program) ?? 'current'}`
+              ? `${active.name} · ${active.status}`
               : hasActive
-                ? `${fallbackName} · current`
+                ? fallbackName
                 : t('designer.blocks.none')}
           </Text>
         </View>

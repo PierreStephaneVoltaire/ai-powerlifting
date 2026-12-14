@@ -1,7 +1,6 @@
 import type { Exercise, ExerciseSetData, SetStatus } from '@powerlifting/types'
 import { useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native'
-import { Collapsible, Host } from '@expo/ui'
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
 import { formatWeightNumber, type WeightUnit } from '@/lib/units'
@@ -122,7 +121,6 @@ export function SessionExerciseCard({
   const [noteOpen, setNoteOpen] = useState(() => Boolean(exercise.notes?.trim()))
   const [straight, setStraight] = useState(() => hasStraightSets(normalizeSetData(exercise)))
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const { unit } = useWeightUnit()
   const setData = normalizeSetData(exercise)
   const statuses = normalizeSetStatuses(exercise, sessionCompleted)
@@ -237,9 +235,8 @@ export function SessionExerciseCard({
           </Pressable>
         )) : null}
 
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-        <Collapsible isOpen={!collapsed} onOpenChange={open => setCollapsed(!open)}>
-          <View style={styles.body}>
+      {!collapsed ? (
+        <View style={styles.body}>
           <View style={styles.gridHeader}>
             <Text style={[styles.setNumber, { color: colors.textMuted }]} numberOfLines={1}>
               {t('sessions.setLabel')}
@@ -381,8 +378,7 @@ export function SessionExerciseCard({
             />
           ) : null}
         </View>
-        </Collapsible>
-      </Host>
+      ) : null}
 
       <View style={styles.footer}>
         {!disabled && onSetsChange ? (

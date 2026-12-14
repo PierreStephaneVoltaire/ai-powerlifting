@@ -27,11 +27,46 @@ function readinessZoneLabelKey(zone: string): StringKey {
   return 'analysis.readinessUnknown'
 }
 
+function asPercent(value: string): string | null {
+  if (!/^\d+(\.\d+)?$/.test(value)) return null
+  return `${formatNumber(Number(value) * 100, 0)}%`
+}
+
+function asRangePercent(value: string): string | null {
+  const match = value.match(/^(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)$/)
+  if (!match) return null
+  return `${formatNumber(Number(match[1]) * 100, 0)}–${formatNumber(Number(match[2]) * 100, 0)}%`
+}
+
+function formatAlertPart(raw: string): string {
+  const separator = raw.includes('=') ? '=' : ':'
+  const separatorIndex = raw.indexOf(separator)
+  if (separatorIndex === -1) return titleCase(raw)
+  const key = raw.slice(0, separatorIndex).trim().replace(/_/g, ' ')
+  const value = raw.slice(separatorIndex + 1).trim()
+  const normalizedKey = key.toLowerCase().replace(/\s+/g, '_')
+  if (normalizedKey === 'narrow') {
+    const pct = asPercent(value)
+    if (pct) return `Specificity ${pct}`
+  }
+  if (normalizedKey === 'expected_narrow' || normalizedKey === 'expected narrow') {
+    const range = asRangePercent(value)
+    if (range) return `Target ${range}`
+  }
+  if (normalizedKey === 'weeks_to_comp' || normalizedKey === 'weeks to comp') {
+    if (/^\d+(\.\d+)?$/.test(value)) return `${formatNumber(Number(value), 0)} wks out`
+  }
+  const pct = asPercent(value)
+  if (pct) return `${titleCase(key)} ${pct}`
+  return `${titleCase(key)} ${value.replace(/_/g, ' ')}`
+}
+
 function formatAlertDetail(raw: string): string {
   return raw
     .split(/[;,]/)
-    .map(part => part.trim().replace(/=+/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim())
+    .map(part => part.trim().replace(/=+/g, '=').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
+    .map(formatAlertPart)
     .join(' · ')
 }
 

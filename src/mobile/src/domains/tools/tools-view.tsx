@@ -1,5 +1,5 @@
 import { router, type Href } from 'expo-router'
-import { ScrollView, StyleSheet, useColorScheme } from 'react-native'
+import { StyleSheet, View, useColorScheme } from 'react-native'
 import { Host, List, ListItem } from '@expo/ui'
 import type { AndroidSymbol, SFSymbol } from 'expo-symbols'
 import { t, type StringKey } from '@/i18n/strings'
@@ -29,13 +29,11 @@ export function ToolsView() {
   const colorScheme = useColorScheme()
 
   return (
-    <ScrollView
+    <View
       testID="tools-view"
       style={{ flex: 1, backgroundColor: colors.bgBase }}
-      contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic"
     >
-      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+      <Host style={styles.listHost} colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}>
         <List>
           {TOOLS.map(tool => (
             <ListItem
@@ -52,12 +50,12 @@ export function ToolsView() {
           ))}
         </List>
       </Host>
-    </ScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingVertical: 12,
+  listHost: {
+    flex: 1,
   },
 })
