@@ -205,7 +205,7 @@ locals {
                       plugin_name    = "postgresql-database-plugin"
                       allowed_roles  = ["assistant-app", "assistant-keda-ro"]
                       verify_connection = false
-                      connection_url = "postgresql://{{username}}:{{password}}@assistant-postgres-rw.powerlifting.svc:5432/assistant?sslmode=require"
+                      connection_url = "postgresql://{{ "{{username}}" }}:{{ "{{password}}" }}@assistant-postgres-rw.powerlifting.svc:5432/assistant?sslmode=require"
                       username       = "vault_admin"
                       password = {
                         eval_type   = "string"
@@ -222,7 +222,7 @@ locals {
                       plugin_name    = "postgresql-database-plugin"
                       allowed_roles  = ["litellm-app"]
                       verify_connection = false
-                      connection_url = "postgresql://{{username}}:{{password}}@litellm-postgres-rw.powerlifting.svc:5432/litellm?sslmode=require"
+                      connection_url = "postgresql://{{ "{{username}}" }}:{{ "{{password}}" }}@litellm-postgres-rw.powerlifting.svc:5432/litellm?sslmode=require"
                       username       = "vault_admin"
                       password = {
                         eval_type   = "string"
@@ -239,7 +239,7 @@ locals {
                       plugin_name    = "postgresql-database-plugin"
                       allowed_roles  = ["authentik-app"]
                       verify_connection = false
-                      connection_url = "postgresql://{{username}}:{{password}}@authentik-postgres-rw.powerlifting.svc:5432/authentik?sslmode=require"
+                      connection_url = "postgresql://{{ "{{username}}" }}:{{ "{{password}}" }}@authentik-postgres-rw.powerlifting.svc:5432/authentik?sslmode=require"
                       username       = "vault_admin"
                       password = {
                         eval_type   = "string"
@@ -256,8 +256,8 @@ locals {
                     path      = "database/roles/assistant-app"
                     data = {
                       db_name        = "assistant"
-                      creation_sql   = ["CREATE ROLE \\"{{name}}\\" LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE assistant INHERIT;", "ALTER ROLE \\"{{name}}\\" SET ROLE assistant;"]
-                      revocation_sql = ["REASSIGN OWNED BY \\"{{name}}\\" TO assistant;", "DROP OWNED BY \\"{{name}}\\";", "DROP ROLE IF EXISTS \\"{{name}}\\";"]
+                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE assistant INHERIT;", "ALTER ROLE \\"{{ "{{name}}" }}\\" SET ROLE assistant;"]
+                      revocation_sql = ["REASSIGN OWNED BY \\"{{ "{{name}}" }}\\" TO assistant;", "DROP OWNED BY \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
                       default_ttl    = "1h"
                       max_ttl        = "24h"
                     }
@@ -268,8 +268,8 @@ locals {
                     path      = "database/roles/assistant-keda-ro"
                     data = {
                       db_name        = "assistant"
-                      creation_sql   = ["CREATE ROLE \\"{{name}}\\" LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}';", "GRANT CONNECT ON DATABASE assistant TO \\"{{name}}\\";", "GRANT USAGE ON SCHEMA public TO \\"{{name}}\\";", "GRANT SELECT ON turns, domain_jobs TO \\"{{name}}\\";"]
-                      revocation_sql = ["REVOKE SELECT ON turns, domain_jobs FROM \\"{{name}}\\";", "REVOKE USAGE ON SCHEMA public FROM \\"{{name}}\\";", "REVOKE CONNECT ON DATABASE assistant FROM \\"{{name}}\\";", "DROP ROLE IF EXISTS \\"{{name}}\\";"]
+                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}';", "GRANT CONNECT ON DATABASE assistant TO \\"{{ "{{name}}" }}\\";", "GRANT USAGE ON SCHEMA public TO \\"{{ "{{name}}" }}\\";", "GRANT SELECT ON turns, domain_jobs TO \\"{{ "{{name}}" }}\\";"]
+                      revocation_sql = ["REVOKE SELECT ON turns, domain_jobs FROM \\"{{ "{{name}}" }}\\";", "REVOKE USAGE ON SCHEMA public FROM \\"{{ "{{name}}" }}\\";", "REVOKE CONNECT ON DATABASE assistant FROM \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
                       default_ttl    = "1h"
                       max_ttl        = "24h"
                     }
@@ -280,8 +280,8 @@ locals {
                     path      = "database/roles/litellm-app"
                     data = {
                       db_name        = "litellm"
-                      creation_sql   = ["CREATE ROLE \\"{{name}}\\" LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE litellm INHERIT;", "ALTER ROLE \\"{{name}}\\" SET ROLE litellm;"]
-                      revocation_sql = ["REASSIGN OWNED BY \\"{{name}}\\" TO litellm;", "DROP OWNED BY \\"{{name}}\\";", "DROP ROLE IF EXISTS \\"{{name}}\\";"]
+                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE litellm INHERIT;", "ALTER ROLE \\"{{ "{{name}}" }}\\" SET ROLE litellm;"]
+                      revocation_sql = ["REASSIGN OWNED BY \\"{{ "{{name}}" }}\\" TO litellm;", "DROP OWNED BY \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
                       default_ttl    = "1h"
                       max_ttl        = "24h"
                     }
@@ -292,8 +292,8 @@ locals {
                     path      = "database/roles/authentik-app"
                     data = {
                       db_name        = "authentik"
-                      creation_sql   = ["CREATE ROLE \\"{{name}}\\" LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' IN ROLE authentik INHERIT;", "ALTER ROLE \\"{{name}}\\" SET ROLE authentik;"]
-                      revocation_sql = ["REASSIGN OWNED BY \\"{{name}}\\" TO authentik;", "DROP OWNED BY \\"{{name}}\\";", "DROP ROLE IF EXISTS \\"{{name}}\\";"]
+                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE authentik INHERIT;", "ALTER ROLE \\"{{ "{{name}}" }}\\" SET ROLE authentik;"]
+                      revocation_sql = ["REASSIGN OWNED BY \\"{{ "{{name}}" }}\\" TO authentik;", "DROP OWNED BY \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
                       default_ttl    = "1h"
                       max_ttl        = "24h"
                     }
