@@ -4,9 +4,7 @@ defaultVaultConnection:
   skipTLSVerify: true
 
 defaultAuthMethod:
-  enabled: true
-  method: kubernetes
-  mount: kubernetes
+  enabled: false
 
 controllerManager:
   resources:
