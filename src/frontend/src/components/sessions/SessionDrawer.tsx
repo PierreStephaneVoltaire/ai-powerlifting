@@ -747,63 +747,63 @@ export default function SessionDrawer({
       data-testid="session-detail"
     >
       <div className="if-session-topbar">
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          size={44}
-          onClick={handleCloseWithCheck}
-          aria-label={mode === 'page' ? 'Back' : 'Close'}
-          data-testid="session-back"
-        >
-          {mode === 'page' ? <ArrowLeft size={16} /> : <X size={16} />}
-        </ActionIcon>
-        <span style={{ background: hasChanges ? 'var(--accent-blue)' : phaseColorValue, borderRadius: '50%', flexShrink: 0, height: 8, width: 8 }} title={hasChanges ? 'Unsaved changes' : localSession.phase?.name || 'Phase'} />
-        <Box style={{ flex: 1, minWidth: 0 }}>
-          <Group gap={6} align="center" wrap="wrap">
-            <DatePickerInput
-              value={localSession.date}
-              valueFormat="YYYY-MM-DD"
-              onChange={(d) => {
-                if (d) updateDate(d as string)
-              }}
-              size="xs"
-              disabled={readOnly}
-              data-testid="session-date"
-              styles={{
-                input: {
-                  background: 'transparent',
-                  border: '0',
-                  color: 'var(--color-text-primary)',
-                  fontFamily: 'var(--font-mono)',
-                  fontWeight: 500,
-                  minHeight: 24,
-                  padding: 0,
-                  width: 104,
-                },
-              }}
-            />
+        <div className="if-session-topbar-main">
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size={36}
+            onClick={handleCloseWithCheck}
+            aria-label={mode === 'page' ? 'Back' : 'Close'}
+            data-testid="session-back"
+          >
+            {mode === 'page' ? <ArrowLeft size={16} /> : <X size={16} />}
+          </ActionIcon>
+          <span style={{ background: hasChanges ? 'var(--accent-blue)' : phaseColorValue, borderRadius: '50%', flexShrink: 0, height: 8, width: 8 }} title={hasChanges ? 'Unsaved changes' : localSession.phase?.name || 'Phase'} />
+          <DatePickerInput
+            value={localSession.date}
+            valueFormat="YYYY-MM-DD"
+            onChange={(d) => {
+              if (d) updateDate(d as string)
+            }}
+            size="xs"
+            disabled={readOnly}
+            data-testid="session-date"
+            styles={{
+              input: {
+                background: 'transparent',
+                border: '0',
+                color: 'var(--color-text-primary)',
+                fontFamily: 'var(--font-mono)',
+                fontWeight: 500,
+                minHeight: 24,
+                padding: 0,
+                width: 108,
+              },
+            }}
+          />
+        </div>
+        <div className="if-session-topbar-meta">
+          <span className="if-mock-pill" style={{ background: 'var(--color-background-secondary)', borderColor: 'transparent', color: 'var(--color-text-secondary)', fontSize: 11 }}>
+            {localSession.day}
+          </span>
+          {localSession.week && (
             <span className="if-mock-pill" style={{ background: 'var(--color-background-secondary)', borderColor: 'transparent', color: 'var(--color-text-secondary)', fontSize: 11 }}>
-              {localSession.day}
+              {localSession.week}
             </span>
-            {localSession.week && (
-              <span className="if-mock-pill" style={{ background: 'var(--color-background-secondary)', borderColor: 'transparent', color: 'var(--color-text-secondary)', fontSize: 11 }}>
-                {localSession.week}
-              </span>
-            )}
-            {localSession.phase?.name && (
-              <span className="if-mock-pill" style={{ background: `color-mix(in srgb, ${phaseColorValue} 22%, transparent)`, borderColor: 'transparent', color: phaseColorValue, fontSize: 11 }}>
-                {localSession.phase.name}
-              </span>
-            )}
-          </Group>
-        </Box>
-        <Group gap={2} wrap="nowrap">
+          )}
+          {localSession.phase?.name && (
+            <span className="if-mock-pill" style={{ background: `color-mix(in srgb, ${phaseColorValue} 22%, transparent)`, borderColor: 'transparent', color: phaseColorValue, fontSize: 11 }}>
+              {localSession.phase.name}
+            </span>
+          )}
+        </div>
+        <Group gap={2} wrap="nowrap" className="if-session-topbar-actions">
           {programAssistant.button}
           <RestTimerHeaderButton />
           <ActionIcon
             variant="subtle"
             color="gray"
-            size={40}
+            size={36}
             onClick={() => setToolkitExercise({ name: '', targetKg: null, reps: null, isBarbell: true })}
             aria-label="Plate calculator"
             title="Plate calculator"
@@ -813,7 +813,7 @@ export default function SessionDrawer({
           </ActionIcon>
           <Menu withinPortal position="bottom-end" shadow="md" width={230}>
             <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" size={44} aria-label="Session actions" data-testid="session-menu">
+              <ActionIcon variant="subtle" color="gray" size={36} aria-label="Session actions" data-testid="session-menu">
                 <MoreHorizontal size={18} />
               </ActionIcon>
             </Menu.Target>
@@ -868,11 +868,12 @@ export default function SessionDrawer({
             </Menu.Dropdown>
           </Menu>
           <Button
+            visibleFrom="sm"
             size="compact-sm"
             onClick={() => void handleSave()}
             disabled={!hasChanges || isSaving || readOnly}
             loading={isSaving}
-            style={{ minHeight: 44 }}
+            style={{ minHeight: 40 }}
             data-testid="session-save-top"
           >
             {t('common.save')}

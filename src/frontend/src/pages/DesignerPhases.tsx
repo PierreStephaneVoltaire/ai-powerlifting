@@ -243,7 +243,7 @@ export default function DesignerPhases() {
             />
           </Box>
 
-          <SimpleGrid cols={2} spacing="md">
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
             <Box>
               <Text size="sm" c="dimmed" mb={4}>Start Week</Text>
               <TextInput
@@ -281,7 +281,7 @@ export default function DesignerPhases() {
             />
           </Box>
 
-          <SimpleGrid cols={3} spacing="md">
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <Box>
               <Text size="sm" c="dimmed" mb={4}>RPE Min</Text>
               <TextInput

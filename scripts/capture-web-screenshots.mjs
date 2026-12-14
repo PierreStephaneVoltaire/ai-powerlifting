@@ -1,4 +1,4 @@
-import { mkdirSync, existsSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 
@@ -6,6 +6,25 @@ const { chromium } = createRequire(new URL('../src/package.json', import.meta.ur
 
 const origin = process.env.PL_APP_ORIGIN || 'https://dev.nolift.training'
 const outRoot = resolve(process.env.PL_SCREENSHOT_DIR || 'utils/imgs/web')
+
+const VIEWPORTS = {
+  desktop: {
+    width: 1440,
+    height: 900,
+    subdir: '',
+    contextOptions: {},
+  },
+  mobile: {
+    width: 375,
+    height: 667,
+    subdir: 'mobile',
+    contextOptions: {
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2,
+    },
+  },
+}
 
 const PERSONA_SCREENS = {
   public: {
@@ -58,12 +77,36 @@ const PERSONA_SCREENS = {
 }
 
 function parseArgs(argv) {
-  const opts = { personas: ['public', 'luna', 'new', 'coach'], screens: null }
+  const opts = {
+    personas: ['public', 'luna', 'new', 'coach'],
+    screens: null,
+    viewports: ['desktop', 'mobile'],
+    checkOverflow: false,
+  }
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--persona' && argv[i + 1]) opts.personas = argv[++i].split(',')
     else if (argv[i] === '--screens' && argv[i + 1]) opts.screens = new Set(argv[++i].split(','))
+    else if (argv[i] === '--viewports' && argv[i + 1]) opts.viewports = argv[++i].split(',')
+    else if (argv[i] === '--check-overflow') opts.checkOverflow = true
   }
   return opts
+}
+
+function loadStorageState(statePath, targetOrigin) {
+  if (!statePath) return undefined
+  const raw = JSON.parse(readFileSync(statePath, 'utf8'))
+  const url = new URL(targetOrigin)
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+    const rewrittenCookies = (raw.cookies || [])
+      .filter(c => /nolift\.training$/i.test((c.domain || '').replace(/^\./, '')))
+      .map(c => ({
+        ...c,
+        domain: url.hostname,
+        sameSite: c.sameSite === 'None' ? 'Lax' : c.sameSite,
+      }))
+    return { ...raw, cookies: rewrittenCookies }
+  }
+  return statePath
 }
 
 async function waitForLoaded(page) {
@@ -82,13 +125,14 @@ async function waitForLoaded(page) {
   await page.waitForTimeout(600)
 }
 
-async function capturePage(page, screen, dest) {
+async function capturePage(page, screen, dest, vp) {
   if (screen.maxHeight) {
-    const height = await page.evaluate(() => Math.min(document.documentElement.scrollHeight, 1600))
-    await page.setViewportSize({ width: 1440, height: Math.max(900, height) })
+    const cap = vp.width <= 480 ? 2200 : 1600
+    const height = await page.evaluate(limit => Math.min(document.documentElement.scrollHeight, limit), cap)
+    await page.setViewportSize({ width: vp.width, height: Math.max(vp.height, height) })
     await page.waitForTimeout(200)
     await page.screenshot({ path: dest, fullPage: false })
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize({ width: vp.width, height: vp.height })
     return
   }
   await page.screenshot({ path: dest, fullPage: true })
@@ -108,58 +152,76 @@ async function resolveFirstSessionPath(page) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   mkdirSync(outRoot, { recursive: true })
+  for (const vpName of opts.viewports) {
+    const vp = VIEWPORTS[vpName]
+    if (!vp) throw new Error(`Unknown viewport: ${vpName}`)
+    if (vp.subdir) mkdirSync(resolve(outRoot, vp.subdir), { recursive: true })
+  }
 
   const browser = await chromium.launch({ headless: true })
   const failures = []
   try {
-    for (const personaName of opts.personas) {
-      const cfg = PERSONA_SCREENS[personaName]
-      if (!cfg) throw new Error(`Unknown persona: ${personaName}`)
-      if (cfg.state && !existsSync(cfg.state)) {
-        console.warn(`Skipping ${personaName}: missing session state ${cfg.state}`)
-        continue
-      }
-      const screens = opts.screens ? cfg.screens.filter(s => opts.screens.has(s.name)) : cfg.screens
-      if (screens.length === 0) continue
-
-      const context = await browser.newContext({
-        viewport: { width: 1440, height: 900 },
-        colorScheme: 'dark',
-        ...(cfg.state ? { storageState: cfg.state } : {}),
-      })
-      await context.addInitScript(() => {
-        try {
-          window.localStorage.setItem('mantine-color-scheme-value', 'dark')
-          const raw = window.localStorage.getItem('pl-settings')
-          const parsed = raw ? JSON.parse(raw) : { state: {}, version: 0 }
-          parsed.state = { ...(parsed.state || {}), theme: 'dark' }
-          window.localStorage.setItem('pl-settings', JSON.stringify(parsed))
-        } catch {}
-      })
-      const page = await context.newPage()
-      for (const screen of screens) {
-        const pageErrors = []
-        const onError = err => pageErrors.push(err.message)
-        page.on('pageerror', onError)
-        try {
-          const targetPath = screen.dynamic === 'first-session'
-            ? await resolveFirstSessionPath(page)
-            : screen.path
-          await page.goto(`${origin}${targetPath}`, { waitUntil: 'networkidle', timeout: 30000 })
-          await waitForLoaded(page)
-          const dest = resolve(outRoot, `${screen.name}.png`)
-          await capturePage(page, screen, dest)
-          console.log(`Captured web/${screen.name}.png (${personaName}, ${targetPath})`)
-          if (pageErrors.length > 0) {
-            failures.push(`web/${screen.name}: ${pageErrors.join('; ')}`)
-          }
-        } catch (err) {
-          failures.push(`web/${screen.name}: ${err.message}`)
-        } finally {
-          page.off('pageerror', onError)
+    for (const vpName of opts.viewports) {
+      const vp = VIEWPORTS[vpName]
+      for (const personaName of opts.personas) {
+        const cfg = PERSONA_SCREENS[personaName]
+        if (!cfg) throw new Error(`Unknown persona: ${personaName}`)
+        if (cfg.state && !existsSync(cfg.state)) {
+          console.warn(`Skipping ${personaName}: missing session state ${cfg.state}`)
+          continue
         }
+        const screens = opts.screens ? cfg.screens.filter(s => opts.screens.has(s.name)) : cfg.screens
+        if (screens.length === 0) continue
+
+        const storageState = loadStorageState(cfg.state, origin)
+        const context = await browser.newContext({
+          viewport: { width: vp.width, height: vp.height },
+          colorScheme: 'dark',
+          ...vp.contextOptions,
+          ...(storageState ? { storageState } : {}),
+        })
+        await context.addInitScript(() => {
+          try {
+            window.localStorage.setItem('mantine-color-scheme-value', 'dark')
+            const raw = window.localStorage.getItem('pl-settings')
+            const parsed = raw ? JSON.parse(raw) : { state: {}, version: 0 }
+            parsed.state = { ...(parsed.state || {}), theme: 'dark' }
+            window.localStorage.setItem('pl-settings', JSON.stringify(parsed))
+          } catch {}
+        })
+        const page = await context.newPage()
+        for (const screen of screens) {
+          const pageErrors = []
+          const onError = err => pageErrors.push(err.message)
+          page.on('pageerror', onError)
+          const relLabel = vp.subdir ? `web/${vp.subdir}/${screen.name}.png` : `web/${screen.name}.png`
+          try {
+            const targetPath = screen.dynamic === 'first-session'
+              ? await resolveFirstSessionPath(page)
+              : screen.path
+            await page.goto(`${origin}${targetPath}`, { waitUntil: 'networkidle', timeout: 30000 })
+            await waitForLoaded(page)
+            const overflowPx = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth))
+            const dest = vp.subdir
+              ? resolve(outRoot, vp.subdir, `${screen.name}.png`)
+              : resolve(outRoot, `${screen.name}.png`)
+            await capturePage(page, screen, dest, vp)
+            const overflowNote = overflowPx > 1 ? ` [OVERFLOW +${overflowPx}px]` : ''
+            console.log(`Captured ${relLabel} (${personaName}, ${targetPath}, ${vp.width}x${vp.height})${overflowNote}`)
+            if (opts.checkOverflow && overflowPx > 1) {
+              failures.push(`${relLabel}: horizontal overflow +${overflowPx}px`)
+            }
+            if (pageErrors.length > 0) {
+              failures.push(`${relLabel}: ${pageErrors.join('; ')}`)
+            }
+          } catch (err) {
+            failures.push(`${relLabel}: ${err.message}`)
+          } finally {
+            page.off('pageerror', onError)
+          }
+        }
+        await context.close()
       }
-      await context.close()
     }
   } finally {
     await browser.close()

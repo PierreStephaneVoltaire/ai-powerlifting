@@ -81,7 +81,7 @@ node scripts/test-auth-session.mjs --persona luna   # or: new, coach
 It creates a ten-minute Authentik app password, logs in through OIDC, saves `/tmp/nolift-test-session*.json` with owner-only permissions, and deletes the password. Keep saved session files out of the repo.
 
 **Mandatory UI screenshot rule:** Whenever you modify web (`src/frontend/`) or mobile (`src/mobile/`) UI, you MUST capture the affected screens into `./utils/imgs/` using the canonical screen filename (overwriting in place — never timestamped), visually inspect the PNGs, and commit the updated screenshots in the same PR:
-- Web (desktop 1440×900, dark theme): `node scripts/capture-web-screenshots.mjs --screens <screen1,screen2>` → `utils/imgs/web/<screen>.png`
+- Web (desktop 1440×900 AND mobile iPhone SE 375×667, dark theme): `node scripts/capture-web-screenshots.mjs --screens <screen1,screen2>` → `utils/imgs/web/<screen>.png` and `utils/imgs/web/mobile/<screen>.png` (captures both viewports by default; use `--check-overflow` to fail on horizontal overflow)
 - Mobile (Android app on Pixel 7 AVD `nolift_pixel`, dark theme): `bash scripts/capture-android-screenshots.sh <screen>` → `utils/imgs/mobile/<screen>.png`
 
 `node scripts/test-live-api.mjs` reuses the `luna` session for direct HTTP checks. `node scripts/test-live-browser.mjs` checks training sessions in headless Chromium.

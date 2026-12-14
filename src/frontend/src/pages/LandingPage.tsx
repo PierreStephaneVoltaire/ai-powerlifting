@@ -18,17 +18,17 @@ export function PublicLayout({ children }: { children: ReactNode }) {
         h={52}
         style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}
       >
-        <Button component={Link} to="/" variant="subtle" size="sm" px={8} aria-label="NoLift home" style={{ minHeight: 44 }}>
-          <Group gap={7} wrap="nowrap">
-            <Activity size={19} color="var(--accent-blue)" />
+        <Button component={Link} to="/" variant="subtle" size="sm" px={{ base: 4, sm: 8 }} aria-label="NoLift home" style={{ minHeight: 44 }}>
+          <Group gap={6} wrap="nowrap">
+            <Activity size={18} color="var(--accent-blue)" />
             <Text span fw={700} size="sm" c="var(--text-primary)">NoLift</Text>
           </Group>
         </Button>
-        <Group gap={4} wrap="nowrap">
-          <Button component={Link} to="/profiles" variant="subtle" size="xs" px={8} style={{ minHeight: 44 }}>{t('nav.search')}</Button>
-          <Button component={Link} to="/about" variant="subtle" size="xs" px={8} style={{ minHeight: 44 }}>{t('nav.about')}</Button>
-          <Button component={Link} to="/login" variant="light" size="xs" px={10} style={{ minHeight: 44 }}>{t('nav.signIn')}</Button>
-          <Button component="a" href="/api/auth/signup" variant="filled" size="xs" px={10} style={{ minHeight: 44 }}>{t('nav.signUp')}</Button>
+        <Group gap={2} wrap="nowrap">
+          <Button component={Link} to="/profiles" variant="subtle" size="xs" px={{ base: 6, sm: 8 }} style={{ minHeight: 44 }}>{t('nav.search')}</Button>
+          <Button component={Link} to="/about" variant="subtle" size="xs" px={{ base: 6, sm: 8 }} style={{ minHeight: 44 }}>{t('nav.about')}</Button>
+          <Button component={Link} to="/login" variant="light" size="xs" px={{ base: 8, sm: 10 }} style={{ minHeight: 44 }}>{t('nav.signIn')}</Button>
+          <Button component="a" href="/api/auth/signup" variant="filled" size="xs" px={{ base: 8, sm: 10 }} style={{ minHeight: 44 }}>{t('nav.signUp')}</Button>
         </Group>
       </Group>
       <Box component="main" px={{ base: 'md', sm: 'lg' }} py={{ base: 'md', sm: 'lg' }} maw={1280} mx="auto" w="100%" style={{ flex: 1 }}>{children}</Box>
@@ -130,8 +130,8 @@ export default function LandingPage() {
               <Text size="xs" c="dimmed" ff="monospace">83 kg · Raw · BW 82.6 kg</Text>
             </Group>
 
-            <Table.ScrollContainer minWidth={320}>
-              <Table fz="xs" horizontalSpacing="md" verticalSpacing="xs">
+            <Table.ScrollContainer minWidth={260}>
+              <Table fz={{ base: 11, sm: 'xs' }} horizontalSpacing="xs" verticalSpacing="xs">
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Lift</Table.Th>
@@ -144,8 +144,8 @@ export default function LandingPage() {
                 <Table.Tbody>
                   {EXAMPLE_LIFTS.map((row) => (
                     <Table.Tr key={row.lift}>
-                      <Table.Td fw={600}>
-                        <Group gap={8} wrap="nowrap">
+                      <Table.Td fw={600} style={{ whiteSpace: 'nowrap' }}>
+                        <Group gap={6} wrap="nowrap">
                           <Box
                             component="span"
                             style={{
@@ -160,10 +160,10 @@ export default function LandingPage() {
                           <span>{row.lift}</span>
                         </Group>
                       </Table.Td>
-                      <Table.Td ta="right" ff="monospace">{row.e1rm}</Table.Td>
-                      <Table.Td ta="right" ff="monospace">{row.first}</Table.Td>
-                      <Table.Td ta="right" ff="monospace">{row.second}</Table.Td>
-                      <Table.Td ta="right" ff="monospace" fw={600} c="var(--accent-blue)">{row.third}</Table.Td>
+                      <Table.Td ta="right" ff="monospace" style={{ whiteSpace: 'nowrap' }}>{row.e1rm}</Table.Td>
+                      <Table.Td ta="right" ff="monospace" style={{ whiteSpace: 'nowrap' }}>{row.first}</Table.Td>
+                      <Table.Td ta="right" ff="monospace" style={{ whiteSpace: 'nowrap' }}>{row.second}</Table.Td>
+                      <Table.Td ta="right" ff="monospace" fw={600} c="var(--accent-blue)" style={{ whiteSpace: 'nowrap' }}>{row.third}</Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>

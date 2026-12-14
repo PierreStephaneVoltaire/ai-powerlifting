@@ -136,7 +136,7 @@ export default function UnitConverter() {
       {/* Conversion Table */}
       <Paper withBorder p="md" radius="md">
         <Text fw={500} mb="sm">Common Conversions</Text>
-        <SimpleGrid cols={2} spacing="md">
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
           <Stack gap={4}>
             <Text fw={500} mb="xs">kg &rarr; lb</Text>
             <Text size="sm" c="dimmed">50 kg = 110.2 lb</Text>

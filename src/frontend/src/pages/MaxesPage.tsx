@@ -2,6 +2,7 @@ import { fetchGlossary } from '@/api/client'
 import { useState, useMemo, useEffect } from 'react'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { Paper, Title, Text, Select, SimpleGrid, Stack, Group, Table } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { useProgramStore } from '@/store/programStore'
 import { useSettingsStore } from '@/store/settingsStore'
 import { allTimeMaxByExercise, maxByCategoryInWindow, categorizeExercise } from '@/utils/volume'
@@ -32,27 +33,34 @@ function big3PieData(maxes: Record<string, number>) {
 }
 
 function Big3Pie({ maxes }: { maxes: Record<string, number> }) {
+  const isMobile = useMediaQuery('(max-width: 639px)')
   const data = big3PieData(maxes)
   if (data.length === 0) return <Text size="sm" c="dimmed">No data.</Text>
+  const byName = new Map(data.map((d) => [d.name, d.value]))
 
   return (
-    <ResponsiveContainer width="100%" height={250}>
+    <ResponsiveContainer width="100%" height={isMobile ? 230 : 250}>
       <PieChart>
         <Pie
           data={data}
           dataKey="value"
           nameKey="name"
           cx="50%"
-          cy="50%"
-          outerRadius={90}
-          label={({ name, value }: { name: string; value: number }) => `${name}: ${Number(value).toFixed(1)} kg`}
+          cy={isMobile ? '46%' : '50%'}
+          outerRadius={isMobile ? 72 : 86}
+          label={isMobile ? false : ({ name, value }: { name: string; value: number }) => `${name}: ${Number(value).toFixed(1)} kg`}
         >
           {data.map((entry) => (
             <Cell key={entry.category} fill={BIG3_COLORS[entry.category]} />
           ))}
         </Pie>
         <Tooltip formatter={(value: number) => [`${Number(value).toFixed(1)} kg`]} />
-        <Legend />
+        <Legend
+          formatter={(value: string) => {
+            const kg = byName.get(value)
+            return isMobile && kg != null ? `${value} ${Number(kg).toFixed(1)} kg` : value
+          }}
+        />
       </PieChart>
     </ResponsiveContainer>
   )
@@ -193,7 +201,7 @@ export default function MaxesPage({ viewProgram, embedded = false }: { viewProgr
                     {comp.date} &middot; {comp.federation} &middot; {comp.weight_class_kg}kg
                   </Text>
                 </Stack>
-                <SimpleGrid cols={2} spacing="md">
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                   <div>
                     <Text size="xs" c="dimmed" mb={4}>Current Max</Text>
                     <Big3Pie maxes={maxes} />
