@@ -418,7 +418,9 @@ resource "kubectl_manifest" "platform_project" {
         { server = "https://kubernetes.default.svc", namespace = "keda" },
         { server = "https://kubernetes.default.svc", namespace = "argocd" },
         { server = "https://kubernetes.default.svc", namespace = "openbao" },
-        { server = "https://kubernetes.default.svc", namespace = "vault-secrets-operator-system" }
+        { server = "https://kubernetes.default.svc", namespace = "vault-secrets-operator-system" },
+        { server = "https://kubernetes.default.svc", namespace = "default" },
+        { server = "https://kubernetes.default.svc", namespace = "kube-system" }
       ])
       clusterResourceWhitelist   = [{ group = "*", kind = "*" }]
       namespaceResourceWhitelist = [{ group = "*", kind = "*" }]
