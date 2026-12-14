@@ -37,10 +37,10 @@ spec:
     secrets:
     - parameter: userName
       key: username
-      name: database/creds/assistant-keda-ro
+      path: database/creds/assistant-keda-ro
     - parameter: password
       key: password
-      name: database/creds/assistant-keda-ro
+      path: database/creds/assistant-keda-ro
 ---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
