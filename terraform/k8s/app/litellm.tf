@@ -289,7 +289,7 @@ resource "kubernetes_secret_v1" "litellm" {
 
 resource "kubernetes_config_map_v1" "litellm" {
   metadata {
-    name      = "reference-litellm-config"
+    name      = "litellm-config"
     namespace = var.namespace
   }
 
