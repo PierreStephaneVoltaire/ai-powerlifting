@@ -611,16 +611,16 @@ export default function GlossaryPage() {
         </Group>
       </Paper>
 
-      <Box style={{ overflowX: 'auto' }} data-testid="glossary-category-bar">
+      <Box data-testid="glossary-category-bar">
         <Chip.Group
           multiple={false}
           value={categoryFilter}
           onChange={(value) => setCategoryFilter((value as ExerciseCategory | 'all') || 'all')}
         >
-          <Group gap={6} wrap="nowrap">
-            <Chip value="all" size="sm">All</Chip>
+          <Group gap={6} wrap="wrap">
+            <Chip value="all" size="xs">All</Chip>
             {GLOSSARY_CATEGORIES.map((category) => (
-              <Chip key={category} value={category} size="sm">{CATEGORY_LABELS[category]}</Chip>
+              <Chip key={category} value={category} size="xs">{CATEGORY_LABELS[category]}</Chip>
             ))}
           </Group>
         </Chip.Group>
@@ -778,7 +778,7 @@ export default function GlossaryPage() {
                 {formEstimating?.includes('lift_transfer') ? 'Estimating...' : 'Estimate transfer'}
               </Button>
             </Group>
-            <SimpleGrid cols={3}>
+            <SimpleGrid cols={{ base: 1, sm: 3 }}>
               {(['squat', 'bench', 'deadlift'] as const).map((lift) => (
                 <NumberInput
                   key={lift}
@@ -1051,7 +1051,7 @@ export default function GlossaryPage() {
                   <Accordion.Panel>
                     <Stack gap="md">
                       {/* Muscles */}
-                      <SimpleGrid cols={2} spacing="md">
+                      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                         <div>
                           <Text size="xs" c="dimmed" mb={4}>Primary Muscles</Text>
                           <Group gap={4}>

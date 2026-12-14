@@ -569,10 +569,10 @@ export default function ProfilePage() {
         <ProfileTrainingView athlete={publicProfile.athlete_pk} tab={profileSection} analysisAvailable={publicProfile.public_training_summary_enabled} sex={publicProfile.sex ?? null} authenticated={Boolean(user)} />
       ) : (
       <>
-      <Paper withBorder p="lg" radius="md" className="if-card">
+      <Paper withBorder p={{ base: 'sm', sm: 'lg' }} radius="md" className="if-card">
         <Stack gap="md">
           <Group justify="space-between" align="flex-start" wrap="nowrap">
-            <Group gap="md" align="flex-start" wrap="nowrap" style={{ minWidth: 0 }}>
+            <Group gap="md" align="flex-start" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
               <Stack gap={6} align="center" style={{ flexShrink: 0 }}>
                 <Avatar src={view.avatar} alt={view.name} radius="xl" size={60}>
                   {initials(view.name)}
@@ -600,12 +600,12 @@ export default function ProfilePage() {
                 )}
                 {avatarUploading && <Progress value={avatarProgress} size="xs" w={72} />}
               </Stack>
-              <Stack gap={8} style={{ minWidth: 0 }}>
-                <Group gap="xs" wrap="wrap">
-                  <Text fw={600} size="lg" c="var(--text-primary)" truncate>
+              <Stack gap={8} style={{ flex: 1, minWidth: 0 }}>
+                <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
+                  <Text fw={600} size="lg" c="var(--text-primary)" style={{ maxWidth: '100%' }} truncate>
                     {view.name}
                   </Text>
-                  <Text size="sm" c="var(--text-secondary)">
+                  <Text size="sm" c="var(--text-secondary)" style={{ maxWidth: '100%', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                     @{view.nickname}
                   </Text>
                   {!readOnlyView && <span className="if-pill if-pill-success">Discord connected</span>}

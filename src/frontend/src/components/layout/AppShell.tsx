@@ -61,7 +61,7 @@ export default function AppShell({ children }: AppShellProps) {
         height: 'calc(var(--app-footer-height, 68px) + env(safe-area-inset-bottom, 0px))',
         offset: false,
       }}
-      padding="md"
+      padding={{ base: 'xs', sm: 'md' }}
       style={{ 
         minHeight: 'var(--app-viewport-height, 100dvh)',
         display: 'flex',

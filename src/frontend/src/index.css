@@ -1604,15 +1604,31 @@
 .if-tab-group {
   border: 0.5px solid var(--color-border-tertiary);
   border-radius: var(--border-radius-md);
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .if-tab-button {
   border-right: 0.5px solid var(--color-border-tertiary);
   color: var(--color-text-secondary);
+  flex-shrink: 0;
   font-family: var(--font-sans);
   font-size: 12px;
   min-height: 28px;
   padding: 5px 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .if-tab-button {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+
+  .if-mock-card {
+    padding: 12px;
+  }
 }
 
 .if-tab-button[data-active='true'] {
@@ -2579,12 +2595,34 @@
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   min-height: 48px;
   padding: 6px 10px;
   position: sticky;
   top: 0;
   z-index: 20;
+}
+
+.if-session-topbar-main {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.if-session-topbar-meta {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.if-session-topbar-actions {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 [data-session-mode='page'] .if-session-topbar {
@@ -2599,19 +2637,88 @@
   .if-session-topbar {
     border-radius: 0;
     border-width: 0 0 1px;
-    margin-left: -16px;
-    margin-right: -16px;
-    padding: 4px 10px;
+    margin-left: -10px;
+    margin-right: -10px;
+    padding: 6px 10px;
+  }
+
+  .if-session-topbar-main {
+    order: 1;
+  }
+
+  .if-session-topbar-actions {
+    order: 2;
+  }
+
+  .if-session-topbar-meta {
+    flex: 1 0 100%;
+    order: 3;
+    padding-left: 42px;
   }
 
   .if-session-topbar .mantine-DatePickerInput-input {
     font-size: 16px;
   }
 
-  .if-set-grid,
+  .if-wellness-strip {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    overflow-x: visible;
+    padding: 8px 10px;
+  }
+
+  .if-wellness-strip-divider {
+    display: none;
+  }
+
+  .if-exercise-header {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
   .if-set-grid-header {
-    gap: 4px;
-    grid-template-columns: 16px minmax(0, 1fr) 116px 44px;
+    gap: 6px;
+    grid-template-columns: 20px minmax(0, 1fr) 40px;
+  }
+
+  .if-set-header-target {
+    display: none;
+  }
+
+  .if-set-grid {
+    align-items: center;
+    gap: 4px 6px;
+    grid-template-areas:
+      "num capsule check"
+      ". target check";
+    grid-template-columns: 20px minmax(0, 1fr) 40px;
+    padding: 5px 0;
+  }
+
+  .if-set-num {
+    grid-area: num;
+    text-align: center;
+  }
+
+  .if-set-capsule {
+    grid-area: capsule;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .if-set-grid-labels {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .if-set-target-last {
+    font-size: 11px;
+    grid-area: target;
+    padding-left: 2px;
+  }
+
+  .if-set-check-cell {
+    display: flex;
+    grid-area: check;
+    justify-content: center;
   }
 }
 

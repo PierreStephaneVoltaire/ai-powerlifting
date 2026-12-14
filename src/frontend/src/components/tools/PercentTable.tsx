@@ -153,43 +153,45 @@ export default function PercentTable() {
         )}
       </Paper>
 
-      {/* Percent Table */}
       <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-        <Table>
-          <Table.Thead>
-            <Table.Tr bg="var(--mantine-color-default)">
-              <Table.Th>%</Table.Th>
-              <Table.Th ta="right">Squat</Table.Th>
-              <Table.Th ta="right">Bench</Table.Th>
-              <Table.Th ta="right">Deadlift</Table.Th>
-              <Table.Th ta="right">Total</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {table.map((row) => (
-              <Table.Tr
-                key={row.pct}
-                bg={
-                  row.pct === 100 ? 'var(--mantine-color-blue-light)' :
-                  highlightPcts.includes(row.pct) ? 'var(--mantine-color-blue-light-hover)' :
-                  undefined
-                }
-                fw={row.pct === 100 ? 700 : undefined}
-              >
-                <Table.Td
-                  fw={highlightPcts.includes(row.pct) ? 500 : undefined}
-                  c={highlightPcts.includes(row.pct) ? 'blue' : undefined}
-                >
-                  {row.pct}%
-                </Table.Td>
-                <Table.Td ta="right">{displayWeight(row.squat, unit)}</Table.Td>
-                <Table.Td ta="right">{displayWeight(row.bench, unit)}</Table.Td>
-                <Table.Td ta="right">{displayWeight(row.deadlift, unit)}</Table.Td>
-                <Table.Td ta="right" fw={500}>{displayWeight(row.total, unit)}</Table.Td>
+        <Table.ScrollContainer minWidth={300}>
+          <Table fz={{ base: 'xs', sm: 'sm' }} horizontalSpacing="xs">
+            <Table.Thead>
+              <Table.Tr bg="var(--mantine-color-default)">
+                <Table.Th>%</Table.Th>
+                <Table.Th ta="right">Squat</Table.Th>
+                <Table.Th ta="right">Bench</Table.Th>
+                <Table.Th ta="right">Deadlift</Table.Th>
+                <Table.Th ta="right">Total</Table.Th>
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+            </Table.Thead>
+            <Table.Tbody>
+              {table.map((row) => (
+                <Table.Tr
+                  key={row.pct}
+                  bg={
+                    row.pct === 100 ? 'var(--mantine-color-blue-light)' :
+                    highlightPcts.includes(row.pct) ? 'var(--mantine-color-blue-light-hover)' :
+                    undefined
+                  }
+                  fw={row.pct === 100 ? 700 : undefined}
+                >
+                  <Table.Td
+                    fw={highlightPcts.includes(row.pct) ? 500 : undefined}
+                    c={highlightPcts.includes(row.pct) ? 'blue' : undefined}
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
+                    {row.pct}%
+                  </Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>{displayWeight(row.squat, unit)}</Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>{displayWeight(row.bench, unit)}</Table.Td>
+                  <Table.Td ta="right" style={{ whiteSpace: 'nowrap' }}>{displayWeight(row.deadlift, unit)}</Table.Td>
+                  <Table.Td ta="right" fw={500} style={{ whiteSpace: 'nowrap' }}>{displayWeight(row.total, unit)}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       </Paper>
 
       {/* Quick Reference */}
