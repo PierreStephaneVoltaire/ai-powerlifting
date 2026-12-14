@@ -12,18 +12,7 @@ import {
   publishTemplate,
   unpublishTemplate,
 } from './templates-api'
-import {
-  ActionButton,
-  Badge,
-  Banner,
-  EmptyBlock,
-  ErrorBlock,
-  LoadingBlock,
-  MetaRow,
-  SCREEN_RADIUS,
-  SectionHeading,
-  cardStyle,
-} from './templates-ui'
+import { ActionButton, Badge, Banner, EmptyBlock, ErrorBlock, LoadingBlock, MetaRow, SCREEN_RADIUS, SectionHeading, cardStyle, durationMeta } from './templates-ui'
 import { ApplyTemplateSheet } from './template-apply-sheet'
 import { TemplateMuscleWorkload } from './template-muscle-workload'
 import { templateDayIndex, templateLoadSummary, templatePrescription } from './templates-model'
@@ -197,7 +186,7 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
             </View>
           </View>
           <Text style={[styles.subtitle, { color: colors.textSecondary }, tabularNums]}>
-            {t('templates.weeksDaysMeta', { weeks: template.meta.estimated_weeks, days: template.meta.days_per_week })}
+            {durationMeta(template.meta.estimated_weeks, template.meta.days_per_week)}
           </Text>
           {template.meta.description ? (
             <Text style={[styles.description, { color: colors.textSecondary }]}>{template.meta.description}</Text>

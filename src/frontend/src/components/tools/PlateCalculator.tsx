@@ -94,6 +94,32 @@ export default function PlateCalculator() {
               <Text size="sm">{unit.toUpperCase()}</Text>
             </Paper>
           </Group>
+          <Group gap={6} wrap="wrap" data-testid="plate-quick-add">
+            {[
+              { label: '+2.5', amount: 2.5 },
+              { label: '+5', amount: 5 },
+              { label: '+10', amount: 10 },
+            ].map((chip) => (
+              <Button
+                key={chip.label}
+                size="compact-xs"
+                variant="default"
+                onClick={() => setTargetWeight((current) => Math.max(0, Math.round((current + chip.amount) * 100) / 100))}
+                data-testid={`plate-quick-add-${chip.amount}`}
+              >
+                {chip.label}
+              </Button>
+            ))}
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              color="gray"
+              onClick={() => setTargetWeight(0)}
+              data-testid="plate-quick-add-clear"
+            >
+              Clear
+            </Button>
+          </Group>
         </Stack>
 
         {/* Bar Preset */}

@@ -23,6 +23,13 @@ import {
   type DisplayUnit,
 } from './units'
 
+function userStatusTone(status: string, colors: ReturnType<typeof useThemeColors>): { background: string | null; text: string; border: string } {
+  if (status === 'confirmed') return { background: colors.accentBlueDim, text: colors.accent, border: colors.accent }
+  if (status === 'completed') return { background: colors.statusCompletedDim, text: colors.statusCompleted, border: colors.statusCompleted }
+  if (status === 'skipped') return { background: colors.bgElevated, text: colors.textMuted, border: colors.borderSubtle }
+  return { background: null, text: colors.textSecondary, border: colors.borderSubtle }
+}
+
 const STATUS_KEY_PREFIX = 'competitions.status.'
 const REGISTRATION_KEY_PREFIX = 'competitions.registration.'
 const RESULTS_LABEL_KEY = 'competitions.resultsLabel'
@@ -113,8 +120,16 @@ export function CompetitionEntryCard({
           {`${formatDateRange(competition)} · ${competition.federation_label || '—'} · ${venueDisplay(competition)}`}
         </Text>
         <View style={styles.badges}>
-          <View style={[styles.badge, { backgroundColor: colors.accentBlueDim }]}>
-            <Text style={[styles.badgeText, { color: colors.accent }]}>
+          <View
+            style={[
+              styles.badge,
+              userStatusTone(view.user_status, colors).background
+                ? { backgroundColor: userStatusTone(view.user_status, colors).background, borderWidth: StyleSheet.hairlineWidth }
+                : { borderWidth: StyleSheet.hairlineWidth },
+              { borderColor: userStatusTone(view.user_status, colors).border },
+            ]}
+          >
+            <Text style={[styles.badgeText, { color: userStatusTone(view.user_status, colors).text }]}>
               {t((STATUS_KEY_PREFIX + view.user_status) as StringKey)}
             </Text>
           </View>

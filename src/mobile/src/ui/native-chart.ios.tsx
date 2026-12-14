@@ -18,6 +18,7 @@ export function NativeChart({
   showGrid = true,
   innerRadius,
   pointStyle,
+  series,
 }: NativeChartProps) {
   const colors = useThemeColors()
   const colorScheme = useColorScheme()
@@ -33,8 +34,44 @@ export function NativeChart({
     ...(line.color ? { color: line.color } : {}),
   }))
   const firstRule = referenceLines?.[0]
-  const body =
-    chartData.length === 0 ? (
+  const multiSeries = (series ?? []).filter((group) => group.points.length > 0)
+  const multiBody =
+    multiSeries.length === 0 ? null : (
+      <View testID={testID} style={[styles.frame, { height }]}>
+        <View style={[StyleSheet.absoluteFill, styles.overlay]}>
+          {multiSeries.map((group, index) => (
+            <Host
+              key={`${group.color}-${index}`}
+              colorScheme={colorScheme === 'dark' ? 'dark' : 'light'}
+              style={[StyleSheet.absoluteFill, styles.overlay]}
+            >
+              <Chart
+                type="line"
+                data={group.points.map((point) => ({ x: point.x, y: point.y }))}
+                showGrid={index === 0}
+                showLegend={false}
+                animate={false}
+                lineStyle={{ color: group.color, width: 2 }}
+              />
+            </Host>
+          ))}
+        </View>
+        {showLegend ? (
+          <View style={styles.legendRow}>
+            {multiSeries.map((group, index) => (
+              <View key={`legend-${group.color}-${index}`} style={styles.legendItem}>
+                <View style={[styles.legendDot, { backgroundColor: group.color }]} />
+                <Text style={[styles.legendText, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {group.label ?? ''}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    )
+  const body = multiBody ??
+    (chartData.length === 0 ? (
       <View style={[styles.frame, styles.emptyFrame, { height }]}>
         <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('common.empty')}</Text>
       </View>
@@ -77,7 +114,7 @@ export function NativeChart({
           />
         </Host>
       </View>
-    )
+    ))
   if (!title) return body
   return (
     <SurfaceCard testID={testID ? `${testID}-card` : undefined}>
@@ -99,6 +136,28 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 13,
+  },
+  overlay: {
+    overflow: 'hidden',
+  },
+  legendRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginTop: 6,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  legendText: {
+    fontSize: 11,
   },
   title: {
     fontSize: 15,

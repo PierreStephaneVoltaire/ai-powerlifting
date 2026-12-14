@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
@@ -6,9 +7,10 @@ import { SurfaceCard } from '@/ui/surface-card'
 import { LiftPill } from '@/ui/lift-pill'
 import { NativeChart } from '@/ui/native-chart'
 import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
+import { CollapsibleSection } from '@/ui/collapsible-section'
 import { formatSignedRate, formatWeight, type BigThreeLift } from './model'
 import { formatWeightWithUnit, toDisplayWeight } from '@/lib/units'
-import { useWeightUnit } from '@/domains/settings'
+import { SegmentedPicker, useWeightUnit } from '@/domains/settings'
 import type { AthleteGoal, LiftProfile, MuscleGroup, Phase, UserCompetition } from '@powerlifting/types'
 import type { RankingPercentileResult, WeeklyAnalysisPayload } from './api'
 
@@ -293,6 +295,7 @@ export function MeasurementsSection({
   rpeSaving,
 }: MeasurementsSectionProps) {
   const colors = useThemeColors()
+  const [open, setOpen] = useState(false)
   const rows: { label: string; value: string }[] = [
     { label: t('dashboard.height'), value: heightCm != null ? `${heightCm} cm` : '--' },
     { label: t('dashboard.wingspan'), value: wingspanCm != null ? `${wingspanCm} cm` : '--' },
@@ -300,43 +303,43 @@ export function MeasurementsSection({
     { label: t('dashboard.bodyFatLabel'), value: bodyFatRange && bodyFatRange in BODY_FAT_LABEL_KEYS ? t(BODY_FAT_LABEL_KEYS[bodyFatRange]) : '--' },
   ]
   return (
-    <SurfaceCard testID="dashboard-measurements">
-      <SectionHeader title={t('dashboard.anthropometrics')} onEdit={editable ? onEdit : undefined} />
-      <View style={styles.measurementGrid}>
-        {rows.map((row) => (
-          <View key={row.label} style={styles.measurementCell}>
-            <Text style={[styles.meta, { color: colors.textMuted }]}>{row.label}</Text>
-            <Text style={[styles.measurementValue, { color: colors.textPrimary }, tabularNums]}>{row.value}</Text>
+    <View testID="dashboard-measurements" style={[styles.card, { backgroundColor: colors.bgSurface }]}>
+      <CollapsibleSection label={t('dashboard.anthropometrics')} isOpen={open} onOpenChange={setOpen}>
+        <View style={styles.collapsibleBody}>
+          <View style={styles.measurementGrid}>
+            {rows.map(row => (
+              <View key={row.label} style={styles.measurementCell}>
+                <Text style={[styles.meta, { color: colors.textMuted }]}>{row.label}</Text>
+                <Text style={[styles.measurementValue, { color: colors.textPrimary }, tabularNums]}>{row.value}</Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
-      <View style={styles.subBlock}>
-        <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.rpeChart')}</Text>
-        <View style={styles.chipRow}>
-          {(['rts', 'helms'] as const).map((option) => {
-            const selected = rpeTable === option
-            return (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                disabled={!editable || rpeSaving}
-                testID={`dashboard-rpe-table-${option}`}
-                onPress={() => onRpeTableChange(option)}
-                style={({ pressed }) => [
-                  styles.chip,
-                  { backgroundColor: selected ? colors.accent : colors.bgElevated, opacity: pressed ? 0.85 : 1 },
-                ]}
-              >
-                <Text style={{ color: selected ? colors.onAccent : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                  {option.toUpperCase()}
-                </Text>
-              </Pressable>
-            )
-          })}
+          <View style={styles.subBlock}>
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>{t('dashboard.rpeChart')}</Text>
+            <SegmentedPicker
+              value={rpeTable}
+              options={[
+                { value: 'rts' as const, label: 'RTS' },
+                { value: 'helms' as const, label: 'HELMS' },
+              ]}
+              onChange={onRpeTableChange}
+              disabled={!editable || rpeSaving}
+              testID="dashboard-rpe-table"
+            />
+          </View>
+          {editable ? (
+            <Pressable
+              accessibilityRole="button"
+              testID="dashboard-measurements-edit"
+              onPress={onEdit}
+              style={({ pressed }) => [styles.collapsibleEditButton, { borderColor: colors.borderSubtle, opacity: pressed ? 0.8 : 1 }]}
+            >
+              <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>{t('common.edit')}</Text>
+            </Pressable>
+          ) : null}
         </View>
-      </View>
-    </SurfaceCard>
+      </CollapsibleSection>
+    </View>
   )
 }
 
@@ -412,6 +415,7 @@ export interface MuscleWorkloadSectionProps {
 
 export function MuscleWorkloadSection({ entries, analysisWeeks }: MuscleWorkloadSectionProps) {
   const colors = useThemeColors()
+  const [open, setOpen] = useState(false)
   if (entries.length === 0) return null
   const maxSets = entries[0]?.sets ?? 1
   const setsPerWeek = Object.fromEntries(
@@ -420,32 +424,35 @@ export function MuscleWorkloadSection({ entries, analysisWeeks }: MuscleWorkload
       .map((entry) => [entry.name, entry.sets]),
   ) as Partial<Record<MuscleGroup, number>>
   return (
-    <SurfaceCard testID="dashboard-muscle-workload">
-      <SectionHeader title={t('dashboard.muscleWorkload')} />
-      <MuscleWorkloadMap
-        setsPerWeek={setsPerWeek}
-        analysisWeeks={analysisWeeks}
-        title={t('dashboard.muscleMapTitle')}
-        subtitle={t('dashboard.muscleMapSubtitle')}
-        testID="dashboard-muscle-map"
-      />
-      {entries.slice(0, 8).map((entry) => (
-        <View key={entry.name} testID={`dashboard-muscle-${entry.name}`} style={styles.muscleRow}>
-          <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>
-            {entry.name.replace(/_/g, ' ')}
-          </Text>
-          <View style={[styles.muscleTrack, { backgroundColor: colors.bgElevated }]}>
-            <View
-              style={[
-                styles.fill,
-                { width: `${Math.min(100, (entry.sets / Math.max(1, maxSets)) * 100)}%`, backgroundColor: colors.accent },
-              ]}
-            />
-          </View>
-          <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{`${entry.sets}/wk`}</Text>
+    <View testID="dashboard-muscle-workload" style={[styles.card, { backgroundColor: colors.bgSurface }]}>
+      <CollapsibleSection label={t('dashboard.muscleWorkload')} isOpen={open} onOpenChange={setOpen}>
+        <View style={styles.collapsibleBody}>
+          <MuscleWorkloadMap
+            setsPerWeek={setsPerWeek}
+            analysisWeeks={analysisWeeks}
+            title={t('dashboard.muscleMapTitle')}
+            subtitle={t('dashboard.muscleMapSubtitle')}
+            testID="dashboard-muscle-map"
+          />
+          {entries.slice(0, 8).map((entry) => (
+            <View key={entry.name} testID={`dashboard-muscle-${entry.name}`} style={styles.muscleRow}>
+              <Text style={[styles.body, { color: colors.textPrimary }]} numberOfLines={1}>
+                {entry.name.replace(/_/g, ' ')}
+              </Text>
+              <View style={[styles.muscleTrack, { backgroundColor: colors.bgElevated }]}>
+                <View
+                  style={[
+                    styles.fill,
+                    { width: `${Math.min(100, (entry.sets / Math.max(1, maxSets)) * 100)}%`, backgroundColor: colors.accent },
+                  ]}
+                />
+              </View>
+              <Text style={[styles.meta, { color: colors.textSecondary }, tabularNums]}>{`${entry.sets}/wk`}</Text>
+            </View>
+          ))}
         </View>
-      ))}
-    </SurfaceCard>
+      </CollapsibleSection>
+    </View>
   )
 }
 
@@ -508,55 +515,59 @@ const LIFT_PROFILE_LABEL_KEYS = {
 
 export function LiftProfilesSection({ profiles, onOpenLift }: LiftProfilesSectionProps) {
   const colors = useThemeColors()
+  const [open, setOpen] = useState(false)
   const byLift = new Map<string, LiftProfile>()
   for (const profile of profiles) byLift.set(profile.lift, profile)
   return (
-    <SurfaceCard testID="dashboard-lift-profiles">
-      <SectionHeader title={t('liftProfiles.heading')} />
-      {LIFT_PROFILE_ORDER.map((lift) => {
-        const profile = byLift.get(lift)
-        const optionEntries = Object.entries(profile?.options ?? {}).filter(([, value]) => Boolean(value))
-        const liftColor = lift === 'squat' ? colors.liftSquat : lift === 'bench' ? colors.liftBench : colors.liftDeadlift
-        return (
-          <Pressable
-            key={lift}
-            accessibilityRole="button"
-            testID={`dashboard-lift-profile-${lift}`}
-            onPress={() => onOpenLift(lift)}
-            style={({ pressed }) => [
-              styles.liftProfileRow,
-              {
-                backgroundColor: colors.bgElevated,
-                borderColor: colors.borderSubtle,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <View style={{ flex: 1, gap: 4 }}>
-              <View style={styles.rowBetween}>
-                <Text style={[styles.subLabel, { color: liftColor }]}>{t(LIFT_PROFILE_LABEL_KEYS[lift])}</Text>
-                {profile?.volume_tolerance ? (
-                  <Text style={[styles.meta, { color: colors.textMuted }]}>{`${profile.volume_tolerance} volume`}</Text>
-                ) : null}
-              </View>
-              {optionEntries.length > 0 ? (
-                <Text style={[styles.meta, { color: colors.textSecondary }]} numberOfLines={2}>
-                  {optionEntries.map(([key, value]) => `${key.replace(/_/g, ' ')}: ${String(value).replace(/_/g, ' ')}`).join(' · ')}
-                </Text>
-              ) : (
-                <Text style={[styles.meta, { color: colors.textMuted }]}>{t('common.edit')}</Text>
-              )}
-              {profile?.notes ? (
-                <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
-                  {profile.notes}
-                </Text>
-              ) : null}
-            </View>
-            <AppIcon ios="chevron.right" android="chevron_right" size={16} color={colors.textMuted} />
-          </Pressable>
-        )
-      })}
-    </SurfaceCard>
+    <View testID="dashboard-lift-profiles" style={[styles.card, { backgroundColor: colors.bgSurface }]}>
+      <CollapsibleSection label={t('liftProfiles.heading')} isOpen={open} onOpenChange={setOpen}>
+        <View style={styles.collapsibleBody}>
+          {LIFT_PROFILE_ORDER.map((lift) => {
+            const profile = byLift.get(lift)
+            const optionEntries = Object.entries(profile?.options ?? {}).filter(([, value]) => Boolean(value))
+            const liftColor = lift === 'squat' ? colors.liftSquat : lift === 'bench' ? colors.liftBench : colors.liftDeadlift
+            return (
+              <Pressable
+                key={lift}
+                accessibilityRole="button"
+                testID={`dashboard-lift-profile-${lift}`}
+                onPress={() => onOpenLift(lift)}
+                style={({ pressed }) => [
+                  styles.liftProfileRow,
+                  {
+                    backgroundColor: colors.bgElevated,
+                    borderColor: colors.borderSubtle,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.subLabel, { color: liftColor }]}>{t(LIFT_PROFILE_LABEL_KEYS[lift])}</Text>
+                    {profile?.volume_tolerance ? (
+                      <Text style={[styles.meta, { color: colors.textMuted }]}>{`${profile.volume_tolerance} volume`}</Text>
+                    ) : null}
+                  </View>
+                  {optionEntries.length > 0 ? (
+                    <Text style={[styles.meta, { color: colors.textSecondary }]} numberOfLines={2}>
+                      {optionEntries.map(([key, value]) => `${key.replace(/_/g, ' ')}: ${String(value).replace(/_/g, ' ')}`).join(' · ')}
+                    </Text>
+                  ) : (
+                    <Text style={[styles.meta, { color: colors.textMuted }]}>{t('common.edit')}</Text>
+                  )}
+                  {profile?.notes ? (
+                    <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+                      {profile.notes}
+                    </Text>
+                  ) : null}
+                </View>
+                <AppIcon ios="chevron.right" android="chevron_right" size={16} color={colors.textMuted} />
+              </Pressable>
+            )
+          })}
+        </View>
+      </CollapsibleSection>
+    </View>
   )
 }
 
@@ -710,6 +721,25 @@ const styles = StyleSheet.create({
   wellnessValue: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  card: {
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+  },
+  collapsibleBody: {
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  collapsibleEditButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   muscleRow: {
     flexDirection: 'row',

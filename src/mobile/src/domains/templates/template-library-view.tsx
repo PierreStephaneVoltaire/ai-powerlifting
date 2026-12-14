@@ -1,12 +1,13 @@
 import type { TemplateListEntry } from '@powerlifting/types'
 import { useCallback, useEffect, useState } from 'react'
-import { router } from 'expo-router'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Host, Switch } from '@expo/ui'
+import { Stack, router } from 'expo-router'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { t } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { fetchTemplates } from './templates-api'
-import { ActionButton, Badge, EmptyBlock, ErrorBlock, SCREEN_RADIUS, cardStyle } from './templates-ui'
+import { Badge, EmptyBlock, ErrorBlock, SCREEN_RADIUS, cardStyle, durationMeta } from './templates-ui'
 
 type LibraryFilter = 'published' | 'drafts' | 'all' | 'archived'
 
@@ -70,7 +71,7 @@ function TemplateCard({ entry }: { entry: TemplateListEntry }) {
         </View>
       </View>
       <Text style={[styles.cardMeta, { color: colors.textSecondary }, tabularNums]}>
-        {t('templates.weeksDaysMeta', { weeks: entry.estimated_weeks, days: entry.days_per_week })}
+        {durationMeta(entry.estimated_weeks, entry.days_per_week)}
       </Text>
       {entry.author ? (
         <Text style={[styles.cardMeta, { color: colors.textMuted }]} numberOfLines={1}>
@@ -126,80 +127,47 @@ export function TemplateLibraryView() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{t('templates.title')}</Text>
-        <View style={styles.headerActions}>
-          <ActionButton
-            label={t('templates.newTemplate')}
-            testID="templates-new"
-            onPress={() => router.push('/designer/templates/new')}
-          />
-          <ActionButton
-            label={t('templates.importTemplate')}
-            testID="templates-import"
-            prominent
-            onPress={() => router.push('/designer/templates/import')}
-          />
-        </View>
-      </View>
+      <Stack.Toolbar placement="right">
+        <ToolbarButton
+          icon="plus"
+          androidIcon="add"
+          label={t('templates.newTemplate')}
+          onPress={() => router.push('/designer/templates/new')}
+        />
+        <ToolbarButton
+          icon="square.and.arrow.down"
+          androidIcon="upload"
+          label={t('templates.importTemplate')}
+          onPress={() => router.push('/designer/templates/import')}
+        />
+        <ToolbarButton
+          icon={showArchived ? 'archivebox.fill' : 'archivebox'}
+          androidIcon="archive"
+          label={t('templates.showArchived')}
+          active={showArchived}
+          onPress={() => setShowArchived(previous => !previous)}
+        />
+      </Stack.Toolbar>
 
       <View style={styles.filtersRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          {FILTERS.map(option => {
-            const active = filter === option
-            return (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                testID={`templates-filter-${option}`}
-                onPress={() => setFilter(option)}
-                style={({ pressed }) => [
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.bgElevated,
-                    borderColor: colors.borderSubtle,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: active ? colors.onAccent : colors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: '600',
-                  }}
-                >
-                  {filterLabel(option)}
-                </Text>
-              </Pressable>
-            )
-          })}
-        </ScrollView>
-        <View style={styles.archiveToggle}>
-          <Text style={[styles.archiveToggleLabel, { color: colors.textSecondary }]}>
-            {t('templates.showArchived')}
-          </Text>
-          <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
-            <Switch
-              testID="templates-archive-switch"
-              value={showArchived}
-              onValueChange={setShowArchived}
-            />
-          </Host>
-        </View>
+        <SegmentedControl
+          values={FILTERS.map(option => filterLabel(option))}
+          selectedIndex={Math.max(0, FILTERS.indexOf(filter))}
+          tintColor={colors.accent}
+          appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+          onChange={event => {
+            const next = FILTERS[event.nativeEvent.selectedSegmentIndex]
+            if (next) setFilter(next)
+          }}
+          testID="templates-filter-control"
+        />
       </View>
 
-      <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="automatic">
-        <View style={styles.listFooterRow}>
-          <ActionButton
-            label={t('templates.refresh')}
-            testID="templates-refresh"
-            onPress={refresh}
-            disabled={loading}
-          />
-          {loading ? <ActivityIndicator color={colors.accent} /> : null}
-        </View>
+      <ScrollView
+        contentContainerStyle={styles.list}
+        contentInsetAdjustmentBehavior="automatic"
+        refreshControl={<RefreshControl refreshing={loading && entries.length > 0} onRefresh={refresh} tintColor={colors.accent} />}
+      >
         {loading && entries.length === 0 ? (
           <View style={styles.centerBlock}>
             <ActivityIndicator color={colors.accent} />

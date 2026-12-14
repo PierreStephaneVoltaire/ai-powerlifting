@@ -104,7 +104,6 @@ export function DotsToolView() {
       keyboardShouldPersistTaps="handled"
     >
       <ToolCard testID="dots-inputs-card">
-        <CardTitle>{t('tools.dots.title')}</CardTitle>
         <Segmented
           options={[
             { value: 'kg' as DotUnit, label: t('tools.unitKg') },

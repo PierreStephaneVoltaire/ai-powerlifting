@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
+  SectionList,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import type { GlossaryExercise, MuscleGroup } from '@powerlifting/types'
+import { Stack } from 'expo-router'
 import { t } from '@/i18n/strings'
+import { ToolbarButton, ToolbarMenu } from '@/ui/toolbar-actions'
 import { useEntry } from '@/domains/entry'
 import { useThemeColors } from '@/theme/colors'
 import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
+import { CollapsibleSection } from '@/ui/collapsible-section'
 import {
   archiveExercise,
   deleteExercise,
@@ -59,9 +61,9 @@ export function GlossaryView() {
   const colors = useThemeColors()
   const { readOnly } = useEntry()
   const [rows, setRows] = useState<GlossaryExercise[]>([])
-  const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [muscleOpen, setMuscleOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const [editorFor, setEditorFor] = useState<'new' | GlossaryExercise | null>(null)
   const [estimateRunning, setEstimateRunning] = useState(false)
@@ -180,131 +182,61 @@ export function GlossaryView() {
     setRows((previous) => previous.filter((item) => item.id !== row.id))
   }, [])
 
-  const header = (
-    <View style={[styles.header, { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle }]}>
-      <Text style={[styles.heading, { color: colors.textSecondary }]}>
-        {t('glossary.heading')}
-      </Text>
-      <View style={styles.searchRow}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={() => void runSearch(query)}
-          placeholder={t('glossary.searchPlaceholder')}
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          testID="glossary-search"
-          accessibilityLabel={t('glossary.searchPlaceholder')}
-          style={[styles.searchInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          testID="glossary-search-button"
-          onPress={() => void runSearch(query)}
-          style={({ pressed }) => [styles.searchButton, { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Text style={{ color: colors.onAccent, fontSize: 13, fontWeight: '700' }}>{t('glossary.search')}</Text>
-        </Pressable>
-      </View>
-      <View style={styles.filterRow}>
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityState={{ checked: showArchived }}
-          testID="glossary-toggle-archived"
-          onPress={() => setShowArchived((current) => !current)}
-          style={({ pressed }) => [
-            styles.filterChip,
-            {
-              borderColor: showArchived ? colors.accent : colors.borderSubtle,
-              backgroundColor: showArchived ? colors.accentBlueDim : colors.bgElevated,
-              opacity: pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          <Text style={{ color: showArchived ? colors.accent : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-            {t('glossary.showArchived')}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          testID="glossary-estimate-fatigue"
-          disabled={readOnly || estimateRunning}
-          onPress={() => void runEstimate('fatigue')}
-          style={({ pressed }) => [
-            styles.filterChip,
-            { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated, opacity: readOnly || estimateRunning ? 0.5 : pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-            {t('glossary.estimateFatigue')}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          testID="glossary-estimate-muscles"
-          disabled={readOnly || estimateRunning}
-          onPress={() => void runEstimate('muscles')}
-          style={({ pressed }) => [
-            styles.filterChip,
-            { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated, opacity: readOnly || estimateRunning ? 0.5 : pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-            {t('glossary.estimateMuscles')}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          testID="glossary-estimate-e1rm"
-          disabled={readOnly || estimateRunning}
-          onPress={() => void runEstimate('e1rm')}
-          style={({ pressed }) => [
-            styles.filterChip,
-            { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated, opacity: readOnly || estimateRunning ? 0.5 : pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-            {t('glossary.estimateE1rm')}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          testID="glossary-add"
-          disabled={readOnly}
-          onPress={() => setEditorFor('new')}
-          style={({ pressed }) => [
-            styles.filterChip,
-            { borderColor: colors.accent, backgroundColor: colors.bgElevated, opacity: readOnly ? 0.5 : pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '700' }}>
-            {t('glossary.addExercise')}
-          </Text>
-        </Pressable>
-      </View>
-      {estimateRunning ? (
-        <View style={styles.estimateRow}>
-          <ActivityIndicator color={colors.accent} size="small" />
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-            {t('glossary.estimateRunning')}
-          </Text>
-        </View>
-      ) : null}
-      {estimateResult ? (
-        <Text style={{ color: estimateResult.failed > 0 ? colors.destructive : colors.statusCompleted, fontSize: 12 }}>
-          {t('glossary.estimateResult', {
-            saved: String(estimateResult.saved),
-            failed: String(estimateResult.failed),
-          })}
-        </Text>
-      ) : null}
-    </View>
-  )
+  const sections = visible.map(group => ({
+    title: CATEGORY_LABELS[group.category] ?? group.category,
+    data: group.items,
+  }))
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      {header}
+      <Stack.SearchBar
+        placeholder={t('glossary.searchPlaceholder')}
+        onChangeText={event => { void runSearch(event.nativeEvent.text) }}
+        onSearchButtonPress={event => { void runSearch(event.nativeEvent.text) }}
+      />
+      <Stack.Toolbar placement="right">
+        {!readOnly ? (
+          <ToolbarButton
+            icon="plus"
+            androidIcon="add"
+            label={t('glossary.addExercise')}
+            onPress={() => setEditorFor('new')}
+          />
+        ) : null}
+        <ToolbarMenu
+          icon="sparkles"
+          androidIcon="auto_awesome"
+          label={t('glossary.estimatesMenu')}
+          disabled={estimateRunning}
+          items={[
+            { id: 'fatigue', title: t('glossary.estimateFatigue'), icon: 'bolt', androidIcon: 'bolt', disabled: readOnly },
+            { id: 'muscles', title: t('glossary.estimateMuscles'), icon: 'figure.strengthtraining.traditional', androidIcon: 'fitness_center', disabled: readOnly },
+            { id: 'e1rm', title: t('glossary.estimateE1rm'), icon: 'chart.line.uptrend.xyaxis', androidIcon: 'trending_up', disabled: readOnly },
+            { id: 'archived', title: t('glossary.showArchived'), icon: 'archivebox', androidIcon: 'archive' },
+          ]}
+          onSelect={id => {
+            if (id === 'archived') setShowArchived(current => !current)
+            else void runEstimate(id as 'fatigue' | 'muscles' | 'e1rm')
+          }}
+        />
+      </Stack.Toolbar>
+      {estimateRunning || estimateResult ? (
+        <View style={[styles.estimateBanner, { backgroundColor: colors.bgSurface }]}>
+          {estimateRunning ? (
+            <>
+              <ActivityIndicator color={colors.accent} size="small" />
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{t('glossary.estimateRunning')}</Text>
+            </>
+          ) : estimateResult ? (
+            <Text style={{ color: estimateResult.failed > 0 ? colors.destructive : colors.statusCompleted, fontSize: 12 }}>
+              {t('glossary.estimateResult', {
+                saved: String(estimateResult.saved),
+                failed: String(estimateResult.failed),
+              })}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {loading ? (
         <View style={styles.centerBlock}>
           <ActivityIndicator color={colors.accent} />
@@ -329,37 +261,36 @@ export function GlossaryView() {
           </Text>
         </View>
       ) : (
-        <FlatList
-          data={visible}
-          keyExtractor={(group) => group.category}
-          renderItem={({ item }) => {
-            const label = CATEGORY_LABELS[item.category] ?? item.category
-            return (
-              <View style={styles.group}>
-                <Text style={[styles.groupLabel, { color: colors.textMuted }]}>
-                  {label}
-                </Text>
-                {item.items.map((row) => (
-                  <ExerciseRow
-                    key={row.id}
-                    exercise={row}
-                    readOnly={readOnly}
-                    onEdit={() => setEditorFor(row)}
-                    onArchiveToggle={() => void handleArchiveToggle(row)}
-                    onDelete={() => void handleDelete(row)}
-                  />
-                ))}
-              </View>
-            )
-          }}
-          ListHeaderComponent={hasMuscleCoverage ? (
-            <MuscleWorkloadMap
-              setsPerWeek={muscleCoverage}
-              analysisWeeks={1}
-              title={t('glossary.muscleMapTitle')}
-              subtitle={t('glossary.muscleMapSubtitle')}
-              testID="glossary-muscle-map"
+        <SectionList
+          sections={sections}
+          keyExtractor={(row: GlossaryExercise) => String(row.id ?? row.name)}
+          renderSectionHeader={({ section }: { section: { title: string } }) => (
+            <Text style={[styles.groupLabel, { color: colors.textMuted }]}>{section.title}</Text>
+          )}
+          renderItem={({ item: row }) => (
+            <ExerciseRow
+              exercise={row}
+              readOnly={readOnly}
+              onEdit={() => setEditorFor(row)}
+              onArchiveToggle={() => void handleArchiveToggle(row)}
+              onDelete={() => void handleDelete(row)}
             />
+          )}
+          stickySectionHeadersEnabled={false}
+          ListHeaderComponent={hasMuscleCoverage ? (
+            <CollapsibleSection
+              label={t('glossary.muscleMapTitle')}
+              isOpen={muscleOpen}
+              onOpenChange={setMuscleOpen}
+            >
+              <MuscleWorkloadMap
+                setsPerWeek={muscleCoverage}
+                analysisWeeks={1}
+                title={t('glossary.muscleMapTitle')}
+                subtitle={t('glossary.muscleMapSubtitle')}
+                testID="glossary-muscle-map"
+              />
+            </CollapsibleSection>
           ) : undefined}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
@@ -391,6 +322,13 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  estimateBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   searchRow: {
     flexDirection: 'row',

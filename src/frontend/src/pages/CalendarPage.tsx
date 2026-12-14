@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import {
   Stack,
@@ -7,6 +7,7 @@ import {
   Select,
   ActionIcon,
 } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { useProgramStore } from '@/store/programStore'
 import { useSettingsStore } from '@/store/settingsStore'
 import { sessionRoute } from '@/utils/sessionRoute'
@@ -19,6 +20,7 @@ import { Check, ArrowUp } from 'lucide-react'
 import dayjs from 'dayjs'
 import type { Session } from '@powerlifting/types'
 import { SessionsCompactView } from '@/components/sessions/SessionsCompactView'
+import AddSessionButton from '@/components/sessions/AddSessionButton'
 import SetupOnboarding from '@/components/setup/SetupOnboarding'
 import { useAuth } from '@/auth/AuthProvider'
 
@@ -41,6 +43,9 @@ export default function CalendarPage() {
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [showScrollTop, setShowScrollTop] = useState(false)
+  const isPhone = useMediaQuery('(max-width: 639px)')
+  const [selectedMonthDate, setSelectedMonthDate] = useState(() => format(new Date(), 'yyyy-MM-dd'))
+  const agendaScrolledRef = useRef(false)
   const view = parseSessionView(searchParams.get('view')) || defaultSessionsView
   const sessionsBackTo = useMemo(() => {
     const query = searchParams.toString()
@@ -125,6 +130,26 @@ export default function CalendarPage() {
     return () => cancelAnimationFrame(frame)
   }, [program, isLoading, location.key])
 
+  const currentWeekStart = useMemo(() => {
+    if (!program) return null
+    return trainingWeekStartForDate(
+      format(new Date(), 'yyyy-MM-dd'),
+      program.meta.program_start,
+      weekStartForBlock(program, block),
+    )
+  }, [program, block])
+
+  useEffect(() => {
+    if (view !== 'Agenda' || agendaScrolledRef.current) return
+    if (typeof location.state?.restoreScrollY === 'number') return
+    if (!currentWeekStart) return
+    agendaScrolledRef.current = true
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(`agenda-week-${currentWeekStart}`)?.scrollIntoView({ block: 'start' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [view, currentWeekStart, location.state?.restoreScrollY])
+
   if (needsSetup) {
     return <SetupOnboarding compact />
   }
@@ -151,6 +176,11 @@ export default function CalendarPage() {
     const previewNames = Array.from(new Set(previewExercises.map((exercise) => exercise.name))).slice(0, compact ? 2 : 3).join(', ') || 'Rest Day'
     const dateLabel = format(parseLocalDate(session.date), compact ? 'EEE' : 'EEE')
     const dateSubLabel = format(parseLocalDate(session.date), 'MMM d')
+    const rpeLabel = session.session_rpe != null
+      ? `RPE ${session.session_rpe}`
+      : session.completed
+        ? null
+        : 'Planned'
 
     return (
       <UnstyledButton
@@ -188,7 +218,7 @@ export default function CalendarPage() {
             </div>
             <div className="if-session-meta" style={{ fontSize: compact ? 11 : 12, minWidth: compact ? 48 : 80 }}>
               {compact ? null : <>{uniqueExerciseCount} exercise{uniqueExerciseCount !== 1 ? 's' : ''}<br /></>}
-              <span style={{ fontSize: 11 }}>{session.session_rpe !== null ? `RPE ${session.session_rpe}` : 'RPE --'}</span>
+              {rpeLabel && <span style={{ fontSize: 11 }}>{rpeLabel}</span>}
             </div>
             <span className="if-session-done" data-completed={session.completed ? 'true' : 'false'}>
               {session.completed && <Check size={12} />}
@@ -196,6 +226,63 @@ export default function CalendarPage() {
           </div>
         </div>
       </UnstyledButton>
+    )
+  }
+
+  const renderMonthCompactGrid = () => {
+    const selectedSessions = sessionsByDate.get(selectedMonthDate) ?? []
+    return (
+      <Stack gap="xs">
+        <div className="if-calendar-grid">
+          {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((label, index) => (
+            <div key={`${label}-${index}`} style={{ color: 'var(--color-text-secondary)', fontSize: 10, letterSpacing: '0.07em', textAlign: 'center' }}>{label}</div>
+          ))}
+        </div>
+        {weeklyGroups.map(({ weekStart }) => {
+          const start = dayjs(weekStart)
+          const days = Array.from({ length: 7 }, (_, index) => start.add(index, 'day').format('YYYY-MM-DD'))
+          return (
+            <div className="if-calendar-grid" key={weekStart}>
+              {days.map((date) => {
+                const daySessions = sessionsByDate.get(date) ?? []
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    className="if-calendar-day if-calendar-day-compact"
+                    data-selected={date === selectedMonthDate}
+                    onClick={() => setSelectedMonthDate(date)}
+                    aria-label={`Select ${date}`}
+                    data-testid={`month-day-${date}`}
+                  >
+                    <span className="if-mock-num" style={{ fontSize: 10 }}>{dayjs(date).date()}</span>
+                    <span className="if-calendar-dots">
+                      {daySessions.slice(0, 3).map((session, dayIndex) => {
+                        const phase = program.phases.find((p) => p.name === session.phase?.name)
+                        return (
+                          <span
+                            key={session.id ?? dayIndex}
+                            className="if-calendar-dot"
+                            style={{ background: phase ? phaseColor(phase, program.phases) : '#94a3b8' }}
+                          />
+                        )
+                      })}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )
+        })}
+        <Stack gap={4}>
+          <Text className="if-week-header">{format(parseLocalDate(selectedMonthDate), 'EEE MMM d')}</Text>
+          {selectedSessions.length ? (
+            selectedSessions.map((session) => renderSessionRow(session, false))
+          ) : (
+            <Text size="xs" c="dimmed">No sessions on this day.</Text>
+          )}
+        </Stack>
+      </Stack>
     )
   }
 
@@ -272,12 +359,13 @@ export default function CalendarPage() {
             style={{ width: 160 }}
             data-testid="session-block-select"
           />
+          <AddSessionButton backTo={sessionsBackTo} readOnly={readOnly} testId={`session-add-${view.toLowerCase()}`} />
         </div>
       </div>
 
       {view === 'Compact' ? (
         <SessionsCompactView backTo={sessionsBackTo} readOnly={readOnly} />
-      ) : view === 'Month' ? renderMonthGrid() : (
+      ) : view === 'Month' ? (isPhone ? renderMonthCompactGrid() : renderMonthGrid()) : (
         <Stack gap="md">
           {weeklyGroups.length > 1 && (
             <Select

@@ -6,6 +6,8 @@ import type { PublicProfile } from '@/domains/profiles/profiles'
 import { resolveMediaUrl } from '@/api/media'
 import { t } from '@/i18n/strings'
 import { useThemeColors, type ThemeColors } from '@/theme/colors'
+import { AppIcon } from '@/ui/app-icon'
+import { SurfaceCard } from '@/ui/surface-card'
 
 export function profileInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -115,17 +117,9 @@ export function ProfileCard({ profile }: { profile: PublicProfile }) {
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`${profile.display_name} @${profile.nickname}`}
-        style={({ pressed }) => ({
-          minHeight: 48,
-          padding: 12,
-          borderRadius: 12,
-          borderWidth: 1,
-          borderColor: colors.borderSubtle,
-          backgroundColor: colors.bgSurface,
-          gap: 10,
-          opacity: pressed ? 0.85 : 1,
-        })}
+        style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
       >
+        <SurfaceCard style={{ gap: 10, padding: 12 }}>
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
           <ProfileAvatar name={profile.display_name} avatarUrl={profile.avatar_url} size={48} />
           <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
@@ -136,6 +130,7 @@ export function ProfileCard({ profile }: { profile: PublicProfile }) {
               @{profile.nickname}
             </Text>
           </View>
+          <AppIcon ios="chevron.right" android="chevron_right" size={16} color={colors.textMuted} />
         </View>
         {profile.bio ? (
           <Text numberOfLines={3} style={{ color: colors.textSecondary, fontSize: 13 }}>
@@ -198,6 +193,7 @@ export function ProfileCard({ profile }: { profile: PublicProfile }) {
             ) : null}
           </View>
         </Link.Preview>
+        </SurfaceCard>
       </Pressable>
     </Link>
   )

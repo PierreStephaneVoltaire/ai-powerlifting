@@ -31,7 +31,21 @@ const LIFT_NAME_KEYS: Record<LiftKey, StringKey> = {
   deadlift: 'tools.deadlift.name',
 }
 
-const DEFAULT_PCT: AttemptPctForm = { opener: '0.90', second: '0.955', third: '1.00' }
+const DEFAULT_PCT: AttemptPctForm = { opener: '90', second: '95.5', third: '100' }
+
+function ratioToPercentText(ratio: number): string {
+  const percent = ratio <= 1.5 ? ratio * 100 : ratio
+  const rounded = Math.round(percent * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+}
+
+function percentTextToRatio(text: string): number | null {
+  const value = parseWeightInput(text)
+  if (value == null) return null
+  const percent = value > 1.5 ? value : value * 100
+  if (percent <= 0 || percent > 120) return null
+  return Math.round((percent / 100) * 1000) / 1000
+}
 
 function emptyLift(): LiftForm {
   return { maxText: '', incremental: false, incrementText: '5' }
@@ -78,9 +92,9 @@ export function AttemptsToolView() {
       setLiftForms(nextForms)
       const storedPct = program.meta.attempt_pct
       setPctForm({
-        opener: String(storedPct?.opener ?? 0.9),
-        second: String(storedPct?.second ?? 0.955),
-        third: String(storedPct?.third ?? 1),
+        opener: ratioToPercentText(storedPct?.opener ?? 0.9),
+        second: ratioToPercentText(storedPct?.second ?? 0.955),
+        third: ratioToPercentText(storedPct?.third ?? 1),
       })
         setLoaded(true)
       } catch {
@@ -94,13 +108,10 @@ export function AttemptsToolView() {
   }, [])
 
   const pcts = useMemo(() => {
-    const opener = parseWeightInput(pctForm.opener)
-    const second = parseWeightInput(pctForm.second)
-    const third = parseWeightInput(pctForm.third)
     return {
-      opener: opener != null && opener > 0 && opener <= 1 ? opener : 0.9,
-      second: second != null && second > 0 && second <= 1.2 ? second : 0.955,
-      third: third != null && third > 0 && third <= 1.2 ? third : 1,
+      opener: percentTextToRatio(pctForm.opener) ?? 0.9,
+      second: percentTextToRatio(pctForm.second) ?? 0.955,
+      third: percentTextToRatio(pctForm.third) ?? 1,
     }
   }, [pctForm])
 
@@ -141,9 +152,9 @@ export function AttemptsToolView() {
         lift_attempt_settings: liftSettings,
         manual_maxes: manualMaxes,
         attempt_pct: {
-          opener: parseWeightInput(pctForm.opener) ?? 0.9,
-          second: parseWeightInput(pctForm.second) ?? 0.955,
-          third: parseWeightInput(pctForm.third) ?? 1,
+          opener: percentTextToRatio(pctForm.opener) ?? 0.9,
+          second: percentTextToRatio(pctForm.second) ?? 0.955,
+          third: percentTextToRatio(pctForm.third) ?? 1,
         },
       })
       setSaved(true)
@@ -171,21 +182,21 @@ export function AttemptsToolView() {
         <ToolInput
           value={pctForm.opener}
           onChangeText={value => setPctForm(previous => ({ ...previous, opener: value }))}
-          placeholder="0.90"
+          placeholder="90"
           testID="attempts-opener-pct"
         />
         <FieldLabel>{t('tools.attempts.secondPct')}</FieldLabel>
         <ToolInput
           value={pctForm.second}
           onChangeText={value => setPctForm(previous => ({ ...previous, second: value }))}
-          placeholder="0.955"
+          placeholder="95.5"
           testID="attempts-second-pct"
         />
         <FieldLabel>{t('tools.attempts.thirdPct')}</FieldLabel>
         <ToolInput
           value={pctForm.third}
           onChangeText={value => setPctForm(previous => ({ ...previous, third: value }))}
-          placeholder="1.00"
+          placeholder="100"
           testID="attempts-third-pct"
         />
       </ToolCard>
@@ -205,6 +216,7 @@ export function AttemptsToolView() {
                 </Text>
                 <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                   <Switch
+                    label=""
                     value={form.incremental}
                     onValueChange={incremental => {
                       setLiftForms(previous => ({

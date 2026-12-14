@@ -2,7 +2,9 @@ import type { BlockTransitionInput, Program, TrainingBlock, WeekStartDay } from 
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { MenuView } from '@expo/ui/community/menu'
 import { DropdownSelect } from '@/ui/dropdown-select'
+import { AppIcon } from '@/ui/app-icon'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { transitionBlock } from './api'
@@ -153,21 +155,6 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
       {notice ? <DesignerBanner tone="success" title={notice} testID="block-transition-notice" /> : null}
       <View style={styles.actions}>
         <DesignerButton
-          label={t('designer.blocks.rename')}
-          testID="block-transition-rename"
-          disabled={!sourceId}
-          onPress={() => open('rename')}
-          buttonStyle={styles.actionButton}
-        />
-        {hasActive ? (
-          <DesignerButton
-            label={t('designer.blocks.complete')}
-            testID="block-transition-complete"
-            onPress={() => open('complete')}
-            buttonStyle={styles.actionButton}
-          />
-        ) : null}
-        <DesignerButton
           label={hasActive ? t('designer.blocks.completeAndStart') : t('designer.blocks.startNext')}
           variant="primary"
           testID="block-transition-start"
@@ -175,6 +162,28 @@ export function BlockTransitionPanel({ program, reload }: BlockTransitionPanelPr
           onPress={() => open(hasActive ? 'complete_and_start' : 'start_next')}
           buttonStyle={styles.actionButton}
         />
+        <MenuView
+          title={t('designer.blocks.blockLabel')}
+          actions={[
+            { id: 'rename', title: t('designer.blocks.rename'), attributes: { disabled: !sourceId } },
+            ...(hasActive ? [{ id: 'complete', title: t('designer.blocks.complete') }] : []),
+          ]}
+          onPressAction={event => {
+            const id = event.nativeEvent.event
+            if (id === 'rename') open('rename')
+            else if (id === 'complete') open('complete')
+          }}
+          testID="block-transition-menu"
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('sessions.moreActions')}
+            hitSlop={8}
+            style={({ pressed }) => [styles.menuButton, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            <AppIcon ios="ellipsis.circle" android="more_horiz" size={22} color={colors.accent} />
+          </Pressable>
+        </MenuView>
       </View>
       <View testID="block-transition-verify" style={styles.verify}>
         <View style={styles.verifyRow}>
@@ -392,8 +401,14 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 8,
+  },
+  menuButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionButton: {
     flex: 1,

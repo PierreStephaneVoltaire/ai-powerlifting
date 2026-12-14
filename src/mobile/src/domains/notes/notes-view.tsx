@@ -12,11 +12,15 @@ import {
   useColorScheme,
 } from 'react-native'
 import { Host, Switch } from '@expo/ui'
+import { DateTimePicker } from '@expo/ui/community/datetime-picker'
+import { SwipeToDeleteRow } from '@/ui/swipe-to-delete-row'
+import { MenuView } from '@expo/ui/community/menu'
+import { AppIcon } from '@/ui/app-icon'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { ReadOnlyBanner } from '@/domains/entry/read-only-banner'
-import { currentBlockId, fetchBiometricsProgram, normalizeBlockNotes } from '@/domains/biometrics'
+import { blockName as resolveBlockLabel, currentBlockId, fetchBiometricsProgram, normalizeBlockNotes } from '@/domains/biometrics'
 import { updateBlockNotes } from './api'
 
 const PAGE_SIZE = 5
@@ -29,6 +33,21 @@ function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const parsed = new Date(`${value}T00:00:00`)
   return !Number.isNaN(parsed.getTime())
+}
+
+function parseDate(value: string): Date {
+  return new Date(`${value}T00:00:00`)
+}
+
+function isValidDate(value: string): boolean {
+  return isValidIsoDate(value)
+}
+
+function formatDateInput(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 function formatDate(date: string): string {
@@ -93,6 +112,12 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
   }, [selectedAthlete, reloadKey])
 
   const block = useMemo(() => currentBlockId(program), [program])
+  const blockLabel = useMemo(() => {
+    if (!program) return block
+    const match = program.meta.blocks?.find(candidate => String(candidate.id ?? candidate.block_id ?? '') === block)
+    const name = (match as { name?: string } | undefined)?.name
+    return name && name !== block ? name : resolveBlockLabel(program, block)
+  }, [program, block])
   const pageCount = Math.max(1, Math.ceil(notes.length / PAGE_SIZE))
   const visibleNotes = useMemo(
     () => notes.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE),
@@ -225,27 +250,26 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
       <ReadOnlyBanner />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <View style={styles.headerBlock}>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>{t('notes.title')}</Text>
-          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>{t('notes.subtitle')}</Text>
           <Text style={[styles.headerBlockLabel, { color: colors.textMuted }, tabularNums]}>
-            {`${t('notes.blockLabel')}: ${block}`}
+            {`${t('notes.blockLabel')}: ${blockLabel}`}
           </Text>
         </View>
 
         {!readOnly ? (
           <View style={[styles.card, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
             <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('notes.dateLabel')}</Text>
-            <TextInput
-              accessibilityLabel={t('notes.dateLabel')}
-              testID="notes-new-date"
-              value={newDate}
-              onChangeText={setNewDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={[styles.input, styles.inputDate, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-            />
+            <View style={[styles.dateRow, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}>
+              <DateTimePicker
+                value={isValidDate(newDate) ? parseDate(newDate) : new Date()}
+                mode="date"
+                display="compact"
+                presentation="inline"
+                accentColor={colors.accent}
+                onValueChange={(_event, date) => setNewDate(formatDateInput(date))}
+                testID="notes-new-date"
+              />
+              <Text style={[{ color: colors.textSecondary }, tabularNums]}>{newDate}</Text>
+            </View>
             <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('notes.noteLabel')}</Text>
             <TextInput
               accessibilityLabel={t('notes.noteLabel')}
@@ -265,6 +289,7 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
                 </View>
                 <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
                   <Switch
+                    label=""
                     testID="notes-new-private"
                     value={newPrivate}
                     onValueChange={setNewPrivate}
@@ -378,18 +403,19 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
                         ) : null}
                       </View>
                       <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('notes.dateLabel')}</Text>
-                      <TextInput
-                        accessibilityLabel={t('notes.dateLabel')}
-                        testID="notes-edit-date"
-                        value={editDate}
-                        onChangeText={setEditDate}
-                        placeholder="YYYY-MM-DD"
-                        placeholderTextColor={colors.textMuted}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        editable={!readOnly}
-                        style={[styles.input, styles.inputDate, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-                      />
+                      <View style={[styles.dateRow, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}>
+                        <DateTimePicker
+                          value={isValidDate(editDate) ? parseDate(editDate) : new Date()}
+                          mode="date"
+                          display="compact"
+                          presentation="inline"
+                          accentColor={colors.accent}
+                          disabled={readOnly}
+                          onValueChange={(_event, date) => setEditDate(formatDateInput(date))}
+                          testID="notes-edit-date"
+                        />
+                        <Text style={[{ color: colors.textSecondary }, tabularNums]}>{editDate}</Text>
+                      </View>
                       <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('notes.noteLabel')}</Text>
                       <TextInput
                         accessibilityLabel={t('notes.noteLabel')}
@@ -435,45 +461,56 @@ export function NotesView({ testID = 'notes-view' }: NotesViewProps) {
                   )
                 }
                 return (
-                  <Pressable
+                  <SwipeToDeleteRow
                     key={note.date}
-                    accessibilityRole="button"
-                    testID={`notes-card-${note.date}`}
-                    onPress={() => { startEdit(note) }}
-                    style={({ pressed }) => [
-                      styles.card,
-                      { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.88 : 1 },
-                    ]}
+                    testID={`notes-row-${note.date}`}
+                    disabled={entryReadOnly || saving}
+                    onRequestDelete={() => { removeNote(note.date) }}
                   >
-                    <View style={styles.cardHeaderRow}>
-                      <View style={styles.cardHeaderCopy}>
-                        <Text style={[styles.cardDate, { color: colors.textPrimary }, tabularNums]}>
-                          {formatDate(note.date)}
-                        </Text>
-                        <Text style={[styles.cardDateRaw, { color: colors.textMuted }, tabularNums]}>{note.date}</Text>
-                        {note.private ? (
-                          <View style={[styles.privateBadge, { backgroundColor: colors.bgElevated }]}>
-                            <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
-                              {t('notes.privateBadge')}
-                            </Text>
-                          </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      testID={`notes-card-${note.date}`}
+                      onPress={() => { startEdit(note) }}
+                      style={({ pressed }) => [
+                        styles.card,
+                        { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle, opacity: pressed ? 0.88 : 1 },
+                      ]}
+                    >
+                      <View style={styles.cardHeaderRow}>
+                        <View style={styles.cardHeaderCopy}>
+                          <Text style={[styles.cardDate, { color: colors.textPrimary }, tabularNums]}>
+                            {formatDate(note.date)}
+                          </Text>
+                          <Text style={[styles.cardDateRaw, { color: colors.textMuted }, tabularNums]}>{note.date}</Text>
+                          {note.private ? (
+                            <View style={[styles.privateBadge, { backgroundColor: colors.bgElevated }]}>
+                              <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>
+                                {t('notes.privateBadge')}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        {!entryReadOnly ? (
+                          <MenuView
+                            title={formatDate(note.date)}
+                            actions={[{ id: 'delete', title: t('common.delete'), attributes: { destructive: true } }]}
+                            onPressAction={() => { removeNote(note.date) }}
+                            testID={`notes-menu-${note.date}`}
+                          >
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={t('sessions.moreActions')}
+                              disabled={saving}
+                              style={({ pressed }) => [styles.rowMenuButton, { opacity: pressed ? 0.7 : 1 }]}
+                            >
+                              <AppIcon ios="ellipsis.circle" android="more_horiz" size={18} color={colors.accent} />
+                            </Pressable>
+                          </MenuView>
                         ) : null}
                       </View>
-                      {!entryReadOnly ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={t('common.delete')}
-                          testID={`notes-delete-${note.date}`}
-                          disabled={saving}
-                          onPress={() => { removeNote(note.date) }}
-                          style={({ pressed }) => [styles.smallButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-                        >
-                          <Text style={{ color: colors.destructive, fontSize: 13, fontWeight: '600' }}>{t('common.delete')}</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    <Text style={[styles.cardBody, { color: colors.textSecondary }]}>{previewText(note.notes)}</Text>
-                  </Pressable>
+                      <Text style={[styles.cardBody, { color: colors.textSecondary }]}>{previewText(note.notes)}</Text>
+                    </Pressable>
+                  </SwipeToDeleteRow>
                 )
               })}
             </View>
@@ -546,6 +583,23 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 10,
     textAlignVertical: 'top',
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
+  rowMenuButton: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   privateRow: {
     flexDirection: 'row',

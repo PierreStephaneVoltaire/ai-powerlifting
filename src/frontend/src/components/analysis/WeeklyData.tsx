@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { Paper, Text, Box, Table, Group, Button, Badge, SimpleGrid, Stack, Tooltip as MantineTooltip } from '@mantine/core';
+import { Paper, Text, Box, Table, Group, Button, Badge, SegmentedControl, SimpleGrid, Stack, Tooltip as MantineTooltip } from '@mantine/core';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip as RechartsTooltip, BarChart, Bar, CartesianGrid, XAxis, YAxis } from 'recharts';
 import type { MonotonyStrainRow, WeeklyAnalysis } from '@/api/analytics';
 import { toDisplayUnit, formatDisplayWeight } from '@/utils/units';
@@ -31,13 +31,29 @@ interface WeeklyDataProps {
   viewMode: 'raw' | 'graph';
   analysisWeeks: number;
   unit: Unit;
+  onViewModeChange?: (mode: 'raw' | 'graph') => void;
 }
 
-export function WeeklyData({ data, viewMode, analysisWeeks, unit }: WeeklyDataProps) {
+export function WeeklyData({ data, viewMode, analysisWeeks, unit, onViewModeChange }: WeeklyDataProps) {
   const [expandedLifts, setExpandedLifts] = useState<Set<string>>(new Set());
 
   return (
     <>
+      <Paper withBorder p="md" data-testid="weekly-data-header">
+        <Group justify="space-between" wrap="wrap" gap="xs">
+          <Text fw={500}>Weekly data</Text>
+          <SegmentedControl
+            size="xs"
+            value={viewMode}
+            onChange={(value) => onViewModeChange?.(value as 'raw' | 'graph')}
+            data={[
+              { value: 'raw', label: 'Table' },
+              { value: 'graph', label: 'Charts' },
+            ]}
+            data-testid="weekly-data-view-mode"
+          />
+        </Group>
+      </Paper>
       {/* Per-lift breakdown */}
       {Object.keys(data.lifts).length > 0 && (
         <Paper withBorder p="md">

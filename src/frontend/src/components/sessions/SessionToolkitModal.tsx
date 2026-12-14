@@ -3,7 +3,6 @@ import {
   Badge,
   Box,
   Group,
-  Modal,
   TextInput,
   Paper,
   SimpleGrid,
@@ -19,6 +18,7 @@ import { displayWeight, fromDisplayUnit, toDisplayUnit } from '@/utils/units'
 import { buildPercentRows, buildRpeRows, estimateSetE1rm } from '@/utils/rpe'
 import { resolvePlateInventory } from '@/utils/plateInventory'
 import PlateInventoryEditor from '@/components/tools/PlateInventoryEditor'
+import ResponsiveSheet from '@/components/shared/ResponsiveSheet'
 
 interface SessionToolkitModalProps {
   opened: boolean
@@ -122,7 +122,7 @@ export default function SessionToolkitModal({
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title={`${exerciseName} Toolkit`} size="xl" centered data-testid="session-toolkit-modal">
+    <ResponsiveSheet opened={opened} onClose={onClose} title={`${exerciseName} Toolkit`} size="xl" testId="session-toolkit-modal">
       <Tabs defaultValue="plates">
         <Tabs.List mb="md">
           <Tabs.Tab value="plates">Plates</Tabs.Tab>
@@ -388,6 +388,6 @@ export default function SessionToolkitModal({
           </Stack>
         </Tabs.Panel>
       </Tabs>
-    </Modal>
+    </ResponsiveSheet>
   )
 }

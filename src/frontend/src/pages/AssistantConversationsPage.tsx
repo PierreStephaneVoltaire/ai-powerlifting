@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Alert } from '@mantine/core'
+import { Alert, Button as MantineButton, Drawer, Group } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { Button } from '@openai/apps-sdk-ui/components/Button'
 import { MessageSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +15,8 @@ export default function AssistantConversationsPage() {
   const [items, setItems] = useState<AssistantConversation[]>([])
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState('')
+  const [threadsOpen, setThreadsOpen] = useState(false)
+  const isNarrow = useMediaQuery('(max-width: 767px)')
 
   useEffect(() => {
     let active = true
@@ -39,27 +42,42 @@ export default function AssistantConversationsPage() {
     })),
   ]
 
+  const navigation = (
+    <nav className="assistant-sidebar" aria-label={t('assistant.conversations')}>
+      <h1>{t('assistant.title')}</h1>
+      <select aria-label={t('assistant.conversations')} value={selected} onChange={event => setSelected(event.target.value)}>
+        {conversations.map(item => <option key={item.id} value={item.id}>{item.id ? 'Discord · ' : ''}{item.label}</option>)}
+      </select>
+      <div className="assistant-conversations">
+        {conversations.map(item => (
+          <Button key={item.id} color="secondary" variant="ghost" pill={false} selected={item.id === selected}
+            aria-current={item.id === selected ? 'true' : undefined} title={item.label} onClick={() => { setSelected(item.id); setThreadsOpen(false) }}>
+            <MessageSquare aria-hidden="true" />
+            <span className="assistant-conversation-label">
+              <strong>{item.label}</strong>
+              {(item.detail || item.date) && <small>{[item.detail, item.date && new Date(item.date).toLocaleDateString()].filter(Boolean).join(' · ')}</small>}
+            </span>
+          </Button>
+        ))}
+      </div>
+      {failed && <Alert role="alert" color="red">{t('assistant.conversationsError')}</Alert>}
+    </nav>
+  )
+
   return (
     <AssistantSurface className="assistant-workspace">
-      <nav className="assistant-sidebar" aria-label={t('assistant.conversations')}>
-        <h1>{t('assistant.title')}</h1>
-        <select aria-label={t('assistant.conversations')} value={selected} onChange={event => setSelected(event.target.value)}>
-          {conversations.map(item => <option key={item.id} value={item.id}>{item.id ? 'Discord · ' : ''}{item.label}</option>)}
-        </select>
-        <div className="assistant-conversations">
-          {conversations.map(item => (
-            <Button key={item.id} color="secondary" variant="ghost" pill={false} selected={item.id === selected}
-              aria-current={item.id === selected ? 'true' : undefined} title={item.label} onClick={() => setSelected(item.id)}>
-              <MessageSquare aria-hidden="true" />
-              <span className="assistant-conversation-label">
-                <strong>{item.label}</strong>
-                {(item.detail || item.date) && <small>{[item.detail, item.date && new Date(item.date).toLocaleDateString()].filter(Boolean).join(' · ')}</small>}
-              </span>
-            </Button>
-          ))}
-        </div>
-        {failed && <Alert role="alert" color="red">{t('assistant.conversationsError')}</Alert>}
-      </nav>
+      {isNarrow ? (
+        <>
+          <Group p="sm">
+            <MantineButton size="xs" variant="light" leftSection={<MessageSquare size={14} />} onClick={() => setThreadsOpen(true)} data-testid="assistant-threads-toggle">
+              {t('assistant.conversations')}
+            </MantineButton>
+          </Group>
+          <Drawer opened={threadsOpen} onClose={() => setThreadsOpen(false)} position="left" size="85%" title={t('assistant.title')} data-testid="assistant-threads-drawer">
+            {navigation}
+          </Drawer>
+        </>
+      ) : navigation}
       <div className="assistant-general" hidden={!!selected}>
         <AssistantChat scope="general" context={{}} opened={!selected} readOnly={readOnly} />
       </div>

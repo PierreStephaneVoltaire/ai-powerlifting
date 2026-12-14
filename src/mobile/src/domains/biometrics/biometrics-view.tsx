@@ -12,6 +12,10 @@ import {
   useColorScheme,
 } from 'react-native'
 import { Host, Picker } from '@expo/ui'
+import { DateTimePicker } from '@expo/ui/community/datetime-picker'
+import { MenuView } from '@expo/ui/community/menu'
+import { AppIcon } from '@/ui/app-icon'
+import { SwipeToDeleteRow } from '@/ui/swipe-to-delete-row'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import { t } from '@/i18n/strings'
 import { fatigueMid, liftDeadlift, liftSquat, tabularNums, useThemeColors } from '@/theme/colors'
@@ -23,6 +27,17 @@ import { currentBlockId, recordBlock } from './block-scope'
 import { updateDietNotes } from './diet-api'
 
 const PAGE_SIZE = 2
+
+function parseIsoDateInput(value: string): Date {
+  return new Date(`${value}T00:00:00`)
+}
+
+function formatIsoDateInput(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
 type NutritionMetric = 'avg_daily_calories' | 'avg_protein_g' | 'avg_carb_g' | 'avg_fat_g' | 'avg_sleep_hours'
 
@@ -323,7 +338,6 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
       <ReadOnlyBanner />
       <View style={styles.toolbar}>
         <View style={styles.toolbarCopy}>
-          <Text style={[styles.toolbarTitle, { color: colors.textPrimary }]}>{t('biometrics.title')}</Text>
           <Text style={[styles.toolbarSubtitle, { color: colors.textSecondary }]}>{t('biometrics.subtitle')}</Text>
         </View>
         {!readOnly ? (
@@ -344,17 +358,17 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
           <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('biometrics.weightSubtitle')}</Text>
           {!readOnly ? (
             <View style={styles.weightRow}>
-              <TextInput
-                accessibilityLabel={t('biometrics.weightDate')}
-                testID="biometrics-weight-date"
-                value={weightDate}
-                onChangeText={setWeightDate}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={colors.textMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={[styles.input, styles.weightDateInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-              />
+              <View style={[styles.input, styles.weightDateInput, styles.dateField, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}>
+                <DateTimePicker
+                  value={isValidIsoDate(weightDate) ? parseIsoDateInput(weightDate) : new Date()}
+                  mode="date"
+                  display="compact"
+                  presentation="inline"
+                  accentColor={colors.accent}
+                  onValueChange={(_event, date) => setWeightDate(formatIsoDateInput(date))}
+                  testID="biometrics-weight-date"
+                />
+              </View>
               <TextInput
                 accessibilityLabel={t('biometrics.weightKg')}
                 testID="biometrics-weight-kg"
@@ -397,23 +411,35 @@ export function BiometricsView({ testID = 'biometrics-view' }: BiometricsViewPro
           ) : (
             <View style={styles.weightList}>
               {[...weightLog].sort((a, b) => b.date.localeCompare(a.date)).map((entry) => (
-                <View key={entry.date} style={[styles.weightRowItem, { borderColor: colors.borderSubtle }]}>
-                  <Text style={{ color: colors.textPrimary, fontSize: 14, ...tabularNums }}>{entry.date}</Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600', ...tabularNums }}>
-                    {formatWeight(entry.kg)}
-                  </Text>
-                  {!readOnly ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('common.delete')}
-                      testID={`biometrics-weight-delete-${entry.date}`}  
-                      onPress={() => { void deleteWeight(entry.date) }}
-                      style={({ pressed }) => [styles.smallButton, { backgroundColor: colors.bgElevated, opacity: pressed ? 0.85 : 1 }]}
-                    >
-                      <Text style={{ color: colors.destructive, fontSize: 12, fontWeight: '600' }}>{t('common.remove')}</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
+                <SwipeToDeleteRow
+                  key={entry.date}
+                  testID={`biometrics-weight-row-${entry.date}`}
+                  disabled={readOnly}
+                  onRequestDelete={() => { void deleteWeight(entry.date) }}
+                >
+                  <View style={[styles.weightRowItem, { borderColor: colors.borderSubtle }]}>
+                    <Text style={{ color: colors.textPrimary, fontSize: 14, ...tabularNums }}>{entry.date}</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600', ...tabularNums }}>
+                      {formatWeight(entry.kg)}
+                    </Text>
+                    {!readOnly ? (
+                      <MenuView
+                        title={entry.date}
+                        actions={[{ id: 'delete', title: t('common.delete'), attributes: { destructive: true } }]}
+                        onPressAction={() => { void deleteWeight(entry.date) }}
+                        testID={`biometrics-weight-menu-${entry.date}`}
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('sessions.moreActions')}
+                          style={({ pressed }) => [styles.rowMenuButton, { opacity: pressed ? 0.7 : 1 }]}
+                        >
+                          <AppIcon ios="ellipsis.circle" android="more_horiz" size={18} color={colors.accent} />
+                        </Pressable>
+                      </MenuView>
+                    ) : null}
+                  </View>
+                </SwipeToDeleteRow>
               ))}
             </View>
           )}
@@ -722,6 +748,15 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: '700',
+  },
+  dateField: {
+    justifyContent: 'center',
+  },
+  rowMenuButton: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weightRow: {
     flexDirection: 'row',

@@ -8,6 +8,7 @@ import {
   ThemeIcon,
   Divider,
   Table,
+  Accordion,
   Badge,
   Alert,
   Center,
@@ -29,9 +30,21 @@ import {
   Utensils,
   Info,
 } from 'lucide-react'
-import { FORMULA_DESCRIPTIONS } from '@/constants/formulaDescriptions'
+import { FORMULA_DESCRIPTIONS, type FormulaFamily } from '@/constants/formulaDescriptions'
 import { CAPTURED_DATA_ITEMS } from '@/constants/capturedData'
 import { currentOrigin, usePageMeta, type PageMetaOptions } from '@/utils/pageMeta'
+
+const FORMULA_FAMILY_ORDER: FormulaFamily[] = [
+  'Strength & projection',
+  'Fatigue & readiness',
+  'Programming & specificity',
+  'Competition scoring',
+]
+
+const FORMULA_FAMILIES = FORMULA_FAMILY_ORDER.map((family) => ({
+  family,
+  formulas: FORMULA_DESCRIPTIONS.filter((formula) => formula.family === family),
+}))
 
 export function aboutPageMeta(origin: string): PageMetaOptions {
   return {
@@ -163,51 +176,67 @@ export default function AboutPage() {
             and overall scores.
           </Alert>
 
-          {FORMULA_DESCRIPTIONS.map((f) => (
-            <Paper key={f.id} withBorder p="xl" radius="md">
-              <Stack gap="md">
-                <div>
-                  <Title order={3} size="h4">{f.title}</Title>
-                  <Text size="sm" c="dimmed" mt={4}>{f.summary}</Text>
-                </div>
+          <Accordion variant="separated" radius="md" chevronPosition="left" data-testid="about-formulas">
+            {FORMULA_FAMILIES.map(({ family, formulas }) => (
+              <Accordion.Item key={family} value={family}>
+                <Accordion.Control>
+                  <Group gap="xs">
+                    <Text fw={600} size="sm">{family}</Text>
+                    <Badge size="xs" variant="light">{formulas.length}</Badge>
+                  </Group>
+                </Accordion.Control>
+                <Accordion.Panel>
+                  <Stack gap="md">
+                    {formulas.map((f) => (
+                      <Paper key={f.id} withBorder p="lg" radius="md">
+                        <Stack gap="md">
+                          <div>
+                            <Title order={3} size="h4">{f.title}</Title>
+                            <Text size="sm" c="dimmed" mt={4}>{f.summary}</Text>
+                          </div>
 
-                <Paper withBorder p="md" bg="var(--mantine-color-gray-0)" style={{ borderLeft: '4px solid var(--mantine-color-blue-filled)', overflowX: 'auto' }}>
-                  <Text ff="monospace" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.9rem' }}>
-                    {f.formula}
-                  </Text>
-                </Paper>
+                          <Paper withBorder p="md" style={{ borderLeft: '4px solid var(--accent-blue)', overflowX: 'auto' }}>
+                            <Text ff="monospace" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.9rem' }}>
+                              {f.formula}
+                            </Text>
+                          </Paper>
 
-                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                  <div>
-                    <Text fw={600} size="xs" tt="uppercase" c="dimmed" mb={8}>Variables & Parameters</Text>
-                    <Table fz="xs" style={{ tableLayout: 'fixed' }}>
-                      <Table.Tbody>
-                        {f.variables.map((v) => (
-                          <Table.Tr key={v.name}>
-                            <Table.Td fw={700} w="35%" style={{ wordBreak: 'break-word' }}>{v.name}</Table.Td>
-                            <Table.Td style={{ wordBreak: 'break-word' }}>{v.description}</Table.Td>
-                          </Table.Tr>
-                        ))}
-                      </Table.Tbody>
-                    </Table>
-                  </div>
-                  {f.thresholds && (
-                    <div>
-                      <Text fw={600} size="xs" tt="uppercase" c="dimmed" mb={8}>Thresholds & Interpretation</Text>
-                      <Stack gap={4}>
-                        {f.thresholds.map((t) => (
-                          <Group key={t.label} gap="xs">
-                            <Badge size="xs" variant="outline">{t.label}</Badge>
-                            <Text size="xs"><b>{t.value}</b>: {t.flag}</Text>
-                          </Group>
-                        ))}
-                      </Stack>
-                    </div>
-                  )}
-                </SimpleGrid>
-              </Stack>
-            </Paper>
-          ))}
+                          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                            <div>
+                              <Text fw={600} size="xs" tt="uppercase" c="dimmed" mb={8}>Variables & Parameters</Text>
+                              <Table fz="xs" style={{ tableLayout: 'fixed' }}>
+                                <Table.Tbody>
+                                  {f.variables.map((v) => (
+                                    <Table.Tr key={v.name}>
+                                      <Table.Td fw={700} w="35%" style={{ wordBreak: 'break-word' }}>{v.name}</Table.Td>
+                                      <Table.Td style={{ wordBreak: 'break-word' }}>{v.description}</Table.Td>
+                                    </Table.Tr>
+                                  ))}
+                                </Table.Tbody>
+                              </Table>
+                            </div>
+                            {f.thresholds && (
+                              <div>
+                                <Text fw={600} size="xs" tt="uppercase" c="dimmed" mb={8}>Thresholds & Interpretation</Text>
+                                <Stack gap={4}>
+                                  {f.thresholds.map((t) => (
+                                    <Group key={t.label} gap="xs">
+                                      <Badge size="xs" variant="outline">{t.label}</Badge>
+                                      <Text size="xs"><b>{t.value}</b>: {t.flag}</Text>
+                                    </Group>
+                                  ))}
+                                </Stack>
+                              </div>
+                            )}
+                          </SimpleGrid>
+                        </Stack>
+                      </Paper>
+                    ))}
+                  </Stack>
+                </Accordion.Panel>
+              </Accordion.Item>
+            ))}
+          </Accordion>
         </Stack>
 
         <Divider />

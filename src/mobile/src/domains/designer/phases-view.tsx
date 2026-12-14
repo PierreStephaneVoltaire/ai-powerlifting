@@ -1,11 +1,14 @@
 import type { Phase, Program } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { router } from 'expo-router'
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Stack, router } from 'expo-router'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { MenuView } from '@expo/ui/community/menu'
 import { t, type StringKey } from '@/i18n/strings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { DropdownSelect } from '@/ui/dropdown-select'
+import { AppIcon } from '@/ui/app-icon'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { blockName } from '@/domains/biometrics'
 import { designerFetchProgram, updatePhases } from './api'
 import { phaseColor } from './dates'
@@ -141,7 +144,17 @@ export function DesignerPhasesView() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]} testID="designer-phases-view">
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <Stack.Toolbar placement="right">
+        {!readOnly && !loading && !error ? (
+          <ToolbarButton
+            icon="plus"
+            androidIcon="add"
+            label={t('designer.phases.add')}
+            onPress={openAdd}
+          />
+        ) : null}
+      </Stack.Toolbar>
+      <ScrollView contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
         {readOnly ? <DesignerBanner tone="info" title={t('designer.readOnly')} testID="designer-phases-read-only" /> : null}
         {banner ? <DesignerBanner tone="warning" title={t(banner)} testID="designer-phases-banner" /> : null}
         {blockOptions.length > 1 ? (
@@ -205,27 +218,28 @@ export function DesignerPhasesView() {
                       onPress={() => { openEdit(phase) }}
                       buttonStyle={styles.phaseButton}
                     />
-                    <DesignerButton
-                      label={t('common.delete')}
-                      variant="danger"
-                      testID={`designer-phase-delete-${phase.name}`}
-                      disabled={readOnly}
-                      onPress={() => { setDeleteTarget(phase) }}
-                      buttonStyle={styles.phaseButton}
-                    />
+                    {!readOnly ? (
+                      <MenuView
+                        title={phase.name}
+                        actions={[{ id: 'delete', title: t('designer.phases.deleteTitle'), attributes: { destructive: true } }]}
+                        onPressAction={() => { setDeleteTarget(phase) }}
+                        testID={`designer-phase-menu-${phase.name}`}
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('sessions.moreActions')}
+                          hitSlop={8}
+                          style={({ pressed }) => [styles.phaseMenuButton, { opacity: pressed ? 0.7 : 1 }]}
+                        >
+                          <AppIcon ios="ellipsis.circle" android="more_horiz" size={20} color={colors.accent} />
+                        </Pressable>
+                      </MenuView>
+                    ) : null}
                   </View>
                 </DesignerCard>
               ))}
             </View>
           )
-        ) : null}
-        {!readOnly && !loading && !error ? (
-          <DesignerButton
-            label={t('designer.phases.add')}
-            variant="primary"
-            testID="designer-phases-add"
-            onPress={openAdd}
-          />
         ) : null}
       </ScrollView>
 
@@ -343,6 +357,12 @@ const styles = StyleSheet.create({
   phaseActions: {
     flexDirection: 'row',
     gap: 8,
+  },
+  phaseMenuButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   phaseButton: {
     flex: 1,

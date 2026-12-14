@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Badge, Button, Card, Group, Loader, MultiSelect, Select, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Alert, Badge, Button, Card, Collapse, Group, Loader, MultiSelect, Select, SegmentedControl, Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/auth/AuthProvider'
 import {
@@ -77,8 +77,15 @@ function RequestCard({ item, view, competitions, currentRelationships, onChanged
   const directionLabel = item.request_direction === 'coach_to_athlete'
     ? `${formatRole(item.relationship_type)} requested access`
     : `Athlete invited ${formatRole(item.relationship_type).toLowerCase()}`
-  const linkedMeetNames = item.tied_competition_ids
-    .map(id => competitions.find(c => c.master_id === id)?.name || id)
+  const [sectionsOpen, setSectionsOpen] = useState(false)
+  const linkedMeetNames = item.tied_competition_ids.map((id) => {
+    const competition = competitions.find((entry) => entry.master_id === id)
+    if (!competition) return 'Linked meet'
+    return `${competition.name} (${competition.start_date})`
+  })
+  const allowedDomains = new Set(item.permissions.map((permission) => permission.split(':')[0]))
+  const hasWritePermission = item.permissions.some((permission) => permission.endsWith(':write'))
+  const allowedSummary = `${allowedDomains.size} domains · ${hasWritePermission ? 'Read/Write' : 'Read'}`
 
   return (
     <Card withBorder padding="sm">
@@ -93,7 +100,16 @@ function RequestCard({ item, view, competitions, currentRelationships, onChanged
         <Text size="sm" fw={500}>{item.athlete_display_name || 'Athlete'}</Text>
         <Text size="xs" c="dimmed">{directionLabel}</Text>
         {item.permissions.length > 0 && (
-          <Text size="xs" c="dimmed">Allowed sections: {item.permissions.map(formatPermission).join(', ')}</Text>
+          <Stack gap={4}>
+            <Group gap={6} onClick={() => setSectionsOpen((current) => !current)} style={{ cursor: 'pointer' }} data-testid={`allowed-sections-toggle-${item.relationship_id}`}>
+              <Text size="xs" c="dimmed">Allowed sections</Text>
+              <Badge size="xs" variant="light">{allowedSummary}</Badge>
+              <Text size="xs" c="dimmed">{sectionsOpen ? 'Hide' : 'Show'}</Text>
+            </Group>
+            <Collapse expanded={sectionsOpen}>
+              <Text size="xs" c="dimmed">{item.permissions.map(formatPermission).join(', ')}</Text>
+            </Collapse>
+          </Stack>
         )}
         {linkedMeetNames.length > 0 && <Text size="xs" c="dimmed">Linked meets: {linkedMeetNames.join(', ')}</Text>}
         {item.note && <Text size="xs">“{item.note}”</Text>}
@@ -101,7 +117,7 @@ function RequestCard({ item, view, competitions, currentRelationships, onChanged
         {pending && view === 'received' && item.request_direction === 'coach_to_athlete' && <><Select label={t('sharing.authorizedScope')} data={[{ value: 'read', label: t('sharing.readOnly') }, { value: 'write', label: t('sharing.readAndWrite') }]} value={scope} onChange={value => setScope((value as 'read' | 'write') || 'write')} /><MultiSelect label={t('sharing.authorizedPermissions')} data={PERMISSION_OPTIONS} value={permissions} onChange={setPermissions} searchable /><MultiSelect label={t('sharing.linkedMeets')} data={competitions.map(competition => ({ value: competition.master_id, label: `${competition.name} (${competition.start_date})` }))} value={tied} onChange={setTied} searchable />{currentRelationships.length > 0 && <Select label={t('sharing.replaceLabel')} placeholder={t('sharing.replacePlaceholder')} data={currentRelationships.map(current => ({ value: current.relationship_id, label: `${formatRole(current.relationship_type)} · ${current.expires_at ? `expires ${new Date(current.expires_at).toLocaleDateString()}` : 'no expiry'}` }))} value={replacementId} onChange={setReplacementId} clearable />}</>}
         {pending && view === 'received' && <Group><Button size="xs" loading={working} onClick={() => act('approve')}>{t('sharing.approve')}</Button><Button size="xs" color="red" variant="light" loading={working} onClick={() => act('reject')}>{t('sharing.reject')}</Button></Group>}
         {pending && view === 'sent' && <Button size="xs" variant="light" loading={working} onClick={() => act('cancel')}>{t('sharing.cancelRequest')}</Button>}
-        {item.state === 'approved' && view === 'received' && <Button size="xs" color="red" variant="light" loading={working} onClick={() => act('revoke')}>{t('sharing.revoke')}</Button>}
+        {item.state === 'approved' && view === 'received' && <Button size="xs" color="red" variant="light" loading={working} onClick={() => act('revoke')} w="fit-content">{t('sharing.revoke')}</Button>}
       </Stack>
     </Card>
   )
@@ -124,7 +140,7 @@ export function RelationshipInbox() {
       const [relationships, inbox] = await Promise.all([listRelationshipsApi(), listNotificationsApi()])
       setData(relationships)
       setNotifications(inbox.notifications)
-      if (relationships.received.some(item => item.state === 'pending' && item.request_direction === 'coach_to_athlete')) setCompetitions(await fetchUserCompetitions())
+      setCompetitions(await fetchUserCompetitions().catch(() => []))
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load invites') } finally { setLoading(false) }
   }, [user])
   useEffect(() => { void load() }, [load])

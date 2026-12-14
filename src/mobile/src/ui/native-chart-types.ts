@@ -13,9 +13,16 @@ export interface NativeChartReferenceLine {
   label?: string
 }
 
+export interface NativeChartSeries {
+  points: NativeChartPoint[]
+  color: string
+  label?: string
+}
+
 export interface NativeChartProps {
   type?: NativeChartType
   data: NativeChartPoint[]
+  series?: NativeChartSeries[]
   referenceLines?: NativeChartReferenceLine[]
   height?: number
   color?: string

@@ -9,13 +9,16 @@ import {
   useColorScheme,
 } from 'react-native'
 import { SegmentedControl } from '@expo/ui/community/segmented-control'
-import { router, useLocalSearchParams } from 'expo-router'
+import { MenuView } from '@expo/ui/community/menu'
+import { Stack, router, useLocalSearchParams } from 'expo-router'
 import type { LiftProfile } from '@powerlifting/types'
 import { t, type StringKey } from '@/i18n/strings'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { useEntry } from '@/domains/entry'
 import { useThemeColors } from '@/theme/colors'
 import { firstParam } from '@/lib/route-params'
 import { ActionButton, ChoiceChips, NumberField, TextField } from '@/domains/competitions'
+import { AppIcon } from '@/ui/app-icon'
 import {
   estimateLiftProfileStimulus,
   fetchE1rmMultiplierSuggestions,
@@ -218,8 +221,29 @@ export function LiftProfilesView() {
     />
   )
 
+  const toolbar = (
+    <Stack.Toolbar placement="right">
+      <ToolbarButton
+        icon="sparkles"
+        androidIcon="auto_awesome"
+        label={t('liftProfiles.suggest')}
+        disabled={readOnly || suggestRunning}
+        onPress={() => void runSuggest()}
+      />
+      <ToolbarButton
+        filled
+        icon="checkmark"
+        androidIcon="save"
+        label={saving ? t('common.saving') : t('liftProfiles.save')}
+        disabled={readOnly || !dirty || saving}
+        onPress={() => void save()}
+      />
+    </Stack.Toolbar>
+  )
+
   return (
     <ScrollView style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
+      {toolbar}
       {segment}
       {loading ? (
         <View style={styles.centerBlock}>
@@ -240,23 +264,6 @@ export function LiftProfilesView() {
         </View>
       ) : (
         <View style={styles.body}>
-          <View style={styles.actionsRow}>
-            <ActionButton
-              label={t('liftProfiles.suggest')}
-              onPress={() => void runSuggest()}
-              disabled={readOnly || suggestRunning}
-              loading={suggestRunning}
-              testID="lift-profiles-suggest"
-            />
-            <ActionButton
-              label={t('liftProfiles.save')}
-              variant="primary"
-              onPress={() => void save()}
-              disabled={readOnly || !dirty || saving}
-              loading={saving}
-              testID="lift-profiles-save"
-            />
-          </View>
           {dirty ? (
             <Text style={{ color: colors.statusSkipped, fontSize: 12 }}>
               {t('common.unsavedChanges')}
@@ -313,16 +320,44 @@ export function LiftProfilesView() {
           {fields.map((field) => {
             const locked = lockedValue(field, profile.options ?? {})
             const value = locked ?? (profile.options?.[field.key] as string | undefined) ?? ''
-            const options = [{ value: '', label: '—' }, ...field.options]
+            const current = field.options.find(option => option.value === value)?.label ?? '—'
             return (
-              <ChoiceChips
-                key={field.key}
-                options={options}
-                value={value}
-                onSelect={(next) => patchOptions(field.key, next)}
-                disabled={readOnly || locked != null}
-                testID={`lift-profile-field-${field.key}`}
-              />
+              <View key={field.key} style={styles.techniqueRow} testID={`lift-profile-field-${field.key}`}>
+                <Text style={[styles.techniqueLabel, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {field.label}
+                </Text>
+                <MenuView
+                  title={field.label}
+                  actions={[{ value: '', label: '—' }, ...field.options].map((option: { value: string; label: string }) => ({
+                    id: option.value,
+                    title: option.label,
+                    state: option.value === value ? ('on' as const) : ('off' as const),
+                  }))}
+                  onPressAction={event => {
+                    if (readOnly || locked != null) return
+                    patchOptions(field.key, event.nativeEvent.event)
+                  }}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={field.label}
+                    disabled={readOnly || locked != null}
+                    style={({ pressed }) => [
+                      styles.techniqueValue,
+                      {
+                        backgroundColor: colors.bgElevated,
+                        borderColor: colors.borderSubtle,
+                        opacity: readOnly || locked != null ? 0.6 : pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.techniqueValueText, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {current}
+                    </Text>
+                    <AppIcon ios="chevron.up.chevron.down" android="unfold_more" size={13} color={colors.textMuted} />
+                  </Pressable>
+                </MenuView>
+              </View>
             )
           })}
 
@@ -421,6 +456,28 @@ const styles = StyleSheet.create({
     gap: 10,
     flexWrap: 'wrap',
     alignItems: 'center',
+  },
+  techniqueRow: {
+    gap: 4,
+  },
+  techniqueLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  techniqueValue: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
+  techniqueValueText: {
+    flex: 1,
+    fontSize: 14,
   },
   inputRow: {
     flexDirection: 'row',

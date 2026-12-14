@@ -412,85 +412,84 @@ export default function LiftProfilePage() {
             </Stack>
           </Paper>
 
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-            <Paper withBorder p="md">
-              <Stack gap="xs">
-                <Group justify="space-between">
-                  <Text size="sm" fw={500}>e1RM Multiplier</Text>
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    size="sm"
-                    onClick={() => updateDraft({ e1rm_multiplier: 1.00 })}
-                    title="Reset to 1.00"
+          <Paper withBorder p="md">
+            <Stack gap="md">
+              <Text size="sm" fw={500}>Calibration</Text>
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                <Stack gap="xs">
+                  <Group justify="space-between">
+                    <Text size="sm" fw={500}>e1RM Multiplier</Text>
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      size="sm"
+                      onClick={() => updateDraft({ e1rm_multiplier: 1.00 })}
+                      title="Reset to 1.00"
+                      disabled={readOnly}
+                    >
+                      <RotateCcw size={14} />
+                    </ActionIcon>
+                  </Group>
+                  <DraftNumberInput
+                    value={draft.e1rm_multiplier ?? 1.00}
+                    isValid={(value) => value >= 0.85 && value <= 1.10}
+                    commitOnlyValid
+                    onValueChange={(next) => updateDraft({ e1rm_multiplier: multiplierValue(next ?? 1) })}
                     disabled={readOnly}
-                  >
-                    <RotateCcw size={14} />
-                  </ActionIcon>
-                </Group>
-                <DraftNumberInput
-                  value={draft.e1rm_multiplier ?? 1.00}
-                  isValid={(value) => value >= 0.85 && value <= 1.10}
-                  commitOnlyValid
-                  onValueChange={(next) => updateDraft({ e1rm_multiplier: multiplierValue(next ?? 1) })}
-                  disabled={readOnly}
-                />
-                <Text size="xs" c="dimmed">
-                  Use this if the app consistently overestimates or underestimates your real
-                  max for this lift. 1.00 means no adjustment. 0.96 lowers estimates by 4%.
-                </Text>
+                  />
+                  <Text size="xs" c="dimmed">
+                    Use this if the app consistently overestimates or underestimates your real
+                    max for this lift. 1.00 means no adjustment. 0.96 lowers estimates by 4%.
+                  </Text>
 
-                {rawMax > 0 && (
-                  <Box mt="xs" p="xs" style={{ background: 'var(--mantine-color-gray-0)', borderRadius: '4px' }}>
-                    <Text size="xs" fw={500} mb={4}>Preview Impact:</Text>
-                    <Group justify="space-between">
-                      <Stack gap={0}>
-                        <Text size="10px" tt="uppercase" c="dimmed">Raw e1RM</Text>
-                        <Text size="sm" fw={700}>{formatDisplayWeight(rawMax, unit)} {unit}</Text>
-                      </Stack>
-                      <Stack gap={0} ta="right">
-                        <Text size="10px" tt="uppercase" c="dimmed">Adjusted e1RM</Text>
-                        <Text size="sm" fw={700} c="blue">{formatDisplayWeight(adjustedMax, unit)} {unit}</Text>
-                      </Stack>
-                    </Group>
-                  </Box>
-                )}
-              </Stack>
-            </Paper>
+                  {rawMax > 0 && (
+                    <Box mt="xs" p="xs" style={{ background: 'var(--mantine-color-gray-0)', borderRadius: '4px' }}>
+                      <Text size="xs" fw={500} mb={4}>Preview Impact:</Text>
+                      <Group justify="space-between">
+                        <Stack gap={0}>
+                          <Text size="10px" tt="uppercase" c="dimmed">Raw e1RM</Text>
+                          <Text size="sm" fw={700}>{formatDisplayWeight(rawMax, unit)} {unit}</Text>
+                        </Stack>
+                        <Stack gap={0} ta="right">
+                          <Text size="10px" tt="uppercase" c="dimmed">Adjusted e1RM</Text>
+                          <Text size="sm" fw={700} c="blue">{formatDisplayWeight(adjustedMax, unit)} {unit}</Text>
+                        </Stack>
+                      </Group>
+                    </Box>
+                  )}
+                </Stack>
 
-            <Paper withBorder p="md">
-              <Stack gap="xs">
-                <Text size="sm" fw={500}>Volume Recovery Tolerance</Text>
-                <SegmentedControl
-                  fullWidth
-                  data={[
-                    { label: 'Low', value: 'low' },
-                    { label: 'Moderate', value: 'moderate' },
-                    { label: 'High', value: 'high' },
-                  ]}
-                  value={draft.volume_tolerance}
-                  onChange={(value) => updateDraft({ volume_tolerance: value as LiftProfile['volume_tolerance'] })}
-                  disabled={readOnly}
-                />
-              </Stack>
-            </Paper>
-          </SimpleGrid>
+                <Stack gap="xs">
+                  <Text size="sm" fw={500}>Stimulus Coefficient</Text>
+                  <DraftNumberInput
+                    value={draft.stimulus_coefficient ?? 1}
+                    isValid={(value) => value >= 0.8 && value <= 1.3}
+                    commitOnlyValid
+                    onValueChange={(next) => updateDraft({ stimulus_coefficient: coefficientValue(next ?? 1) })}
+                    disabled={readOnly}
+                  />
+                  <Text size="xs" c="dimmed">Mechanical leverage ranges from 0.80 to 1.30, with average leverage at 1.00.</Text>
+                </Stack>
+              </SimpleGrid>
+            </Stack>
+          </Paper>
 
-          <SimpleGrid cols={1} spacing="md">
-            <Paper withBorder p="md">
-              <Stack gap="xs">
-                <Text size="sm" fw={500}>Stimulus Coefficient</Text>
-                <DraftNumberInput
-                  value={draft.stimulus_coefficient ?? 1}
-                  isValid={(value) => value >= 0.8 && value <= 1.3}
-                  commitOnlyValid
-                  onValueChange={(next) => updateDraft({ stimulus_coefficient: coefficientValue(next ?? 1) })}
-                  disabled={readOnly}
-                />
-                <Text size="xs" c="dimmed">Mechanical leverage ranges from 0.80 to 1.30, with average leverage at 1.00.</Text>
-              </Stack>
-            </Paper>
-          </SimpleGrid>
+          <Paper withBorder p="md">
+            <Stack gap="xs">
+              <Text size="sm" fw={500}>Volume Recovery Tolerance</Text>
+              <SegmentedControl
+                fullWidth
+                data={[
+                  { label: 'Low', value: 'low' },
+                  { label: 'Moderate', value: 'moderate' },
+                  { label: 'High', value: 'high' },
+                ]}
+                value={draft.volume_tolerance}
+                onChange={(value) => updateDraft({ volume_tolerance: value as LiftProfile['volume_tolerance'] })}
+                disabled={readOnly}
+              />
+            </Stack>
+          </Paper>
           </Stack>
         </Grid.Col>
 
@@ -500,6 +499,15 @@ export default function LiftProfilePage() {
           </Box>
         </Grid.Col>
       </Grid>
+
+      <Group hiddenFrom="lg" justify="flex-end" gap="xs" className="if-sticky-save-bar">
+        <Button variant="light" leftSection={<Sparkles size={16} />} loading={estimating} disabled={!canEstimate || readOnly} onClick={runEstimate}>
+          Estimate Stimulus
+        </Button>
+        <Button leftSection={<Save size={16} />} loading={saving} onClick={save} disabled={readOnly} data-testid="lift-profile-save-sticky">
+          Save Profile
+        </Button>
+      </Group>
     </Stack>
   )
 }

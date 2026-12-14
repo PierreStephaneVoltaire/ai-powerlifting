@@ -327,9 +327,15 @@ export default function CompetitionsPage() {
                       <Text fw={500}>{comp.name}</Text>
                       <Text size="xs" c="dimmed">{formatDateRange(comp)} {'\u2022'} {comp.federation_label || 'No federation'} {'\u2022'} {venueDisplay(comp)}</Text>
                     </Stack>
-                    <Badge variant="light" color={STATUS_COLORS[view.user_status] ?? 'gray'}>{STATUS_LABELS[view.user_status] ?? view.user_status}</Badge>
-                    {isDirty && <Badge variant="light" color="yellow">Unsaved</Badge>}
-                    {isCancelled && <Badge variant="light" color="red">Cancelled</Badge>}
+                    <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+                      <Text fw={500} truncate>{comp.name}</Text>
+                      <Text size="xs" c="dimmed" truncate>{formatDateRange(comp)} {'\u2022'} {comp.federation_label || 'No federation'} {'\u2022'} {venueDisplay(comp)}</Text>
+                    </Stack>
+                    <Group gap={6} wrap="nowrap" style={{ flexShrink: 0, marginLeft: 'auto' }}>
+                      <Badge variant="light" color={STATUS_COLORS[view.user_status] ?? 'gray'}>{STATUS_LABELS[view.user_status] ?? view.user_status}</Badge>
+                      {isDirty && <Badge variant="light" color="yellow">Unsaved</Badge>}
+                      {isCancelled && <Badge variant="light" color="red">Cancelled</Badge>}
+                    </Group>
                   </Group>
                 </Accordion.Control>
                 <Accordion.Panel>

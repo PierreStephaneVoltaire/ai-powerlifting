@@ -344,7 +344,6 @@ export default function OnboardingPage() {
     )
   }
 
-  const stepLabels = ['Your role', 'Profile', ...(showAthleteStep ? ['Athlete basics'] : [])]
   const fedOptions = federationLibrary
     .filter((f) => f.status === 'active')
     .map((f) => ({
@@ -386,7 +385,7 @@ export default function OnboardingPage() {
             </Alert>
           )}
 
-          <Stepper active={active} onStepClick={setActive} allowNextStepsSelect={false}>
+          <Stepper active={active} onStepClick={setActive} allowNextStepsSelect={false} size="sm" data-testid="onboarding-stepper">
             <Stepper.Step label="Role" description="Who you are" allowStepSelect={active > 0}>
               <RoleStep
                 roles={roles}
@@ -480,18 +479,6 @@ export default function OnboardingPage() {
               </Stepper.Step>
             )}
           </Stepper>
-
-          <Group gap="xs" mt="xs">
-            {stepLabels.map((label, i) => (
-              <Badge
-                key={i}
-                color={i <= active ? 'teal' : 'gray'}
-                variant={i === active ? 'filled' : 'light'}
-              >
-                {label}
-              </Badge>
-            ))}
-          </Group>
         </Stack>
       </Paper>
     </Center>

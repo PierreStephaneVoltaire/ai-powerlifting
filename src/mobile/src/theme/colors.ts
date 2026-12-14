@@ -43,6 +43,7 @@ export interface ThemeColors {
   fatigueHigh: string
 }
 
+export const accentBlue = '#3b82f6'
 export const liftSquat = '#6366f1'
 export const liftBench = '#3b82f6'
 export const liftDeadlift = '#f97316'

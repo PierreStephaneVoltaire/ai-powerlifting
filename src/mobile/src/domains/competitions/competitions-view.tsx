@@ -13,7 +13,10 @@ import type {
   UserCompetition,
   UserCompetitionUpdate,
 } from '@powerlifting/types'
+import { Stack } from 'expo-router'
+import { BottomSheet } from '@expo/ui'
 import { t } from '@/i18n/strings'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { useEntry } from '@/domains/entry'
 import { useThemeColors } from '@/theme/colors'
 import {
@@ -37,6 +40,8 @@ export function CompetitionsView() {
   const [competitions, setCompetitions] = useState<UserCompetition[]>([])
   const [country, setCountry] = useState('')
   const [state, setState] = useState('')
+  const [query, setQuery] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, UserCompetitionUpdate>>({})
@@ -105,42 +110,26 @@ export function CompetitionsView() {
     const today = new Date().toISOString().slice(0, 10)
     return sortCompetitionsByDate(competitions.filter((item) => (
       item.user_status !== 'available' || (item.end_date ?? item.start_date) >= today
-    )).filter((item) => !state || state === ALL_STATES || (item.venue_state ?? '').toLowerCase() === state.toLowerCase()))
-  }, [competitions, state])
-
-  const header = (
-    <View style={[styles.header, { backgroundColor: colors.bgSurface, borderBottomColor: colors.borderSubtle }]}>
-      <Text style={[styles.heading, { color: colors.textSecondary }]}>
-        {t('competitions.heading')}
-      </Text>
-      <View style={styles.filterRow}>
-        <TextInput
-          value={country}
-          onChangeText={setCountry}
-          placeholder={t('competitions.countryFilter')}
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="characters"
-          testID="competitions-country-filter"
-          accessibilityLabel={t('competitions.countryFilter')}
-          style={[styles.filterInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
-        />
-        <TextInput
-          value={state}
-          onChangeText={setState}
-          placeholder={t('competitions.stateFilter')}
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="characters"
-          testID="competitions-state-filter"
-          accessibilityLabel={t('competitions.stateFilter')}
-          style={[styles.filterInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
-        />
-      </View>
-    </View>
-  )
+    )).filter((item) => !state || state === ALL_STATES || (item.venue_state ?? '').toLowerCase() === state.toLowerCase())
+      .filter((item) => !query.trim() || item.name.toLowerCase().includes(query.trim().toLowerCase())))
+  }, [competitions, state, query])
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      {header}
+      <Stack.SearchBar
+        placeholder={t('competitions.searchPlaceholder')}
+        onChangeText={event => setQuery(event.nativeEvent.text)}
+        onSearchButtonPress={event => setQuery(event.nativeEvent.text)}
+      />
+      <Stack.Toolbar placement="right">
+        <ToolbarButton
+          icon="line.3.horizontal.decrease.circle"
+          androidIcon="filter_list"
+          label={t('competitions.locationFilter')}
+          active={Boolean(country || (state && state !== ALL_STATES))}
+          onPress={() => setFilterOpen(true)}
+        />
+      </Stack.Toolbar>
       {loading ? (
         <View style={styles.centerBlock}>
           <ActivityIndicator color={colors.accent} />
@@ -196,6 +185,41 @@ export function CompetitionsView() {
           onComplete={(bodyWeightKg, report) => completeCompetition(reportFor.master_id, bodyWeightKg, report)}
         />
       ) : null}
+      <BottomSheet isPresented={filterOpen} onDismiss={() => setFilterOpen(false)} snapPoints={['half']} contentPadding={0} testID="competitions-location-sheet">
+        <View style={styles.filterSheet}>
+          <Text style={[styles.filterTitle, { color: colors.textPrimary }]}>{t('competitions.locationFilter')}</Text>
+          <Text style={[styles.filterLabel, { color: colors.textMuted }]}>{t('competitions.countryFilter')}</Text>
+          <TextInput
+            value={country}
+            onChangeText={setCountry}
+            placeholder={t('competitions.countryFilter')}
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="characters"
+            testID="competitions-country-filter"
+            accessibilityLabel={t('competitions.countryFilter')}
+            style={[styles.filterInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+          />
+          <Text style={[styles.filterLabel, { color: colors.textMuted }]}>{t('competitions.stateFilter')}</Text>
+          <TextInput
+            value={state === ALL_STATES ? '' : state}
+            onChangeText={setState}
+            placeholder={t('competitions.stateFilter')}
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="characters"
+            testID="competitions-state-filter"
+            accessibilityLabel={t('competitions.stateFilter')}
+            style={[styles.filterInput, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+          />
+          <Pressable
+            accessibilityRole="button"
+            testID="competitions-filter-done"
+            onPress={() => setFilterOpen(false)}
+            style={({ pressed }) => [styles.filterDone, { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Text style={{ color: colors.onAccent, fontWeight: '700', fontSize: 15 }}>{t('common.confirm')}</Text>
+          </Pressable>
+        </View>
+      </BottomSheet>
     </View>
   )
 }
@@ -204,18 +228,28 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
-  header: {
-    padding: 16,
+  filterSheet: {
     gap: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
   },
-  heading: {
-    fontSize: 13,
-    lineHeight: 18,
+  filterTitle: {
+    fontSize: 17,
+    fontWeight: '700',
   },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
+  filterLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  filterDone: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    marginTop: 4,
   },
   filterInput: {
     flex: 1,

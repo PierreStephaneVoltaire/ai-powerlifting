@@ -133,7 +133,7 @@ export function ToggleRow({ label, value, onValueChange, disabled = false, testI
           value={value}
           onValueChange={onValueChange}
           disabled={disabled}
-          label={label}
+          label=""
           testID={testID}
         />
       </Host>

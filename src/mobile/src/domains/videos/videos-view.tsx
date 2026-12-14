@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { Stack, useFocusEffect } from 'expo-router'
 import { Image } from 'expo-image'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { VideoLibraryItem, VideoSort } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
+import { ToolbarMenu } from '@/ui/toolbar-actions'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { getMediaUrl } from '@/api/media'
@@ -39,6 +40,7 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
   const [exerciseFilter, setExerciseFilter] = useState<string | null>(null)
   const [sort, setSort] = useState<VideoSort>('newest')
   const [loading, setLoading] = useState(true)
+  const [uploadRequest, setUploadRequest] = useState<'library' | 'camera' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [player, setPlayer] = useState<{ uri: string; title: string; subtitle: string } | null>(null)
   const [editing, setEditing] = useState<VideoLibraryItem | null>(null)
@@ -129,6 +131,20 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
 
   return (
     <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
+      <Stack.Toolbar placement="right">
+        {!readOnly ? (
+          <ToolbarMenu
+            icon="plus"
+            androidIcon="add"
+            label={t('videos.addVideo')}
+            items={[
+              { id: 'library', title: t('sessions.videoUpload'), icon: 'square.and.arrow.up', androidIcon: 'upload' },
+              { id: 'camera', title: t('sessions.videoRecord'), icon: 'video', androidIcon: 'videocam' },
+            ]}
+            onSelect={id => setUploadRequest(id === 'camera' ? 'camera' : 'library')}
+          />
+        ) : null}
+      </Stack.Toolbar>
       <View style={styles.toolbar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolbarRow}>
           {SORTS.map(option => {
@@ -195,6 +211,7 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
       <ScrollView contentContainerStyle={styles.content} refreshControl={undefined} contentInsetAdjustmentBehavior="automatic">
         {loading ? (
           <View style={styles.center} testID="videos-loading">
+            <ActivityIndicator color={colors.accent} />
             <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('common.loading')}</Text>
           </View>
         ) : null}
@@ -281,7 +298,12 @@ export function VideosView({ testID = 'videos-view' }: VideosViewProps) {
         })}
 
         {!readOnly ? (
-          <VideoUploadPanel onUploaded={() => { void load() }} />
+          <VideoUploadPanel
+            hideActions
+            request={uploadRequest}
+            onRequestHandled={() => setUploadRequest(null)}
+            onUploaded={() => { void load() }}
+          />
         ) : null}
       </ScrollView>
 
@@ -334,8 +356,10 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   center: {
-    paddingVertical: 24,
+    paddingVertical: 32,
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   banner: {
     borderRadius: 12,

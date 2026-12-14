@@ -17,6 +17,7 @@ import { blockName } from '@/domains/biometrics'
 import { NativeChart } from '@/ui/native-chart'
 import { fetchGlossary, fetchMaxesCurrent, fetchProgram, updateTargetMaxes } from './api'
 import { categorizeExercise, executedSets, normalizeExerciseName, type LiftCategory } from './volume'
+import { formatWeightWithUnit } from '@/lib/units'
 import { DASH, formatDateLabel, formatKg, formatNumber } from './format'
 import { Badge, Body, Card, CardTitle, DataRow, LinkButton, Muted, Row } from './ui'
 import type { GlossaryExerciseEntry } from './api'
@@ -71,7 +72,7 @@ function liftHistorySeries(history: MaxHistoryStore['entries'], lift: (typeof HI
 
 export function MaxesView() {
   const colors = useThemeColors()
-  useWeightUnit()
+  const { unit } = useWeightUnit()
   const { readOnly } = useEntry()
   const [program, setProgram] = useState<Program | null>(null)
   const [programError, setProgramError] = useState<string | null>(null)
@@ -324,8 +325,8 @@ export function MaxesView() {
           {(['squat', 'bench', 'deadlift'] as const).map((lift) => (
             <View key={lift} style={styles.big3Cell}>
               <Muted>{t(`maxes.${lift}` as StringKey)}</Muted>
-              <Text style={[styles.valueText, { color: colors.textPrimary }, tabularNums]}>
-                {big3[lift] > 0 ? formatKg(big3[lift]) : DASH}
+              <Text style={[styles.valueText, { color: lift === 'squat' ? colors.liftSquat : lift === 'bench' ? colors.liftBench : colors.liftDeadlift }, tabularNums]}>
+                {big3[lift] > 0 ? formatWeightWithUnit(big3[lift], unit) : DASH}
               </Text>
             </View>
           ))}

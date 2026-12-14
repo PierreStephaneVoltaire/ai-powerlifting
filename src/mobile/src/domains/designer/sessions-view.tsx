@@ -1,6 +1,7 @@
 import type { Phase, PlannedExercise, Program, Session } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocalSearchParams } from 'expo-router'
+import { Stack, useLocalSearchParams } from 'expo-router'
+import { MenuView } from '@expo/ui/community/menu'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { formatWeightWithUnit, type WeightUnit } from '@/lib/units'
@@ -9,7 +10,7 @@ import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { sessionDateIndex } from '@/domains/sessions/api'
 import { AppIcon } from '@/ui/app-icon'
-import { DropdownSelect } from '@/ui/dropdown-select'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import {
   designerCreateSession,
   designerDeleteSession,
@@ -230,7 +231,17 @@ export function DesignerSessionsView() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bgBase }]} testID="designer-sessions-view">
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <Stack.Toolbar placement="right">
+        {!readOnly && !loading && !error ? (
+          <ToolbarButton
+            icon="plus"
+            androidIcon="add"
+            label={t('designer.sessions.addSession')}
+            onPress={() => { openEditor() }}
+          />
+        ) : null}
+      </Stack.Toolbar>
+      <ScrollView contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
         {readOnly ? <DesignerBanner tone="info" title={t('designer.readOnly')} testID="designer-sessions-read-only" /> : null}
         {banner ? <DesignerBanner tone="warning" title={t(banner)} testID="designer-sessions-banner" /> : null}
         {loading ? (
@@ -262,14 +273,21 @@ export function DesignerSessionsView() {
                 >
                   <AppIcon ios="chevron.left" android="chevron_left" size={18} color={colors.accent} />
                 </Pressable>
-                <View style={styles.weekLabelWrap}>
-                  <Text style={[styles.weekLabel, { color: colors.textPrimary }]}>
-                    {`${t('designer.sessions.week')} ${effectiveWeek}`}
-                  </Text>
-                  <Text style={[styles.weekDates, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
-                    {`${weekStart} → ${addDaysIso(weekStart, 6)}`}
-                  </Text>
-                </View>
+                <MenuView
+                  title={t('designer.sessions.week')}
+                  actions={weekDropdownOptions.map(option => ({ id: option.value, title: option.label }))}
+                  onPressAction={event => setWeek(Number(event.nativeEvent.event))}
+                  testID="designer-sessions-week-select"
+                >
+                  <Pressable accessibilityRole="button" style={styles.weekLabelWrap}>
+                    <Text style={[styles.weekLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {`${t('designer.sessions.week')} ${effectiveWeek} · ${selectedPhase?.name ?? t('designer.sessions.unscheduled')}`}
+                    </Text>
+                    <Text style={[styles.weekDates, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                      {`${weekStart} → ${addDaysIso(weekStart, 6)}`}
+                    </Text>
+                  </Pressable>
+                </MenuView>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('designer.sessions.nextWeek')}
@@ -288,28 +306,6 @@ export function DesignerSessionsView() {
                   <AppIcon ios="chevron.right" android="chevron_right" size={18} color={colors.accent} />
                 </Pressable>
               </View>
-              <DropdownSelect
-                value={String(effectiveWeek)}
-                options={weekDropdownOptions}
-                onChange={(val) => setWeek(Number(val))}
-                testID="designer-sessions-week-select"
-              />
-              <View style={styles.tagRow}>
-                <View style={[styles.tag, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle }]}>
-                  <Text style={[styles.tagText, { color: colors.textSecondary }, tabularNums]}>{`W${effectiveWeek}`}</Text>
-                </View>
-                <View style={[styles.tag, { backgroundColor: colors.accentBlueDim, borderColor: colors.accent }]}>
-                  <Text style={[styles.tagText, { color: colors.accent }]}>{selectedPhase?.name ?? t('designer.sessions.unscheduled')}</Text>
-                </View>
-              </View>
-              {!readOnly ? (
-                <DesignerButton
-                  label={t('designer.sessions.addSession')}
-                  variant="primary"
-                  testID="designer-sessions-add"
-                  onPress={() => { openEditor() }}
-                />
-              ) : null}
             </DesignerCard>
 
             {weekSessions.length === 0 ? (

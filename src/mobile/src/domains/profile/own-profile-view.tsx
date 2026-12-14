@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { BottomSheet } from '@expo/ui'
+import { Stack } from 'expo-router'
+import { AppIcon } from '@/ui/app-icon'
+import { ToolbarButton } from '@/ui/toolbar-actions'
 import { AGE_CATEGORY_OPTIONS, type AgeCategory, type MasterFederation } from '@powerlifting/types'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
@@ -52,6 +56,8 @@ export function OwnProfileView({ testID = 'own-profile-view' }: OwnProfileViewPr
   const [publicSummary, setPublicSummary] = useState(false)
   const [ageClass, setAgeClass] = useState<AgeCategory>('open')
   const [selectedFederations, setSelectedFederations] = useState<string[]>([])
+  const [federationSheetOpen, setFederationSheetOpen] = useState(false)
+  const [federationQuery, setFederationQuery] = useState('')
   const [tagInput, setTagInput] = useState('')
 
   const load = useCallback(async () => {
@@ -126,6 +132,15 @@ export function OwnProfileView({ testID = 'own-profile-view' }: OwnProfileViewPr
     if (!displayName.trim()) return t('ownProfile.displayNameRequired')
     return null
   }, [displayName])
+
+  const filteredFederationOptions = useMemo(() => {
+    const query = federationQuery.trim().toLowerCase()
+    if (!query) return activeFederationOptions
+    return activeFederationOptions.filter(federation => {
+      const label = `${federation.name} ${federation.abbreviation ?? ''}`.toLowerCase()
+      return label.includes(query)
+    })
+  }, [activeFederationOptions, federationQuery])
 
   const federationsChanged = useMemo(
     () => JSON.stringify(selectedFederations) !== JSON.stringify(settings?.federations ?? []),
@@ -241,6 +256,18 @@ export function OwnProfileView({ testID = 'own-profile-view' }: OwnProfileViewPr
 
   return (
     <ScrollView testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]} contentContainerStyle={styles.content} contentInsetAdjustmentBehavior="automatic">
+      <Stack.Toolbar placement="right">
+        {!locked ? (
+          <ToolbarButton
+            filled
+            icon="checkmark"
+            androidIcon="save"
+            label={saving ? t('common.saving') : t('common.save')}
+            disabled={saving || !dirty}
+            onPress={() => { void save() }}
+          />
+        ) : null}
+      </Stack.Toolbar>
       {readOnly ? (
         <FormCard testID="own-profile-readonly">
           <StatusPill label={t('settings.readOnlyAccess')} tone="muted" />
@@ -303,24 +330,84 @@ export function OwnProfileView({ testID = 'own-profile-view' }: OwnProfileViewPr
       </FormCard>
 
       <FormCard title={t('ownProfile.federations')} testID="own-profile-federations">
-        <View style={styles.chipWrap}>
-          {activeFederationOptions.map(federation => {
-            const value = federation.abbreviation || federation.name
-            return (
-              <Chip
-                key={value}
-                label={federation.abbreviation ? `${federation.name} (${federation.abbreviation})` : federation.name}
-                active={selectedFederations.includes(value)}
-                disabled={locked}
-                onPress={() => { toggleFederation(value) }}
-                testID={`own-profile-federation-${value}`}
-              />
-            )
-          })}
-        </View>
-        {activeFederationOptions.length === 0 ? <FieldLabel label={t('profiles.federationUnset')} colors={colors} /> : null}
-        <FieldLabel label={t('ownProfile.federationHint')} colors={colors} />
+        <Pressable
+          accessibilityRole="button"
+          testID="own-profile-federations-open"
+          disabled={locked}
+          onPress={() => setFederationSheetOpen(true)}
+          style={({ pressed }) => [
+            styles.federationSummary,
+            { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle, opacity: locked ? 0.6 : pressed ? 0.85 : 1 },
+          ]}
+        >
+          <View style={styles.federationSummaryCopy}>
+            <Text style={[styles.federationSummaryValue, { color: colors.textPrimary }]} numberOfLines={2}>
+              {selectedFederations.length > 0 ? selectedFederations.join(' · ') : t('profiles.federationUnset')}
+            </Text>
+            <Text style={[styles.federationSummaryHint, { color: colors.textMuted }]} numberOfLines={1}>
+              {t('ownProfile.federationHint')}
+            </Text>
+          </View>
+          <AppIcon ios="chevron.right" android="chevron_right" size={16} color={colors.textMuted} />
+        </Pressable>
       </FormCard>
+
+      <BottomSheet
+        isPresented={federationSheetOpen}
+        onDismiss={() => setFederationSheetOpen(false)}
+        snapPoints={['half', 'full']}
+        contentPadding={0}
+        testID="own-profile-federation-sheet"
+      >
+        <View style={styles.federationSheet}>
+          <Text style={[styles.federationSheetTitle, { color: colors.textPrimary }]}>{t('ownProfile.federations')}</Text>
+          <TextInput
+            value={federationQuery}
+            onChangeText={setFederationQuery}
+            placeholder={t('ownProfile.federationSearch')}
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[styles.federationSearch, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgBase }]}
+          />
+          <ScrollView contentContainerStyle={styles.federationList} keyboardShouldPersistTaps="handled">
+            {filteredFederationOptions.map(federation => {
+              const value = federation.abbreviation || federation.name
+              const active = selectedFederations.includes(value)
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  testID={`own-profile-federation-${value}`}
+                  disabled={locked}
+                  onPress={() => { toggleFederation(value) }}
+                  style={({ pressed }) => [
+                    styles.federationRow,
+                    { borderColor: colors.borderSubtle, backgroundColor: active ? colors.accentBlueDim : colors.bgBase, opacity: pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <Text style={[styles.federationRowText, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {federation.abbreviation ? `${federation.name} (${federation.abbreviation})` : federation.name}
+                  </Text>
+                  {active ? <AppIcon ios="checkmark" android="check" size={16} color={colors.accent} /> : null}
+                </Pressable>
+              )
+            })}
+            {filteredFederationOptions.length === 0 ? (
+              <FieldLabel label={t('profiles.federationUnset')} colors={colors} />
+            ) : null}
+          </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            testID="own-profile-federation-done"
+            onPress={() => setFederationSheetOpen(false)}
+            style={({ pressed }) => [styles.federationDone, { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Text style={{ color: colors.onAccent, fontSize: 15, fontWeight: '700' }}>{t('common.confirm')}</Text>
+          </Pressable>
+        </View>
+      </BottomSheet>
 
       <FormCard title={t('ownProfile.ageClass')} testID="own-profile-age-class">
         <View style={styles.chipWrap}>
@@ -427,6 +514,73 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
     paddingBottom: 40,
+  },
+  federationSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 52,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  federationSummaryCopy: {
+    flex: 1,
+    gap: 2,
+    minWidth: 0,
+  },
+  federationSummaryValue: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  federationSummaryHint: {
+    fontSize: 11,
+  },
+  federationSheet: {
+    flex: 1,
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  federationSheetTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  federationSearch: {
+    minHeight: 44,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    fontSize: 15,
+  },
+  federationList: {
+    gap: 6,
+    paddingBottom: 8,
+  },
+  federationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
+  federationRowText: {
+    flex: 1,
+    fontSize: 14,
+  },
+  federationDone: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    borderCurve: 'continuous',
   },
   chipWrap: {
     flexDirection: 'row',

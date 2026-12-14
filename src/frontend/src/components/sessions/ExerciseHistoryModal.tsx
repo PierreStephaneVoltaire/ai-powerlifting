@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Center, Group, Loader, Modal, ScrollArea, Stack, Text } from '@mantine/core'
+import { Center, Group, Loader, ScrollArea, Stack, Text } from '@mantine/core'
 import { CheckCircle2, XCircle } from 'lucide-react'
 import type { ExerciseHistoryEntry } from '@powerlifting/types'
 import { fetchExerciseHistory } from '@/api/client'
 import { useSettingsStore } from '@/store/settingsStore'
 import { toDisplayUnit } from '@/utils/units'
+import ResponsiveSheet from '@/components/shared/ResponsiveSheet'
 
 interface ExerciseHistoryModalProps {
   opened: boolean
@@ -52,13 +53,12 @@ export default function ExerciseHistoryModal({
   }, [opened, exerciseName, excludeSessionId])
 
   return (
-    <Modal
+    <ResponsiveSheet
       opened={opened}
       onClose={onClose}
       title={`${exerciseName} History`}
       size="md"
-      centered
-      data-testid="exercise-history-modal"
+      testId="exercise-history-modal"
     >
       <ScrollArea.Autosize mah={420}>
         {loading ? (
@@ -106,6 +106,6 @@ export default function ExerciseHistoryModal({
           </Stack>
         )}
       </ScrollArea.Autosize>
-    </Modal>
+    </ResponsiveSheet>
   )
 }

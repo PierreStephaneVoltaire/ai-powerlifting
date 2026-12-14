@@ -31,7 +31,10 @@ interface PeakingTimelineProps {
 }
 
 function formatShortDate(value: string): string {
-  return value ? value.slice(5) : '--'
+  if (!value) return '--'
+  const parsed = new Date(`${String(value).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10)
+  return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
 function formatPeakOffset(peakDeltaDays: number | null): string {

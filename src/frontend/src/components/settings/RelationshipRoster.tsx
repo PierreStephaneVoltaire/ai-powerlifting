@@ -35,7 +35,7 @@ export function RelationshipRoster() {
   }
   return <Stack gap="sm">
     {error && <Alert color="red">{error}</Alert>}
-    <Button onClick={load} variant="light" loading={loading}>Refresh roster</Button>
-    {loading ? <Loader size="sm" /> : items.length === 0 ? <Text c="dimmed">No active Athletes. Accepted invites appear here while access is active.</Text> : items.map(item => <Card key={item.relationship_id} withBorder padding="sm"><Stack gap="xs"><Group justify="space-between"><Text fw={600}>{item.athlete_display_name || 'Athlete'}</Text><Badge>{item.relationship_type}</Badge></Group><Text size="xs" c="dimmed">{item.expires_at ? `Access through ${new Date(item.expires_at).toLocaleDateString()}` : 'Teammate view access'}</Text><Button onClick={() => select(item)}>Open Athlete</Button></Stack></Card>)}
+    <Button onClick={load} variant="light" loading={loading} w="fit-content">Refresh roster</Button>
+    {loading ? <Loader size="sm" /> : items.length === 0 ? <Text c="dimmed">No active Athletes. Accepted invites appear here while access is active.</Text> : items.map(item => <Card key={item.relationship_id} withBorder padding="sm"><Stack gap="xs"><Group justify="space-between"><Text fw={600}>{item.athlete_display_name || 'Athlete'}</Text><Badge>{item.relationship_type}</Badge></Group><Text size="xs" c="dimmed">{item.expires_at ? `Access through ${new Date(item.expires_at).toLocaleDateString()}` : 'Teammate view access'}</Text><Button onClick={() => select(item)} w="fit-content">Open Athlete</Button></Stack></Card>)}
   </Stack>
 }

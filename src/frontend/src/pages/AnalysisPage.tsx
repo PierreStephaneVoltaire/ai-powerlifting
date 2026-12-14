@@ -32,7 +32,7 @@ import { userCompToCompetition } from '@/utils/competitions'
 import type { WeightEntry, Session, WeekStartDay } from '@powerlifting/types'
 import {
   Stack, Group, Paper, SimpleGrid, Text, Badge, Table,
-  Button, Center, Select, SegmentedControl, Box, Loader,
+  Button, Center, Select, Menu, SegmentedControl, Box, Loader,
 } from '@mantine/core'
 import { AiAnalysis } from '@/components/analysis/AiAnalysis'
 import { AlertsStrip } from '@/components/analysis/AlertsStrip'
@@ -617,44 +617,24 @@ export default function AnalysisPage() {
             ]}
             w={200}
           />
-          <SegmentedControl
-            size="xs"
-            value={viewMode}
-            onChange={(v) => updateAnalysisParams({ view: v as AnalysisViewMode })}
-            data={[
-              { value: 'raw', label: 'Table' },
-              { value: 'graph', label: 'Charts' },
-            ]}
-          />
-          <Button
-            component="a"
-            href={programExportUrl('xlsx', analysisWindow)}
-            download
-            size="sm"
-            leftSection={<Download size={16} />}
-          >
-            Export Excel
-          </Button>
-          <Button
-            component="a"
-            href={programExportUrl('markdown', analysisWindow)}
-            download
-            size="sm"
-            variant="light"
-            leftSection={<Download size={16} />}
-          >
-            Export Markdown
-          </Button>
-          <Button
-            component="a"
-            href={programExportUrl('pdf', analysisWindow)}
-            download
-            size="sm"
-            variant="light"
-            leftSection={<Download size={16} />}
-          >
-            Export PDF
-          </Button>
+          <Menu withinPortal position="bottom-end" shadow="md" width={180}>
+            <Menu.Target>
+              <Button size="sm" variant="light" leftSection={<Download size={16} />} data-testid="analysis-export-menu">
+                Export
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item component="a" href={programExportUrl('xlsx', analysisWindow)} download leftSection={<Download size={14} />}>
+                Excel
+              </Menu.Item>
+              <Menu.Item component="a" href={programExportUrl('markdown', analysisWindow)} download leftSection={<Download size={14} />}>
+                Markdown
+              </Menu.Item>
+              <Menu.Item component="a" href={programExportUrl('pdf', analysisWindow)} download leftSection={<Download size={14} />}>
+                PDF
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
           <Button
             size="sm"
             variant="light"
@@ -1186,6 +1166,7 @@ export default function AnalysisPage() {
             viewMode={viewMode}
             analysisWeeks={effectiveWeeks}
             unit={unit}
+            onViewModeChange={(mode) => updateAnalysisParams({ view: mode })}
           />
           <AiAnalysis effectiveWeeks={effectiveWeeks} weeksMode={weeksMode} readOnly={readOnly} />
 
@@ -1210,7 +1191,7 @@ export default function AnalysisPage() {
 
       {activeSection === 'blocks' && <PastBlocksPanel unit={unit} readOnly={readOnly} />}
       {activeSection === 'compare' && <LifetimeComparePanel unit={unit} readOnly={readOnly} />}
-      {activeSection === 'maxes' && <MaxesPage />}
+      {activeSection === 'maxes' && <MaxesPage embedded />}
     </Stack>
   )
 }

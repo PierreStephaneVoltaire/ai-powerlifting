@@ -9,6 +9,27 @@ import {
 } from '@/ui/native-chart-types'
 import { SurfaceCard } from '@/ui/surface-card'
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+const AXIS_TICK_COUNT = 4
+
+function formatAxisLabel(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return value
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const monthLabel = MONTHS_SHORT[month - 1]
+  if (!monthLabel || !Number.isFinite(day)) return value
+  return `${monthLabel} ${day}`
+}
+
+function axisTicks<T>(series: T[]): T[] {
+  if (series.length <= AXIS_TICK_COUNT) return series
+  return Array.from({ length: AXIS_TICK_COUNT }, (_, index) =>
+    series[Math.round((index * (series.length - 1)) / (AXIS_TICK_COUNT - 1))],
+  ).filter((point): point is T => point !== undefined)
+}
+
 const CHART_WIDTH = 320
 const PLOT_LEFT = 36
 const PLOT_RIGHT = 8
@@ -65,6 +86,16 @@ function linePath(points: NativeChartPoint[], min: number, max: number, plotWidt
     .join(' ')
 }
 
+function linePathFor(points: NativeChartPoint[], count: number, min: number, max: number, plotWidth: number, plotHeight: number): string {
+  return points
+    .map((point, index) => {
+      const x = xFor(index, count, plotWidth)
+      const y = yFor(point.y, min, max, plotHeight)
+      return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`
+    })
+    .join(' ')
+}
+
 interface LegendEntry {
   label: string
   color: string
@@ -100,6 +131,7 @@ export function NativeChart({
   showGrid = true,
   innerRadius,
   pointStyle = 'circle',
+  series: seriesGroups,
 }: NativeChartProps) {
   const colors = useThemeColors()
   const series = normalizeChartSeries(data)
@@ -112,7 +144,46 @@ export function NativeChart({
   const baselineY = yFor(Math.max(min, 0), min, max, plotHeight)
   const piePalette = [seriesColor, '#f59e0b', '#6366f1', '#3b82f6', '#f97316', '#ef4444', '#22c55e', '#94a3b8']
 
+  const multiSeries = (seriesGroups ?? []).filter(group => group.points.length > 0)
+  const multiScale = multiSeries.length > 0
+    ? (() => {
+        const values = multiSeries.flatMap(group => group.points.map(point => point.y)).filter(value => Number.isFinite(value))
+        if (values.length === 0) return { min: 0, max: 1 }
+        const rawMin = Math.min(...values)
+        const rawMax = Math.max(...values)
+        const span = rawMax - rawMin
+        const pad = span === 0 ? Math.max(1, Math.abs(rawMax) * 0.1) : span * 0.1
+        return { min: rawMin - pad, max: rawMax + pad }
+      })()
+    : null
+
+  const renderMultiSeries = () => {
+    if (!multiScale || multiSeries.length === 0) return null
+    const firstPoints = multiSeries[0].points
+    return (
+      <>
+        {multiSeries.map(group => {
+          const path = linePathFor(group.points, firstPoints.length, multiScale.min, multiScale.max, plotWidth, plotHeight)
+          return (
+            <Path
+              key={`ms-${group.color}-${group.label ?? ''}`}
+              d={path}
+              stroke={group.color}
+              strokeWidth={2}
+              fill='none'
+              strokeLinejoin='round'
+              strokeLinecap='round'
+            />
+          )
+        })}
+      </>
+    )
+  }
+
   const legendEntries: LegendEntry[] = (() => {
+    if (multiSeries.length > 0) {
+      return multiSeries.map(group => ({ label: group.label ?? '', color: group.color }))
+    }
     if (type === 'pie') {
       return series.map((point, index) => ({
         label: String(point.x),
@@ -130,6 +201,8 @@ export function NativeChart({
   })()
 
   const renderPlot = () => {
+    if (multiScale) return renderMultiSeries()
+
     if (series.length === 0) return null
     if (type === 'bar') {
       const slot = plotWidth / Math.max(series.length, 1)
@@ -226,11 +299,13 @@ export function NativeChart({
   }
 
   const isCartesian = type !== 'pie'
-  const ticks: number[] = [max, (max + min) / 2, min]
+  const axisMin = multiScale ? multiScale.min : min
+  const axisMax = multiScale ? multiScale.max : max
+  const ticks: number[] = [axisMax, (axisMax + axisMin) / 2, axisMin]
   const gridRatios = [0, 0.25, 0.5, 0.75, 1]
 
   const chartBody =
-    series.length === 0 ? (
+    series.length === 0 && !multiScale ? (
       <View style={[styles.frame, styles.emptyFrame, { height }]}>
         <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t('common.empty')}</Text>
       </View>
@@ -276,7 +351,7 @@ export function NativeChart({
                 <SvgText
                   key={`tick-${index}`}
                   x={PLOT_LEFT - 6}
-                  y={yFor(tick, min, max, plotHeight) + 3}
+                  y={yFor(tick, axisMin, axisMax, plotHeight) + 3}
                   fill={colors.textMuted}
                   fontSize={9}
                   textAnchor='end'
@@ -305,9 +380,9 @@ export function NativeChart({
         </Svg>
         {isCartesian ? (
           <View style={styles.xLabels}>
-            {series.slice(0, 6).map((point, index) => (
+            {axisTicks(series).map((point, index) => (
               <Text key={`xl-${index}`} style={[styles.xLabel, { color: colors.textMuted }]} numberOfLines={1}>
-                {String(point.x)}
+                {formatAxisLabel(String(point.x))}
               </Text>
             ))}
           </View>

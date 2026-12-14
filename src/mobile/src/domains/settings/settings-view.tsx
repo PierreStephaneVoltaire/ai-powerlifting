@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Host, List, ListItem } from '@expo/ui'
+import type { AndroidSymbol, SFSymbol } from 'expo-symbols'
+import { t, type StringKey } from '@/i18n/strings'
+import { AppIcon } from '@/ui/app-icon'
 import { router } from 'expo-router'
-import { OnboardingEditView } from '@/domains/settings/onboarding-edit-view'
 import type { Role } from '@powerlifting/types'
-import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useSession } from '@/domains/auth'
 import { useEntry } from '@/domains/entry'
@@ -26,6 +28,8 @@ import {
   getPublicationSettings,
   getSettings,
   listGrantsApi,
+  listUserCompetitions,
+  type UserCompetition,
   updatePublicationSettings,
   updateRankingLocation,
   type Grant,
@@ -59,8 +63,6 @@ const PUBLICATION_DOMAINS: [string, string][] = [
   ['imports', 'settings.publication.imports'],
 ]
 
-type SettingsSection = 'profile' | 'preferences' | 'grants' | 'account'
-
 function roleLabel(role: Role): string {
   if (role === 'athlete') return t('onboarding.roleAthlete')
   if (role === 'coach') return t('onboarding.roleCoach')
@@ -84,31 +86,58 @@ export interface SettingsViewProps {
   testID?: string
 }
 
+const SETTINGS_HUB: { path: string; label: StringKey; description: StringKey; ios: SFSymbol; android: AndroidSymbol }[] = [
+  { path: '/settings/profile', label: 'settings.tabs.profile', description: 'settings.hub.profileDesc', ios: 'person.crop.circle', android: 'account_circle' },
+  { path: '/settings/preferences', label: 'settings.tabs.preferences', description: 'settings.hub.preferencesDesc', ios: 'slider.horizontal.3', android: 'tune' },
+  { path: '/settings/access', label: 'settings.tabs.roster', description: 'settings.hub.accessDesc', ios: 'person.2', android: 'group' },
+  { path: '/settings/account', label: 'settings.tabs.account', description: 'settings.hub.accountDesc', ios: 'gearshape', android: 'settings' },
+]
+
 export function SettingsView({ testID = 'settings-view' }: SettingsViewProps) {
   const colors = useThemeColors()
-  const [section, setSection] = useState<SettingsSection>('profile')
-  const sections: { value: SettingsSection; label: string }[] = [
-    { value: 'profile', label: t('settings.tabs.profile') },
-    { value: 'preferences', label: t('settings.tabs.preferences') },
-    { value: 'grants', label: t('settings.tabs.roster') },
-    { value: 'account', label: t('settings.tabs.account') },
-  ]
+  const colorScheme = useColorScheme()
   return (
-    <View testID={testID} style={[styles.screen, { backgroundColor: colors.bgBase }]}>
-      <View style={styles.sectionTabs}>
-        <SegmentedPicker<SettingsSection>
-          value={section}
-          onChange={setSection}
-          testID="settings-section"
-          options={sections.map(item => ({ value: item.value, label: item.label }))}
-        />
-      </View>
-      {section === 'profile' ? <ProfilePrivacySection /> : null}
-      {section === 'preferences' ? <PreferencesSection /> : null}
-      {section === 'grants' ? <GrantsSection /> : null}
-      {section === 'account' ? <AccountSection /> : null}
-    </View>
+    <ScrollView
+      testID={testID}
+      style={[styles.screen, { backgroundColor: colors.bgBase }]}
+      contentContainerStyle={styles.sectionContent}
+      contentInsetAdjustmentBehavior="automatic"
+    >
+      <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} matchContents>
+        <List>
+          {SETTINGS_HUB.map(item => (
+            <ListItem
+              key={item.path}
+              testID={`settings-link-${item.path.replace(/[^a-z]/g, '-')}`}
+              supportingText={t(item.description)}
+              onPress={() => { router.push(item.path as never) }}
+            >
+              <ListItem.Leading>
+                <AppIcon ios={item.ios} android={item.android} size={20} color={colors.accent} />
+              </ListItem.Leading>
+              {t(item.label)}
+            </ListItem>
+          ))}
+        </List>
+      </Host>
+    </ScrollView>
   )
+}
+
+export function SettingsProfileView() {
+  return <ProfilePrivacySection />
+}
+
+export function SettingsPreferencesView() {
+  return <PreferencesSection />
+}
+
+export function SettingsAccessView() {
+  return <GrantsSection />
+}
+
+export function SettingsAccountView() {
+  return <AccountSection />
 }
 
 function ProfilePrivacySection() {
@@ -527,6 +556,21 @@ function GrantsSection() {
     return () => { active = false }
   }, [load])
 
+  const [competitions, setCompetitions] = useState<UserCompetition[]>([])
+
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      try {
+        const rows = await listUserCompetitions()
+        if (active) setCompetitions(rows)
+      } catch {
+        return
+      }
+    })()
+    return () => { active = false }
+  }, [])
+
   const sorted = useMemo(() => [...grants].sort((a, b) => b.created_at.localeCompare(a.created_at)), [grants])
 
   return (
@@ -545,14 +589,14 @@ function GrantsSection() {
                 <StatusPill label={grant.scope === 'write' ? t('settings.scopeWrite') : t('settings.scopeRead')} tone="muted" />
                 <StatusPill label={active ? t('settings.grantActive') : t('settings.grantInactive')} tone={active ? 'success' : 'danger'} />
               </View>
-              <Text style={[styles.grantName, { color: colors.textPrimary }]}>{grant.grantee_nickname || t('settings.sharedUser')}</Text>
+              <Text style={[styles.grantName, { color: colors.textPrimary }]}>{granteeLabel(grant)}</Text>
               <Text style={[styles.grantMeta, { color: colors.textMuted }, tabularNums]}>
                 {t('settings.grantExpires')}: {formatDate(grant.expires_at)}
                 {grant.revoked_at ? ` · ${t('settings.grantRevoked')}: ${formatDate(grant.revoked_at)}` : ''}
               </Text>
               {grant.tied_competition_ids.length > 0 ? (
                 <Text style={[styles.grantMeta, { color: colors.textSecondary }]}>
-                  {t('settings.grantMeets')}: {grant.tied_competition_ids.join(', ')}
+                  {t('settings.grantMeets')}: {grant.tied_competition_ids.map(id => competitionLabel(id, competitions)).join(', ')}
                 </Text>
               ) : null}
               {grant.note ? <Text style={[styles.grantMeta, { color: colors.textSecondary }]}>“{grant.note}”</Text> : null}
@@ -622,7 +666,17 @@ function AccountSection() {
         </Pressable>
       </FormCard>
 
-      <OnboardingEditView testID="settings-onboarding-edit" />
+      <FormCard title={t('settings.tabs.profile')} testID="settings-account-profile">
+        <FieldLabel label={t('settings.profileEntryHint')} colors={colors} />
+        <Pressable
+          accessibilityRole="button"
+          testID="settings-open-profile"
+          onPress={() => { router.push('/profile') }}
+          style={({ pressed }) => [styles.linkButton, { borderColor: colors.borderSubtle, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Text style={[styles.linkText, { color: colors.accent }]}>{t('settings.editProfile')}</Text>
+        </Pressable>
+      </FormCard>
 
       {roles.length > 1 ? (
         <FormCard title={t('settings.roleChange')} testID="settings-role">
@@ -667,6 +721,17 @@ function AccountSection() {
       </FormCard>
     </ScrollView>
   )
+}
+
+function granteeLabel(grant: Grant): string {
+  if (grant.grantee_nickname) return `@${grant.grantee_nickname}`
+  return t('settings.sharedUser')
+}
+
+function competitionLabel(id: string, competitions: UserCompetition[]): string {
+  const match = competitions.find(item => item.master_id === id)
+  if (!match) return t('settings.linkedMeet')
+  return `${match.name} · ${match.start_date}`
 }
 
 function MetricLine({ label, value }: { label: string; value: string }) {

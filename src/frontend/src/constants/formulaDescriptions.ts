@@ -1,5 +1,8 @@
+export type FormulaFamily = 'Strength & projection' | 'Fatigue & readiness' | 'Programming & specificity' | 'Competition scoring'
+
 interface FormulaDescription {
   id: string
+  family: FormulaFamily
   title: string
   summary: string
   formula: string
@@ -10,6 +13,7 @@ interface FormulaDescription {
 export const FORMULA_DESCRIPTIONS: FormulaDescription[] = [
   {
     id: 'estimated_1rm',
+    family: 'Strength & projection',
     title: 'Estimated 1RM',
     summary: 'One consistent estimate is used across your training log and analytics. Your chosen RTS or Helms RPE table includes half-RPE steps. Session RPE applies only to the heaviest completed working set per lift. The display shows the best set in the selected window and the 42-day session-best P90 baseline.',
     formula: `E1RM = weight / pct(reps, resolved_RPE)
@@ -27,6 +31,7 @@ Best set in selected window = max qualifying session-best estimate
   },
   {
     id: 'progression_rate',
+    family: 'Strength & projection',
     title: 'Progression Rate',
     summary: 'Theil-Sen regression on e1RM per effective training week. Deloads and break weeks excluded; only executed sets contribute to the session e1RM.',
     formula: `slope = theilsen_median(e1RM ~ effective_week)
@@ -42,6 +47,7 @@ fit_quality = 1 - MAD(residuals) / MAD(series)`,
   },
   {
     id: 'competition_projection',
+    family: 'Strength & projection',
     title: 'Competition Projection',
     summary: 'Horizons up to 4 weeks use current e1RM with an uncertainty band. Longer horizons use diminishing returns with smooth DOTS interpolation. P applies only to tapered meet projections.',
     formula: `For horizon <= 4 weeks: current E_now with uncertainty band
@@ -65,6 +71,7 @@ n = weeks_remaining - taper_weeks - planned_deloads`,
   },
   {
     id: 'projection_calibration',
+    family: 'Strength & projection',
     title: 'Projection Calibration (PRR)',
     summary: 'Post-meet decay calibration uses global total PRR from eligible meets. Meets can be excluded when results should not tune the projection.',
     formula: `PRR_total = actual_total / projected_total (only when all 3 lifts are valid)
@@ -85,6 +92,7 @@ Each 1-week pre-meet snapshot records which RPE table was active`,
   },
   {
     id: 'volume_landmarks',
+    family: 'Programming & specificity',
     title: 'Volume Landmarks',
     summary: 'Per-lift MV / MEV / MAV / MRV estimates from whole-program history, excluding deload and break weeks. Only executed sets are counted toward weekly volume.',
     formula: `weekly_sets_bin = floor(weekly_sets / 2) * 2
@@ -107,6 +115,7 @@ MRV = first bin above MAV with subsequent per-lift e1RM decline,
   },
   {
     id: 'attempt_selection',
+    family: 'Programming & specificity',
     title: 'Attempt Selection',
     summary: 'Competition attempts calculated from projected maxes with user-configurable percentages.',
     formula: `attempt_k = round_to_2.5(C_max * pct_k)
@@ -126,6 +135,7 @@ round_to_2.5(v) = round(v / 2.5) * 2.5`,
   },
   {
     id: 'fatigue_model',
+    family: 'Fatigue & readiness',
     title: 'Fatigue Model',
     summary: '4 dimensions (axial, neural, peripheral, systemic) per exercise. Nonlinear load scaling with an intensity-gated neural term. Each weekly total is also reported normalized: the ratio to the athlete\'s chronic weekly baseline per dimension (median of the last 12 complete weeks of full history), so 1.0 is a typical week. Non-SBD intensity uses the glossary e1RM when present.',
     formula: `F_axial = c_axial * weight^1.30 * reps
@@ -144,6 +154,7 @@ I = weight / E_now (intensity ratio)`,
   },
   {
     id: 'fatigue_index',
+    family: 'Fatigue & readiness',
     title: 'Fatigue Index',
     summary: 'Current fatigue state from failures, acute spikes, RPE, intensity density, monotony, and decaying fatigue reservoirs. Recent work matters more, and localized dimension overload is not diluted away by quiet lifts.',
     formula: `R_d,t = R_d,t-1 * exp(-ln(2) / half_life_d) + Load_d,t
@@ -173,6 +184,7 @@ FI = 0.10*fail + 0.12*spike + 0.15*rpe + 0.34*reservoir
   },
   {
     id: 'inol',
+    family: 'Fatigue & readiness',
     title: 'INOL',
     summary: 'Per-lift INOL multiplies raw INOL by a mechanical coefficient from 0.80 to 1.30. Personal thresholds use volume tolerance, recoverable frequency, and phase. Generic reference ranges remain visible, and low-stimulus alerts respect lift recovery signals.',
     formula: `raw_set_INOL = reps / (100 * sqrt((1 - min(I, 0.995))^2 + 0.02^2))
@@ -199,6 +211,7 @@ I = weight / E_now (per set)`,
   },
   {
     id: 'acwr',
+    family: 'Fatigue & readiness',
     title: 'ACWR (Acute:Chronic Workload Ratio)',
     summary: 'Secondary workload context from per-dimension EWMA ratios seeded from full history. ACWR describes workload patterns and is not an injury prediction. Impellizzeri et al. (2020) discuss mathematical coupling between acute and chronic load.',
     formula: `EWMA_acute_d,t = 0.25 * load_d,t + 0.75 * EWMA_acute_d,t-1
@@ -220,6 +233,7 @@ w = axial 0.30, neural 0.30, peripheral 0.25, systemic 0.15`,
   },
   {
     id: 'banister_ffm',
+    family: 'Fatigue & readiness',
     title: 'Banister Fitness-Fatigue Model',
     summary: 'Daily normalized dimension load drives CTL, ATL, and TSB. Seeded from the full history across blocks; only the displayed series is limited to the selected window. Future peaking projections use the same normalized load units as historical data.',
     formula: `load_t = 100 * (0.30*F_axial/B_axial + 0.30*F_neural/B_neural + 0.25*F_peripheral/B_peripheral + 0.15*F_systemic/B_systemic)
@@ -243,6 +257,7 @@ CTL_0 = ATL_0 = mean(load first 14 days)`,
   },
   {
     id: 'monotony_strain',
+    family: 'Fatigue & readiness',
     title: 'Foster Monotony & Strain',
     summary: 'Weekly load consistency and accumulated strain on normalized load, restricted to the selected window. Weeks with fewer than 7 observed days are flagged partial, and high monotony needs at least 3 training days. Catches repeated moderate loading that ACWR can miss.',
     formula: `Monotony = mean(daily_load) / max(SD(daily_load), 0.10*mean(daily_load), load_floor)
@@ -262,6 +277,7 @@ StrainIndex = Strain / rolling_4wk_median(Strain)`,
   },
   {
     id: 'decoupling',
+    family: 'Fatigue & readiness',
     title: 'Strength-Fatigue Decoupling',
     summary: 'Trailing 6-week z-standardized divergence between mean per-lift Theil-Sen e1RM %/wk slope and fatigue-index slope.',
     formula: `e1RM_pct_slope = mean_over_lifts(Theil-Sen(e1RM_lift, 6wk) / median(e1RM_lift) * 100)
@@ -279,6 +295,7 @@ Decoupling = z(e1RM_pct_slope) - z(FI_slope)`,
   },
   {
     id: 'taper_quality',
+    family: 'Fatigue & readiness',
     title: 'Taper Quality Score',
     summary: 'Weighted score for how well the final taper preserves intensity while reducing volume and fatigue.',
     formula: `TQS = 0.30 * V_reduction + 0.25 * I_maintained + 0.25 * F_trend + 0.20 * T_SB
@@ -301,6 +318,7 @@ T_SB = clamp((TSB_today + 5) / 20, 0, 1)`,
   },
   {
     id: 'ri_distribution',
+    family: 'Programming & specificity',
     title: 'Relative Intensity Distribution',
     summary: 'Buckets working sets by ratio of weight to current estimated max.',
     formula: `RI = weight / E_now
@@ -315,6 +333,7 @@ Light: RI < 0.70`,
   },
   {
     id: 'specificity_ratio',
+    family: 'Programming & specificity',
     title: 'Specificity Ratio',
     summary: 'Measures direct and broad powerlifting specificity against the selected target competition timeline. Only executed sets are counted toward the ratio.',
     formula: `SR_narrow = sets with lift_transfer >= 0.9 / total sets
@@ -334,6 +353,7 @@ Expected band selected by weeks_to_comp:
   },
   {
     id: 'readiness_score',
+    family: 'Fatigue & readiness',
     title: 'Readiness Score',
     summary: 'Composite readiness score. Missing data reweights available components. Inner training weights are fatigue 0.45, RPE drift 0.30, performance trend 0.25. External weights are wellness 0.60, bodyweight 0.40.',
     formula: `TrainingReadiness = 100 * (1 - weighted_penalty(0.45*fatigue, 0.30*rpe_drift, 0.25*performance_trend))
@@ -355,6 +375,7 @@ OverallReadiness = 0.70*TrainingReadiness + 0.30*ExternalReadiness`,
   },
   {
     id: 'dots_score',
+    family: 'Competition scoring',
     title: 'DOTS Score',
     summary: 'Strength-to-bodyweight coefficient using polynomial formula with sex-specific coefficients. Best e1RM per session only considers executed sets.',
     formula: `DOTS = 500 * total / (a + b*bw + c*bw^2 + d*bw^3 + e*bw^4)`,
@@ -366,6 +387,7 @@ OverallReadiness = 0.70*TrainingReadiness + 0.30*ExternalReadiness`,
   },
   {
     id: 'ipf_gl_score',
+    family: 'Competition scoring',
     title: 'IPF GL Score',
     summary: 'IPF relative scoring coefficient for classic powerlifting totals or classic bench-only results. Best results only consider executed sets.',
     formula: `GL = result * 100 / (A - B * e^(-C * bw))`,
@@ -377,6 +399,7 @@ OverallReadiness = 0.70*TrainingReadiness + 0.30*ExternalReadiness`,
   },
   {
     id: 'rpe_drift',
+    family: 'Fatigue & readiness',
     title: 'RPE Drift',
     summary: 'Residual regression comparing actual RPE to phase target midpoint. Only executed sets contribute to avg_rpe.',
     formula: `residual = avg_rpe - phase_target_midpoint
@@ -400,6 +423,7 @@ slope <= -0.1 -> adaptation`,
   },
   {
     id: 'compliance',
+    family: 'Programming & specificity',
     title: 'Compliance',
     summary: 'Ratio of work completed vs planned. Includes session attendance, sets performed, and total volume load. All weeks counted — deloads and programmed breaks are NOT excluded.',
     formula: `session_compliance = (completed_sessions / planned_sessions) * 100

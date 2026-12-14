@@ -27,6 +27,22 @@ function readinessZoneLabelKey(zone: string): StringKey {
   return 'analysis.readinessUnknown'
 }
 
+function formatAlertDetail(raw: string): string {
+  return raw
+    .split(/[;,]/)
+    .map(part => part.trim().replace(/=+/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function formatAlertLine(alert: AnalyticsAlert): string {
+  const detail = alert.raw_detail ? formatAlertDetail(alert.raw_detail) : ''
+  const message = alert.message.replace(/=+/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!detail) return message
+  if (!message) return detail
+  return `${message} · ${detail}`
+}
+
 export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
   const colors = useThemeColors()
   const [expanded, setExpanded] = useState(false)
@@ -53,10 +69,7 @@ export function AlertsStrip({ alerts }: { alerts: AnalyticsAlert[] }) {
             <Text style={[styles.alertSeverity, { color: tone }]}>
               {titleCase(alert.severity)} · {titleCase(alert.source)}
             </Text>
-            <Text style={[styles.bodyText, { color: colors.textPrimary }]}>{alert.message}</Text>
-            {alert.raw_detail ? (
-              <Muted style={tabularNums}>{alert.raw_detail}</Muted>
-            ) : null}
+            <Text style={[styles.bodyText, { color: colors.textPrimary }]}>{formatAlertLine(alert)}</Text>
           </View>
         )
       })}
@@ -177,11 +190,15 @@ export function FatigueCard({ data }: { data: WeeklyAnalysis }) {
           {data.fatigue_index != null ? formatPercent(data.fatigue_index) : DASH}
         </Text>
         <Muted>{t(fatigueLabelKey(data.fatigue_index))}</Muted>
-        {components?.window_mean_fi != null ? (
-          <Badge label={t('analysis.windowMeanFi', { value: formatPercent(components.window_mean_fi) })} />
-        ) : null}
-        {components?.window_peak_fi != null ? (
-          <Badge label={t('analysis.windowPeakFi', { value: formatPercent(components.window_peak_fi) })} tone="warning" />
+        {components?.window_mean_fi != null || components?.window_peak_fi != null ? (
+          <View style={styles.badgeRow}>
+            {components?.window_mean_fi != null ? (
+              <Badge label={t('analysis.windowMeanFi', { value: formatPercent(components.window_mean_fi) })} />
+            ) : null}
+            {components?.window_peak_fi != null ? (
+              <Badge label={t('analysis.windowPeakFi', { value: formatPercent(components.window_peak_fi) })} tone="warning" />
+            ) : null}
+          </View>
         ) : null}
         {components ? (
           <Muted style={tabularNums}>
@@ -531,6 +548,12 @@ const styles = StyleSheet.create({
   bodyText: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   alertRow: {
     borderLeftWidth: 3,
