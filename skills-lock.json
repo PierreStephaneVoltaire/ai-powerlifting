@@ -55,10 +55,24 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "expo-animation": {
+      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
+      "computedHash": "b16ce0b66ffeb70479baa0095e06495a352debe12894b81ab98dbd40d93d43cd",
+      "skillPath": "plugins/expo/skills/expo-animation/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
     "expo-data-fetching": {
       "commit": "1223b9b2e3e2081f6728369472601990515d9c58",
       "computedHash": "bda9f3549d963b6c518f1c34646b55cc1ec751ed69c128356b7ecb2f371d6c94",
       "skillPath": "plugins/expo/skills/expo-data-fetching/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "expo-design-system": {
+      "commit": "6ec5639dbb9c75b2e5ee89ff7f0b2c1c0bae9f1f",
+      "computedHash": "254dcadd51eadecb0582b8b2ae5083cf958f55fad13bc5d97ebac1f511f770c5",
+      "skillPath": "plugins/expo/skills/expo-design-system/SKILL.md",
       "source": "expo/skills",
       "sourceType": "github"
     },
@@ -227,18 +241,18 @@
       "sourceType": "github"
     },
     "statistical-analysis": {
-      "computedHash": "7428d347cfe2f52324cba1aaf30031fc480d47a65dfb932879ec25ca5c7eac7f",
-      "source": "K-Dense-AI/scientific-agent-skills",
-      "sourceType": "github",
       "commit": "4c84072e38c381581b8217a314211d24cc20a4d3",
-      "skillPath": "skills/statistical-analysis/SKILL.md"
+      "computedHash": "7428d347cfe2f52324cba1aaf30031fc480d47a65dfb932879ec25ca5c7eac7f",
+      "skillPath": "skills/statistical-analysis/SKILL.md",
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github"
     },
     "sympy": {
-      "computedHash": "65dff85e76002972ec9edec94641bd69390613fdaae7e51eac9e5b1d79850295",
-      "source": "K-Dense-AI/scientific-agent-skills",
-      "sourceType": "github",
       "commit": "4c84072e38c381581b8217a314211d24cc20a4d3",
-      "skillPath": "skills/sympy/SKILL.md"
+      "computedHash": "65dff85e76002972ec9edec94641bd69390613fdaae7e51eac9e5b1d79850295",
+      "skillPath": "skills/sympy/SKILL.md",
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github"
     },
     "tdd": {
       "computedHash": "a51b0dd3453454dbd07241659014c092c4d6489fbd560e202cbe4c73cbef7404",
