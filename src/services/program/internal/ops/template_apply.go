@@ -50,17 +50,18 @@ func templateApplySessions(d *Deps, r *Request) (any, error) {
 		return result, nil
 	}
 	blocks := pyval.Maps(meta["blocks"])
+	currentID := pyval.Str2(meta["current_block_id"])
 	targetID := r.String("block_id")
 	if targetID == "" {
 		for _, block := range blocks {
-			if blockStatus(block) == "active" {
+			if blockStatus(block, currentID) == "active" {
 				targetID = idOf(block)
 				break
 			}
 		}
 	}
 	if targetID == "" {
-		targetID = pyval.Str2(meta["current_block_id"])
+		targetID = currentID
 	}
 	if targetID == "" {
 		targetID = "current"
@@ -68,7 +69,7 @@ func templateApplySessions(d *Deps, r *Request) (any, error) {
 	found := len(blocks) == 0 && targetID == "current"
 	for _, block := range blocks {
 		if idOf(block) == targetID {
-			if blockStatus(block) != "active" {
+			if blockStatus(block, currentID) != "active" {
 				return nil, validation("Template sessions may only target the active block")
 			}
 			block["week_start_day"] = r.Args["week_start_day"]

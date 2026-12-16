@@ -105,3 +105,47 @@ func TestTemplateGetDoesNotReturnSharedEvaluation(t *testing.T) {
 		t.Fatal("template storage was mutated")
 	}
 }
+
+type legacyBlockSource struct{}
+
+func (legacyBlockSource) ProgramContext(context.Context, string) (map[string]any, error) {
+	return nil, nil
+}
+func (legacyBlockSource) Glossary(context.Context, string) ([]map[string]any, error) {
+	return nil, nil
+}
+func (legacyBlockSource) Program(context.Context, string) (map[string]any, error) {
+	return map[string]any{
+		"sk":            "program#1",
+		"current_maxes": map[string]any{"squat": 200, "bench": 125, "deadlift": 230},
+		"meta": map[string]any{
+			"current_block_id": nil,
+			"blocks": []any{
+				map[string]any{"id": "b1", "status": "completed", "archived": true},
+				map[string]any{"id": "legacy-block", "name": "Legacy Block"},
+			},
+		},
+	}, nil
+}
+
+func TestApplyNewBlockTreatsLegacyBlocksWithoutStatusAsCompleted(t *testing.T) {
+	domain := &applyingDomain{}
+	backend := &templateBackend{item: map[string]any{
+		"sessions": []any{map[string]any{"week_number": 1, "day_of_week": "Saturday", "exercises": []any{}}},
+		"phases":   []any{},
+	}}
+	s := &Service{Sources: legacyBlockSource{}, Domain: domain, Library: library.Library{Backend: backend}}
+	_, err := s.confirmTemplate(context.Background(), map[string]any{
+		"sk":             "template#1",
+		"target":         "new_block",
+		"block_name":     "Peaking",
+		"start_date":     "2026-12-19",
+		"week_start_day": "Saturday",
+	}, auth.Caller{Athlete: "athlete"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if domain.operation != "block_transition" || domain.args["action"] != "start_next" {
+		t.Fatalf("expected start_next, got operation=%s args=%#v", domain.operation, domain.args)
+	}
+}
