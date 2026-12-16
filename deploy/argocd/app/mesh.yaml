@@ -40,6 +40,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-imports
         - cluster.local/ns/powerlifting/sa/pl-lift-profiles
         - cluster.local/ns/powerlifting/sa/pl-templates
+        - cluster.local/ns/powerlifting/sa/pl-export
         - cluster.local/ns/powerlifting/sa/reference-ingest
     to:
     - operation:

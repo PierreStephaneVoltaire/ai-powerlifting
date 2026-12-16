@@ -93,11 +93,18 @@ litellm_models = {
     extra_body               = { provider = { data_collection = "deny", zdr = true } }
     turn_off_message_logging = true
   }]
+  pl-export-designer = [{
+    provider                 = "openrouter"
+    model                    = "google/gemini-4-neon"
+    extra_body               = { provider = { data_collection = "deny", zdr = true } }
+    turn_off_message_logging = true
+  }]
 }
 litellm_fallbacks = {
-  pl-coordinator    = ["pl-analysis"]
-  pl-responder-fast = ["pl-light"]
-  pl-strong         = ["pl-coordinator"]
+  pl-coordinator     = ["pl-analysis"]
+  pl-responder-fast  = ["pl-light"]
+  pl-strong          = ["pl-coordinator"]
+  pl-export-designer = ["pl-standard"]
 }
 # litellm_mcp_servers = { custom = { url = "http://example.svc:8000/mcp" } }
 litellm_cache = {

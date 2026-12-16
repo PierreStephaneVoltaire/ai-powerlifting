@@ -51,7 +51,11 @@ const AuthContext = createContext<AuthContextType>({ ...empty, loading: true, se
 export function useAuth(domain?: string) {
   const value = useContext(AuthContext)
   const location = useLocation()
-  const requiredDomain = domain || routePermission(location.pathname)?.replace(/:(read|write)$/, '') || 'program'
+  const routePerm = routePermission(location.pathname)
+  if (!domain && routePerm === 'ai:use') {
+    return { ...value, readOnly: !value.permissions.includes('ai:use') }
+  }
+  const requiredDomain = domain || routePerm?.replace(/:(read|write)$/, '') || 'program'
   return { ...value, readOnly: !value.permissions.includes(`${requiredDomain}:write`) }
 }
 const storageKey = (person: string) => `powerlifting-context:${person}`

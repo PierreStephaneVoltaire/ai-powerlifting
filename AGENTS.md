@@ -102,3 +102,9 @@ Neon is the thinker and orchestrator; **use Cline as the executor** for implemen
 - **Strike logging ([docs/model-strikes.md](docs/model-strikes.md)):** Log a very brief one-line entry whenever output is sloppy, broken, incomplete, or wrong (e.g. `not follow instructions`, `lie`, `lazy implementation`, `refusal`). Aim for good enough — do not be pedantic. Let minor typos or harmless minor drift slide, do **not** forgive random unrequested additions to the plan, and do **not** strike a model when the flaw was in the orchestrator's instructions.
 - **ADRs & big plans:** Neon ALWAYS writes ADRs and big plans — never delegate them to weaker models.
 - **Fable 5.2 (`openrouter/fable-5.2`):** Never run automatically. You may pass an ADR to a Fable 5.2 subagent **at most once per ADR** to validate the initial stage, **only after** getting all answers from the user and writing the ADR, and **always ask the user first**. LiteLLM caps this key at $50/month.
+- **Paid model calls (Fable etc.):**
+  - Before running, show me the exact prompt, model, and estimated cost. Wait for my OK.
+  - Send only the ADR and the excerpts it needs. No repo exploration.
+  - Ask only for major flaws in direction. Cap the output length.
+  - One run. No retries or reruns without my OK.
+  - No client-side timeouts.

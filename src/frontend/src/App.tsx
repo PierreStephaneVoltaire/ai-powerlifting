@@ -16,6 +16,7 @@ import ListPage from '@/pages/ListPage'
 import SessionDetailPage from '@/pages/SessionDetailPage'
 import AnalysisPage from '@/pages/AnalysisPage'
 import CustomFramesPage from '@/pages/CustomFramesPage'
+import CustomExportsPage from '@/pages/CustomExportsPage'
 import GlossaryPage from '@/pages/GlossaryPage'
 import ToolsPage from '@/pages/ToolsPage'
 import SupplementsPage from '@/pages/SupplementsPage'
@@ -98,6 +99,7 @@ function AppContent() {
         <Route path="/list/:date/:index?" element={<SessionDetailPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/analysis/custom-frames" element={<CustomFramesPage />} />
+        <Route path="/custom-exports" element={<CustomExportsPage />} />
         <Route path="/rankings" element={<RankingsPage />} />
         <Route path="/log" element={<LogPage />} />
         <Route path="/notes" element={<NotesPage />} />

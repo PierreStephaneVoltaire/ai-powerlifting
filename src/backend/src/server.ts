@@ -17,6 +17,7 @@ import { analyticsRouter } from './routes/analytics'
 import { analyticsServiceRouter } from './routes/analyticsService'
 import { exportRouter } from './routes/export'
 import { importRouter } from './routes/import'
+import { customExportsRouter } from './routes/customExports'
 import { templateRouter } from './routes/template'
 import { statsRouter } from './routes/stats'
 import { authRouter } from './routes/auth'
@@ -68,6 +69,7 @@ function mountApiRoutes(app: Express): void {
   app.use('/api/analytics', analyticsRouter)
   app.use('/api/export', exportRouter)
   app.use('/api/import', importRouter)
+  app.use('/api/custom-exports', customExportsRouter)
   app.use('/api/templates', templateRouter)
   app.use('/api/stats', statsRouter)
 

@@ -3,12 +3,16 @@ package service
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"slices"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"powerlifting/export/internal/apperr"
 	"powerlifting/export/internal/auth"
 	"powerlifting/export/internal/contract"
+	"powerlifting/export/internal/customexport"
 	"powerlifting/export/internal/hydration"
 )
 
@@ -18,6 +22,8 @@ type Accessor interface {
 type Storage interface {
 	Get(context.Context, string, string) (map[string]any, error)
 	Put(context.Context, map[string]any) error
+	PutConditional(context.Context, map[string]any, string, map[string]types.AttributeValue) error
+	QueryPrefix(context.Context, string, string) ([]map[string]any, error)
 	Competitions(context.Context, string) ([]map[string]any, error)
 	Programs(context.Context, string) ([]map[string]any, error)
 }
@@ -38,17 +44,33 @@ type Analytics interface {
 type Domain interface {
 	Call(context.Context, string, string, auth.Caller, map[string]any) (map[string]any, error)
 }
+type StateStore interface {
+	PutState(context.Context, string, map[string]any, time.Duration) error
+	TakeState(context.Context, string) (map[string]any, error)
+}
+type Designer interface {
+	ValidateAndCompile(context.Context, customexport.DesignerRequest) (*customexport.DecisionVerdict, error)
+}
+type TemplateStore interface {
+	PutTemplate(context.Context, string, string, string, string, []byte) error
+	GetTemplate(context.Context, string, string, string, string) ([]byte, error)
+}
 type Service struct {
-	Registry  *contract.Registry
-	Access    Accessor
-	Store     Storage
-	Versions  Versions
-	Cache     MarkdownCache
-	Programs  ProgramLoader
-	Analytics Analytics
-	Domain    Domain
-	Now       func() time.Time
-	Log       *slog.Logger
+	Registry   *contract.Registry
+	Access     Accessor
+	Store      Storage
+	Versions   Versions
+	Cache      MarkdownCache
+	Programs   ProgramLoader
+	Analytics  Analytics
+	Domain     Domain
+	States     StateStore
+	Designer   Designer
+	Templates  TemplateStore
+	Google     customexport.GoogleOAuthConfig
+	GoogleHTTP *http.Client
+	Now        func() time.Time
+	Log        *slog.Logger
 }
 
 func New(registry *contract.Registry, access Accessor, storage Storage, versions Versions, log *slog.Logger) *Service {

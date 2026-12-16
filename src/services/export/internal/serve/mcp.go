@@ -83,7 +83,7 @@ func rpcResult(ctx context.Context, svc *service.Service, request rpcRequest, ca
 func tools(registry *contract.Registry) []any {
 	listed := []any{}
 	for _, operation := range registry.All() {
-		if operation.InternalOnly {
+		if operation.InternalOnly || contract.MCPExcluded(operation.Name) {
 			continue
 		}
 		tool := map[string]any{
@@ -107,7 +107,10 @@ func callTool(ctx context.Context, svc *service.Service, raw json.RawMessage, ca
 	_ = json.Unmarshal(raw, &params)
 	arguments := map[string]any{}
 	var failure *apperr.Error
-	if len(params.Arguments) > 0 && string(params.Arguments) != "null" {
+	if contract.MCPExcluded(params.Name) {
+		failure = apperr.UnknownOperation()
+	}
+	if failure == nil && len(params.Arguments) > 0 && string(params.Arguments) != "null" {
 		parsed, err := objectBody(params.Arguments)
 		if err != nil {
 			failure = toError(err)

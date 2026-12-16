@@ -199,5 +199,661 @@
     },
     "execution": "deterministic",
     "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_fields",
+    "domain": "export",
+    "description": "Return the catalog of exportable fields and datasets for custom export templates.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "datasets",
+        "fields"
+      ],
+      "properties": {
+        "catalog": {
+          "type": "string"
+        },
+        "datasets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fields": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_list",
+    "domain": "export",
+    "description": "List the authenticated person's custom export definitions.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_get",
+    "domain": "export",
+    "description": "Get a single custom export definition by id.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "export_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "export_id",
+        "pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "definition"
+      ],
+      "properties": {
+        "definition": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_validate",
+    "domain": "export",
+    "description": "Validate an optional uploaded template with instructions and selected datasets, returning a designer verdict and inspection summary.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base64_content": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "datasets": {},
+        "spec": {},
+        "format": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": true
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "verdict"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "object"
+        },
+        "inspection": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_save",
+    "domain": "export",
+    "description": "Create or update a custom export definition and its compiled spec.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "export_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "datasets": {},
+        "spec": {},
+        "instructions": {
+          "type": "string"
+        },
+        "base64_content": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": true
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "export_id",
+        "format",
+        "updated_at"
+      ],
+      "properties": {
+        "export_id": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "deleted_at": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "datasets": {
+          "type": "object"
+        },
+        "spec": {
+          "type": "object"
+        },
+        "destination": {
+          "type": "object"
+        },
+        "template": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_delete",
+    "domain": "export",
+    "description": "Soft-delete a custom export definition by id.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "export_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "export_id",
+        "pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "export_id",
+        "deleted"
+      ],
+      "properties": {
+        "export_id": {
+          "type": "string"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_preview",
+    "domain": "export",
+    "description": "Preview a bounded slice of a custom export against live data.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "export_id": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "datasets": {},
+        "spec": {}
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": true
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "sheets",
+        "truncated",
+        "warnings"
+      ],
+      "properties": {
+        "sheets": {
+          "type": "object"
+        },
+        "week_hashes": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_run",
+    "domain": "export",
+    "description": "Run a custom export deterministically as a file download or Google Sheets sync.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "export_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "format": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "destination": {},
+        "spec": {},
+        "datasets": {}
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": true
+    },
+    "result_schema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_gdrive_status",
+    "domain": "export",
+    "description": "Return the authenticated person's Google Drive connection status.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "connected",
+        "status"
+      ],
+      "properties": {
+        "connected": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "needs_reconnect": {
+          "type": "boolean"
+        },
+        "connected_at": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_gdrive_auth_url",
+    "domain": "export",
+    "description": "Mint the Google OAuth authorization URL bound to a cookie nonce and allow-listed return path.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "person_pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cookie_nonce": {
+          "type": "string",
+          "minLength": 1
+        },
+        "return_to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "person_pk",
+        "cookie_nonce",
+        "return_to"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "auth_url",
+        "state"
+      ],
+      "properties": {
+        "auth_url": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_gdrive_callback",
+    "domain": "export",
+    "description": "Exchange the OAuth code bound to state and cookie nonce for a stored encrypted refresh token.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "cookie_nonce": {
+          "type": "string",
+          "minLength": 1
+        },
+        "person_pk": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "code",
+        "state",
+        "cookie_nonce",
+        "person_pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "connected"
+      ],
+      "properties": {
+        "connected": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "return_to": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_gdrive_picker_token",
+    "domain": "export",
+    "description": "Mint a short-lived Google Picker access token and app metadata (no-store).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "access_token"
+      ],
+      "properties": {
+        "access_token": {
+          "type": "string"
+        },
+        "developer_key": {
+          "type": "string"
+        },
+        "app_id": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_gdrive_create_sheet",
+    "domain": "export",
+    "description": "Create a native Google Sheet in the connected Drive and register it as an export destination.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        },
+        "export_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "write_mode": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": true
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "spreadsheet"
+      ],
+      "properties": {
+        "spreadsheet": {
+          "type": "object"
+        },
+        "export_id": {
+          "type": "string"
+        },
+        "write_mode": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
+  },
+  {
+    "name": "custom_export_gdrive_disconnect",
+    "domain": "export",
+    "description": "Revoke and clear the authenticated person's Google Drive connection.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pk": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "pk"
+      ],
+      "additionalProperties": false
+    },
+    "result_schema": {
+      "type": "object",
+      "required": [
+        "connected",
+        "status"
+      ],
+      "properties": {
+        "connected": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "execution": "deterministic",
+    "ownership": "athlete"
   }
 ]

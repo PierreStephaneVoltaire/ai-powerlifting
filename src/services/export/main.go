@@ -5,6 +5,7 @@ import (
 	"errors"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/redis/go-redis/v9"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"powerlifting/export/internal/auth"
 	"powerlifting/export/internal/contract"
+	"powerlifting/export/internal/customexport"
 	"powerlifting/export/internal/data"
 	"powerlifting/export/internal/hydration"
 	"powerlifting/export/internal/serve"
@@ -76,6 +78,29 @@ func main() {
 	db := dynamodb.NewFromConfig(awsCfg)
 	svc := service.New(registry, auth.NewAccess(strings.TrimRight(profile, "/")), store.Store{DB: db, Table: table, CompetitionTable: competitionTable}, store.Cache{Client: client}, log)
 	svc.Cache = store.Cache{Client: client}
+	svc.States = store.Cache{Client: client}
+	litellmURL := os.Getenv("LITELLM_BASE_URL")
+	if litellmURL == "" {
+		litellmURL = "http://litellm:4000"
+	}
+	designerModel := os.Getenv("PL_EXPORT_DESIGNER_MODEL")
+	if designerModel == "" {
+		designerModel = "pl-export-designer"
+	}
+	svc.Designer = &customexport.DesignerClient{BaseURL: strings.TrimRight(litellmURL, "/"), APIKey: os.Getenv("LITELLM_API_KEY"), Model: designerModel}
+	svc.Google = customexport.GoogleOAuthConfig{
+		ClientID:          os.Getenv("GOOGLE_OAUTH_CLIENT_ID"),
+		ClientSecret:      os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),
+		RedirectURI:       os.Getenv("GOOGLE_OAUTH_REDIRECT_URI"),
+		PickerAPIKey:      os.Getenv("GOOGLE_PICKER_API_KEY"),
+		CloudAppID:        os.Getenv("GOOGLE_CLOUD_APP_ID"),
+		TokenEncKeyBase64: os.Getenv("GOOGLE_TOKEN_ENCRYPTION_KEY"),
+		KeyID:             "v1",
+	}
+	svc.GoogleHTTP = &http.Client{Timeout: 30 * time.Second}
+	if bucket := os.Getenv("POWERLIFTING_S3_BUCKET"); bucket != "" {
+		svc.Templates = &store.S3Store{Client: s3.NewFromConfig(awsCfg), Bucket: bucket, Prefix: "custom-exports"}
+	}
 	sessionsTable := os.Getenv("IF_SESSIONS_TABLE_NAME")
 	if sessionsTable == "" {
 		sessionsTable = "if-sessions"

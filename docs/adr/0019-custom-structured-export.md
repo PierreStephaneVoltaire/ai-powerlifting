@@ -1,6 +1,6 @@
 # ADR 0019 — Custom structured export designer
 
-**Status** Proposed (Roadmap — Needs Elaboration) · **Date** 2026-11-28
+**Status** Superseded by [ADR 0027](0027-custom-export-templates-and-google-drive.md) · **Date** 2026-11-28
 
 > **Roadmap item only.** This ADR captures the initial product vision, architectural options, and open elaboration questions for **Custom Export**. Do not implement until the elaboration questions in Section 5 are resolved and this ADR is promoted to Accepted.
 

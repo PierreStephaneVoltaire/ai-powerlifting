@@ -175,6 +175,7 @@ spec:
           sync_consumer imports nolift-imports "$KEY_IMPORTS" '[]' '[]' '[]' '[]' 30 200000 '["pl-imports"]' '["nolift-imports"]'
           sync_consumer lift-profile nolift-lift-profile "$KEY_LIFT_PROFILE" '[]' '[]' '[]' '["powerlifting-math"]' 60 200000 '["pl-lift_profiles"]' '["nolift-lift_profiles"]'
           sync_consumer templates nolift-templates "$KEY_TEMPLATES" '[]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000 '["pl-templates"]' '["nolift-templates"]'
+          sync_consumer exports nolift-exports "$KEY_EXPORT" '["pl-export-designer"]' '[]' '[]' '[]' 60 200000 '["pl-export"]' '["nolift-exports"]'
           sync_consumer reference-ingest nolift-reference-ingest "$KEY_REFERENCE_INGEST" '["pl-reference-embed"]' '[]' '[]' '[]' 120 400000 '[]' '[]'
           sync_consumer fable-validator nolift-fable-validator "$KEY_FABLE_VALIDATOR" '["openrouter/fable-5.2"]' '[]' '[]' '[]' 10 100000 '[]' '[]' 50 30d
         env:
@@ -218,6 +219,11 @@ spec:
           valueFrom:
             secretKeyRef:
               name: litellm-virtual-key-templates
+              key: LITELLM_API_KEY
+        - name: KEY_EXPORT
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-exports
               key: LITELLM_API_KEY
         - name: KEY_REFERENCE_INGEST
           valueFrom:
