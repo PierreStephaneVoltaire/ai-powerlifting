@@ -2,6 +2,7 @@ package a2a
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -126,5 +127,154 @@ func TestServerWithoutModelReportsUnavailable(t *testing.T) {
 func TestAgentSpecRejectsEmptyModel(t *testing.T) {
 	if _, err := adk.NewAgent(context.Background(), adk.AgentSpec{Name: "pl-analytics"}, adk.AgentConfig{BaseURL: "http://litellm.invalid", APIKey: "sk"}); err == nil {
 		t.Fatal("want error for empty model")
+	}
+}
+
+func TestServerServesAgentCard(t *testing.T) {
+	tests := []struct {
+		name           string
+		publicURL      string
+		requestHost    string
+		requestHeader  string
+		requestTLS     bool
+		wantEndpoint   string
+		wantName       string
+		wantDesc       string
+	}{
+		{
+			name:          "PublicURL override",
+			publicURL:     "https://assistant.example.test:8080",
+			requestHost:   "ignored.example.test",
+			requestHeader: "",
+			requestTLS:    false,
+			wantEndpoint:  "https://assistant.example.test:8080/a2a/analytics",
+			wantName:      "pl-analytics",
+			wantDesc:      "Analytics agent",
+		},
+		{
+			name:          "X-Forwarded-Proto header",
+			publicURL:     "",
+			requestHost:   "assistant.example.test:8080",
+			requestHeader: "https",
+			requestTLS:    false,
+			wantEndpoint:  "https://assistant.example.test:8080/a2a/analytics",
+			wantName:      "pl-analytics",
+			wantDesc:      "Analytics agent",
+		},
+		{
+			name:          "X-Forwarded-Proto with comma",
+			publicURL:     "",
+			requestHost:   "assistant.example.test:8080",
+			requestHeader: "http, https",
+			requestTLS:    false,
+			wantEndpoint:  "http://assistant.example.test:8080/a2a/analytics",
+			wantName:      "pl-analytics",
+			wantDesc:      "Analytics agent",
+		},
+		{
+			name:          "TLS without header",
+			publicURL:     "",
+			requestHost:   "assistant.example.test:8080",
+			requestHeader: "",
+			requestTLS:    true,
+			wantEndpoint:  "https://assistant.example.test:8080/a2a/analytics",
+			wantName:      "pl-analytics",
+			wantDesc:      "Analytics agent",
+		},
+		{
+			name:          "HTTP without header or TLS",
+			publicURL:     "",
+			requestHost:   "assistant.example.test:8080",
+			requestHeader: "",
+			requestTLS:    false,
+			wantEndpoint:  "http://assistant.example.test:8080/a2a/analytics",
+			wantName:      "pl-analytics",
+			wantDesc:      "Analytics agent",
+		},
+		{
+			name:          "empty host falls back to relative path",
+			publicURL:     "",
+			requestHost:   "",
+			requestHeader: "",
+			requestTLS:    false,
+			wantEndpoint:  "/a2a/analytics",
+			wantName:      "pl-analytics",
+			wantDesc:      "Analytics agent",
+		},
+		{
+			name:          "empty spec name falls back to domain name",
+			publicURL:     "",
+			requestHost:   "assistant.example.test:8080",
+			requestHeader: "",
+			requestTLS:    false,
+			wantEndpoint:  "http://assistant.example.test:8080/a2a/analytics",
+			wantName:      "analytics",
+			wantDesc:      "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			agentName := "pl-analytics"
+			agentDesc := "Analytics agent"
+			if tt.wantName == "analytics" && tt.wantDesc == "" {
+				agentName = ""
+				agentDesc = ""
+			}
+			server := &Server{
+				Agents: map[string]Agent{
+					"analytics": {
+						Name:        agentName,
+						Description: agentDesc,
+						Tags:        []string{"domain", "analytics"},
+					},
+				},
+				BaseURL:   "http://litellm.invalid",
+				AppName:   "pl-assistant",
+				Sessions:  session.InMemoryService(),
+				PublicURL: tt.publicURL,
+			}
+			for _, path := range []string{
+				"/a2a/analytics/.well-known/agent-card.json",
+				"/a2a/analytics/.well-known/agent.json",
+			} {
+				req := httptest.NewRequest(http.MethodGet, "http://"+tt.requestHost+path, nil)
+				if tt.requestTLS {
+					req.TLS = &tls.ConnectionState{}
+				}
+				if tt.requestHeader != "" {
+					req.Header.Set("X-Forwarded-Proto", tt.requestHeader)
+				}
+				if tt.requestHost == "" {
+					req.Host = ""
+					req.URL.Scheme = ""
+					req.URL.Host = ""
+				}
+				recorder := httptest.NewRecorder()
+				server.Handler().ServeHTTP(recorder, req)
+				if recorder.Code != http.StatusOK {
+					t.Fatalf("%s: status = %d, want 200", path, recorder.Code)
+				}
+				var card a2a.AgentCard
+				if err := json.Unmarshal(recorder.Body.Bytes(), &card); err != nil {
+					t.Fatalf("%s: decode: %v", path, err)
+				}
+				if card.Name != tt.wantName {
+					t.Fatalf("%s: name = %q, want %q", path, card.Name, tt.wantName)
+				}
+				if card.Description != tt.wantDesc {
+					t.Fatalf("%s: description = %q, want %q", path, card.Description, tt.wantDesc)
+				}
+				if len(card.SupportedInterfaces) != 1 {
+					t.Fatalf("%s: interfaces = %d, want 1", path, len(card.SupportedInterfaces))
+				}
+				iface := card.SupportedInterfaces[0]
+				if iface.URL != tt.wantEndpoint {
+					t.Fatalf("%s: url = %q, want %q", path, iface.URL, tt.wantEndpoint)
+				}
+				if iface.ProtocolVersion != a2a.Version {
+					t.Fatalf("%s: protocolVersion = %q, want %q", path, iface.ProtocolVersion, a2a.Version)
+				}
+			}
+		})
 	}
 }

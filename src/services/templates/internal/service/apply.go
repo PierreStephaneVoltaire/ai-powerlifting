@@ -117,6 +117,7 @@ func (s *Service) confirmTemplate(ctx context.Context, args map[string]any, call
 		phases = append(phases, copy)
 	}
 	meta, _ := program["meta"].(map[string]any)
+	currentID := value(meta["current_block_id"])
 	blocks := asList(meta["blocks"])
 	var active, completed map[string]any
 	for _, raw := range blocks {
@@ -124,7 +125,18 @@ func (s *Service) confirmTemplate(ctx context.Context, args map[string]any, call
 		if !ok {
 			continue
 		}
-		status := defaultValue(block["status"], "active")
+		blockID := value(block["id"])
+		if blockID == "" {
+			blockID = value(block["block_id"])
+		}
+		status := value(block["status"])
+		if status == "" {
+			if blockID == "current" || (currentID != "" && blockID == currentID) {
+				status = "active"
+			} else {
+				status = "completed"
+			}
+		}
 		if status == "active" && active == nil {
 			active = block
 		}

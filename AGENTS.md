@@ -81,14 +81,14 @@ node scripts/test-auth-session.mjs --persona luna   # or: new, coach
 It creates a ten-minute Authentik app password, logs in through OIDC, saves `/tmp/nolift-test-session*.json` with owner-only permissions, and deletes the password. Keep saved session files out of the repo.
 
 **Mandatory UI screenshot rule:** Whenever you modify web (`src/frontend/`) or mobile (`src/mobile/`) UI, you MUST capture the affected screens into `./utils/imgs/` using the canonical screen filename (overwriting in place — never timestamped), visually inspect the PNGs, and commit the updated screenshots in the same PR:
-- Web (desktop 1440×900, dark theme): `node scripts/capture-web-screenshots.mjs --screens <screen1,screen2>` → `utils/imgs/web/<screen>.png`
+- Web (desktop 1440×900 AND mobile iPhone SE 375×667, dark theme): `node scripts/capture-web-screenshots.mjs --screens <screen1,screen2>` → `utils/imgs/web/<screen>.png` and `utils/imgs/web/mobile/<screen>.png` (captures both viewports by default; use `--check-overflow` to fail on horizontal overflow)
 - Mobile (Android app on Pixel 7 AVD `nolift_pixel`, dark theme): `bash scripts/capture-android-screenshots.sh <screen>` → `utils/imgs/mobile/<screen>.png`
 
 `node scripts/test-live-api.mjs` reuses the `luna` session for direct HTTP checks. `node scripts/test-live-browser.mjs` checks training sessions in headless Chromium.
 
 ## Execution & Model Escalation (Cline Executor)
 
-Neon is the thinker and orchestrator; **use Cline as the executor** for implementation tasks (parallel or sequential) instead of delegating directly to Neon subagents. Preserve session IDs / prompt caching when invoking Cline through LiteLLM.
+Neon is the thinker and orchestrator; **use Cline as the executor** for implementation tasks (parallel or sequential) instead of delegating directly to Neon subagents. Preserve session IDs / prompt caching when invoking Cline through LiteLLM. (Do not run cline with timeout, wait for the process to finish)
 
 - **Provider order:** `openrouter-free` → `synthetic` → `opencode` → **Neon** (`bedrock` is reserved exclusively for the operator's manual editing).
 - **Provider quota escalation:** Keep using the current provider until hitting a rate/quota limit. Log the timestamp and provider in [docs/model-strikes.md](docs/model-strikes.md), then move to the next provider. If all provider quotas are exhausted, take over with Neon subagents.
@@ -101,7 +101,7 @@ Neon is the thinker and orchestrator; **use Cline as the executor** for implemen
   6. If all models strike out, take over with Neon subagents.
 - **Strike logging ([docs/model-strikes.md](docs/model-strikes.md)):** Log a very brief one-line entry whenever output is sloppy, broken, incomplete, or wrong (e.g. `not follow instructions`, `lie`, `lazy implementation`, `refusal`). Aim for good enough — do not be pedantic. Let minor typos or harmless minor drift slide, do **not** forgive random unrequested additions to the plan, and do **not** strike a model when the flaw was in the orchestrator's instructions.
 - **ADRs & big plans:** Neon ALWAYS writes ADRs and big plans — never delegate them to weaker models.
-- **Fable 5.2 (`openrouter/fable-5.2`):** Never run automatically. You may pass an ADR to a Fable 5.2 subagent **at most once per ADR** to validate the initial stage, **only after** getting all answers from the user and writing the ADR, and **always ask the user first**. LiteLLM caps this key at $50/month.
+- **Fable 5.2 (`openrouter/fable-5.2`):** Never run automatically. You may pass an ADR to a Fable 5.2 subagent **at most once per ADR** to validate the initial stage, **only after** getting all answers from the user and writing the ADR, and **always ask the user first**. LiteLLM caps this key at $50/month. (Do not cancel the cline call and take over. if the process fails state it clearly and wait. do not present your analysis as fable's suggestions)
 - **Paid model calls (Fable etc.):**
   - Before running, show me the exact prompt, model, and estimated cost. Wait for my OK.
   - Send only the ADR and the excerpts it needs. No repo exploration.

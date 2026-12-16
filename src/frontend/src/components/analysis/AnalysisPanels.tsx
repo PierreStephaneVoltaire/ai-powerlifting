@@ -249,7 +249,7 @@ export function SpecificityPanel({
           {target.name ?? 'Upcoming meet'}{target.date ? ` · ${target.date}` : ''}
         </Text>
       )}
-      <SimpleGrid cols={2} spacing="md">
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         <Stack gap="xs">
           <Text fz="xs" c="dimmed">Competition lifts</Text>
           <Progress value={Math.min(specificity.narrow * 100, 100)} />
