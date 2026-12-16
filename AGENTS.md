@@ -88,7 +88,7 @@ It creates a ten-minute Authentik app password, logs in through OIDC, saves `/tm
 
 ## Execution & Model Escalation (Cline Executor)
 
-Neon is the thinker and orchestrator; **use Cline as the executor** for implementation tasks (parallel or sequential) instead of delegating directly to Neon subagents. Preserve session IDs / prompt caching when invoking Cline through LiteLLM.
+Neon is the thinker and orchestrator; **use Cline as the executor** for implementation tasks (parallel or sequential) instead of delegating directly to Neon subagents. Preserve session IDs / prompt caching when invoking Cline through LiteLLM. (Do not run cline with timeout, wait for the process to finish)
 
 - **Provider order:** `openrouter-free` → `synthetic` → `opencode` → **Neon** (`bedrock` is reserved exclusively for the operator's manual editing).
 - **Provider quota escalation:** Keep using the current provider until hitting a rate/quota limit. Log the timestamp and provider in [docs/model-strikes.md](docs/model-strikes.md), then move to the next provider. If all provider quotas are exhausted, take over with Neon subagents.
@@ -101,4 +101,4 @@ Neon is the thinker and orchestrator; **use Cline as the executor** for implemen
   6. If all models strike out, take over with Neon subagents.
 - **Strike logging ([docs/model-strikes.md](docs/model-strikes.md)):** Log a very brief one-line entry whenever output is sloppy, broken, incomplete, or wrong (e.g. `not follow instructions`, `lie`, `lazy implementation`, `refusal`). Aim for good enough — do not be pedantic. Let minor typos or harmless minor drift slide, do **not** forgive random unrequested additions to the plan, and do **not** strike a model when the flaw was in the orchestrator's instructions.
 - **ADRs & big plans:** Neon ALWAYS writes ADRs and big plans — never delegate them to weaker models.
-- **Fable 5.2 (`openrouter/fable-5.2`):** Never run automatically. You may pass an ADR to a Fable 5.2 subagent **at most once per ADR** to validate the initial stage, **only after** getting all answers from the user and writing the ADR, and **always ask the user first**. LiteLLM caps this key at $50/month.
+- **Fable 5.2 (`openrouter/fable-5.2`):** Never run automatically. You may pass an ADR to a Fable 5.2 subagent **at most once per ADR** to validate the initial stage, **only after** getting all answers from the user and writing the ADR, and **always ask the user first**. LiteLLM caps this key at $50/month. (Do not cancel the cline call and take over. if the process fails state it clearly and wait. do not present your analysis as fable's suggestions)  
