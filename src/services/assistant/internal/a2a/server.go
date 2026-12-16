@@ -32,6 +32,7 @@ type Server struct {
 	Aliases     []string
 	Separator   string
 	DomainModel string
+	PublicURL   string
 
 	once sync.Once
 	mux  http.Handler
@@ -70,22 +71,29 @@ func (s *Server) agentCardHandler(name string) http.Handler {
 	spec := s.Agents[name]
 	agentName := spec.Name
 	if agentName == "" {
-		agentName = "pl-" + name
+		agentName = name
 	}
 	description := spec.Description
-	if description == "" {
-		description = "NoLift " + name + " domain agent"
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
+		var endpoint string
+		if s.PublicURL != "" {
+			endpoint = strings.TrimRight(s.PublicURL, "/") + "/a2a/" + name
+		} else {
+			scheme := "http"
+			if r.TLS != nil {
+				scheme = "https"
+			}
+			if xfp := r.Header.Get("X-Forwarded-Proto"); xfp != "" {
+				parts := strings.Split(xfp, ",")
+				scheme = strings.TrimSpace(parts[0])
+			}
+			host := r.Host
+			if host != "" {
+				endpoint = scheme + "://" + host + "/a2a/" + name
+			} else {
+				endpoint = "/a2a/" + name
+			}
 		}
-		host := r.Host
-		if host == "" {
-			host = "pl-assistant.powerlifting.svc.cluster.local:8000"
-		}
-		endpoint := scheme + "://" + host + "/a2a/" + name
 		card := &a2a.AgentCard{
 			Name:               agentName,
 			Description:        description,
