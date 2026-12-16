@@ -252,11 +252,17 @@ func idOf(block map[string]any) string {
 	return scope.BlockID(block)
 }
 
-func blockStatus(block map[string]any) string {
+func blockStatus(block map[string]any, currentID string) string {
 	if status, present := block["status"]; present {
-		return pyval.Str(status)
+		if text := pyval.Str(status); text != "" {
+			return text
+		}
 	}
-	return "active"
+	id := idOf(block)
+	if id == "current" || (currentID != "" && id == currentID) {
+		return "active"
+	}
+	return "completed"
 }
 
 func blockTransition(d *Deps, r *Request) (any, error) {
@@ -305,7 +311,7 @@ func blockTransition(d *Deps, r *Request) (any, error) {
 	currentID := pyval.Str2(meta["current_block_id"])
 	if currentID == "" {
 		for _, block := range blocks {
-			if blockStatus(block) == "active" {
+			if blockStatus(block, currentID) == "active" {
 				currentID = idOf(block)
 				break
 			}
@@ -313,14 +319,14 @@ func blockTransition(d *Deps, r *Request) (any, error) {
 	}
 	var active map[string]any
 	for _, block := range blocks {
-		if idOf(block) == currentID && blockStatus(block) == "active" {
+		if idOf(block) == currentID && blockStatus(block, currentID) == "active" {
 			active = block
 			break
 		}
 	}
 	if active == nil {
 		for _, block := range blocks {
-			if idOf(block) == "current" && blockStatus(block) == "active" {
+			if idOf(block) == "current" && blockStatus(block, currentID) == "active" {
 				active = block
 				break
 			}
@@ -342,7 +348,7 @@ func blockTransition(d *Deps, r *Request) (any, error) {
 			return nil, validation("start_next is only allowed after the current block is completed")
 		}
 		for _, block := range blocks {
-			if idOf(block) == blockID && block["status"] == "completed" {
+			if idOf(block) == blockID && blockStatus(block, currentID) == "completed" {
 				source = block
 				break
 			}

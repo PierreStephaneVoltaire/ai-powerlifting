@@ -111,3 +111,34 @@ func TestConcurrentTemplateApplyCanRetryWithoutDuplicates(t *testing.T) {
 		t.Fatalf("duplicate sessions after concurrent retry: %#v, %v", loaded, err)
 	}
 }
+
+func TestStartNextAllowsLegacyBlocksWithoutStatus(t *testing.T) {
+	deps, _ := notesDeps(t, pointerTo("program#bbb"), store.Item{
+		"pk": "a1",
+		"sk": "program#bbb",
+		"meta": map[string]any{
+			"current_block_id": nil,
+			"blocks": []any{
+				map[string]any{"id": "b1", "status": "completed", "archived": true},
+				map[string]any{"id": "legacy-block", "name": "Legacy Block"},
+			},
+		},
+	})
+	args := map[string]any{
+		"action":         "start_next",
+		"block_id":       "b1",
+		"name":           "Peaking Block",
+		"start_date":     "2026-12-19",
+		"week_start_day": "Saturday",
+		"start_maxes_kg": map[string]any{"squat": 200, "bench": 125, "deadlift": 230},
+		"next_program":   map[string]any{"phases": []any{}, "sessions": []any{}},
+	}
+	res, err := blockTransition(deps, notesRequest(args))
+	if err != nil {
+		t.Fatalf("expected start_next to succeed with legacy statusless blocks: %v", err)
+	}
+	out := res.(map[string]any)
+	if out["next_block_id"] == nil || out["next_block_id"] == "" {
+		t.Fatalf("expected next_block_id, got %#v", out)
+	}
+}
