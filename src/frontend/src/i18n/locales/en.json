@@ -273,6 +273,7 @@
     "title": "Custom Exports",
     "newExport": "New Custom Export",
     "savedExports": "Saved Custom Exports",
+    "tabSaved": "Saved Exports",
     "designer": "Designer",
     "datasetsSection": "Datasets",
     "noSavedExports": "No saved custom exports yet.",

@@ -74,4 +74,4 @@ Add first-class PDF export support across the full analytics export stack using 
 ## Consequences
 
 - Athletes and coaches get consistent one-click Excel, Markdown, and PDF downloads across current-block analytics, past-block analytics, lifetime comparison reports, and the dashboard.
-- Custom user-designed export templates, section selection radios, and AI-assisted layout rules remain cleanly separated in **ADR 0019 (Custom Structured Export)** rather than overloading these standard deterministic exports.
+- Custom user-designed export templates, section selection radios, and AI-assisted layout rules remain cleanly separated in **ADR 0027 (Custom Export Templates, Decision AI & Native Google Sheets Sync)** rather than overloading these standard deterministic exports.

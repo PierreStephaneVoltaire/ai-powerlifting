@@ -8,6 +8,7 @@ import type {
   CustomExportLayout,
   CustomExportPreview,
 } from '@powerlifting/types'
+import { DATASET_LABELS } from './labels'
 
 interface VisualColumnMapperProps {
   datasets: CustomExportDatasets
@@ -19,14 +20,6 @@ interface VisualColumnMapperProps {
   preview: CustomExportPreview | null
   previewLoading: boolean
   onPreview: () => void
-}
-
-const DATASET_OPTION_LABELS: Record<string, string> = {
-  sessions: 'Sessions',
-  biometrics: 'Biometrics / Wellness',
-  supplements: 'Supplements',
-  logs: 'Block & Diet Logs',
-  weight_log: 'Weight Log',
 }
 
 const GRANULARITY_OPTIONS: Array<{ value: CustomExportMapping['granularity']; label: string }> = [
@@ -62,6 +55,7 @@ function letterForIndex(index: number): string {
   }
   return result
 }
+
 export function VisualColumnMapper({
   datasets,
   fields,
@@ -147,19 +141,18 @@ export function VisualColumnMapper({
   return (
     <Paper withBorder p="md" className="if-card">
       <Stack gap="md">
-        <Group justify="space-between" align="center" wrap="wrap">
-          <Group gap="xs">
+        <Group justify="space-between" wrap="wrap" gap="sm">
+          <Group gap="xs" wrap="nowrap">
             <TableIcon size={18} />
             <Text fw={600}>Layout & mappings</Text>
           </Group>
-          <Button size="xs" variant="outline" leftSection={<TableIcon size={14} />} loading={previewLoading} onClick={onPreview}>
-            Live preview
+          <Button size="xs" variant="light" leftSection={<TableIcon size={14} />} loading={previewLoading} onClick={onPreview}>
+            Run preview
           </Button>
         </Group>
 
-        <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="sm">
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
           <Select
-            size="xs"
             label="Layout mode"
             data={LAYOUT_OPTIONS}
             value={layout.mode}
@@ -167,7 +160,6 @@ export function VisualColumnMapper({
           />
           {layout.mode === 'one_sheet_per_week' && (
             <TextInput
-              size="xs"
               label="Week sheet pattern"
               value={layout.week_sheet_pattern ?? ''}
               placeholder="Week {week}"
@@ -176,7 +168,6 @@ export function VisualColumnMapper({
           )}
           {layout.mode === 'one_sheet_per_week' && (
             <TextInput
-              size="xs"
               label="Template week sheet"
               value={layout.template_week_sheet ?? ''}
               placeholder="Week 1"
@@ -185,25 +176,47 @@ export function VisualColumnMapper({
           )}
         </SimpleGrid>
 
-        <Group justify="space-between" wrap="wrap" mt="sm">
-          <Text fw={500} fz="sm">Column mappings</Text>
-          <Button size="xs" variant="light" leftSection={<Plus size={14} />} onClick={handleAddMapping}>
+        <Group justify="space-between" wrap="wrap" gap="sm">
+          <Text fw={600}>Column mappings</Text>
+          <Button size="compact-xs" variant="light" leftSection={<Plus size={12} />} onClick={handleAddMapping}>
             Add mapping
           </Button>
         </Group>
 
         {mappings.length === 0 && (
-          <Text fz="xs" c="dimmed">No mappings yet. Add a mapping to map sheet columns to dataset fields.</Text>
+          <Text fz="sm" c="dimmed">
+            No mappings yet. Add a mapping to map sheet columns to dataset fields.
+          </Text>
         )}
 
         {mappings.map((mapping, index) => (
-          <Paper key={index} withBorder p="xs" radius="md" style={{ borderColor: 'var(--border-subtle)' }}>
-            <Stack gap="sm">
-              <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }} spacing="sm">
+          <Paper key={index} withBorder p="md" radius="md">
+            <Stack gap="md">
+              <Group justify="space-between" wrap="wrap" gap="xs">
+                <Text fw={500} fz="sm">
+                  Mapping {index + 1}
+                </Text>
+                <Group gap={6} wrap="nowrap">
+                  {index > 0 && (
+                    <Button size="compact-xs" variant="subtle" leftSection={<ArrowLeft size={12} />} onClick={() => handleMoveMapping(index, -1)}>
+                      Move up
+                    </Button>
+                  )}
+                  {index < mappings.length - 1 && (
+                    <Button size="compact-xs" variant="subtle" leftSection={<ArrowRight size={12} />} onClick={() => handleMoveMapping(index, 1)}>
+                      Move down
+                    </Button>
+                  )}
+                  <Button size="compact-xs" variant="light" color="red" leftSection={<Minus size={12} />} onClick={() => handleRemoveMapping(index)}>
+                    Remove
+                  </Button>
+                </Group>
+              </Group>
+
+              <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
                 <Select
-                  size="xs"
                   label="Dataset"
-                  data={enabledDatasets.map((key) => ({ value: key, label: DATASET_OPTION_LABELS[key] }))}
+                  data={enabledDatasets.map((key) => ({ value: key, label: DATASET_LABELS[key] }))}
                   value={mapping.dataset}
                   onChange={(val) => {
                     if (!val) return
@@ -214,28 +227,24 @@ export function VisualColumnMapper({
                   }}
                 />
                 <TextInput
-                  size="xs"
                   label="Sheet target"
                   value={mapping.sheet_target}
                   placeholder="Week {week}"
                   onChange={(e) => handleUpdateMapping(index, { sheet_target: e.currentTarget.value })}
                 />
                 <Select
-                  size="xs"
                   label="Granularity"
                   data={GRANULARITY_OPTIONS}
                   value={mapping.granularity}
                   onChange={(val) => val && handleUpdateMapping(index, { granularity: val as CustomExportMapping['granularity'] })}
                 />
                 <Select
-                  size="xs"
                   label="Group by"
                   data={GROUP_BY_OPTIONS}
                   value={mapping.group_by}
                   onChange={(val) => val && handleUpdateMapping(index, { group_by: val as CustomExportMapping['group_by'] })}
                 />
                 <Select
-                  size="xs"
                   label="Overflow policy"
                   data={OVERFLOW_OPTIONS}
                   value={mapping.overflow_policy}
@@ -243,116 +252,150 @@ export function VisualColumnMapper({
                 />
               </SimpleGrid>
 
-              <Group justify="space-between" wrap="nowrap">
-                <Text fw={500} fz="sm">Columns</Text>
+              <Group justify="space-between" wrap="wrap" gap="sm">
+                <Text fw={500} fz="sm">
+                  Columns
+                </Text>
                 <Button size="compact-xs" variant="subtle" leftSection={<Plus size={12} />} onClick={() => handleAddColumn(index)}>
                   Add column
                 </Button>
               </Group>
-              <SimpleGrid cols={{ base: 1, sm: 2, md: 6 }} spacing="xs">
-                {mapping.columns.map((column, colIndex) => (
-                  <React.Fragment key={String(column.col ?? colIndex)}>
-                    <TextInput
-                      size="xs"
-                      label="Col"
-                      value={column.col}
-                      placeholder="A"
-                      onChange={(e) => handleUpdateColumn(index, colIndex, { col: e.currentTarget.value })}
-                    />
-                    <TextInput
-                      size="xs"
-                      label="Header"
-                      value={column.header}
-                      placeholder="Header"
-                      onChange={(e) => handleUpdateColumn(index, colIndex, { header: e.currentTarget.value })}
-                    />
-                    <Select
-                      size="xs"
-                      label="Field"
-                      data={fieldsByDataset[mapping.dataset]?.map((f) => ({ value: f.field, label: `${f.label} (${f.type})` })) ?? []}
-                      value={column.field}
-                      onChange={(val) => val && handleUpdateColumn(index, colIndex, { field: val })}
-                    />
-                    <Switch
-                      size="xs"
-                      label="First row only"
-                      checked={column.first_row_only}
-                      onChange={(e) => handleUpdateColumn(index, colIndex, { first_row_only: e.currentTarget.checked })}
-                    />
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      color="red"
-                      leftSection={<Minus size={12} />}
-                      onClick={() => handleRemoveColumn(index, colIndex)}
-                    >
-                      Remove
-                    </Button>
-                  </React.Fragment>
-                ))}
-              </SimpleGrid>
 
-              <Group justify="flex-end" wrap="nowrap">
-                {index > 0 && (
-                  <Button size="xs" variant="subtle" leftSection={<ArrowLeft size={12} />} onClick={() => handleMoveMapping(index, -1)}>
-                    Move up
-                  </Button>
-                )}
-                {index < mappings.length - 1 && (
-                  <Button size="xs" variant="subtle" leftSection={<ArrowRight size={12} />} ml="xs" onClick={() => handleMoveMapping(index, 1)}>
-                    Move down
-                  </Button>
-                )}
-                <Button size="xs" variant="outline" color="red" ml="auto" leftSection={<Minus size={12} />} onClick={() => handleRemoveMapping(index)}>
-                  Remove mapping
-                </Button>
-              </Group>
+              {mapping.columns.length === 0 && (
+                <Text fz="xs" c="dimmed">
+                  No columns yet for this mapping.
+                </Text>
+              )}
+
+              <Stack gap="xs">
+                {mapping.columns.map((column, colIndex) => (
+                  <Paper key={`${column.col}-${colIndex}`} withBorder p="sm" radius="sm">
+                    <Stack gap="sm">
+                      <Text fz="xs" c="dimmed">
+                        Column {colIndex + 1}
+                      </Text>
+                      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
+                        <TextInput
+                          size="xs"
+                          label="Col"
+                          value={column.col}
+                          placeholder="A"
+                          onChange={(e) => handleUpdateColumn(index, colIndex, { col: e.currentTarget.value })}
+                        />
+                        <TextInput
+                          size="xs"
+                          label="Header"
+                          value={column.header}
+                          placeholder="Header"
+                          onChange={(e) => handleUpdateColumn(index, colIndex, { header: e.currentTarget.value })}
+                        />
+                        <Select
+                          size="xs"
+                          label="Field"
+                          data={fieldsByDataset[mapping.dataset]?.map((f) => ({ value: f.field, label: `${f.label} (${f.type})` })) ?? []}
+                          value={column.field}
+                          onChange={(val) => val && handleUpdateColumn(index, colIndex, { field: val })}
+                        />
+                      </SimpleGrid>
+                      <Group justify="space-between" wrap="wrap" gap="xs">
+                        <Switch
+                          size="xs"
+                          label="First row only"
+                          checked={column.first_row_only}
+                          onChange={(e) => handleUpdateColumn(index, colIndex, { first_row_only: e.currentTarget.checked })}
+                        />
+                        <Button
+                          size="compact-xs"
+                          variant="light"
+                          color="red"
+                          leftSection={<Minus size={12} />}
+                          onClick={() => handleRemoveColumn(index, colIndex)}
+                        >
+                          Remove
+                        </Button>
+                      </Group>
+                    </Stack>
+                  </Paper>
+                ))}
+              </Stack>
             </Stack>
           </Paper>
         ))}
 
-        <hr />
-
-        {preview ? (
-          <Tabs value={preview.sheets.length > 0 ? preview.sheets[0].name : 'empty'}>
-            <Tabs.List>
-              {preview.sheets.map((sheet) => (
-                <Tabs.Tab key={sheet.name} value={sheet.name}>
-                  {sheet.name}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
-            {preview.sheets.map((sheet) => (
-              <Tabs.Panel key={sheet.name} value={sheet.name}>
+        <Stack gap="sm">
+          <Text fw={600}>Live preview</Text>
+          {preview ? (
+            <Stack gap="sm">
+              {preview.sheets.length > 0 ? (
+                <Tabs defaultValue={preview.sheets[0].name}>
                   <Box style={{ overflowX: 'auto' }}>
-                    <Table fz="sm">
-                      <Table.Thead>
-                        <Table.Tr>
-                          {(sheet.headers[0] ?? []).map((header, idx) => (
-                            <Table.Th key={idx}>{header}</Table.Th>
-                          ))}
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {sheet.rows.map((row, rowIdx) => (
-                          <Table.Tr key={rowIdx}>
-                            {row.map((cell, cellIdx) => (
-                              <Table.Td key={cellIdx}>{cell}</Table.Td>
-                            ))}
-                          </Table.Tr>
-                        ))}
-                      </Table.Tbody>
-                    </Table>
+                    <Tabs.List style={{ flexWrap: 'nowrap', width: 'max-content' }}>
+                      {preview.sheets.map((sheet) => (
+                        <Tabs.Tab key={sheet.name} value={sheet.name}>
+                          {sheet.name}
+                        </Tabs.Tab>
+                      ))}
+                    </Tabs.List>
                   </Box>
-                  {preview.truncated && <Badge size="xs" variant="light" color="orange" mt="xs">Output truncated in preview</Badge>}
-                </Tabs.Panel>
+                  {preview.sheets.map((sheet) => (
+                    <Tabs.Panel key={sheet.name} value={sheet.name} pt="sm">
+                      <Box
+                        style={{
+                          overflow: 'auto',
+                          maxHeight: 360,
+                          border: '0.5px solid var(--border-subtle)',
+                          borderRadius: 'var(--mantine-radius-md)',
+                        }}
+                      >
+                        <Table fz="sm" verticalSpacing="xs" horizontalSpacing="sm">
+                          <Table.Thead>
+                            <Table.Tr>
+                              {(sheet.headers[0] ?? []).map((header, idx) => (
+                                <Table.Th key={idx} style={{ whiteSpace: 'nowrap' }}>
+                                  {header}
+                                </Table.Th>
+                              ))}
+                            </Table.Tr>
+                          </Table.Thead>
+                          <Table.Tbody>
+                            {sheet.rows.map((row, rowIdx) => (
+                              <Table.Tr key={rowIdx}>
+                                {row.map((cell, cellIdx) => (
+                                  <Table.Td key={cellIdx} style={{ whiteSpace: 'nowrap' }}>
+                                    {cell}
+                                  </Table.Td>
+                                ))}
+                              </Table.Tr>
+                            ))}
+                          </Table.Tbody>
+                        </Table>
+                      </Box>
+                    </Tabs.Panel>
+                  ))}
+                </Tabs>
+              ) : (
+                <Text fz="sm" c="dimmed">
+                  Preview returned no sheets.
+                </Text>
+              )}
+              {preview.truncated && (
+                <Badge size="sm" variant="light" color="orange" style={{ alignSelf: 'flex-start' }}>
+                  Output truncated in preview
+                </Badge>
+              )}
+              {preview.warnings.map((warning, idx) => (
+                <Text key={idx} fz="xs" c="dimmed">
+                  {warning}
+                </Text>
               ))}
-          </Tabs>
-        ) : (
-          <Text fz="xs" c="dimmed">Run preview to see sample output.</Text>
-        )}
+            </Stack>
+          ) : (
+            <Text fz="sm" c="dimmed">
+              Run preview to see sample output.
+            </Text>
+          )}
+        </Stack>
       </Stack>
     </Paper>
   )
 }
-

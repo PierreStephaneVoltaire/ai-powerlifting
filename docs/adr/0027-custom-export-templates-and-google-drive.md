@@ -1,6 +1,6 @@
 # ADR 0027 — Custom Export Templates, Decision AI & Native Google Sheets Sync
 
-**Status** Accepted · **Date** 2026-12-16 · **Supersedes** [ADR 0019](0019-custom-structured-export.md)
+**Status** Accepted · **Date** 2026-12-16 · **Supersedes** ADR 0019 (custom structured export designer, withdrawn)
 
 ## Context
 
@@ -246,7 +246,7 @@ On sync (`internal/customexport/gdrive.go`):
   - `GoogleDrivePanel.tsx` (Per-user Connect/Disconnect Google Drive, Google Picker for existing Sheets, Create New Sheet, write mode `Replace sheet` / `Add sheet` / `Sync missing weeks`, synced weeks badge)
 - `src/App.tsx` & `src/components/layout/navItems.ts` — wire `/custom-exports` route and nav link.
 - `scripts/capture-web-screenshots.mjs` — add `custom-exports` screen target.
-- `docs/adr/0019-custom-structured-export.md` & `docs/ARCHITECTURE.md` — mark ADR 0019 as Superseded by ADR 0027.
+- `docs/ARCHITECTURE.md` — reference ADR 0027 and drop the withdrawn ADR 0019.
 
 ---
 

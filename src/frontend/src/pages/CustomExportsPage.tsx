@@ -5,20 +5,30 @@ import {
   Badge,
   Button,
   Center,
+  Divider,
   Group,
   Loader,
   Paper,
+  Select,
   SimpleGrid,
   Stack,
+  Tabs,
   Text,
   TextInput,
   Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { Download, HardDrive, Save, Settings, Trash2 } from 'lucide-react'
+import { Download, ExternalLink, HardDrive, Link2, Plus, Save } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/auth/AuthProvider'
-import type { CustomExportDefinition, CustomExportDestination, CustomExportFieldOption, CustomExportSpec, CustomExportVerdict, GoogleDriveConnection } from '@powerlifting/types'
+import type {
+  CustomExportDefinition,
+  CustomExportDestination,
+  CustomExportFieldOption,
+  CustomExportSpec,
+  CustomExportVerdict,
+  GoogleDriveConnection,
+} from '@powerlifting/types'
 import {
   connectGDrive,
   createGDriveSheet,
@@ -37,8 +47,10 @@ import {
 import { DatasetSelector } from '@/components/custom-exports/DatasetSelector'
 import { DecisionVerdictCard } from '@/components/custom-exports/DecisionVerdictCard'
 import { GoogleDrivePanel } from '@/components/custom-exports/GoogleDrivePanel'
+import { SavedExportCard } from '@/components/custom-exports/SavedExportCard'
 import { TemplateUploader } from '@/components/custom-exports/TemplateUploader'
 import { VisualColumnMapper } from '@/components/custom-exports/VisualColumnMapper'
+import { WRITE_MODE_LABELS } from '@/components/custom-exports/labels'
 
 const DEFAULT_SPEC: CustomExportSpec = {
   version: 1,
@@ -49,6 +61,13 @@ const DEFAULT_SPEC: CustomExportSpec = {
   mappings: [],
   text_template: null,
 }
+
+const FORMAT_OPTIONS: Array<{ value: CustomExportSpec['format']; label: string }> = [
+  { value: 'xlsx', label: 'Excel workbook (.xlsx)' },
+  { value: 'csv', label: 'CSV (.csv)' },
+  { value: 'md', label: 'Markdown (.md)' },
+  { value: 'txt', label: 'Plain text (.txt)' },
+]
 
 interface DraftState {
   name: string
@@ -63,27 +82,18 @@ function extractApiError(err: unknown): string {
   return axiosErr.message || 'Something went wrong. Please try again.'
 }
 
-function datasetPillLabel(key: string): string {
-  const labels: Record<string, string> = {
-    sessions: 'Sessions',
-    biometrics: 'Biometrics / Wellness',
-    supplements: 'Supplements',
-    logs: 'Block & Diet Logs',
-    weight_log: 'Weight Log',
-  }
-  return labels[key] ?? key
-}
-
 export default function CustomExportsPage() {
   const { t } = useTranslation()
   const { permissions } = useAuth()
   const [searchParams] = useSearchParams()
   const canWrite = permissions.includes('ai:use')
 
+  const [tab, setTab] = useState<string | null>('saved')
   const [loading, setLoading] = useState(true)
   const [savedExports, setSavedExports] = useState<CustomExportDefinition[]>([])
   const [fields, setFields] = useState<CustomExportFieldOption[]>([])
   const [draft, setDraft] = useState<DraftState>({ name: '', spec: DEFAULT_SPEC })
+  const [weekRange, setWeekRange] = useState<{ start: number | null; end: number | null }>({ start: null, end: null })
   const [destination, setDestination] = useState<CustomExportDestination | null>(null)
   const [templateFile, setTemplateFile] = useState<File | null>(null)
   const [instructions, setInstructions] = useState('')
@@ -96,6 +106,7 @@ export default function CustomExportsPage() {
   const [connection, setConnection] = useState<GoogleDriveConnection | null>(null)
   const [connectionLoading, setConnectionLoading] = useState(false)
   const [gdriveAlert, setGdriveAlert] = useState<{ color: string; title: string; message: string } | null>(null)
+
   useEffect(() => {
     let active = true
     async function init() {
@@ -129,14 +140,20 @@ export default function CustomExportsPage() {
     }
   }, [searchParams, t])
 
-  const handleNewExport = useCallback(() => {
+  const resetDraft = useCallback(() => {
     setDraft({ name: '', spec: DEFAULT_SPEC })
+    setWeekRange({ start: null, end: null })
     setDestination(null)
     setTemplateFile(null)
     setInstructions('')
     setVerdict(null)
     setPreview(null)
   }, [])
+
+  const handleNewExport = useCallback(() => {
+    resetDraft()
+    setTab('designer')
+  }, [resetDraft])
 
   const handleEditExport = useCallback(async (id: string) => {
     setLoading(true)
@@ -148,12 +165,13 @@ export default function CustomExportsPage() {
       setInstructions('')
       setVerdict(null)
       setPreview(null)
+      setTab('designer')
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   const handleDeleteExport = useCallback(async (id: string) => {
     if (!window.confirm(t('customExports.deleteConfirm'))) return
@@ -164,7 +182,7 @@ export default function CustomExportsPage() {
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
     }
-  }, [])
+  }, [t])
 
   const handleDownloadExport = useCallback(async (id: string) => {
     setRunning(id)
@@ -176,7 +194,7 @@ export default function CustomExportsPage() {
     } finally {
       setRunning(null)
     }
-  }, [])
+  }, [t])
 
   const handleSyncExport = useCallback(async (id: string) => {
     setRunning(id)
@@ -192,7 +210,7 @@ export default function CustomExportsPage() {
     } finally {
       setRunning(null)
     }
-  }, [])
+  }, [t])
 
   const handleValidate = useCallback(async () => {
     if (!templateFile) return
@@ -242,20 +260,16 @@ export default function CustomExportsPage() {
     try {
       const created = await saveCustomExport({ name: draft.name.trim(), spec: draft.spec, destination })
       notifications.show({ title: t('customExports.exportSaved'), message: created.name, color: 'teal' })
-      setDraft({ name: '', spec: DEFAULT_SPEC })
-      setDestination(null)
-      setTemplateFile(null)
-      setInstructions('')
-      setVerdict(null)
-      setPreview(null)
+      resetDraft()
       const updated = await listCustomExports()
       setSavedExports(updated)
+      setTab('saved')
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
     } finally {
       setSaving(false)
     }
-  }, [draft, canWrite, t])
+  }, [draft, destination, canWrite, t, resetDraft])
 
   const handleConnect = useCallback(async () => {
     setConnectionLoading(true)
@@ -282,25 +296,60 @@ export default function CustomExportsPage() {
     }
   }, [t])
 
+  const handleDraftDownload = useCallback(async () => {
+    setRunning('draft')
+    try {
+      await runCustomExportDownload({ spec: draft.spec, destination })
+      notifications.show({ title: t('customExports.downloadStarted'), message: 'Your export file is downloading.', color: 'teal' })
+    } catch (err) {
+      notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
+    } finally {
+      setRunning(null)
+    }
+  }, [draft.spec, destination, t])
+
+  const handleDraftSync = useCallback(async () => {
+    if (!destination) return
+    setRunning('draft')
+    try {
+      const result = await runCustomExportSync({ spec: draft.spec, destination })
+      notifications.show({
+        title: t('customExports.synced'),
+        message: `Wrote ${result.sheets} sheet${result.sheets !== 1 ? 's' : ''} (${result.rows} rows)` + (result.spreadsheetUrl ? ' to ' + result.spreadsheetUrl : ''),
+        color: 'teal',
+      })
+    } catch (err) {
+      notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
+    } finally {
+      setRunning(null)
+    }
+  }, [draft.spec, destination, t])
+
   if (loading) return <Center mih="20vh"><Loader aria-label="Loading custom exports" /></Center>
 
   return (
-    <Stack gap="md">
-      <Group justify="space-between" wrap="wrap">
-        <Stack gap={2}>
-          <Group gap="xs">
-            <HardDrive size={20} />
-            <Title order={2}>{t('customExports.title')}</Title>
-          </Group>
-          <Text fz="sm" c="dimmed">
+    <Stack gap="lg">
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+        <Stack gap={4} miw={0}>
+          <Title order={2}>{t('customExports.title')}</Title>
+          <Text fz="sm" c="dimmed" maw={640}>
             Build AI-validated exports of your training data and sync them to your own Google Sheets.
           </Text>
         </Stack>
-        <Group gap="xs">
-          <Badge size="sm" variant={connection?.status === 'connected' ? 'light' : 'outline'} color={connection?.status === 'connected' ? 'teal' : 'gray'}>
-            {connection?.status === 'connected' ? `Google Drive: ${connection.email || t('customExports.connected')}` : t('customExports.disconnected')}
+        <Group gap="xs" wrap="wrap">
+          <Badge
+            size="sm"
+            variant={connection?.status === 'connected' ? 'light' : 'outline'}
+            color={connection?.status === 'connected' ? 'teal' : connection?.status === 'needs_reconnect' ? 'orange' : 'gray'}
+            leftSection={<HardDrive size={12} />}
+          >
+            {connection?.status === 'connected'
+              ? t('customExports.gdriveConnected')
+              : connection?.status === 'needs_reconnect'
+                ? 'Reconnect required'
+                : t('customExports.disconnected')}
           </Badge>
-          <Button color="blue" leftSection={<Save size={14} />} onClick={handleNewExport}>
+          <Button leftSection={<Plus size={16} />} onClick={handleNewExport}>
             {t('customExports.newExport')}
           </Button>
         </Group>
@@ -312,155 +361,207 @@ export default function CustomExportsPage() {
         </Alert>
       )}
 
-      <Paper withBorder p="md" className="if-card">
-        <Stack gap="md">
-          <Group justify="space-between" wrap="wrap">
-            <Stack gap={2}>
-              <Text fw={600}>{t('customExports.savedExports')}</Text>
-              <Text fz="xs" c="dimmed">{savedExports.length} saved export{savedExports.length !== 1 ? 's' : ''}</Text>
-            </Stack>
-          </Group>
+      <Tabs value={tab} onChange={setTab}>
+        <Tabs.List>
+          <Tabs.Tab value="saved">{t('customExports.tabSaved')}</Tabs.Tab>
+          <Tabs.Tab value="designer">{t('customExports.designer')}</Tabs.Tab>
+          <Tabs.Tab value="gdrive">{t('customExports.googleDrive')}</Tabs.Tab>
+        </Tabs.List>
+
+        <Tabs.Panel value="saved" pt="md">
           {savedExports.length === 0 ? (
-            <Text fz="xs" c="dimmed">{t('customExports.noSavedExports')}</Text>
+            <Paper withBorder p="xl" radius="md" className="if-card">
+              <Stack align="center" gap="xs" py="md">
+                <HardDrive size={28} style={{ opacity: 0.5 }} />
+                <Text fz="sm" c="dimmed">{t('customExports.noSavedExports')}</Text>
+                <Button size="xs" variant="light" leftSection={<Plus size={14} />} onClick={handleNewExport}>
+                  {t('customExports.newExport')}
+                </Button>
+              </Stack>
+            </Paper>
           ) : (
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
+            <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
               {savedExports.map((record) => {
                 const recordId = (record as unknown as { export_id?: string }).export_id || record.sk
-                const drive = record.destination ? record.destination.provider === 'google_sheets' : false
-                const syncedWeeks = record.destination ? Object.keys(record.destination.week_hashes ?? {}).length : 0
-                const recordDatasets = (Object.keys(record.spec.datasets) as Array<keyof CustomExportSpec['datasets']>).filter((k) => record.spec.datasets[k])
                 return (
-                  <Paper key={recordId} withBorder p="sm" radius="md">
-                    <Stack gap={6}>
-                      <Group justify="space-between" wrap="nowrap">
-                        <Text fw={500} fz="sm" lineClamp={1} title={record.name}>
-                          {record.name}
-                        </Text>
-                        <Badge size="xs" variant="outline" color="blue">
-                          {record.spec.format.toUpperCase()}
-                        </Badge>
-                      </Group>
-                      <Group gap="xs" wrap="wrap">
-                        {recordDatasets.map((key) => (
-                          <Badge key={key} size="xs" variant="light" color="gray">
-                            {datasetPillLabel(key)}
-                          </Badge>
-                        ))}
-                      </Group>
-                      <Group justify="space-between" wrap="wrap" gap="xs">
-                        <Badge size="xs" variant={drive ? 'light' : 'outline'} color={drive ? 'teal' : 'gray'}>
-                          {drive ? `${syncedWeeks} synced weeks` : 'Local'}
-                        </Badge>
-                        <Group gap={6}>
-                          <Button size="xs" variant="light" leftSection={<Download size={12} />} loading={running === recordId} disabled={running === recordId} onClick={() => handleDownloadExport(recordId)}>
-                            Download
-                          </Button>
-                          {drive && (
-                            <Button size="xs" variant="light" leftSection={<HardDrive size={12} />} loading={running === recordId} disabled={running === recordId} onClick={() => handleSyncExport(recordId)}>
-                              {t('customExports.syncToSheets')}
-                            </Button>
-                          )}
-                          <Button size="xs" variant="outline" leftSection={<Settings size={12} />} onClick={() => handleEditExport(recordId)}>
-                            {t('common.edit')}
-                          </Button>
-                          <Button size="xs" variant="outline" color="red" leftSection={<Trash2 size={12} />} onClick={() => handleDeleteExport(recordId)}>
-                            {t('common.delete')}
-                          </Button>
-                        </Group>
-                      </Group>
-                    </Stack>
-                  </Paper>
+                  <SavedExportCard
+                    key={recordId}
+                    record={record}
+                    running={running === recordId}
+                    onDownload={() => void handleDownloadExport(recordId)}
+                    onSync={() => void handleSyncExport(recordId)}
+                    onEdit={() => void handleEditExport(recordId)}
+                    onDelete={() => void handleDeleteExport(recordId)}
+                  />
                 )
               })}
             </SimpleGrid>
           )}
-        </Stack>
-      </Paper>
+        </Tabs.Panel>
 
-      <Paper withBorder p="md" className="if-card">
-        <Stack gap="md">
-          <Group justify="space-between" wrap="wrap" align="flex-end">
-            <Stack gap={2}>
-              <Text fw={600}>{t('customExports.designer')}</Text>
-              <Text fz="xs" c="dimmed">{t('customExports.datasetsSection')}</Text>
-            </Stack>
-            <TextInput
-              label="Export name"
-              placeholder="e.g. Coach Peaking Plan v11"
-              value={draft.name}
-              onChange={(event) => setDraft((prev) => ({ ...prev, name: event.currentTarget.value }))}
-              miw={280}
-            />
-          </Group>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-            <DatasetSelector
+        <Tabs.Panel value="designer" pt="md">
+          <Stack gap="md">
+            <Paper withBorder p="md" className="if-card">
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                <TextInput
+                  label="Export name"
+                  placeholder="e.g. Coach Peaking Plan v11"
+                  value={draft.name}
+                  onChange={(event) => setDraft((prev) => ({ ...prev, name: event.currentTarget.value }))}
+                />
+                <Select
+                  label="Output format"
+                  data={FORMAT_OPTIONS}
+                  value={draft.spec.format}
+                  allowDeselect={false}
+                  onChange={(val) => val && setDraft((prev) => ({ ...prev, spec: { ...prev.spec, format: val as CustomExportSpec['format'] } }))}
+                />
+              </SimpleGrid>
+            </Paper>
+
+            <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
+              <DatasetSelector
+                datasets={draft.spec.datasets}
+                onDatasetsChange={(next) => setDraft((prev) => ({ ...prev, spec: { ...prev.spec, datasets: next } }))}
+                blockStart={weekRange.start}
+                blockEnd={weekRange.end}
+                onBlockRangeChange={(start, end) => setWeekRange({ start, end })}
+              />
+              <TemplateUploader
+                file={templateFile}
+                onFileChange={setTemplateFile}
+                instructions={instructions}
+                onInstructionsChange={setInstructions}
+                validating={verdictLoading}
+                onValidate={() => void handleValidate()}
+              />
+            </SimpleGrid>
+
+            {verdict && (
+              <DecisionVerdictCard
+                verdict={verdict}
+                spec={draft.spec}
+                applying={false}
+                onApplySpec={handleApplySpec}
+              />
+            )}
+
+            <VisualColumnMapper
               datasets={draft.spec.datasets}
-              onDatasetsChange={(next) => setDraft((prev) => ({ ...prev, spec: { ...prev.spec, datasets: next } }))}
-              blockStart={null}
-              blockEnd={null}
-              onBlockRangeChange={() => {}}
+              fields={fields}
+              layout={draft.spec.layout}
+              mappings={draft.spec.mappings}
+              onLayoutChange={(layout) => setDraft((prev) => ({ ...prev, spec: { ...prev.spec, layout } }))}
+              onMappingsChange={(mappings) => setDraft((prev) => ({ ...prev, spec: { ...prev.spec, mappings } }))}
+              preview={preview}
+              previewLoading={previewLoading}
+              onPreview={() => void handlePreview()}
             />
-            <TemplateUploader
-              file={templateFile}
-              onFileChange={setTemplateFile}
-              instructions={instructions}
-              onInstructionsChange={setInstructions}
-              validating={verdictLoading}
-              onValidate={handleValidate}
-            />
-          </SimpleGrid>
 
-          {verdict && (
-            <DecisionVerdictCard
-              verdict={verdict}
-              spec={draft.spec}
-              applying={false}
-              onApplySpec={handleApplySpec}
-            />
-          )}
+            <Paper withBorder p="md" className="if-card">
+              <Stack gap="md">
+                <Group justify="space-between" wrap="wrap" gap="sm">
+                  <Group gap="xs" wrap="nowrap">
+                    <HardDrive size={18} />
+                    <Text fw={600}>Destination</Text>
+                  </Group>
+                  {connection?.status === 'connected' && (
+                    <Badge size="sm" variant="light" color="teal">{t('customExports.connected')}</Badge>
+                  )}
+                </Group>
+                {destination ? (
+                  <Group justify="space-between" wrap="wrap" gap="sm">
+                    <Stack gap={0} miw={0} style={{ flex: 1, minWidth: 200 }}>
+                      <Text fz="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+                        {destination.spreadsheet_title}
+                      </Text>
+                      <Text fz="xs" c="dimmed">
+                        {WRITE_MODE_LABELS[destination.write_mode]} · {Object.keys(destination.week_hashes).length} synced weeks
+                      </Text>
+                    </Stack>
+                    <Button
+                      size="xs"
+                      component="a"
+                      href={destination.spreadsheet_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      variant="light"
+                      leftSection={<ExternalLink size={14} />}
+                    >
+                      Open spreadsheet
+                    </Button>
+                  </Group>
+                ) : (
+                  <Group justify="space-between" wrap="wrap" gap="sm">
+                    <Text fz="sm" c="dimmed" style={{ flex: 1, minWidth: 200 }}>
+                      No Google Sheet selected yet. Pick or create one in the Google Drive tab.
+                    </Text>
+                    <Button size="xs" variant="light" leftSection={<Link2 size={14} />} onClick={() => setTab('gdrive')}>
+                      Open Google Drive
+                    </Button>
+                  </Group>
+                )}
+                <Divider />
+                <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+                  <Button
+                    color="teal"
+                    leftSection={<Save size={16} />}
+                    loading={saving}
+                    disabled={saving || !draft.name.trim() || !canWrite}
+                    onClick={() => void handleSave()}
+                  >
+                    {t('customExports.save')}
+                  </Button>
+                  <Button
+                    variant="default"
+                    leftSection={<Download size={16} />}
+                    loading={running === 'draft'}
+                    disabled={running === 'draft'}
+                    onClick={() => void handleDraftDownload()}
+                  >
+                    {t('customExports.download')}
+                  </Button>
+                  <Button
+                    variant="light"
+                    color="blue"
+                    leftSection={<HardDrive size={16} />}
+                    loading={running === 'draft'}
+                    disabled={running === 'draft' || !destination || connection?.status !== 'connected'}
+                    onClick={() => void handleDraftSync()}
+                  >
+                    {t('customExports.syncToSheets')}
+                  </Button>
+                </SimpleGrid>
+              </Stack>
+            </Paper>
+          </Stack>
+        </Tabs.Panel>
 
-          <VisualColumnMapper
-            datasets={draft.spec.datasets}
-            fields={fields}
-            layout={draft.spec.layout}
-            mappings={draft.spec.mappings}
-            onLayoutChange={(layout) => setDraft((prev) => ({ ...prev, spec: { ...prev.spec, layout } }))}
-            onMappingsChange={(mappings) => setDraft((prev) => ({ ...prev, spec: { ...prev.spec, mappings } }))}
-            preview={preview}
-            previewLoading={previewLoading}
-            onPreview={handlePreview}
+        <Tabs.Panel value="gdrive" pt="md">
+          <GoogleDrivePanel
+            connection={connection}
+            destination={destination}
+            onDestinationChange={setDestination}
+            connecting={connectionLoading}
+            disconnecting={connectionLoading}
+            onConnect={() => void handleConnect()}
+            onDisconnect={() => void handleDisconnect()}
+            onCreateSheet={async (title) => {
+              const created = await createGDriveSheet({ title })
+              setDestination({
+                provider: 'google_sheets',
+                spreadsheet_id: created.spreadsheetId,
+                spreadsheet_title: title,
+                spreadsheet_url: created.spreadsheetUrl,
+                write_mode: 'sync_missing_weeks',
+                template_source_sheet: '',
+                week_hashes: {},
+                last_synced_at: '',
+              })
+            }}
           />
-
-          <Group justify="space-between" wrap="wrap">
-            <GoogleDrivePanel
-              connection={connection}
-              destination={destination}
-              onDestinationChange={setDestination}
-              connecting={connectionLoading}
-              disconnecting={connectionLoading}
-              onConnect={handleConnect}
-              onDisconnect={handleDisconnect}
-              onCreateSheet={async (title) => {
-                const created = await createGDriveSheet({ title })
-                setDestination({
-                  provider: 'google_sheets',
-                  spreadsheet_id: created.spreadsheetId,
-                  spreadsheet_title: title,
-                  spreadsheet_url: created.spreadsheetUrl,
-                  write_mode: 'sync_missing_weeks',
-                  template_source_sheet: '',
-                  week_hashes: {},
-                  last_synced_at: '',
-                })
-              }}
-            />
-            <Button color="teal" leftSection={<Save size={14} />} loading={saving} disabled={saving || !draft.name.trim() || !canWrite} onClick={handleSave}>
-              {t('customExports.save')}
-            </Button>
-          </Group>
-        </Stack>
-      </Paper>
+        </Tabs.Panel>
+      </Tabs>
     </Stack>
   )
 }
-

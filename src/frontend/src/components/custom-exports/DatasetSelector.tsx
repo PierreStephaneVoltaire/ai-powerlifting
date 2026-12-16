@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { Checkbox, Group, NumberInput, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core'
+import type { ComponentType } from 'react'
+import { Group, NumberInput, Paper, SimpleGrid, Stack, Switch, Text } from '@mantine/core'
 import { Database, Droplets, File, Pill, Scale } from 'lucide-react'
 import type { CustomExportDatasets } from '@powerlifting/types'
+import { DATASET_LABELS } from './labels'
 
 interface DatasetSelectorProps {
   datasets: CustomExportDatasets
@@ -13,37 +14,31 @@ interface DatasetSelectorProps {
 
 const DATASET_OPTIONS: Array<{
   key: keyof CustomExportDatasets
-  label: string
-  icon: React.ComponentType<{ size?: number | string; style?: Record<string, unknown> }>
+  icon: ComponentType<{ size?: number | string; style?: Record<string, unknown> }>
   description: string
 }> = [
   {
     key: 'sessions',
-    label: 'Sessions',
     icon: Database,
-    description: 'Required training session data',
+    description: 'Training sessions, exercises and sets',
   },
   {
     key: 'biometrics',
-    label: 'Biometrics / Wellness',
     icon: Scale,
     description: 'Sleep, soreness, mood, stress, energy',
   },
   {
     key: 'supplements',
-    label: 'Supplements',
     icon: Pill,
     description: 'Supplement phases and doses',
   },
   {
     key: 'logs',
-    label: 'Block & Diet Logs',
     icon: File,
     description: 'Block notes and diet notes',
   },
   {
     key: 'weight_log',
-    label: 'Weight Log',
     icon: Droplets,
     description: 'Session bodyweight and weigh-in entries',
   },
@@ -56,8 +51,6 @@ export function DatasetSelector({
   blockEnd,
   onBlockRangeChange,
 }: DatasetSelectorProps) {
-  const [expanded, setExpanded] = useState(true)
-
   function toggleDataset(key: keyof CustomExportDatasets) {
     if (key === 'sessions') return
     onDatasetsChange({ ...datasets, [key]: !datasets[key] })
@@ -66,59 +59,56 @@ export function DatasetSelector({
   return (
     <Paper withBorder p="md" className="if-card">
       <Stack gap="md">
-        <Group justify="space-between" align="center" wrap="wrap">
-          <Group gap="xs">
-            <Database size={18} />
-            <Text fw={600}>Datasets</Text>
-          </Group>
-          <Switch
-            size="xs"
-            checked={expanded}
-            onChange={() => setExpanded(!expanded)}
-            label={expanded ? 'Collapse' : 'Expand'}
-          />
+        <Group gap="xs" wrap="nowrap">
+          <Database size={18} />
+          <Text fw={600}>Datasets</Text>
         </Group>
-        <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="xs">
-          {DATASET_OPTIONS.map((option) => {
-            const checked = option.key === 'sessions' || datasets[option.key]
-            const disabled = option.key === 'sessions'
+        <Stack gap={0}>
+          {DATASET_OPTIONS.map((option, index) => {
+            const locked = option.key === 'sessions'
             return (
-              <Paper
+              <Group
                 key={option.key}
-                withBorder
-                p="xs"
-                radius="sm"
-                style={{
-                  background: checked ? 'var(--mantine-color-blue-dark)' : undefined,
-                  borderColor: checked ? 'var(--mantine-color-blue-5)' : undefined,
-                  cursor: disabled ? 'not-allowed' : 'pointer',
-                }}
-                onClick={disabled ? undefined : () => toggleDataset(option.key)}
+                justify="space-between"
+                align="center"
+                wrap="nowrap"
+                gap="sm"
+                py="sm"
+                style={{ borderTop: index > 0 ? '0.5px solid var(--border-subtle)' : undefined }}
               >
-                <Group justify="space-between" wrap="nowrap">
-                  <Group gap="xs">
-                    <option.icon size={14} />
-                    <Text fw={500} fz="sm" lineClamp={1}>
-                      {option.label}
+                <Group gap="sm" wrap="nowrap" align="flex-start" miw={0}>
+                  <option.icon size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <Stack gap={0} miw={0}>
+                    <Text fw={500} fz="sm" style={{ overflowWrap: 'anywhere' }}>
+                      {DATASET_LABELS[option.key]}
                     </Text>
-                    {disabled && <Text fz="xs" c="dimmed">required</Text>}
-                  </Group>
-                  {disabled ? (
-                    <Checkbox checked size="xs" disabled />
-                  ) : (
-                    <Switch checked={checked} onChange={() => toggleDataset(option.key)} />
-                  )}
+                    <Text fz="xs" c="dimmed">
+                      {option.description}
+                    </Text>
+                  </Stack>
                 </Group>
-                <Text fz="xs" c="dimmed" lineClamp={2}>
-                  {option.description}
-                </Text>
-              </Paper>
+                {locked ? (
+                  <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+                    <Text fz="xs" c="dimmed">
+                      Locked on
+                    </Text>
+                    <Switch size="sm" checked disabled aria-label="Sessions locked on" />
+                  </Group>
+                ) : (
+                  <Switch
+                    size="sm"
+                    style={{ flexShrink: 0 }}
+                    checked={datasets[option.key]}
+                    onChange={() => toggleDataset(option.key)}
+                    aria-label={DATASET_LABELS[option.key]}
+                  />
+                )}
+              </Group>
             )
           })}
-        </SimpleGrid>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+        </Stack>
+        <SimpleGrid cols={{ base: 2, sm: 2 }} spacing="sm">
           <NumberInput
-            size="xs"
             label="From week"
             min={1}
             value={blockStart ?? ''}
@@ -126,7 +116,6 @@ export function DatasetSelector({
             placeholder="1"
           />
           <NumberInput
-            size="xs"
             label="To week"
             min={1}
             value={blockEnd ?? ''}
@@ -138,3 +127,4 @@ export function DatasetSelector({
     </Paper>
   )
 }
+

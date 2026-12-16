@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Badge, Button, Group, Modal, Paper, Select, Stack, Text, TextInput } from '@mantine/core'
-import { Link } from 'react-router'
-import { FileText, Link as LinkIcon, LogOut, RefreshCw } from 'lucide-react'
+import { FileText, HardDrive, Link2, LogOut, RefreshCw } from 'lucide-react'
 import type { CustomExportDestination, GoogleDriveConnection } from '@powerlifting/types'
 import { getGDrivePickerToken } from '@/api/customExports'
+import { WRITE_MODE_LABELS } from './labels'
 
 interface GoogleDrivePanelProps {
   connection: GoogleDriveConnection | null
@@ -16,11 +16,9 @@ interface GoogleDrivePanelProps {
   onCreateSheet: (title: string) => void
 }
 
-const WRITE_MODE_OPTIONS: Array<{ value: CustomExportDestination['write_mode']; label: string }> = [
-  { value: 'sync_missing_weeks', label: 'Sync missing weeks' },
-  { value: 'replace_sheet', label: 'Replace sheet' },
-  { value: 'add_sheet', label: 'Add sheet' },
-]
+const WRITE_MODE_OPTIONS = (Object.keys(WRITE_MODE_LABELS) as Array<CustomExportDestination['write_mode']>).map(
+  (value) => ({ value, label: WRITE_MODE_LABELS[value] }),
+)
 
 export function GoogleDrivePanel({
   connection,
@@ -34,18 +32,15 @@ export function GoogleDrivePanel({
 }: GoogleDrivePanelProps) {
   const [createSheetOpen, setCreateSheetOpen] = useState(false)
   const [sheetTitle, setSheetTitle] = useState('')
-  const [pickerScriptLoaded, setPickerScriptLoaded] = useState(false)
 
   useEffect(() => {
     if (document.getElementById('gapi-script') || (window as unknown as { gapi?: unknown }).gapi) {
-      setPickerScriptLoaded(true)
       return
     }
     const script = document.createElement('script')
     script.id = 'gapi-script'
     script.src = 'https://apis.google.com/js/api.js'
     script.async = true
-    script.onload = () => setPickerScriptLoaded(true)
     document.head.appendChild(script)
   }, [])
 
@@ -56,6 +51,7 @@ export function GoogleDrivePanel({
       gapi.load('picker', (err?: unknown) => (err ? reject(err) : resolve()))
     })
   }
+
   async function handlePickSheet() {
     try {
       const token = await getGDrivePickerToken()
@@ -88,69 +84,107 @@ export function GoogleDrivePanel({
     }
   }
 
+  const connected = connection?.status === 'connected'
+  const needsReconnect = connection?.status === 'needs_reconnect'
+  const syncedWeeks = destination ? Object.keys(destination.week_hashes).length : 0
+
   return (
     <Paper withBorder p="md" className="if-card">
       <Stack gap="md">
-        <Group justify="space-between" wrap="wrap">
-          <Group gap="xs">
-            <LinkIcon size={18} />
+        <Group justify="space-between" wrap="wrap" gap="sm">
+          <Group gap="xs" wrap="nowrap">
+            <HardDrive size={18} />
             <Text fw={600}>Google Drive</Text>
           </Group>
+          <Badge size="sm" variant={connected ? 'light' : 'outline'} color={connected ? 'teal' : needsReconnect ? 'orange' : 'gray'}>
+            {connected ? 'Connected' : needsReconnect ? 'Reconnect required' : 'Not connected'}
+          </Badge>
         </Group>
 
-        {connection?.status === 'connected' ? (
-          <Stack gap="sm">
-            <Group justify="space-between" align="center">
-              <Badge color="teal" variant="filled" size="xs">
-                Connected
-              </Badge>
-              <Button size="xs" variant="outline" color="red" leftSection={<LogOut size={14} />} loading={disconnecting} onClick={onDisconnect}>
+        {connected && connection ? (
+          <Stack gap="md">
+            <Group justify="space-between" wrap="wrap" gap="sm">
+              <Stack gap={0} miw={0} style={{ flex: 1, minWidth: 200 }}>
+                <Text fz="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+                  {connection.email}
+                </Text>
+                <Text fz="xs" c="dimmed">
+                  Connected Google account
+                </Text>
+              </Stack>
+              <Button
+                size="xs"
+                variant="light"
+                color="red"
+                leftSection={<LogOut size={14} />}
+                loading={disconnecting}
+                onClick={onDisconnect}
+              >
                 Disconnect
               </Button>
             </Group>
-            <Text fz="sm" c="dimmed">Connected as {connection.email}</Text>
-            {destination && (
-              <Stack gap="sm">
-                <Select
-                  size="xs"
-                  label="Write mode"
-                  data={WRITE_MODE_OPTIONS}
-                  value={destination.write_mode}
-                  onChange={(val) => val && onDestinationChange({ ...destination, write_mode: val })}
-                />
-                <Group justify="space-between" wrap="wrap">
-                  <Badge size="xs" variant="light" color="blue">
-                    {Object.keys(destination.week_hashes).length} synced weeks
-                  </Badge>
-                  <Button
-                    size="xs"
-                    component={Link}
-                    to={destination.spreadsheet_url}
-                    target="_blank"
-                    variant="light"
-                    leftSection={<LinkIcon size={14} />}
-                  >
-                    Open spreadsheet
-                  </Button>
-                </Group>
-                <Text fz="xs" c="dimmed">{destination.spreadsheet_title}</Text>
-              </Stack>
+
+            {destination ? (
+              <Paper withBorder p="sm" radius="md">
+                <Stack gap="sm">
+                  <Group justify="space-between" wrap="wrap" gap="sm">
+                    <Stack gap={0} miw={0} style={{ flex: 1, minWidth: 200 }}>
+                      <Text fz="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
+                        {destination.spreadsheet_title}
+                      </Text>
+                      <Text fz="xs" c="dimmed">
+                        Destination spreadsheet
+                      </Text>
+                    </Stack>
+                    <Badge size="sm" variant="light" color="blue">
+                      {syncedWeeks} synced week{syncedWeeks === 1 ? '' : 's'}
+                    </Badge>
+                  </Group>
+                  <Select
+                    label="Write mode"
+                    data={WRITE_MODE_OPTIONS}
+                    value={destination.write_mode}
+                    onChange={(val) => val && onDestinationChange({ ...destination, write_mode: val })}
+                  />
+                  <Group justify="space-between" wrap="wrap" gap="sm">
+                    <Text fz="xs" c="dimmed">
+                      {WRITE_MODE_LABELS[destination.write_mode]}
+                    </Text>
+                    <Button
+                      size="xs"
+                      component="a"
+                      href={destination.spreadsheet_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      variant="light"
+                      leftSection={<Link2 size={14} />}
+                    >
+                      Open spreadsheet
+                    </Button>
+                  </Group>
+                </Stack>
+              </Paper>
+            ) : (
+              <Text fz="sm" c="dimmed">
+                No destination spreadsheet selected yet. Pick an existing Google Sheet or create a new one below.
+              </Text>
             )}
-            <Group gap="xs" wrap="wrap">
-              <Button size="xs" variant="light" color="blue" leftSection={<LinkIcon size={14} />} onClick={handlePickSheet}>
+
+            <Group gap="sm" wrap="wrap">
+              <Button variant="light" color="blue" leftSection={<Link2 size={16} />} onClick={handlePickSheet}>
                 Pick existing Google Sheet
               </Button>
-              <Button size="xs" variant="light" leftSection={<FileText size={14} />} onClick={() => setCreateSheetOpen(true)}>
+              <Button variant="light" leftSection={<FileText size={16} />} onClick={() => setCreateSheetOpen(true)}>
                 Create new Google Sheet
               </Button>
             </Group>
           </Stack>
         ) : (
-          <Stack gap="sm">
-            <Badge color="gray" variant="light" size="xs">
-              Not connected
-            </Badge>
-            <Button size="sm" color="blue" leftSection={<RefreshCw size={14} />} loading={connecting} onClick={onConnect}>
+          <Stack gap="sm" align="flex-start">
+            <Text fz="sm" c="dimmed">
+              Connect your Google account to sync exports straight into your own Google Sheets. Your data stays in a spreadsheet you own.
+            </Text>
+            <Button color="blue" leftSection={<RefreshCw size={16} />} loading={connecting} onClick={onConnect}>
               Connect Google Drive
             </Button>
           </Stack>
@@ -183,4 +217,3 @@ export function GoogleDrivePanel({
     </Paper>
   )
 }
-

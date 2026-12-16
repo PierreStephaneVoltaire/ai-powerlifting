@@ -273,6 +273,7 @@
     "title": "Exportations personnalisées",
     "newExport": "Nouvelle exportation",
     "savedExports": "Exportations enregistrées",
+    "tabSaved": "Exportations enregistrées",
     "designer": "Concepteur",
     "datasetsSection": "Jeux de données",
     "noSavedExports": "Aucune exportation personnalisée enregistrée.",

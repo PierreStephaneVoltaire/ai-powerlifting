@@ -740,8 +740,8 @@ flowchart TB
   zero-dependency `src/services/pdfdoc` PDF 1.4 layout module
   ([ADR 0018](adr/0018-analytics-pdf-export.md)); `SaveLifetimeReport` persists
   `.md`, `.xlsx`, and `.pdf` in S3 and falls back to rendering PDF from `latest.md`
-  for older saved lifetime reports. User-designed template exports remain a
-  separate roadmap track ([ADR 0019](adr/0019-custom-structured-export.md)).
+  for older saved lifetime reports. User-designed template exports are defined by
+  [ADR 0027](adr/0027-custom-export-templates-and-google-drive.md).
 
 ### Cache design rules
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Alert, Badge, Box, Button, Collapse, Code, Group, Paper, Stack, Text } from '@mantine/core'
-import { ShieldAlert, AlertTriangle, Code as CodeIcon } from 'lucide-react'
+import { Alert, Badge, Button, Code, Collapse, Group, Paper, Stack, Text } from '@mantine/core'
+import { AlertTriangle, Code as CodeIcon, ShieldCheck } from 'lucide-react'
 import type { CustomExportSpec, CustomExportVerdict } from '@powerlifting/types'
 
 interface DecisionVerdictCardProps {
@@ -18,25 +18,31 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
   return (
     <Paper withBorder p="md" className="if-card">
       <Stack gap="md">
-        <Group justify="space-between" wrap="wrap">
-          <Group gap="sm">
-            <AlertTriangle size={18} />
+        <Group justify="space-between" wrap="wrap" gap="sm">
+          <Group gap="xs" wrap="nowrap">
+            {verdict.valid ? <ShieldCheck size={18} /> : <AlertTriangle size={18} />}
             <Text fw={600}>Decision AI verdict</Text>
           </Group>
-          <Badge size="xs" color={verdict.valid ? 'green' : 'red'} variant={verdict.valid ? 'light' : 'filled'}>
-            {verdict.valid ? 'Valid' : 'Needs changes'}
-          </Badge>
-          <Badge size="xs" variant="light" color="blue">
-            Confidence: {verdict.confidence}
-          </Badge>
+          <Group gap="xs" wrap="wrap">
+            <Badge size="sm" variant="light" color={verdict.valid ? 'teal' : 'red'}>
+              {verdict.valid ? 'Valid' : 'Needs changes'}
+            </Badge>
+            <Badge size="sm" variant="light" color="gray">
+              Confidence: {verdict.confidence}
+            </Badge>
+          </Group>
         </Group>
 
         {verdict.blockers.length > 0 && (
           <Stack gap="xs">
-            <Text fw={500} fz="sm" c="red">Blockers</Text>
+            <Text fw={500} fz="sm" c="red">
+              Blockers
+            </Text>
             {verdict.blockers.map((blocker, idx) => (
-              <Alert key={idx} color="red" variant="light" withCloseButton onClose={() => {}}>
-                <Text fz="xs">{blocker}</Text>
+              <Alert key={idx} color="red" variant="light">
+                <Text fz="xs" style={{ overflowWrap: 'anywhere' }}>
+                  {blocker}
+                </Text>
               </Alert>
             ))}
           </Stack>
@@ -44,33 +50,47 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
 
         {verdict.warnings.length > 0 && (
           <Stack gap="xs">
-            <Text fw={500} fz="sm" c="orange">Warnings</Text>
+            <Text fw={500} fz="sm" c="orange">
+              Warnings
+            </Text>
             {verdict.warnings.map((warning, idx) => (
-              <Alert key={idx} color="yellow" variant="light" withCloseButton onClose={() => {}}>
-                <Text fz="xs">{warning}</Text>
+              <Alert key={idx} color="yellow" variant="light">
+                <Text fz="xs" style={{ overflowWrap: 'anywhere' }}>
+                  {warning}
+                </Text>
               </Alert>
             ))}
           </Stack>
         )}
 
-        {verdict.spec?.protected_ranges.length && (
+        {verdict.spec && verdict.spec.protected_ranges.length > 0 && (
           <Stack gap="xs">
             <Group justify="space-between" wrap="nowrap">
-              <Text fw={500} fz="sm">Protected formula ranges</Text>
+              <Text fw={500} fz="sm">
+                Protected formula ranges
+              </Text>
               <Badge size="xs" variant="light" color="gray">
                 {verdict.spec.protected_ranges.length}
               </Badge>
             </Group>
             <Stack gap={0}>
               {verdict.spec.protected_ranges.map((range, idx) => (
-                <Group key={idx} wrap="nowrap" style={{ borderBottom: '1px solid var(--border-subtle)', padding: '2px 0' }}>
-                  <Text fz="xs" fw={500} style={{ minWidth: 100 }}>
+                <Group
+                  key={idx}
+                  justify="space-between"
+                  align="flex-start"
+                  wrap="wrap"
+                  gap="xs"
+                  py={4}
+                  style={{ borderBottom: '0.5px solid var(--border-subtle)' }}
+                >
+                  <Text fz="xs" fw={500}>
                     {range.sheet}
                   </Text>
-                  <Text fz="xs" c="dimmed" style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <Text fz="xs" c="dimmed" style={{ fontFamily: 'var(--font-mono, monospace)' }}>
                     {range.range}
                   </Text>
-                  <Text fz="xs" c="dimmed">
+                  <Text fz="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
                     {range.reason}
                   </Text>
                 </Group>
@@ -81,10 +101,10 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
 
         {spec && (
           <Stack gap="xs">
-            <Group justify="space-between" wrap="nowrap">
+            <Group justify="space-between" wrap="wrap" gap="xs">
               <Button
                 size="xs"
-                variant="outline"
+                variant="default"
                 leftSection={<CodeIcon size={14} />}
                 onClick={() => setSpecOpen(!specOpen)}
               >
@@ -95,15 +115,16 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
                 color="teal"
                 disabled={applying || !verdict.valid}
                 loading={applying}
-                leftSection={<AlertTriangle size={14} />}
                 onClick={() => onApplySpec(spec)}
               >
                 Apply compiled spec
               </Button>
             </Group>
             <Collapse expanded={specOpen}>
-              <Paper withBorder p="xs" radius="sm">
-                <Code fz="xs">{JSON.stringify(spec, null, 2)}</Code>
+              <Paper withBorder p="sm" radius="sm" style={{ overflowX: 'auto' }}>
+                <Code fz="xs" block>
+                  {JSON.stringify(spec, null, 2)}
+                </Code>
               </Paper>
             </Collapse>
           </Stack>
@@ -112,3 +133,4 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
     </Paper>
   )
 }
+
