@@ -142,7 +142,7 @@ locals {
                   }
 
                   request "kubernetes-config" {
-                    operation = "write"
+                    operation = "update"
                     path      = "auth/kubernetes/config"
                     data = {
                       kubernetes_host = "https://kubernetes.default.svc:443"
@@ -158,7 +158,7 @@ locals {
                   }
 
                   request "oidc-config" {
-                    operation = "write"
+                    operation = "update"
                     path      = "auth/oidc/config"
                     data = {
                       oidc_discovery_url = "https://${var.auth_domain}/application/o/openbao/"
@@ -173,7 +173,7 @@ locals {
                   }
 
                   request "oidc-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "auth/oidc/role/openbao-admin"
                     data = {
                       role_type             = "oidc"
@@ -252,50 +252,50 @@ locals {
 
                 initialize "database-roles" {
                   request "assistant-app-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "database/roles/assistant-app"
                     data = {
-                      db_name        = "assistant"
-                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE assistant INHERIT;", "ALTER ROLE \\"{{ "{{name}}" }}\\" SET ROLE assistant;"]
-                      revocation_sql = ["REASSIGN OWNED BY \\"{{ "{{name}}" }}\\" TO assistant;", "DROP OWNED BY \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
-                      default_ttl    = "1h"
-                      max_ttl        = "24h"
+                      db_name               = "assistant"
+                      creation_statements   = ["CREATE ROLE \"{{ "{{name}}" }}\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE assistant INHERIT;", "ALTER ROLE \"{{ "{{name}}" }}\" SET ROLE assistant;"]
+                      revocation_statements = ["REASSIGN OWNED BY \"{{ "{{name}}" }}\" TO assistant;", "DROP OWNED BY \"{{ "{{name}}" }}\";", "DROP ROLE IF EXISTS \"{{ "{{name}}" }}\";"]
+                      default_ttl           = "1h"
+                      max_ttl               = "24h"
                     }
                   }
 
                   request "assistant-keda-ro-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "database/roles/assistant-keda-ro"
                     data = {
-                      db_name        = "assistant"
-                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}';", "GRANT CONNECT ON DATABASE assistant TO \\"{{ "{{name}}" }}\\";", "GRANT USAGE ON SCHEMA public TO \\"{{ "{{name}}" }}\\";", "GRANT SELECT ON turns, domain_jobs TO \\"{{ "{{name}}" }}\\";"]
-                      revocation_sql = ["REVOKE SELECT ON turns, domain_jobs FROM \\"{{ "{{name}}" }}\\";", "REVOKE USAGE ON SCHEMA public FROM \\"{{ "{{name}}" }}\\";", "REVOKE CONNECT ON DATABASE assistant FROM \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
-                      default_ttl    = "1h"
-                      max_ttl        = "24h"
+                      db_name               = "assistant"
+                      creation_statements   = ["CREATE ROLE \"{{ "{{name}}" }}\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}';", "GRANT CONNECT ON DATABASE assistant TO \"{{ "{{name}}" }}\";", "GRANT USAGE ON SCHEMA public TO \"{{ "{{name}}" }}\";", "GRANT SELECT ON turns, domain_jobs TO \"{{ "{{name}}" }}\";"]
+                      revocation_statements = ["REVOKE SELECT ON turns, domain_jobs FROM \"{{ "{{name}}" }}\";", "REVOKE USAGE ON SCHEMA public FROM \"{{ "{{name}}" }}\";", "REVOKE CONNECT ON DATABASE assistant FROM \"{{ "{{name}}" }}\";", "DROP ROLE IF EXISTS \"{{ "{{name}}" }}\";"]
+                      default_ttl           = "1h"
+                      max_ttl               = "24h"
                     }
                   }
 
                   request "litellm-app-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "database/roles/litellm-app"
                     data = {
-                      db_name        = "litellm"
-                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE litellm INHERIT;", "ALTER ROLE \\"{{ "{{name}}" }}\\" SET ROLE litellm;"]
-                      revocation_sql = ["REASSIGN OWNED BY \\"{{ "{{name}}" }}\\" TO litellm;", "DROP OWNED BY \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
-                      default_ttl    = "1h"
-                      max_ttl        = "24h"
+                      db_name               = "litellm"
+                      creation_statements   = ["CREATE ROLE \"{{ "{{name}}" }}\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE litellm INHERIT;", "ALTER ROLE \"{{ "{{name}}" }}\" SET ROLE litellm;"]
+                      revocation_statements = ["REASSIGN OWNED BY \"{{ "{{name}}" }}\" TO litellm;", "DROP OWNED BY \"{{ "{{name}}" }}\";", "DROP ROLE IF EXISTS \"{{ "{{name}}" }}\";"]
+                      default_ttl           = "1h"
+                      max_ttl               = "24h"
                     }
                   }
 
                   request "authentik-app-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "database/roles/authentik-app"
                     data = {
-                      db_name        = "authentik"
-                      creation_sql   = ["CREATE ROLE \\"{{ "{{name}}" }}\\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE authentik INHERIT;", "ALTER ROLE \\"{{ "{{name}}" }}\\" SET ROLE authentik;"]
-                      revocation_sql = ["REASSIGN OWNED BY \\"{{ "{{name}}" }}\\" TO authentik;", "DROP OWNED BY \\"{{ "{{name}}" }}\\";", "DROP ROLE IF EXISTS \\"{{ "{{name}}" }}\\";"]
-                      default_ttl    = "1h"
-                      max_ttl        = "24h"
+                      db_name               = "authentik"
+                      creation_statements   = ["CREATE ROLE \"{{ "{{name}}" }}\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE authentik INHERIT;", "ALTER ROLE \"{{ "{{name}}" }}\" SET ROLE authentik;"]
+                      revocation_statements = ["REASSIGN OWNED BY \"{{ "{{name}}" }}\" TO authentik;", "DROP OWNED BY \"{{ "{{name}}" }}\";", "DROP ROLE IF EXISTS \"{{ "{{name}}" }}\";"]
+                      default_ttl           = "1h"
+                      max_ttl               = "24h"
                     }
                   }
                 }
@@ -305,12 +305,12 @@ locals {
                     operation = "update"
                     path      = "sys/policies/acl/openbao-keda"
                     data = {
-                      policy = "path \\"database/creds/assistant-keda-ro\\" { capabilities = [\\"read\\"] }"
+                      policy = "path \"database/creds/assistant-keda-ro\" { capabilities = [\"read\"] }"
                     }
                   }
 
                   request "keda-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "auth/kubernetes/role/keda"
                     data = {
                       bound_service_account_names      = ["keda-operator"]
@@ -325,12 +325,12 @@ locals {
                     operation = "update"
                     path      = "sys/policies/acl/openbao-assistant"
                     data = {
-                      policy = "path \\"database/creds/assistant-app\\" { capabilities = [\\"read\\"] }"
+                      policy = "path \"database/creds/assistant-app\" { capabilities = [\"read\"] }"
                     }
                   }
 
                   request "assistant-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "auth/kubernetes/role/pl-assistant"
                     data = {
                       bound_service_account_names      = ["pl-assistant"]
@@ -345,12 +345,12 @@ locals {
                     operation = "update"
                     path      = "sys/policies/acl/openbao-litellm"
                     data = {
-                      policy = "path \\"database/creds/litellm-app\\" { capabilities = [\\"read\\"] }"
+                      policy = "path \"database/creds/litellm-app\" { capabilities = [\"read\"] }"
                     }
                   }
 
                   request "litellm-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "auth/kubernetes/role/litellm"
                     data = {
                       bound_service_account_names      = ["litellm"]
@@ -365,12 +365,12 @@ locals {
                     operation = "update"
                     path      = "sys/policies/acl/openbao-authentik"
                     data = {
-                      policy = "path \\"database/creds/authentik-app\\" { capabilities = [\\"read\\"] }"
+                      policy = "path \"database/creds/authentik-app\" { capabilities = [\"read\"] }"
                     }
                   }
 
                   request "authentik-role" {
-                    operation = "write"
+                    operation = "update"
                     path      = "auth/kubernetes/role/authentik"
                     data = {
                       bound_service_account_names      = ["authentik"]

@@ -128,3 +128,46 @@ func TestAgentSpecRejectsEmptyModel(t *testing.T) {
 		t.Fatal("want error for empty model")
 	}
 }
+
+func TestServerServesAgentCard(t *testing.T) {
+	server := &Server{
+		Agents: map[string]Agent{
+			"analytics": {
+				Name:        "pl-analytics",
+				Description: "NoLift analytics domain agent",
+				Tags:        []string{"domain", "analytics"},
+			},
+		},
+		BaseURL:  "http://litellm.invalid",
+		AppName:  "pl-assistant",
+		Sessions: session.InMemoryService(),
+	}
+	for _, path := range []string{
+		"/a2a/analytics/.well-known/agent-card.json",
+		"/a2a/analytics/.well-known/agent.json",
+	} {
+		request := httptest.NewRequest(http.MethodGet, "http://pl-assistant.powerlifting.svc.cluster.local:8000"+path, nil)
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", path, recorder.Code)
+		}
+		var card a2a.AgentCard
+		if err := json.Unmarshal(recorder.Body.Bytes(), &card); err != nil {
+			t.Fatalf("%s: decode: %v", path, err)
+		}
+		if card.Name != "pl-analytics" {
+			t.Fatalf("%s: name = %q, want pl-analytics", path, card.Name)
+		}
+		if len(card.SupportedInterfaces) != 1 {
+			t.Fatalf("%s: interfaces = %d, want 1", path, len(card.SupportedInterfaces))
+		}
+		iface := card.SupportedInterfaces[0]
+		if iface.URL != "http://pl-assistant.powerlifting.svc.cluster.local:8000/a2a/analytics" {
+			t.Fatalf("%s: url = %q", path, iface.URL)
+		}
+		if iface.ProtocolVersion != a2a.Version {
+			t.Fatalf("%s: protocolVersion = %q, want %q", path, iface.ProtocolVersion, a2a.Version)
+		}
+	}
+}

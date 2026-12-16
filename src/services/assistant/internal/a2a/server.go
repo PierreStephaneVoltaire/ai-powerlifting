@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	adka2a "google.golang.org/adk/v2/server/adka2a/v2"
 	"google.golang.org/adk/v2/session"
@@ -58,8 +59,57 @@ func (s *Server) build() {
 	mux := http.NewServeMux()
 	for _, name := range s.Names() {
 		mux.Handle("/a2a/"+name, s.routeFor(name))
+		cardHandler := s.agentCardHandler(name)
+		mux.Handle("/a2a/"+name+"/.well-known/agent-card.json", cardHandler)
+		mux.Handle("/a2a/"+name+"/.well-known/agent.json", cardHandler)
 	}
 	s.mux = mux
+}
+
+func (s *Server) agentCardHandler(name string) http.Handler {
+	spec := s.Agents[name]
+	agentName := spec.Name
+	if agentName == "" {
+		agentName = "pl-" + name
+	}
+	description := spec.Description
+	if description == "" {
+		description = "NoLift " + name + " domain agent"
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		host := r.Host
+		if host == "" {
+			host = "pl-assistant.powerlifting.svc.cluster.local:8000"
+		}
+		endpoint := scheme + "://" + host + "/a2a/" + name
+		card := &a2a.AgentCard{
+			Name:               agentName,
+			Description:        description,
+			Version:            "1.0.0",
+			DefaultInputModes:  []string{"text/plain"},
+			DefaultOutputModes: []string{"text/plain"},
+			SupportedInterfaces: []*a2a.AgentInterface{
+				{
+					URL:             endpoint,
+					ProtocolBinding: a2a.TransportProtocolJSONRPC,
+					ProtocolVersion: a2a.Version,
+				},
+			},
+			Skills: []a2a.AgentSkill{
+				{
+					ID:          name,
+					Name:        agentName,
+					Description: description,
+					Tags:        spec.Tags,
+				},
+			},
+		}
+		a2asrv.NewStaticAgentCardHandler(card).ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) Names() []string {
