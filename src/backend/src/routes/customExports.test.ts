@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import test from 'node:test'
 import express from 'express'
+import { rateLimit } from 'express-rate-limit'
 import { resolvePk, requireWriteAuth } from '../middleware/auth'
 import { autoScopeForRoute } from '../auth/scope'
 import { errorHandler } from '../middleware/errorHandler'
@@ -11,6 +12,7 @@ import { customExportsRouter } from './customExports'
 
 function buildApp(personPk?: string) {
   const app = express()
+  app.use(rateLimit({ windowMs: 60_000, limit: 1_000, standardHeaders: false, legacyHeaders: false }))
   app.use(express.json())
   if (personPk) {
     app.use((_req, _res, next) => {
