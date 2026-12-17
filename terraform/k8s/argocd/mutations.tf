@@ -3,7 +3,7 @@ data "aws_ssm_parameter" "csp_media_base_url" {
 }
 
 locals {
-  chat_domain = var.chat_domain != "" ? var.chat_domain : replace(var.llm_domain, "/^[^.]+\\./", "chat.")
+  chat_domain = replace(var.llm_domain, "/^[^.]+\\./", "chat.")
   hosts       = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, chat = local.chat_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
   private_values = {
     app_domain                = var.app_domain

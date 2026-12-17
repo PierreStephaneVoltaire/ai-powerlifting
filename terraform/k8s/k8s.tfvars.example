@@ -55,7 +55,6 @@ tables = {
   glossary            = ""
 }
 llm_domain                   = ""
-chat_domain                  = ""
 litellm_providers = {
   openrouter = { type = "openrouter" }
 }

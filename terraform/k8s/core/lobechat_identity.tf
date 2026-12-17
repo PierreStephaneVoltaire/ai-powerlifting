@@ -1,10 +1,5 @@
-variable "chat_domain" {
-  type    = string
-  default = ""
-}
-
 locals {
-  lobechat_domain = var.chat_domain != "" ? var.chat_domain : replace(var.llm_domain, "/^[^.]+\\./", "chat.")
+  lobechat_domain = replace(var.llm_domain, "/^[^.]+\\./", "chat.")
 }
 
 resource "authentik_provider_oauth2" "lobechat" {

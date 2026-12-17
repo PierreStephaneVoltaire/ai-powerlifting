@@ -59,11 +59,9 @@ variable "secrets_origin_url" {
 }
 
 variable "chat_hostname" {
-  type    = string
-  default = ""
+  type = string
 }
 
 variable "chat_origin_url" {
-  type    = string
-  default = ""
+  type = string
 }

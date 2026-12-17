@@ -77,7 +77,7 @@ module "tunnel" {
   argocd_origin_url    = var.tunnel_origin_url
   secrets_hostname     = var.secrets_domain
   secrets_origin_url   = var.tunnel_origin_url
-  chat_hostname        = var.chat_domain
+  chat_hostname        = "chat.${var.app_zone}"
   chat_origin_url      = var.tunnel_origin_url
   token_parameter_name = "/powerlifting/k8s/tunnel-token"
 }
