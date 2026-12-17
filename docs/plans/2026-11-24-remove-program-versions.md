@@ -34,7 +34,7 @@ Out of scope, do not touch: the Valkey `pl:analysis-version:{athlete}` counter
 (`runtime/analysis_version.py` except removing the `health_new_version` op name,
 `*/store/versions.go`, `Cache.Version`), template `published` (template library),
 `derived_from_program_sk` lineage, crate/package/API versions, the
-`fixtures/operator/**` prod snapshot data, `scripts/migrate_supplements.py` (one-off).
+`fixtures/operator/**` prod snapshot data, `utils/scripts/migrate_supplements.py` (one-off).
 Never add or bump any cache/schema version constant.
 
 ## In-place save (replaces `WriteNewVersion` / `PublishVersion`)

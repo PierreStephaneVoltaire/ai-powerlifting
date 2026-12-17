@@ -105,7 +105,7 @@ stays in the callers.
 ## Deploy
 
 - Kubernetes Deployment and Service `pl-prompt-cache-api` in a new
-  `terraform/k8s/app/prompt_cache_api.tf` (do not stuff it into
+  `deploy/terraform/k8s/app/prompt_cache_api.tf` (do not stuff it into
   `prompt_cache.tf`). Match `analytics_ai.tf` for image, probes, resources,
   mesh labels and service account pattern. `OPENAI_API_KEY` comes from SSM
   `/powerlifting/litellm/provider_keys/openai` (the existing provider key path

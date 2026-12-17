@@ -99,15 +99,23 @@ powerlifting-app/
 ├── src/lambda/
 │   ├── master-sync/          Master data sync AWS Lambda
 │   └── video-thumbnail/      S3-triggered thumbnail AWS Lambda
-├── docker/                  Container build context
-├── terraform/               Main stack, applied by CI (see AGENTS.md)
-│   ├── main.tf              Module wiring: ECR, media buckets, CloudFront, DynamoDB, dataset, Lambdas, tunnel
-│   ├── modules/             ecr, session_videos, cloudfront, powerlifting_dynamodb,
-│   │                        powerlifting_dataset, powerlifting_master_sync, video_thumbnail_lambda, tunnel
-│   ├── backend.tf           S3 state backend
-│   ├── providers.tf, versions.tf, variables.tf, outputs.tf
-│   ├── k8s/                 Kubernetes stacks: core, perms (local), network, app (in-cluster runner)
-│   └── coach/               Coach and Discord bot workloads (local)
+├── src/skills/              Repo-local powerlifting agent skills
+│   ├── powerlifting-math/
+│   └── powerlifting-stats/
+├── deploy/
+│   ├── argocd/              Argo CD stacks: app, coach, monitoring, network, nodes, platform
+│   ├── docker/              Container build context
+│   └── terraform/           Main stack, applied by CI (see AGENTS.md)
+│       ├── main.tf          Module wiring: ECR, media buckets, CloudFront, DynamoDB, dataset, Lambdas, tunnel
+│       ├── modules/         ecr, session_videos, cloudfront, powerlifting_dynamodb,
+│       │                    powerlifting_dataset, powerlifting_master_sync, video_thumbnail_lambda, tunnel
+│       ├── backend.tf       S3 state backend
+│       ├── providers.tf, versions.tf, variables.tf, outputs.tf
+│       ├── k8s/             Kubernetes stacks: core, perms (local), network, app (in-cluster runner)
+│       └── coach/           Coach and Discord bot workloads (local)
+├── utils/
+│   ├── imgs/                Screenshot baselines (web, mobile)
+│   └── scripts/             Auth-session, screenshot, live-test, CI matrix and k3s helper scripts
 ├── docs/
 │   ├── ARCHITECTURE.md      Software/technical architecture deep-dive
 │   ├── FORMULAS.md          Math-heavy formula breakdown and rationale
@@ -134,6 +142,6 @@ When behavior and prose disagree, the code wins. The highest-signal files:
 - **Types:** `src/dependencies/types/index.ts`
 - **AI plumbing:** `src/backend/src/utils/agent.ts` (invokeToolDirect → Coach jobs)
 - **Service plumbing:** `src/backend/src/utils/operations.ts` (callOperation HTTP call to the owning domain service) + `src/backend/src/utils/operationCache.ts` (in-process LRU cache + write invalidation)
-- **Service runtime:** `src/services/<domain>/` handlers and shared `src/services/runtime/`, packaged by `docker/powerlifting-services.pkr.hcl`.
-- **AWS Lambda substrate:** `powerlifting-app/terraform/` retains only the master-sync and video-thumbnail Lambdas.
-- **Infra:** `terraform/` (root, local k3s) and `powerlifting-app/terraform/` (AWS-only)
+- **Service runtime:** `src/services/<domain>/` handlers and shared `src/services/runtime/`, packaged by `deploy/docker/powerlifting-services.pkr.hcl`.
+- **AWS Lambda substrate:** `powerlifting-app/deploy/terraform/` retains only the master-sync and video-thumbnail Lambdas.
+- **Infra:** `deploy/terraform/` (root, local k3s) and `powerlifting-app/deploy/terraform/` (AWS-only)

@@ -131,8 +131,8 @@ Python templates domain keeps its own code).
     `program_view`, `session_view`, `operation_result`; `runtime/dispatch.py`
     drops the person/grant/identity branches and tag post-processing;
     `test_handler_imports` skips `profile`.
-  - Deploy: `docker/powerlifting-profile.pkr.hcl`, ECR `powerlifting-profile`,
+  - Deploy: `deploy/docker/powerlifting-profile.pkr.hcl`, ECR `powerlifting-profile`,
     CI matrix and PR image list, services-image exclusion,
-    `terraform/k8s/app/profile.tf` (1 replica, 256Mi, `GOMEMLIMIT=200MiB`,
+    `deploy/terraform/k8s/app/profile.tf` (1 replica, 256Mi, `GOMEMLIMIT=200MiB`,
     `DISCORD_BOT_TOKEN` from `powerlifting-profile-secrets`, moved blocks out of
     `services.tf`), explicit `pl-profile` entry in `mesh.tf`.

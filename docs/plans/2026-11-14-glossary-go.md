@@ -141,7 +141,7 @@ failing the batch.
 ## Phases
 
 - [ ] **A1. glossary service** (own dir only).
-- [ ] **A2. AWS: table + GSI + stream + Go lambda + IAM** (root `terraform/` +
+- [ ] **A2. AWS: table + GSI + stream + Go lambda + IAM** (root `deploy/terraform/` +
   `src/lambda/glossary-catalog/`).
 - [ ] **A3. Verify Codex → LiteLLM → OpenRouter non-GPT** (scratchpad only, report).
 - [ ] **A4. Pipeline** (`.github/**`, Packer, ECR list).

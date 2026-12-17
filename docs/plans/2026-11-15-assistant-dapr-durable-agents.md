@@ -289,7 +289,7 @@ durabletask-go v0.15.1 (chart pin is 1.18.10).
 ## Operator actions
 
 1. Add the new aliases to `litellm_models` in the `K8S_TFVARS` CI secret, using
-   the values in `terraform/k8s/k8s.tfvars.example`: `pl-coordinator`,
+   the values in `deploy/terraform/k8s/k8s.tfvars.example`: `pl-coordinator`,
    `pl-responder-fast`, `pl-embed`, `pl-strong`.
 2. After the pipeline finishes, verify on the cluster:
    - Repeat the kill test with `kubectl delete pod` mid-turn.

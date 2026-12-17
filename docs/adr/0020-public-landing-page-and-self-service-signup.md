@@ -8,7 +8,7 @@ The unauthenticated entry surface of NoLift (`/` and `/login`) had three problem
 
 1. **Generic marketing copy and sparse layout**: `LandingPage` vertically centered a narrow block inside `Center mih="calc(100dvh - 140px)"` with generic SaaS phrasing (`"NOLIFT TRAINING"`, `"Train with a plan. Peak with proof."`, `"Sessions, readiness, and meet targets in one focused place."`), omitted the `NoLift` wordmark from `PublicLayout`, and gave visitors no concrete sense of what the portal computes. By contrast, `AboutPage` (`/about`) already established a direct, factual tone grounded in `CONTEXT.md`.
 2. **No first-class Sign Up action**: `PublicLayout`, `LandingPage`, and `LoginPage` exposed only `Sign in`. `LoginPage` also displayed stale pre-ADR-0006 copy (`"Without signing in, you'll see shared demo data."`).
-3. **Broken direct return path from Authentik enrollment**: Authentik already defines the self-service enrollment flow `nolift-enrollment` (`terraform/k8s/core/enrollment.tf`: Username, Name, Email, Password, Password repeat → `UserWriteStage` → `UserLoginStage`) and Discord OAuth enrollment (`default-source-enrollment`). However, Authentik's `FlowExecutorView._flow_done()` rejects external absolute `?next=` URLs (`is_url_absolute`) and falls back to Authentik's internal `/if/user/` portal when `next` is omitted, bypassing OAuth2 Proxy's PKCE and CSRF session setup. In addition, `authentik_application.powerlifting` (`nolift-powerlifting`) had an empty `meta_launch_url`.
+3. **Broken direct return path from Authentik enrollment**: Authentik already defines the self-service enrollment flow `nolift-enrollment` (`deploy/terraform/k8s/core/enrollment.tf`: Username, Name, Email, Password, Password repeat → `UserWriteStage` → `UserLoginStage`) and Discord OAuth enrollment (`default-source-enrollment`). However, Authentik's `FlowExecutorView._flow_done()` rejects external absolute `?next=` URLs (`is_url_absolute`) and falls back to Authentik's internal `/if/user/` portal when `next` is omitted, bypassing OAuth2 Proxy's PKCE and CSRF session setup. In addition, `authentik_application.powerlifting` (`nolift-powerlifting`) had an empty `meta_launch_url`.
 
 ## Decision
 
@@ -39,7 +39,7 @@ Align `/` and public navigation with `AboutPage`:
 
 ### 4. Self-service sign-up preserving ADR 0006 and ADR 0013
 
-- Set `meta_launch_url = "https://${var.app_domain}/oauth2/start?rd=%2F"` on `authentik_application.powerlifting` in `terraform/k8s/core/identity.tf`.
+- Set `meta_launch_url = "https://${var.app_domain}/oauth2/start?rd=%2F"` on `authentik_application.powerlifting` in `deploy/terraform/k8s/core/identity.tf`.
 - Add unauthenticated `GET /api/auth/signup` on `powerlifting-app-backend` (anonymously reachable through OAuth2 Proxy's existing `--skip-auth-route=GET=^/api/`). The handler derives the Authentik origin and application slug from `AUTHENTIK_ISSUER_URL` and `AUTHENTIK_CLIENT_ID` (keeping auth hostnames out of frontend bundles) and returns `302` to:
   `https://<auth_domain>/if/flow/nolift-enrollment/?next=%2Fapplication%2Flaunch%2F<client_id>%2F`.
 - Update `AuthProvider`, `LoginOptions`, and `LoginPage` (`/login`) to expose both `Sign in` (`data-testid="signin-authentik"`) and `Create account` (`data-testid="signup-authentik"`) and replace the stale `"shared demo data"` copy with accurate registration and privacy guidance.
@@ -71,4 +71,4 @@ sequenceDiagram
 
 - Build-time static prerendering (`src/frontend/server/prerender.mjs`, ADR 0013) emits complete semantic HTML for `/` with working `<a href="/api/auth/signup">`, `<a href="/oauth2/start?rd=%2F">`, `<form action="/profiles">`, and `<a href="/about">` links before JavaScript mounts.
 - ADR 0006 trust boundaries are unchanged: OAuth2 Proxy still owns PKCE, CSRF cookies, token exchange, and Valkey sessions; `powerlifting-app-frontend` remains strictly static/anonymous.
-- Deploying self-service sign-up end-to-end requires deploying the updated `powerlifting-app-backend` and `powerlifting-app-frontend` images and reconciling `terraform/k8s/core` so `authentik_application.powerlifting.meta_launch_url` is populated in Authentik.
+- Deploying self-service sign-up end-to-end requires deploying the updated `powerlifting-app-backend` and `powerlifting-app-frontend` images and reconciling `deploy/terraform/k8s/core` so `authentik_application.powerlifting.meta_launch_url` is populated in Authentik.

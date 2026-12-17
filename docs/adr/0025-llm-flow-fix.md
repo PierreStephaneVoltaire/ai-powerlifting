@@ -9,7 +9,7 @@ Order: **Phase A (Vault)** → **Phase B (ADK + A2A)**, one domain at a time. Ev
 
 ## B0 Spike results (verified 2026-12-12, throwaway module `/tmp/adk-spike`)
 
-**Pivot:** the platform secrets store is **OpenBao with a static (file) seal**, not HashiCorp Vault with AWS KMS auto-unseal. The OpenBao pod carries **zero AWS credentials**: a Terraform-generated 32-byte key is stored in SSM Parameter Store (`/powerlifting/openbao/unseal_key`) and delivered to the pod as a mounted Kubernetes Secret; `seal "static"` reads it via `file://`. No KMS key, no IAM role, no projected service-account token. Self-initialization uses OpenBao's `initialize` stanza (requires an auto-unseal mechanism — static seal qualifies); it generates **no recovery keys** and revokes the root token after use. Human auth is **OIDC against Authentik**; service auth (VSO) is **Kubernetes**. See `terraform/k8s/core/secrets.tf` and `deploy/argocd/platform/openbao/`.
+**Pivot:** the platform secrets store is **OpenBao with a static (file) seal**, not HashiCorp Vault with AWS KMS auto-unseal. The OpenBao pod carries **zero AWS credentials**: a Terraform-generated 32-byte key is stored in SSM Parameter Store (`/powerlifting/openbao/unseal_key`) and delivered to the pod as a mounted Kubernetes Secret; `seal "static"` reads it via `file://`. No KMS key, no IAM role, no projected service-account token. Self-initialization uses OpenBao's `initialize` stanza (requires an auto-unseal mechanism — static seal qualifies); it generates **no recovery keys** and revokes the root token after use. Human auth is **OIDC against Authentik**; service auth (VSO) is **Kubernetes**. See `deploy/terraform/k8s/core/secrets.tf` and `deploy/argocd/platform/openbao/`.
 
 **B0.1 — ADK Go builds against the assistant's dependency set: PASS, with one toolchain change.**
 - `google.golang.org/adk/v2 v2.9.2` requires **Go ≥ 1.26.10** (every v2.x does). The repo toolchain is **Go 1.26.1**, so `GOTOOLCHAIN=local` fails. With `GOTOOLCHAIN=auto` Go fetches 1.26.10 and the build succeeds. **Decision needed:** bump the assistant's `go` directive to `1.26.10` (and the CI/BuildKit toolchain) or pin a Go ≥ 1.26.10 base image.
@@ -36,9 +36,9 @@ Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `i
 
 | # | Your plan says | What the repo actually has | Change to the plan |
 |---|---|---|---|
-| 1 | "IRSA role `nolift-vault`" | No EKS/IRSA. Pods get AWS access through self-hosted OIDC workload identity (ADR 0010), defined in [workload_identity.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/workload_identity.tf#L177-L195). The trust `sub` is fixed to `var.workload_identity_namespace` (`powerlifting`). | Let each account set its own namespace (`vault:vault`) and add a `vault` role scoped to the KMS key only. |
-| 2 | Vault auth and DB roles configured "somewhere in Terraform" | The CI order is `core` → `app` → `argocd` ([build-images.yml#L606-L628](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/.github/workflows/build-images.yml#L606-L628)). Vault is deployed by `argocd`, so it doesn't exist yet when `core` runs. | Add a new state, `terraform/k8s/vault/`, applied **after** `argocd` (needs your approval, §5-D1). |
-| 3 | All three CNPG clusters are in Terraform | `assistant-postgres` and `litellm-postgres` are ArgoCD manifests in [databases.yaml](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/argocd/app/databases.yaml). Only `authentik-postgres` is Terraform ([core/postgres.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/core/postgres.tf#L49-L76)). | Create `vault_admin` in both places, using each cluster's own mechanism. |
+| 1 | "IRSA role `nolift-vault`" | No EKS/IRSA. Pods get AWS access through self-hosted OIDC workload identity (ADR 0010), defined in [workload_identity.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/workload_identity.tf#L177-L195). The trust `sub` is fixed to `var.workload_identity_namespace` (`powerlifting`). | Let each account set its own namespace (`vault:vault`) and add a `vault` role scoped to the KMS key only. |
+| 2 | Vault auth and DB roles configured "somewhere in Terraform" | The CI order is `core` → `app` → `argocd` ([build-images.yml#L606-L628](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/.github/workflows/build-images.yml#L606-L628)). Vault is deployed by `argocd`, so it doesn't exist yet when `core` runs. | Add a new state, `deploy/terraform/k8s/vault/`, applied **after** `argocd` (needs your approval, §5-D1). |
+| 3 | All three CNPG clusters are in Terraform | `assistant-postgres` and `litellm-postgres` are ArgoCD manifests in [databases.yaml](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/argocd/app/databases.yaml). Only `authentik-postgres` is Terraform ([core/postgres.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/core/postgres.tf#L49-L76)). | Create `vault_admin` in both places, using each cluster's own mechanism. |
 | 4 | `GRANT <owner> TO "{{name}}"` | Grant alone means tables created by migrations (Authentik, LiteLLM Prisma, assistant `Bootstrap`) end up owned by the short-lived user. Revoking that user later then fails. | Creation SQL also runs `ALTER ROLE "{{name}}" SET ROLE <owner>`. Revocation runs `REASSIGN OWNED BY "{{name}}" TO <owner>; DROP OWNED BY "{{name}}"; DROP ROLE`. |
 | 5 | `pgxpool` `BeforeConnect` reload | The DB password reaches the pod through env `secretKeyRef` ([assistant.yaml#L88-L116](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/argocd/app/assistant.yaml#L88-L116)). Env vars never update while the pod runs. The Dapr `state.postgresql` component reads its secret once, at sidecar start. | Mount the VSO Secret as a **volume**, and have `BeforeConnect` re-read the file. VSO renews leases until `max_ttl`, then issues new credentials and restarts the pod (`rolloutRestartTargets`). That restart is what refreshes Dapr. |
 | 6 | Delete `prompts/*.prompt` | `prompts/` also holds the assistant's own prompts (`coach-base`, `coach-orchestrator`, `conversation-compact`, `reference-*`, …). They are used by [compact.go](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/src/services/assistant/internal/workflow/compact.go#L34) and the agent loop. | Move each prompt into a `go:embed` instruction file under `internal/agents/<domain>/` before deleting it. |
@@ -49,11 +49,11 @@ Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `i
 
 ## Phase A — Vault dynamic DB credentials
 
-### A1. AWS: KMS key and Vault workload identity (`terraform/`, applied by CI)
-- New `terraform/vault_unseal.tf` with:
+### A1. AWS: KMS key and Vault workload identity (`deploy/terraform/`, applied by CI)
+- New `deploy/terraform/vault_unseal.tf` with:
   - `aws_kms_key.vault_unseal`, with rotation on and `prevent_destroy`
   - alias `alias/nolift-vault-unseal`
-- [workload_identity.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/workload_identity.tf):
+- [workload_identity.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/workload_identity.tf):
   - Change `workload_identity_accounts` so each entry carries `{namespace, statements}`, defaulting to `powerlifting`.
   - The trust `sub` uses `each.value.namespace`.
   - Add a `vault` account (`vault` namespace) allowed only `kms:Encrypt`, `kms:Decrypt` and `kms:DescribeKey` on that key.
@@ -62,7 +62,7 @@ Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `i
 - **Done when:** `terraform plan` shows only new resources and in-place trust edits (no replacement of existing roles, since `prevent_destroy` is set on them).
 
 ### A2. Platform: Vault and VSO through ArgoCD
-- [platform.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/argocd/platform.tf): add two entries to the platform Helm map:
+- [platform.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/argocd/platform.tf): add two entries to the platform Helm map:
   - `vault` (`https://helm.releases.hashicorp.com`, chart `vault`, namespace `vault`)
   - `vault-secrets-operator` (same repo, namespace `vault-secrets-operator-system`)
   - Both use values files under `deploy/argocd/platform/vault/`.
@@ -75,13 +75,13 @@ Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `i
   - `vso-values.yaml`: a default `VaultConnection` (`http://vault.vault.svc:8200`) and a default `VaultAuth` method `kubernetes`.
   - Namespace manifest with an `istio.io/dataplane-mode: ambient` label.
 - **Init (operator):** `kubectl -n vault exec vault-0 -- vault operator init -recovery-shares=1 -recovery-threshold=1`. Where the root token and recovery key are stored is decision D2. The agent hands over the command and does not run it.
-- Network policies, following [core/network_policy.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/core/network_policy.tf) and [network-policy.yaml](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/argocd/app/network-policy.yaml):
+- Network policies, following [core/network_policy.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/core/network_policy.tf) and [network-policy.yaml](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/argocd/app/network-policy.yaml):
   - Allow Vault egress to `assistant-postgres-rw`, `litellm-postgres-rw` and `authentik-postgres-rw` on :5432, plus `kms.<region>.amazonaws.com:443` and STS (add a ServiceEntry in `external-egress`).
   - Allow ingress to Vault :8200 from VSO, `keda-operator` (keda ns), `pl-assistant` and kube-apiserver (TokenReview).
   - Keep the ADR 0010 constraints: HBONE 15008, DNS, probes.
 - **Done when:** `vault status` shows `Sealed false`, `Seal Type awskms`. After deleting `vault-0`, it comes back unsealed without anyone touching it.
 
-### A3. Vault configuration: new `terraform/k8s/vault/` state (after `argocd` in the pipeline)
+### A3. Vault configuration: new `deploy/terraform/k8s/vault/` state (after `argocd` in the pipeline)
 - Providers: `hashicorp/vault`, authenticating with a dedicated `terraform-runner` k8s-auth role. The root token is used only once, to bootstrap that role (D2).
 - `auth.tf`: `vault_auth_backend kubernetes` plus these roles:
 
@@ -106,7 +106,7 @@ Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `i
   - **assistant/litellm:** add `spec.managed.roles` (`vault_admin`, `createrole`, `login`, `inRoles: [<owner>]`, `passwordSecret: <cluster>-vault-admin`) to [databases.yaml](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/argocd/app/databases.yaml).
   - **authentik:** do the same in the `kubectl_manifest.authentik_postgres` spec.
   - After `rotate-root`, remove `passwordSecret` from the managed role. CNPG keeps the role and stops reconciling its password, so CNPG and Vault don't fight over it.
-- Pipeline: add an `init` + `apply` step for `terraform/k8s/vault` right after the `argocd` apply, using the same backend bucket. It has its own state, so no other scope is touched.
+- Pipeline: add an `init` + `apply` step for `deploy/terraform/k8s/vault` right after the `argocd` apply, using the same backend bucket. It has its own state, so no other scope is touched.
 - **Done when:**
   - `vault read database/creds/assistant-app` returns credentials that can `SELECT` from and `CREATE TABLE` in `assistant`, and the new table is owned by `assistant`.
   - Revoking the lease removes the role.
@@ -127,10 +127,10 @@ Fix that keeps the ADK surface and the existing LiteLLM attribution contract: `i
      - Keep `secretStore: kubernetes`. A Dapr `secretstores.hashicorp.vault` component would need its own Vault token, which adds a second credential path for no gain.
    - Also update the `reference-ingest` CronJob if it uses the same Secret (check first).
 3. **litellm**:
-   - In [litellm.tf#L292](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/app/litellm.tf#L292), remove `DATABASE_URL` and the `db_password` SSM lookup.
+   - In [litellm.tf#L292](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/app/litellm.tf#L292), remove `DATABASE_URL` and the `db_password` SSM lookup.
    - `VaultDynamicSecret` `litellm-db` renders `DATABASE_URL`, with `rolloutRestartTargets: [Deployment/litellm]`. [litellm.yaml](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/argocd/app/litellm.yaml) adds an `envFrom` for it.
    - LiteLLM has 2 replicas with RollingUpdate, so the daily restart doesn't cause downtime.
-4. **authentik** ([core/authentik.tf#L50-L54](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/core/authentik.tf#L50-L54)):
+4. **authentik** ([core/authentik.tf#L50-L54](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/core/authentik.tf#L50-L54)):
    - Remove `__USER` and `__PASSWORD` from `authentik-env`.
    - `VaultDynamicSecret` `authentik-db` renders those two keys and restarts the server and worker Deployments.
    - Helm `global.envFrom` adds the Secret.
@@ -195,12 +195,12 @@ src/services/assistant/internal/
 - Model tiers stay deterministic through [orchestration/models.go](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/src/services/assistant/internal/orchestration/models.go).
 - OTel: ADK spans go to Tempo through the existing `src/services/otel` setup.
 
-### B3. LiteLLM registration (`terraform/k8s/app/`)
-- [litellm.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/app/litellm.tf): `local.litellm_agents` is built from a list of domains, with one entry per domain:
+### B3. LiteLLM registration (`deploy/terraform/k8s/app/`)
+- [litellm.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/app/litellm.tf): `local.litellm_agents` is built from a list of domains, with one entry per domain:
   - `agent_name = "pl-<domain>"`
   - `agent_card_params`: `url` and `supportedInterfaces[0]` set to `http://pl-assistant.powerlifting.svc.cluster.local:8000/a2a/<domain>`, `protocolBinding: JSONRPC`, `protocolVersion: "1.0"`, skills
   - Merge it into `local.litellm_config` as `agents:`.
-- [litellm_mcp.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/app/litellm_mcp.tf) / `litellm-keys`:
+- [litellm_mcp.tf](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/app/litellm_mcp.tf) / `litellm-keys`:
   - Each domain key gets `agent_access_groups: ["nolift-<domain>"]`.
   - Its model access is removed **only when that domain switches over**.
   - The `assistant` key keeps model + MCP access, since ADK calls models through LiteLLM.
@@ -230,7 +230,7 @@ Each PR does the same five things:
 - Today `promptgate.cacheControl` sets the cache namespace. That moves into A2A metadata, and `before_model.go` turns it back into LiteLLM `cache` controls.
 
 ### B5. Retire the prompt registry (final PR)
-- Remove `prompts/`, `kubernetes_config_map_v1.litellm_prompts` ([litellm.tf#L309-L316](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/terraform/k8s/app/litellm.tf#L309-L316)), the `prompts:` block, `local.litellm_prompts*`, the prompts variable, and the ConfigMap mount.
+- Remove `prompts/`, `kubernetes_config_map_v1.litellm_prompts` ([litellm.tf#L309-L316](file:///home/sirsimpalot/Downloads/discord-ai-bot/utils/ai-powerlifting/deploy/terraform/k8s/app/litellm.tf#L309-L316)), the `prompts:` block, `local.litellm_prompts*`, the prompts variable, and the ConfigMap mount.
 - `grep -r prompt_id src/` must come back empty.
 
 ---
@@ -240,13 +240,13 @@ Each PR does the same five things:
 - **Infra:** `terraform fmt -check`, `validate` and `plan` for every touched state. Apply is done by CI or by the operator.
 - **Live (read-only):**
   - `kubectl get vaultdynamicsecret -A`, `kubectl describe`, `kubectl get events`.
-  - `node scripts/test-auth-session.mjs`, then `test-live-api.mjs` and `test-live-browser.mjs` against `acceptance-luna-20260915`.
+  - `node utils/scripts/test-auth-session.mjs`, then `test-live-api.mjs` and `test-live-browser.mjs` against `acceptance-luna-20260915`.
   - For each migrated domain, run one AI operation and check the Tempo trace runs `domain svc → litellm /a2a → pl-assistant → litellm /v1 + /mcp`.
 - **HITL:** a coach proposal over Discord waits for approval, survives a `pl-assistant` pod deletion, and resumes after `approve <id>`.
 - **Rotation:** use a temporary role with `max_ttl=10m`. Confirm the VSO restart, no failed connections, and that the old role is gone from `pg_roles`.
 
 ## 5. Open decisions (need your answer)
-- **D1 – Vault config location:** new `terraform/k8s/vault/` state applied after `argocd` *(recommended)*, or an in-cluster `vault-config` Job reconciled by ArgoCD, like `litellm-keys`.
+- **D1 – Vault config location:** new `deploy/terraform/k8s/vault/` state applied after `argocd` *(recommended)*, or an in-cluster `vault-config` Job reconciled by ArgoCD, like `litellm-keys`.
 - **D2 – Root token and recovery key custody:** SSM SecureString under `/powerlifting/vault/*`, readable only by the operator role *(recommended)*, or stored offline by the operator and revoked after bootstrap.
 - **D3 – Caller identity over A2A:** LiteLLM forwards A2A to `pl-assistant` with its own mesh identity, so `pl-assistant` can't see *which* domain service or Person is asking. Options:
   - (a) The domain service signs a short ES256 caller assertion with a per-service key. `pl-assistant` verifies it, then re-resolves through Profile `access_context` *(recommended; same pattern as ADR 0008)*.
@@ -255,7 +255,7 @@ Each PR does the same five things:
 - **D5 – TTLs:** `1h/24h` means one restart per consumer per day, and if Vault is down for more than 1h, new DB connections fail. On a single node, consider `24h/7d`.
 
 ## 6. Risks
-- **Vault is a single point of failure on one node:** KMS auto-unseal fixes restarts. Raft data sits on one PVC, so add a `vault operator raft snapshot` CronJob to S3 (new bucket in `terraform/`).
+- **Vault is a single point of failure on one node:** KMS auto-unseal fixes restarts. Raft data sits on one PVC, so add a `vault operator raft snapshot` CronJob to S3 (new bucket in `deploy/terraform/`).
 - **Shared fate between Authentik and Vault:** if Vault is down at Authentik's restart, nobody can log in. Switch Authentik last.
 - **ADK v2 API churn:** pin the exact version and keep ADK types inside `internal/adk/`.
 - **Memory:** each `pl-assistant` replica has a 2Gi cap. ADK runners plus a session cache must fit; check with `kubectl top` after the imports switchover.
@@ -274,9 +274,9 @@ Review of the Part A branch turned up eight deploy blockers plus one plaintext-s
 | PostgreSQL 18 `CREATEROLE` | Since PG16 `CREATEROLE` no longer implies `ADMIN OPTION` on member roles, so CNPG's plain `GRANT assistant TO vault_admin` leaves `vault_admin` unable to run `IN ROLE assistant`. `vault_admin` is now `superuser: true` on all three clusters. |
 | Dapr lost RBAC | `Role`/`RoleBinding pl-assistant-secret-reader` restored in `assistant.yaml`, scoped to `resourceNames: [assistant-db-dynamic]`. |
 | OpenBao `initialize` bugs | `sys/auth/oidc` now only mounts the engine; the OIDC fields moved to `auth/oidc/config`. Added `auth/kubernetes/config` with `kubernetes_host`, without which every Kubernetes login (VSO, KEDA) fails. All three `database/config/*` set `verify_connection = false`, so first-boot init no longer races CNPG. |
-| Authentik deadlock + CRD ordering | The `VaultDynamicSecret/authentik-db` moved from `terraform/k8s/core/` to `deploy/argocd/app/openbao-auth.yaml`, so ArgoCD applies it after VSO's CRDs exist — this also removes the `helm_release` ↔ `kubectl_manifest` cycle, since nothing in Terraform now waits on the Helm release. The chart's `existingSecret` `envFrom` is emitted with **no `optional` flag** and `helm_release` waits for pods, so the pipeline's fixed order (`core perms network mesh app coach`, *then* `argocd`) means `core` cannot reference a VSO-owned Secret: `authentik-db-dynamic` does not exist yet. So `core` keeps Authentik on the static `authentik-env` pair (`AUTHENTIK_POSTGRESQL__USER`/`__PASSWORD` restored from `random_password.postgres`) and the `global.envFrom` stanza is dropped. Terraform never adopts `authentik-db-dynamic`; ArgoCD/VSO creates it, and the `rolloutRestartTargets` on `authentik-server`/`authentik-worker` move the pods onto the dynamic credentials. Authentik therefore keeps a static DB password until the first VSO rotation — acceptable because it is the last consumer switched (ADR 0025 §A4), and the `rolloutRestartTargets` make the switch automatic. |
+| Authentik deadlock + CRD ordering | The `VaultDynamicSecret/authentik-db` moved from `deploy/terraform/k8s/core/` to `deploy/argocd/app/openbao-auth.yaml`, so ArgoCD applies it after VSO's CRDs exist — this also removes the `helm_release` ↔ `kubectl_manifest` cycle, since nothing in Terraform now waits on the Helm release. The chart's `existingSecret` `envFrom` is emitted with **no `optional` flag** and `helm_release` waits for pods, so the pipeline's fixed order (`core perms network mesh app coach`, *then* `argocd`) means `core` cannot reference a VSO-owned Secret: `authentik-db-dynamic` does not exist yet. So `core` keeps Authentik on the static `authentik-env` pair (`AUTHENTIK_POSTGRESQL__USER`/`__PASSWORD` restored from `random_password.postgres`) and the `global.envFrom` stanza is dropped. Terraform never adopts `authentik-db-dynamic`; ArgoCD/VSO creates it, and the `rolloutRestartTargets` on `authentik-server`/`authentik-worker` move the pods onto the dynamic credentials. Authentik therefore keeps a static DB password until the first VSO rotation — acceptable because it is the last consumer switched (ADR 0025 §A4), and the `rolloutRestartTargets` make the switch automatic. |
 | `FileCredentials` never rotated | `store.FileCredentials` now exposes one atomic `Get() (user, password string, err error)` that re-`stat`s both files (resolving the Kubernetes `..data` symlink) and re-reads only when the pair changed. `BeforeConnect` calls it once, so a new username can never pair with an old password. |
-| Plaintext `vault_admin` passwords | Dropped `data.aws_ssm_parameter.vault_admin` from `terraform/k8s/argocd/mutations.tf`. The `*-postgres-vault-admin` Secrets are mirrored into the `openbao` namespace (`kubernetes_secret_v1.openbao_vault_admin`), mounted through `extraVolumes` at `/openbao/userconfig/vault-admin/<cluster>-postgres-vault-admin`, and read with `eval_source = "file"` — the same mechanism already used for `oidc_client_secret`. No admin password appears in the Application CRD or the OpenBao Helm ConfigMap. |
+| Plaintext `vault_admin` passwords | Dropped `data.aws_ssm_parameter.vault_admin` from `deploy/terraform/k8s/argocd/mutations.tf`. The `*-postgres-vault-admin` Secrets are mirrored into the `openbao` namespace (`kubernetes_secret_v1.openbao_vault_admin`), mounted through `extraVolumes` at `/openbao/userconfig/vault-admin/<cluster>-postgres-vault-admin`, and read with `eval_source = "file"` — the same mechanism already used for `oidc_client_secret`. No admin password appears in the Application CRD or the OpenBao Helm ConfigMap. |
 
 Verification run: `terraform fmt -check` + `validate` clean for `core`, `argocd` and `app`; `go build ./...`, `go vet` and `go test ./...` clean in `src/services/assistant` (credential tests also pass under `-race`); `kustomize build deploy/argocd/app` renders all three `VaultDynamicSecret`s; `npm run build` passes.
 

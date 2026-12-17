@@ -162,11 +162,11 @@ run frontend/backend tests and builds.
 
 ## 10. Terraform imports
 
-Root cause: root `terraform/imports-powerlifting.tf` contains 38 import blocks,
+Root cause: root `deploy/terraform/imports-powerlifting.tf` contains 38 import blocks,
 which conflicts with the operator's preferred explicit adoption workflow.
 
 Fix: remove that file, write all 38 exact `terraform import '<address>' '<id>'`
-commands to `scripts/import_powerlifting_workloads.sh`, and update root ADR
+commands to `utils/scripts/import_powerlifting_workloads.sh`, and update root ADR
 0003 to document command-based adoption.
 
 Verification: count the generated commands, run root `terraform fmt -check`

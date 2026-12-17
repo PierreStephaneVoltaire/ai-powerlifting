@@ -8,29 +8,29 @@ on:
       - 'src/services/**'
       - 'src/dependencies/**'
       - 'src/lambda/**'
-      - 'docker/**'
-      - 'terraform/**'
+      - 'deploy/docker/**'
+      - 'deploy/terraform/**'
       - 'deploy/argocd/**'
       - 'src/package.json'
       - 'src/package-lock.json'
       - 'src/tsconfig.json'
-      - 'scripts/image_tag.py'
-      - 'scripts/ci_matrix.py'
-      - 'scripts/test_ci_matrix.py'
-      - 'scripts/migrate_identity_pointers.py'
-      - 'scripts/verify_workload_identity.py'
-      - 'scripts/verify_network_canary.py'
-      - 'scripts/test_verify_*.py'
-      - 'scripts/test_keda_scaling.py'
-      - 'scripts/test_litellm_skills.py'
-      - 'scripts/litellm_prompts.py'
+      - 'utils/scripts/image_tag.py'
+      - 'utils/scripts/ci_matrix.py'
+      - 'utils/scripts/test_ci_matrix.py'
+      - 'utils/scripts/migrate_identity_pointers.py'
+      - 'utils/scripts/verify_workload_identity.py'
+      - 'utils/scripts/verify_network_canary.py'
+      - 'utils/scripts/test_verify_*.py'
+      - 'utils/scripts/test_keda_scaling.py'
+      - 'utils/scripts/test_litellm_skills.py'
+      - 'utils/scripts/litellm_prompts.py'
       - 'prompts/**'
       - 'src/test-dependency-updates.mjs'
       - '.github/workflows/build-images.yml'
       - '.github/workflows/pull-requests.yml'
       - '.github/image-filters.yml'
       - '!**/*.md'
-      - 'skills/**'
+      - 'src/skills/**'
 
 permissions:
   contents: read
@@ -60,7 +60,7 @@ jobs:
           CHANGED: ${{ steps.filter.outputs.changes }}
           BRANCH: ${{ github.head_ref }}
         run: |
-          python3 scripts/ci_matrix.py pr \
+          python3 utils/scripts/ci_matrix.py pr \
             --changed "${CHANGED:-[]}" \
             --branch "$BRANCH" \
             --github-output "$GITHUB_OUTPUT"
@@ -121,11 +121,11 @@ jobs:
       - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789 # v3
         with:
           version: 1.13.x
-      - working-directory: docker
+      - working-directory: deploy/docker
         env:
           PACKER_GITHUB_API_TOKEN: ${{ github.token }}
         run: packer init "${{ matrix.target.image }}.pkr.hcl"
-      - working-directory: docker
+      - working-directory: deploy/docker
         env:
           IMAGE: ${{ matrix.target.image }}
           IMAGE_TAG: ${{ needs.changes.outputs.image_tag }}
@@ -207,7 +207,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - run: python3 -m unittest scripts/test_litellm_skills.py
+      - run: python3 -m unittest utils/scripts/test_litellm_skills.py
 
   ci:
     needs: changes
@@ -221,7 +221,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -q PyYAML==6.0.3
-      - run: python3 -m unittest scripts/test_ci_matrix.py
+      - run: python3 -m unittest utils/scripts/test_ci_matrix.py
 
   terraform:
     needs: changes
@@ -230,7 +230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        directory: [terraform, terraform/ci-access, terraform/security, terraform/k8s/core, terraform/k8s/perms, terraform/k8s/network, terraform/k8s/mesh, terraform/k8s/app, terraform/k8s/argocd, terraform/k8s/nodes, terraform/k8s/modules/workload-aws, terraform/coach]
+        directory: [deploy/terraform, deploy/terraform/ci-access, deploy/terraform/security, deploy/terraform/k8s/core, deploy/terraform/k8s/perms, deploy/terraform/k8s/network, deploy/terraform/k8s/mesh, deploy/terraform/k8s/app, deploy/terraform/k8s/argocd, deploy/terraform/k8s/nodes, deploy/terraform/k8s/modules/workload-aws, deploy/terraform/coach]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
@@ -240,8 +240,8 @@ jobs:
         run: terraform init -backend=false -input=false
       - working-directory: ${{ matrix.directory }}
         run: terraform validate
-      - if: ${{ matrix.directory == 'terraform' }}
-        run: python3 -m unittest discover -s scripts -p 'test_verify_*.py'
+      - if: ${{ matrix.directory == 'deploy/terraform' }}
+        run: python3 -m unittest discover -s utils/scripts -p 'test_verify_*.py'
 
   lambda:
     needs: changes

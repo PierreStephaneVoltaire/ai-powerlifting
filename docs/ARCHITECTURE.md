@@ -312,8 +312,8 @@ configures the issuer and deploys the workloads with projected tokens. After
 rollout, CI verifies that STS accepts the `pl-rankings` service account and
 rejects a wrong audience or an unrelated service account. See the
 [deployment workflow](../.github/workflows/build-images.yml),
-[IAM policy definitions](../terraform/workload_identity.tf), the
-[shared workload settings](../terraform/k8s/modules/workload-aws/main.tf) and
+[IAM policy definitions](../deploy/terraform/workload_identity.tf), the
+[shared workload settings](../deploy/terraform/k8s/modules/workload-aws/main.tf) and
 [ADR 0010](adr/0010-aws-workload-identity-and-network-hardening.md).
 
 The CI role manages `nolift-*` workload roles under the
@@ -354,9 +354,9 @@ used by the UI. Cloudflare handles edge rate limiting.
 ### Workload delivery
 
 Terraform retains only core cluster services (the Istio Ambient mesh in
-`terraform/k8s/mesh`, Argo CD + Image Updater in `terraform/k8s/argocd`, the
-GitHub Actions runner scale set in `terraform/k8s/core` + `terraform/k8s/perms`,
-and Authentik with its CNPG PostgreSQL database in `terraform/k8s/core`),
+`deploy/terraform/k8s/mesh`, Argo CD + Image Updater in `deploy/terraform/k8s/argocd`, the
+GitHub Actions runner scale set in `deploy/terraform/k8s/core` + `deploy/terraform/k8s/perms`,
+and Authentik with its CNPG PostgreSQL database in `deploy/terraform/k8s/core`),
 namespaces, Secrets, ConfigMaps, PVCs, StorageClass, and external API
 configuration (AWS, Authentik, Tailscale). Every other Kubernetes resource —
 application workloads, app CNPG PostgreSQL clusters (`assistant-postgres`,
@@ -441,18 +441,18 @@ has its own state. The Git manifests live alongside those stacks.
 
 | Location | Scope |
 | --- | --- |
-| `terraform/` | AWS and Cloudflare resources, including the public k3s issuer documents, IAM OIDC provider and workload roles |
-| `terraform/ci-access` | Permissions the existing CI role needs to manage AWS resources, including workload identity |
-| `terraform/k8s/core` | Namespaces, secrets, runner, Authentik, CNPG Postgres, monitoring |
-| `terraform/k8s/perms` | Kubernetes service accounts and RBAC |
-| `terraform/k8s/network` | NGINX Gateway, Gateway API and tunnel credential checksum |
-| `terraform/k8s/argocd` | Argo CD, Authentik SSO settings, ECR Image Updater and Application patches |
-| `terraform/k8s/nodes` | Tailscale, k3s bootstrap parameters and generated credentials |
+| `deploy/terraform/` | AWS and Cloudflare resources, including the public k3s issuer documents, IAM OIDC provider and workload roles |
+| `deploy/terraform/ci-access` | Permissions the existing CI role needs to manage AWS resources, including workload identity |
+| `deploy/terraform/k8s/core` | Namespaces, secrets, runner, Authentik, CNPG Postgres, monitoring |
+| `deploy/terraform/k8s/perms` | Kubernetes service accounts and RBAC |
+| `deploy/terraform/k8s/network` | NGINX Gateway, Gateway API and tunnel credential checksum |
+| `deploy/terraform/k8s/argocd` | Argo CD, Authentik SSO settings, ECR Image Updater and Application patches |
+| `deploy/terraform/k8s/nodes` | Tailscale, k3s bootstrap parameters and generated credentials |
 | `deploy/argocd/nodes` | Worker termination handler and reaper CronJob |
 | `deploy/argocd/{app,coach,network}` | Namespaced workloads, workload policies, waypoint and HTTP routes |
-| `terraform/k8s/mesh` | Istio control plane, CNI and ztunnel |
-| `terraform/k8s/app` | Application secrets, private configuration, persistent volumes, registry refresh and LiteLLM key registration |
-| `terraform/coach` | Coach credentials and persistent state |
+| `deploy/terraform/k8s/mesh` | Istio control plane, CNI and ztunnel |
+| `deploy/terraform/k8s/app` | Application secrets, private configuration, persistent volumes, registry refresh and LiteLLM key registration |
+| `deploy/terraform/coach` | Coach credentials and persistent state |
 
 The in-cluster runner applies the platform, Argo CD, node and Coach states through the deployment pipeline.
 
@@ -519,12 +519,12 @@ scripting language is exposed.
 
 - **Declarative `FrameSpec` v1**: Formulas are stored as canonical JSON with
   bounded parameters and a SHA-256 `definition_hash` as immutable versions in
-  `if-powerlifting-custom-frames` (`terraform/modules/custom_frames/`).
+  `if-powerlifting-custom-frames` (`deploy/terraform/modules/custom_frames/`).
 - **Tier 1 live preview (Rust Lambda)**: The backend assembles the caller's
   authorized semantic slice (`sets`, `sessions`, `weekly_loads`,
   `competitions`, `glossary_versions`) and invokes `powerlifting-custom-frames`
   (`src/lambda/custom-frame-runner/`, compiled with Rust and packaged via Packer
-  in `docker/powerlifting-custom-frame-runner.pkr.hcl`). The Lambda role
+  in `deploy/docker/powerlifting-custom-frame-runner.pkr.hcl`). The Lambda role
   (`powerlifting-custom-frames-role`) grants CloudWatch Logs write access only —
   no cluster mesh, DynamoDB, or S3 access — preserving ADR 0006's boundary.
 - **Tier 2 batch backtests (Apache Spark)**: Saved immutable versions can be

@@ -28,7 +28,7 @@ This ADR defines **Custom Exports**: a dedicated `/custom-exports` page (separat
   - **Per-dataset RBAC at run time**: `sessions:read` (required), `weight-log:read` (Weight Log / session bodyweight), `program:read` (Supplements, Block/Diet Logs, Biometrics/Wellness). Reuse `publication.ProgramView` / `sessionView` so non-self delegates and public-profile viewers never see `private: true` notes or out-of-scope blocks.
 - **Person-Owned Definitions & Destinations**:
   - Store Custom Export definitions and Google Drive destinations under **`pk = <person_pk>`** (the acting user who created them and owns the Google Drive connection), NOT under `athlete_pk`.
-  - This prevents coaches or public-profile viewers from writing into an athlete's partition, keeps each user's Google Drive destination aligned with their own OAuth token, and ensures `scripts/clone_athlete_data.mjs` never clones private definitions or tokens across personas.
+  - This prevents coaches or public-profile viewers from writing into an athlete's partition, keeps each user's Google Drive destination aligned with their own OAuth token, and ensures `utils/scripts/clone_athlete_data.mjs` never clones private definitions or tokens across personas.
 
 ### 2. Service Placement: Extend `pl-export`
 
@@ -38,7 +38,7 @@ Extend the existing Go service `pl-export` (`src/services/export/`) instead of a
 - Already hydrates programs, sessions, supplements, diet notes, block notes, weight log, competitions, goals, and analytics under `pl-profile` `access_context`.
 - Already holds DynamoDB IAM grants on `if-health` (`GetItem`, `PutItem`, `Query`, `Scan`).
 - **Required IAM & Config Additions**:
-  - Add `pl-export` to `workload_identity_s3`, `workload_identity_s3_actions` (`GetObject`, `PutObject`), and `workload_identity_s3_prefixes` (`custom-exports/*`) in `terraform/workload_identity.tf` (it does not currently have S3 access).
+  - Add `pl-export` to `workload_identity_s3`, `workload_identity_s3_actions` (`GetObject`, `PutObject`), and `workload_identity_s3_prefixes` (`custom-exports/*`) in `deploy/terraform/workload_identity.tf` (it does not currently have S3 access).
   - Add `pl-export` virtual key consumer in `deploy/argocd/app/litellm-keys.yaml` and allow `pl-export -> litellm:4000` in `mesh.yaml` and `network-policy.yaml`.
   - Keep `custom_export_gdrive_*` and `custom_export_run` excluded from MCP tool exposure (`serve/mcp.go`) so the AI assistant cannot autonomously mint OAuth tokens or write to a user's Google Drive.
 
@@ -72,7 +72,7 @@ flowchart TD
    - Reject macro-enabled workbooks (`.xlsm`, `vbaProject.bin`), guard against XML entity expansion, and strip external workbook links.
    - Extract a compact structural schema: sheet names, dimensions, header rows, day-block layout hints, merged-cell ranges, sample rows (redacted/structural only), and **every formula cell coordinate** (including shared/array formulas).
 2. **Decision AI via LiteLLM / OpenRouter** (`internal/customexport/designer.go`):
-   - Add a dedicated LiteLLM alias `pl-export-designer` in `terraform/k8s/k8s.tfvars.example` (OpenRouter `google/gemini-4-neon`, with `data_collection: "deny"`, `turn_off_message_logging: true`, and fallback to a **different** provider/model such as `pl-standard` / `anthropic/claude-sonnet-5`).
+   - Add a dedicated LiteLLM alias `pl-export-designer` in `deploy/terraform/k8s/k8s.tfvars.example` (OpenRouter `google/gemini-4-neon`, with `data_collection: "deny"`, `turn_off_message_logging: true`, and fallback to a **different** provider/model such as `pl-standard` / `anthropic/claude-sonnet-5`).
    - Pass `cache: { "no-cache": true, "no-store": true }` on every designer call so LiteLLM's semantic cache (`0.9` similarity) can never leak a compiled spec across tenants.
    - Use a structured tool-calling schema (`report_export_decision`) returning:
      - `valid: boolean`, `confidence: "high" | "medium" | "low"`
@@ -216,8 +216,8 @@ On sync (`internal/customexport/gdrive.go`):
 - **`src/dependencies/types/index.ts`**: Add `if (path.startsWith('/custom-exports')) return 'ai:use'` to `routePermission(path)` and export TypeScript types (`CustomExportDefinition`, `CustomExportSpec`, `CustomExportDatasets`, `CustomExportVerdict`, `CustomExportPreview`, `GoogleDriveConnection`, `GooglePickerToken`, `CustomExportDestination`).
 
 ### Component 2 — IAM, LiteLLM, K8s & Istio External Egress
-- **`terraform/workload_identity.tf`**: Add `pl-export` to `workload_identity_s3`, `workload_identity_s3_actions` (`GetObject`, `PutObject`), and `workload_identity_s3_prefixes` (`custom-exports/*`).
-- **`terraform/k8s/k8s.tfvars.example`**: Add `pl-export-designer` under `litellm_models` (`openrouter` / `google/gemini-4-neon`, `data_collection = "deny"`, `turn_off_message_logging = true`) and `pl-export-designer = ["pl-standard"]` under `litellm_fallbacks`.
+- **`deploy/terraform/workload_identity.tf`**: Add `pl-export` to `workload_identity_s3`, `workload_identity_s3_actions` (`GetObject`, `PutObject`), and `workload_identity_s3_prefixes` (`custom-exports/*`).
+- **`deploy/terraform/k8s/k8s.tfvars.example`**: Add `pl-export-designer` under `litellm_models` (`openrouter` / `google/gemini-4-neon`, `data_collection = "deny"`, `turn_off_message_logging = true`) and `pl-export-designer = ["pl-standard"]` under `litellm_fallbacks`.
 - **`deploy/argocd/app/litellm-keys.yaml`**: Add `pl-export` virtual key consumer.
 - **`deploy/argocd/app/export.yaml`**: Add `LITELLM_BASE_URL`, `LITELLM_API_KEY`, `PL_EXPORT_DESIGNER_MODEL`, `POWERLIFTING_S3_BUCKET`, and `optional: true` Google OAuth2 / Picker secret env vars (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `GOOGLE_PICKER_API_KEY`, `GOOGLE_CLOUD_APP_ID`, `GOOGLE_TOKEN_ENCRYPTION_KEY`).
 - **`deploy/argocd/app/external-egress.yaml`**: Add `ServiceEntry` + `AuthorizationPolicy` for `oauth2.googleapis.com`, `www.googleapis.com`, and `sheets.googleapis.com` scoped strictly to `cluster.local/ns/powerlifting/sa/pl-export`.
@@ -245,7 +245,7 @@ On sync (`internal/customexport/gdrive.go`):
   - `VisualColumnMapper.tsx` (`one_sheet_per_week` vs `single_sheet`, day-block/flat grouping, column mapper, live dataset preview)
   - `GoogleDrivePanel.tsx` (Per-user Connect/Disconnect Google Drive, Google Picker for existing Sheets, Create New Sheet, write mode `Replace sheet` / `Add sheet` / `Sync missing weeks`, synced weeks badge)
 - `src/App.tsx` & `src/components/layout/navItems.ts` — wire `/custom-exports` route and nav link.
-- `scripts/capture-web-screenshots.mjs` — add `custom-exports` screen target.
+- `utils/scripts/capture-web-screenshots.mjs` — add `custom-exports` screen target.
 - `docs/ARCHITECTURE.md` — reference ADR 0027 and drop the withdrawn ADR 0019.
 
 ---
@@ -271,7 +271,7 @@ Executed in worktree `../ai-powerlifting-custom-exports` on branch `feature/cust
 - **Go unit & fixture tests**: `cd src/services/export && go test ./...` — fixture test for multi-sheet peaking template (formula cells protected, day-block layout, week cloning, `FullCalcOnLoad`), explicit `ai:use` 403 enforcement (including `is_self == true` without `ai:use`!), disconnect allowed without `ai:use`, delegate private-note stripping, and mocked Google OAuth2 (PKCE + cookie nonce + AAD encryption) + atomic Sheets v4 `batchUpdate` (`replace_sheet`, `add_sheet`, `sync_missing_weeks` with per-week content hashes).
 - **Backend tests**: `cd src/backend && node --test dist/**/*.test.js`
 - **Build & typecheck**: `cd src && npm run typecheck && npm run build`
-- **UI screenshot verification (mandatory per `AGENTS.md`)**: `node scripts/capture-web-screenshots.mjs --screens custom-exports` → inspect `utils/imgs/web/custom-exports.png`, plus verify non-`ai:use` accounts cannot see or open `/custom-exports`.
+- **UI screenshot verification (mandatory per `AGENTS.md`)**: `node utils/scripts/capture-web-screenshots.mjs --screens custom-exports` → inspect `utils/imgs/web/custom-exports.png`, plus verify non-`ai:use` accounts cannot see or open `/custom-exports`.
 - **Live Google Sheets E2E**: Once the deployment's Google OAuth Client + Picker API Key are configured in OpenBao, connect a personal Google account on `/custom-exports`, pick or create a native Google Sheet, run `sync_missing_weeks`, log a new week, and confirm only the new/changed week tabs are added/updated atomically while formulas and untouched weeks remain intact.
 
 ---

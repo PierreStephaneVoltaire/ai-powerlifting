@@ -47,18 +47,18 @@ flowchart LR
 
 ### 2. Authentik SSO, SSM-Backed Secrets & HTTPS Edge Route
 
-- **Same Domain (`chat.nolift.training`):** Derive `chat.${var.app_zone}` in root `terraform/` (`module.tunnel`) and `chat.<zone>` from `llm_domain` in `terraform/k8s/{core,argocd}/` so no extra domain variable is required.
-- **Authentik OIDC:** Provision a dedicated Authentik OAuth2/OIDC provider and application (`nolift-lobechat`) for `https://chat.nolift.training/api/auth/callback/authentik` in `terraform/k8s/core/lobechat_identity.tf`, restricted via `authentik_policy_binding` (`litellm_users`) to admin/operator users.
+- **Same Domain (`chat.nolift.training`):** Derive `chat.${var.app_zone}` in root `deploy/terraform/` (`module.tunnel`) and `chat.<zone>` from `llm_domain` in `deploy/terraform/k8s/{core,argocd}/` so no extra domain variable is required.
+- **Authentik OIDC:** Provision a dedicated Authentik OAuth2/OIDC provider and application (`nolift-lobechat`) for `https://chat.nolift.training/api/auth/callback/authentik` in `deploy/terraform/k8s/core/lobechat_identity.tf`, restricted via `authentik_policy_binding` (`litellm_users`) to admin/operator users.
 - **SSM Parameter Store Source of Truth:** Persist all generated LobeHub secrets (`/powerlifting/lobechat/{sso_client_id,sso_client_secret,db_password,key_vaults_secret,next_auth_secret}`) and the GitHub MCP PAT (`/powerlifting/litellm/mcp_tokens/github_mcp`) in AWS SSM Parameter Store and pull them via Terraform (`data "aws_ssm_parameter"` / `data "aws_ssm_parameters_by_path"`) into Kubernetes Secrets (`lobechat-secrets` and `litellm-keys`) — never manual Kubernetes secrets.
 - **HTTPS Ingress:** Add a `chat` `HTTPRoute` on `Gateway` `edge` in `deploy/argocd/network/routes.yaml` injecting `X-NoLift-Route: lobechat` and forwarding to the KEDA HTTP interceptor proxy. Serving over HTTPS unlocks browser microphone access for STT.
 
 ### 3. Unified Access to All LiteLLM Models & MCP Servers
 
-- **Centralized MCP Registry (`terraform/k8s/app/litellm_mcp.tf`):**
+- **Centralized MCP Registry (`deploy/terraform/k8s/app/litellm_mcp.tf`):**
   - Keep all 12 domain MCP servers in `litellm_mcp_domains` (`pl-domain-mcp`).
   - Add `github` (Streamable HTTP GitHub MCP at `https://api.githubcopilot.com/mcp/` authenticated via `GITHUB_MCP_TOKEN` from SSM `/powerlifting/litellm/mcp_tokens/github_mcp`, with Istio `external-egress.yaml` allowlist for `litellm`) under `ops-mcp`.
   - Keep `pl-assistant` strictly restricted to `pl-domain-mcp` only.
-- **Virtual Keys (`terraform/k8s/app/litellm_mcp.tf` + `deploy/argocd/app/litellm-keys.yaml`):**
+- **Virtual Keys (`deploy/terraform/k8s/app/litellm_mcp.tf` + `deploy/argocd/app/litellm-keys.yaml`):**
   - `lobechat` consumer: granted **all configured LiteLLM models** (`sort(keys(var.litellm_models))`, `$100/30d` cap) plus **both** `pl-domain-mcp` and `ops-mcp` (`sort(keys(local.litellm_mcp_servers))`).
   - `coding-harness` consumer: dedicated LiteLLM virtual key granted **all configured LiteLLM models** (`$100/30d` cap, no MCP servers) and persisted to SSM Parameter Store (`/powerlifting/litellm/coding_harness_api_key`) so coding CLI spend and rate limits on `nolift-k3s-server` are tracked separately from LobeHub chat.
 - **Domain MCP Auth Forwarding:** Because `pl-domain-mcp` enforces `extra_headers = ["authorization"]` (ADR 0008), pass an authorized short-lived read-only ES256 operator `JobToken` on LiteLLM `/mcp` calls so domain tool queries pass identity checks without weakening `pl-domain-mcp` security.
@@ -103,9 +103,9 @@ flowchart LR
 
 ## Implementation Plan
 
-1. **Provision Authentik OIDC, SSM secrets, and CNPG DB role (`terraform/k8s/core/` + `terraform/k8s/app/` + `deploy/argocd/app/databases.yaml`):**
+1. **Provision Authentik OIDC, SSM secrets, and CNPG DB role (`deploy/terraform/k8s/core/` + `deploy/terraform/k8s/app/` + `deploy/argocd/app/databases.yaml`):**
    Add admin-gated `nolift-lobechat` Authentik OIDC provider/app for `chat.nolift.training`, store generated secrets in SSM Parameter Store, pull them into Kubernetes Secrets in `app`, and add the `lobechat` managed role and declarative CNPG `Database` (`vector` extension) to `assistant-postgres`.
-2. **Update LiteLLM MCP registry and virtual keys (`terraform/k8s/app/litellm_mcp.tf`, `litellm.tf`, `argocd.tf`, `deploy/argocd/app/litellm-keys.yaml`):**
+2. **Update LiteLLM MCP registry and virtual keys (`deploy/terraform/k8s/app/litellm_mcp.tf`, `litellm.tf`, `argocd.tf`, `deploy/argocd/app/litellm-keys.yaml`):**
    Pull `/powerlifting/litellm/mcp_tokens` from SSM into `litellm-keys`, register `github` under `ops-mcp`, and sync both `lobechat` (all models + `pl-domain-mcp` + `ops-mcp`) and `coding-harness` (all models, key exported to SSM `/powerlifting/litellm/coding_harness_api_key`).
 3. **Deploy LobeHub with KEDA, NetworkPolicy, Mesh, and HTTPS route (`deploy/argocd/`):**
    Deploy `lobechat.yaml` with dedicated KEDA `InterceptorRoute` + `ScaledObject` (`0..1`), `lobechat-isolation` in `network-policy.yaml`, `AuthorizationPolicy`s in `mesh.yaml` & `external-egress.yaml`, and the `chat` `HTTPRoute` in `routes.yaml`.
