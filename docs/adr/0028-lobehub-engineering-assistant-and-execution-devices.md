@@ -65,7 +65,7 @@ flowchart LR
 
 ### 4. Native Execution Devices + External Coding Harness on `nolift-k3s-server`
 
-- **Device Pairing (Zero Custom Dispatcher):** Install the **LobeHub CLI (`lh`)** on Ubuntu `nolift-k3s-server` and sign in via OIDC device flow against `https://chat.nolift.training`. Run it under systemd (`ops/lobehub-device/nolift-lobehub-device.service`) so `nolift-k3s-server` stays registered as an online **Execution Device** reachable from web/mobile while away from home.
+- **Device Pairing (Zero Custom Dispatcher):** Install the **LobeHub CLI (`lh`)** on Ubuntu `nolift-k3s-server` and sign in via OIDC device flow against `https://chat.nolift.training`. Run `lh` under systemd on the host so `nolift-k3s-server` stays registered as an online **Execution Device** reachable from web/mobile while away from home.
 - **Coding Harness (LiteLLM-backed):** Run **OpenCode** (primary — native OpenAI-compatible LiteLLM `/v1` support across any model) and optionally **Claude Code** or **Codex** on `nolift-k3s-server` authenticated with the `coding-harness` LiteLLM virtual key, connected via **Create Agent → Connect External Agents** in LobeHub. They automatically read `AGENTS.md`, `.agents/skills/`, `.claude/`, and `.codex/`.
 - **Agent Separation (Hard No-Coding Boundary + No Repo Pollution):**
 
@@ -109,7 +109,7 @@ flowchart LR
    Pull `/powerlifting/litellm/mcp_tokens` from SSM into `litellm-keys`, register `github` under `ops-mcp`, and sync both `lobechat` (all models + `pl-domain-mcp` + `ops-mcp`) and `coding-harness` (all models, key exported to SSM `/powerlifting/litellm/coding_harness_api_key`).
 3. **Deploy LobeHub with KEDA, NetworkPolicy, Mesh, and HTTPS route (`deploy/argocd/`):**
    Deploy `lobechat.yaml` with dedicated KEDA `InterceptorRoute` + `ScaledObject` (`0..1`), `lobechat-isolation` in `network-policy.yaml`, `AuthorizationPolicy`s in `mesh.yaml` & `external-egress.yaml`, and the `chat` `HTTPRoute` in `routes.yaml`.
-4. **Configure `lh` CLI Execution Device & External Coding Harness on `nolift-k3s-server` (`ops/lobehub-device/`):**
-   Provide the systemd unit keeping `lh` online on `nolift-k3s-server` and pair OpenCode (and/or Claude Code / Codex) backed by the `coding-harness` LiteLLM key.
-5. **Configure LobeHub agents & TTS/STT (`prompts/lobechat/` + `docs/ARCHITECTURE.md`):**
-   Maintain ready-to-paste prompts for Engineering Assistant (no execution device) and Live Cluster Investigator, connect Repo Coder (`ai-powerlifting` / `~/worktrees`) and Scratchpad Coder (`~/scratch`) via Connect External Agents, and document the architecture in `docs/ARCHITECTURE.md`.
+4. **Configure `lh` CLI Execution Device & External Coding Harness on `nolift-k3s-server`:**
+   Keep `lh` online via systemd on `nolift-k3s-server` and pair OpenCode (and/or Claude Code / Codex) backed by the `coding-harness` LiteLLM key.
+5. **Configure LobeHub agents & TTS/STT (`docs/ARCHITECTURE.md`):**
+   Configure Engineering Assistant (no execution device, using `.agents/skills/` workflows) and Live Cluster Investigator in LobeHub, connect Repo Coder (`ai-powerlifting` / `~/worktrees`) and Scratchpad Coder (`~/scratch`) via Connect External Agents, and document the architecture in `docs/ARCHITECTURE.md`.
