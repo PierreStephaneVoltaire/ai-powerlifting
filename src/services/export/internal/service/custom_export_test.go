@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,11 +17,13 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/xuri/excelize/v2"
 
 	"powerlifting/export/internal/apperr"
 	"powerlifting/export/internal/auth"
 	"powerlifting/export/internal/contract"
 	"powerlifting/export/internal/customexport"
+	"powerlifting/export/internal/hydration"
 )
 
 type customExportStore struct {
@@ -831,5 +835,408 @@ func TestCustomExportGDriveAuthURLAndCallback(t *testing.T) {
 	destination, _ := storage.items["person|custom_export#"+exportID]["destination"].(map[string]any)
 	if stringValue(destination["spreadsheet_id"]) != "sheet-created" || stringValue(destination["provider"]) != "google_sheets" {
 		t.Fatalf("expected registered destination, got %#v", destination)
+	}
+}
+
+type videoProgramLoader struct {
+	program map[string]any
+}
+
+func (l videoProgramLoader) Load(_ context.Context, _ string, _ string, _ string, _ string, _ map[string]any) (*hydration.Loaded, error) {
+	return &hydration.Loaded{Program: l.program}, nil
+}
+
+type fakeVideoStore struct {
+	data        []byte
+	contentType string
+	getCalls    int
+	lastS3Key   string
+}
+
+func (f *fakeVideoStore) GetVideo(_ context.Context, s3Key string) ([]byte, string, error) {
+	f.getCalls++
+	f.lastS3Key = s3Key
+	return f.data, f.contentType, nil
+}
+
+func videoProgram() map[string]any {
+	return map[string]any{
+		"meta": map[string]any{"program_name": "MyProgram"},
+		"sessions": []any{
+			map[string]any{
+				"id": "session-one", "date": "2026-11-02", "week_number": int64(1), "day": "Sat",
+				"block": "active", "status": "completed", "completed": true, "body_weight_kg": 90.0,
+				"exercises": []any{
+					map[string]any{"name": "Squat", "sets": int64(3), "reps": int64(5), "kg": 150.0, "rpe": 8.0},
+					map[string]any{"name": "Bench", "sets": int64(2), "reps": int64(8), "kg": 100.0, "rpe": 6.0},
+				},
+				"videos": []any{
+					map[string]any{"video_id": "vid-1", "exercise_name": "Squat", "set_number": int64(1), "processed_s3_key": "videos/squat.mp4", "s3_key": "videos/squat.mp4"},
+					map[string]any{"video_id": "vid-2", "exercise_name": "Squat", "set_number": int64(2), "s3_key": "videos/squat-set2.mov"},
+					map[string]any{"video_id": "vid-3", "exercise_name": "", "s3_key": "videos/session-level.mp4"},
+				},
+			},
+		},
+	}
+}
+
+func videoExportSpec() customexport.CustomExportSpec {
+	return customexport.CustomExportSpec{
+		Version:  1,
+		Format:   "xlsx",
+		Datasets: customexport.CustomExportDatasets{Sessions: true},
+		Layout:   customexport.CustomExportLayout{Mode: "single_sheet"},
+		Mappings: []customexport.CustomExportMapping{
+			{
+				Dataset:        "sessions",
+				SheetTarget:    "Export",
+				Granularity:    "exercise",
+				GroupBy:        "flat",
+				StartRow:       1,
+				MaxRows:        10,
+				OverflowPolicy: "truncate_with_warning",
+				Columns: []customexport.CustomExportColumnMapping{
+					{Col: "A", Header: "date", Field: "session.date"},
+					{Col: "B", Header: "lift", Field: "exercise.name"},
+					{Col: "C", Header: "video", Field: "exercise.video_url"},
+					{Col: "D", Header: "folder", Field: "session.video_folder_url"},
+				},
+			},
+		},
+	}
+}
+
+func TestApplyVideoLinks(t *testing.T) {
+	videoLinks := map[string]customexport.DriveVideoRef{
+		"vid-1": {DriveFileID: "file-1", WebViewLink: "https://drive.google.com/file/d/file-1/view", FolderID: "fold-1", FolderURL: "https://drive.google.com/drive/folders/fold-1"},
+		"vid-2": {DriveFileID: "file-2", WebViewLink: "https://drive.google.com/file/d/file-2/view"},
+	}
+	byID := map[string]customexport.BundleVideo{
+		"vid-1": {VideoID: "vid-1", Filename: "squat_set1_vid1.mp4"},
+		"vid-2": {VideoID: "vid-2", Filename: "squat_set2_vid2.mp4"},
+	}
+
+	sessionRow := func(exName string, ids ...string) map[string]any {
+		row := map[string]any{
+			"session.week_number":  1,
+			"session.day":          "Sat",
+			"session.program_name": "MyProgram",
+		}
+		if exName != "" {
+			row["exercise.name"] = exName
+		}
+		if len(ids) > 0 {
+			row["_video_ids"] = ids
+		}
+		return row
+	}
+
+	t.Run("file mode sets web view link and folder url", func(t *testing.T) {
+		bundle := &customexport.DatasetBundle{Sessions: []map[string]any{sessionRow("Squat", "vid-1")}, Videos: []customexport.BundleVideo{byID["vid-1"]}}
+		dest := customexport.DestinationConfig{VideoLinks: videoLinks}
+		ApplyVideoLinks(bundle, dest)
+		row := bundle.Sessions[0]
+		if row["exercise.video_url"] != "https://drive.google.com/file/d/file-1/view" {
+			t.Errorf("video_url: %v", row["exercise.video_url"])
+		}
+		if row["exercise.video_links"] != "https://drive.google.com/file/d/file-1/view" {
+			t.Errorf("video_links: %v", row["exercise.video_links"])
+		}
+		if row["session.video_folder_url"] != "https://drive.google.com/drive/folders/fold-1" {
+			t.Errorf("session.video_folder_url: %v", row["session.video_folder_url"])
+		}
+	})
+
+	t.Run("day folder mode uses folder url", func(t *testing.T) {
+		bundle := &customexport.DatasetBundle{Sessions: []map[string]any{sessionRow("Squat", "vid-1")}, Videos: []customexport.BundleVideo{byID["vid-1"]}}
+		dest := customexport.DestinationConfig{VideoLinkMode: "day_folder", VideoLinks: videoLinks}
+		ApplyVideoLinks(bundle, dest)
+		if bundle.Sessions[0]["exercise.video_url"] != "https://drive.google.com/drive/folders/fold-1" {
+			t.Errorf("video_url: %v", bundle.Sessions[0]["exercise.video_url"])
+		}
+	})
+
+	t.Run("multiple videos joined and deduplicated", func(t *testing.T) {
+		bundle := &customexport.DatasetBundle{Sessions: []map[string]any{sessionRow("Squat", "vid-1", "vid-2")}, Videos: []customexport.BundleVideo{byID["vid-1"], byID["vid-2"]}}
+		dest := customexport.DestinationConfig{VideoLinks: videoLinks}
+		ApplyVideoLinks(bundle, dest)
+		row := bundle.Sessions[0]
+		got := fmt.Sprint(row["exercise.video_links"])
+		if got != "https://drive.google.com/file/d/file-1/view\nhttps://drive.google.com/file/d/file-2/view" && got != "https://drive.google.com/file/d/file-2/view\nhttps://drive.google.com/file/d/file-1/view" {
+			t.Errorf("video_links: %v", got)
+		}
+		if u := fmt.Sprint(row["exercise.video_url"]); u != "https://drive.google.com/file/d/file-1/view" && u != "https://drive.google.com/file/d/file-2/view" {
+			t.Errorf("video_url: %v", u)
+		}
+
+		same := map[string]customexport.DriveVideoRef{
+			"vid-1": {WebViewLink: "https://drive.google.com/file/d/file-1/view"},
+			"vid-2": {WebViewLink: "https://drive.google.com/file/d/file-1/view"},
+		}
+		bundle2 := &customexport.DatasetBundle{Sessions: []map[string]any{sessionRow("Squat", "vid-1", "vid-2")}, Videos: []customexport.BundleVideo{byID["vid-1"], byID["vid-2"]}}
+		dest2 := customexport.DestinationConfig{VideoLinks: same}
+		ApplyVideoLinks(bundle2, dest2)
+		if bundle2.Sessions[0]["exercise.video_links"] != "https://drive.google.com/file/d/file-1/view" {
+			t.Errorf("deduped video_links: %v", bundle2.Sessions[0]["exercise.video_links"])
+		}
+		if bundle2.Sessions[0]["exercise.video_url"] != "https://drive.google.com/file/d/file-1/view" {
+			t.Errorf("video_url: %v", bundle2.Sessions[0]["exercise.video_url"])
+		}
+	})
+
+	t.Run("drive base path fallback keeps the path as-is", func(t *testing.T) {
+		bundle := &customexport.DatasetBundle{Sessions: []map[string]any{sessionRow("Squat", "vid-1")}, Videos: []customexport.BundleVideo{byID["vid-1"]}}
+		dest := customexport.DestinationConfig{DriveBasePath: "https://example.com/exports/"}
+		ApplyVideoLinks(bundle, dest)
+		row := bundle.Sessions[0]
+		expected := "https://example.com/exports/MyProgram/Week 1/Sat/squat_set1_vid1.mp4"
+		if row["exercise.video_url"] != expected {
+			t.Errorf("video_url: %v", row["exercise.video_url"])
+		}
+		if row["session.video_folder_url"] != "https://example.com/exports/MyProgram/Week 1/Sat" {
+			t.Errorf("session.video_folder_url: %v", row["session.video_folder_url"])
+		}
+
+		rendered, err := customexport.Render(videoExportSpec(), *bundle, nil)
+		if err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		xlsx, err := excelize.OpenReader(bytes.NewReader(rendered.Content))
+		if err != nil {
+			t.Fatalf("open xlsx: %v", err)
+		}
+		ok, link, err := xlsx.GetCellHyperLink("Export", "C1")
+		if !ok || err != nil || link != expected {
+			t.Errorf("expected hyperlink %q on C1, got %q ok %v err %v", expected, link, ok, err)
+		}
+		value, _ := xlsx.GetCellValue("Export", "C1")
+		if value != expected {
+			t.Errorf("cell value: %v", value)
+		}
+	})
+
+	t.Run("exercises without videos stay blank", func(t *testing.T) {
+		bundle := &customexport.DatasetBundle{
+			Sessions: []map[string]any{sessionRow("Squat"), {"session.week_number": 1, "session.day": "Sat", "session.program_name": "MyProgram"}},
+		}
+		dest := customexport.DestinationConfig{DriveBasePath: "https://example.com/exports"}
+		ApplyVideoLinks(bundle, dest)
+		for _, row := range bundle.Sessions {
+			if row["exercise.video_url"] != "" || row["exercise.video_links"] != "" {
+				t.Errorf("exercise video fields should be blank: %v", row)
+			}
+		}
+	})
+}
+
+func TestCustomExportSaveDestination(t *testing.T) {
+	svc, storage, _, _ := customExportTestService(t, map[string]any{"permissions": []any{"ai:use", "sessions:read", "program:read", "weight-log:read"}})
+	caller := auth.Caller{Person: "person", Athlete: "athlete"}
+	ctx := context.Background()
+	specArgs := customExportSpecArgs(t, customExportTestSpec())
+
+	dest1 := map[string]any{"provider": "google_sheets", "spreadsheet_id": "sheet1", "spreadsheet_title": "One", "spreadsheet_url": "https://docs.google.com/spreadsheets/d/sheet1/edit", "write_mode": "replace_sheet", "drive_base_path": "https://example.com/base"}
+	saved, err := svc.Call(ctx, "custom_export_save", map[string]any{"spec": specArgs, "name": "Ex One", "destination": dest1}, caller)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	exportID := stringValue(saved.(map[string]any)["export_id"])
+	if exportID == "" {
+		t.Fatal("expected export_id")
+	}
+
+	stored := storage.items["person|custom_export#"+exportID]
+	d, _ := stored["destination"].(map[string]any)
+	if stringValue(d["provider"]) != "google_sheets" || stringValue(d["spreadsheet_id"]) != "sheet1" || stringValue(d["drive_base_path"]) != "https://example.com/base" {
+		t.Errorf("expected stored destination, got %#v", d)
+	}
+
+	dest2 := map[string]any{"provider": "google_sheets", "spreadsheet_id": "sheet2", "write_mode": "sync_missing_weeks"}
+	if _, err := svc.Call(ctx, "custom_export_save", map[string]any{"export_id": exportID, "spec": specArgs, "destination": dest2}, caller); err != nil {
+		t.Fatalf("save update: %v", err)
+	}
+	stored = storage.items["person|custom_export#"+exportID]
+	d, _ = stored["destination"].(map[string]any)
+	if stringValue(d["spreadsheet_id"]) != "sheet2" || stringValue(d["write_mode"]) != "sync_missing_weeks" {
+		t.Errorf("expected updated destination, got %#v", d)
+	}
+
+	if _, err := svc.Call(ctx, "custom_export_save", map[string]any{"export_id": exportID, "spec": specArgs}, caller); err != nil {
+		t.Fatalf("save preserve: %v", err)
+	}
+	stored = storage.items["person|custom_export#"+exportID]
+	d, _ = stored["destination"].(map[string]any)
+	if stringValue(d["spreadsheet_id"]) != "sheet2" {
+		t.Errorf("expected destination preserved when absent, got %#v", d)
+	}
+
+	if _, err := svc.Call(ctx, "custom_export_save", map[string]any{"export_id": exportID, "spec": specArgs, "destination": nil}, caller); err != nil {
+		t.Fatalf("save clear: %v", err)
+	}
+	stored = storage.items["person|custom_export#"+exportID]
+	if _, ok := stored["destination"]; ok {
+		t.Errorf("expected destination cleared, got %#v", stored["destination"])
+	}
+}
+
+func TestCustomExportRunDownloadIgnoresSheetsDestination(t *testing.T) {
+	svc, storage, _, _ := customExportTestService(t, map[string]any{"permissions": []any{"ai:use", "sessions:read", "program:read", "weight-log:read"}})
+	svc.Programs = videoProgramLoader{program: videoProgram()}
+	caller := auth.Caller{Person: "person", Athlete: "athlete"}
+	ctx := context.Background()
+
+	dest := map[string]any{"provider": "google_sheets", "spreadsheet_id": "sheet1", "drive_base_path": "https://example.com/base"}
+	saved, err := svc.Call(ctx, "custom_export_save", map[string]any{"spec": customExportSpecArgs(t, videoExportSpec()), "name": "DL", "destination": dest}, caller)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	exportID := stringValue(saved.(map[string]any)["export_id"])
+
+	run, err := svc.Call(ctx, "custom_export_run", map[string]any{"export_id": exportID, "mode": "download"}, caller)
+	if err != nil {
+		t.Fatalf("run download: %v", err)
+	}
+	output := run.(map[string]any)
+	content, err := base64.StdEncoding.DecodeString(output["content_base64"].(string))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	expected := "https://example.com/base/MyProgram/Week 1/Sat/squat_set1_vid1.mp4"
+	xlsx, err := excelize.OpenReader(bytes.NewReader(content))
+	if err != nil {
+		t.Fatalf("open xlsx: %v", err)
+	}
+	value, err := xlsx.GetCellValue("Export", "C1")
+	if err != nil || value != expected {
+		t.Errorf("expected cell C1 %q, got %q err %v", expected, value, err)
+	}
+	ok, link, err := xlsx.GetCellHyperLink("Export", "C1")
+	if !ok || err != nil || link != expected {
+		t.Errorf("expected hyperlink %q on C1, got %q ok %v err %v", expected, link, ok, err)
+	}
+	if output["mime_type"] != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" {
+		t.Errorf("unexpected mime_type: %v", output["mime_type"])
+	}
+
+	stored := storage.items["person|custom_export#"+exportID]
+	storedDest, _ := stored["destination"].(map[string]any)
+	if stringValue(storedDest["drive_base_path"]) != "https://example.com/base" {
+		t.Errorf("expected destination preserved, got %#v", storedDest)
+	}
+}
+
+func TestCustomExportSyncUploadsAndDedupsVideos(t *testing.T) {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i)
+	}
+	ciphertext, nonce, err := customexport.EncryptRefreshToken(key, "v1", "person", "1//sync-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploads := 0
+	batchUpdates := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/token" && r.Method == http.MethodPost:
+			writeTestJSON(w, map[string]any{"access_token": "ya29.sync", "expires_in": 3600})
+		case r.URL.Path == "/v4/spreadsheets/sheet123" && r.Method == http.MethodGet:
+			writeTestJSON(w, map[string]any{
+				"properties":      map[string]any{"title": "Peaking Plan"},
+				"protectedRanges": []any{},
+				"sheets": []any{
+					map[string]any{"properties": map[string]any{"sheetId": int64(0), "title": "Week 1", "index": int64(0), "gridProperties": map[string]any{"rowCount": int64(1000), "columnCount": int64(26)}}},
+				},
+			})
+		case r.URL.Path == "/v4/spreadsheets/sheet123/values:batchGet" && r.Method == http.MethodGet:
+			writeTestJSON(w, map[string]any{"valueRanges": []any{map[string]any{"range": "Week 1!A1:Z1000", "values": []any{[]any{"=SUM(A2:A3)", "x"}}}}})
+		case r.URL.Path == "/v4/spreadsheets/sheet123:batchUpdate" && r.Method == http.MethodPost:
+			batchUpdates++
+			writeTestJSON(w, map[string]any{"replies": []any{}})
+		case strings.HasPrefix(r.URL.Path, "/drive/v3/files") && r.Method == http.MethodGet:
+			writeTestJSON(w, map[string]any{"files": []any{map[string]any{"id": "existing-folder-123", "webViewLink": "https://drive.google.com/drive/folders/existing-folder-123"}}})
+		case strings.HasPrefix(r.URL.Path, "/upload/drive/v3/files") && r.Method == http.MethodPost && strings.Contains(r.URL.RawQuery, "uploadType=multipart"):
+			uploads++
+			writeTestJSON(w, map[string]any{"id": "video-file-456", "webViewLink": "https://drive.google.com/file/d/video-file-456/view"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	svc, storage, _, _ := customExportTestService(t, map[string]any{"permissions": []any{"ai:use", "sessions:read", "program:read", "weight-log:read"}})
+	svc.Programs = videoProgramLoader{program: videoProgram()}
+	svc.Google = customexport.GoogleOAuthConfig{
+		ClientID:          "client-id",
+		ClientSecret:      "client-secret",
+		RedirectURI:       "https://nolift.example/cb",
+		TokenEncKeyBase64: base64.StdEncoding.EncodeToString(key),
+		KeyID:             "v1",
+		TokenURL:          server.URL + "/token",
+		DriveBaseURL:      server.URL,
+		SheetsBaseURL:     server.URL,
+	}
+	svc.GoogleHTTP = server.Client()
+	svc.Videos = &fakeVideoStore{data: []byte("video-bytes"), contentType: "video/mp4"}
+	storage.items["person|integration#google_drive"] = map[string]any{
+		"pk": "person", "sk": "integration#google_drive", "status": "connected", "email": "user@example.com",
+		"refresh_token_ciphertext": ciphertext, "refresh_token_nonce": nonce, "token_kid": "v1",
+	}
+	caller := auth.Caller{Person: "person", Athlete: "athlete"}
+	ctx := context.Background()
+
+	specArgs := customExportSpecArgs(t, customExportSyncSpec())
+	saved, err := svc.Call(ctx, "custom_export_save", map[string]any{"spec": specArgs, "name": "Sync Plan"}, caller)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	exportID := stringValue(saved.(map[string]any)["export_id"])
+
+	destination := map[string]any{"provider": "google_sheets", "spreadsheet_id": "sheet123", "sync_videos": true, "write_mode": "sync_missing_weeks"}
+	run, err := svc.Call(ctx, "custom_export_run", map[string]any{"export_id": exportID, "destination": destination}, caller)
+	if err != nil {
+		t.Fatalf("run sync: %v", err)
+	}
+	result := run.(map[string]any)
+	if result["mode"] != "google_sheets" {
+		t.Fatalf("unexpected mode: %#v", result)
+	}
+	if fmt.Sprint(result["videos_uploaded"]) != "3" {
+		t.Errorf("expected videos_uploaded 3, got %v", result["videos_uploaded"])
+	}
+	if uploads != 3 {
+		t.Errorf("expected 3 uploads, got %d", uploads)
+	}
+	if batchUpdates != 1 {
+		t.Errorf("expected 1 batchUpdate, got %d", batchUpdates)
+	}
+
+	stored := storage.items["person|custom_export#"+exportID]
+	storedDest, _ := stored["destination"].(map[string]any)
+	videoLinks, _ := storedDest["video_links"].(map[string]any)
+	ref, _ := videoLinks["vid-1"].(map[string]any)
+	if stringValue(ref["drive_file_id"]) != "video-file-456" {
+		t.Errorf("expected persisted drive file id, got %#v", ref)
+	}
+	folderIDs, _ := storedDest["video_folder_ids"].(map[string]any)
+	if stringValue(folderIDs["/MyProgram/Week 1/Sat"]) != "existing-folder-123" {
+		t.Errorf("expected persisted folder id, got %#v", folderIDs)
+	}
+
+	run, err = svc.Call(ctx, "custom_export_run", map[string]any{"export_id": exportID}, caller)
+	if err != nil {
+		t.Fatalf("second run sync: %v", err)
+	}
+	if fmt.Sprint(run.(map[string]any)["videos_uploaded"]) != "0" {
+		t.Errorf("expected videos_uploaded 0 on second run, got %v", run)
+	}
+	if uploads != 3 {
+		t.Errorf("expected no additional uploads, got %d", uploads)
+	}
+	stored = storage.items["person|custom_export#"+exportID]
+	storedDest, _ = stored["destination"].(map[string]any)
+	videoLinks, _ = storedDest["video_links"].(map[string]any)
+	if _, ok := videoLinks["vid-1"]; !ok {
+		t.Error("expected video links to persist on second run")
 	}
 }

@@ -2,11 +2,15 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"powerlifting/export/internal/apperr"
 	"powerlifting/export/internal/auth"
 	"powerlifting/export/internal/customexport"
+	"powerlifting/export/internal/hydration"
 	"powerlifting/export/internal/report"
 	"powerlifting/export/internal/scope"
 	"powerlifting/export/internal/values"
@@ -58,7 +62,37 @@ func (s *Service) customExportBundle(ctx context.Context, athlete string, datase
 			weeks[date] = values.Int(session["week_number"], 0)
 		}
 	}
-	bundle.Sessions = sessionRows(sessions, self)
+	programName := "Program"
+	if loaded != nil && loaded.Program != nil {
+		if meta, ok := loaded.Program["meta"].(map[string]any); ok {
+			if n := values.Str2(meta["program_name"]); n != "" {
+				programName = n
+			}
+		}
+		if programName == "" {
+			programName = report.BlockName(loaded.Program, "current")
+		}
+	}
+	bundle.Sessions = sessionRows(sessions, self, loaded)
+	for _, session := range sessions {
+		for _, v := range values.Maps(session["videos"]) {
+			if values.Str2(v["video_id"]) == "" {
+				continue
+			}
+			s3Key := values.Str2(firstSet(v["processed_s3_key"], v["s3_key"]))
+			bundle.Videos = append(bundle.Videos, customexport.BundleVideo{
+				VideoID:      values.Str2(v["video_id"]),
+				S3Key:        s3Key,
+				ProgramName:  programName,
+				Week:         values.Int(session["week_number"], 0),
+				Day:          values.Str2(session["day"]),
+				ExerciseName: values.Str2(v["exercise_name"]),
+				SetNumber:    values.Int(v["set_number"], 0),
+				Filename:     videoFilename(values.Str2(v["exercise_name"]), values.Int(v["set_number"], 0), values.Str2(v["video_id"]), s3Key),
+			})
+		}
+	}
+	attachVideoIDs(sessions, bundle.Sessions)
 	if datasets.Biometrics {
 		bundle.Biometrics = biometricRows(sessions, weeks)
 	}
@@ -74,8 +108,19 @@ func (s *Service) customExportBundle(ctx context.Context, athlete string, datase
 	return bundle, nil
 }
 
-func sessionRows(sessions []map[string]any, self bool) []map[string]any {
+func sessionRows(sessions []map[string]any, self bool, loaded *hydration.Loaded) []map[string]any {
 	rows := make([]map[string]any, 0, len(sessions))
+	programName := "Program"
+	if loaded != nil && loaded.Program != nil {
+		if meta, ok := loaded.Program["meta"].(map[string]any); ok {
+			if n := values.Str2(meta["program_name"]); n != "" {
+				programName = n
+			}
+		}
+		if programName == "" {
+			programName = report.BlockName(loaded.Program, "current")
+		}
+	}
 	for _, session := range sessions {
 		date := dateOnly(session["date"])
 		base := map[string]any{
@@ -92,6 +137,7 @@ func sessionRows(sessions []map[string]any, self bool) []map[string]any {
 			"session.session_rpe":    session["session_rpe"],
 			"session.session_notes":  session["notes"],
 			"session.day_of_week":    weekdayName(date),
+			"session.program_name":   programName,
 		}
 		if !self {
 			base["session.session_notes"] = ""
@@ -124,6 +170,179 @@ func sessionRows(sessions []map[string]any, self bool) []map[string]any {
 		}
 	}
 	return rows
+}
+
+func specUsesVideoFields(spec customexport.CustomExportSpec) bool {
+	for _, mapping := range spec.Mappings {
+		if mapping.Dataset != "sessions" {
+			continue
+		}
+		for _, col := range mapping.Columns {
+			if col.Field == "session.video_folder_url" || col.Field == "exercise.video_url" || col.Field == "exercise.video_links" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ApplyVideoLinks(bundle *customexport.DatasetBundle, dest customexport.DestinationConfig) {
+	if bundle == nil || len(bundle.Sessions) == 0 {
+		return
+	}
+	videoByID := make(map[string]customexport.BundleVideo)
+	for _, v := range bundle.Videos {
+		videoByID[v.VideoID] = v
+	}
+	for _, row := range bundle.Sessions {
+		week := values.Int(row["session.week_number"], 0)
+		day := values.Str2(row["session.day"])
+		programName := values.Str2(row["session.program_name"])
+		if programName == "" {
+			programName = "Program"
+		}
+		if day == "" {
+			day = "Day"
+		}
+		folderPathKey := fmt.Sprintf("%s/%s/Week %d/%s", dest.DriveBaseFolderID, programName, week, day)
+		if folderID, ok := dest.VideoFolderIDs[folderPathKey]; ok {
+			row["session.video_folder_url"] = "https://drive.google.com/drive/folders/" + folderID
+		} else {
+			folderURL := ""
+			if ids, ok := row["_video_ids"].([]string); ok {
+				for _, id := range ids {
+					if link, ok := dest.VideoLinks[id]; ok && link.FolderURL != "" {
+						folderURL = link.FolderURL
+						break
+					}
+				}
+			}
+			if folderURL == "" && dest.DriveBasePath != "" {
+				basePath := strings.TrimRight(dest.DriveBasePath, "/")
+				folderURL = fmt.Sprintf("%s/%s/Week %d/%s", basePath, programName, week, day)
+			} else if folderURL == "" && dest.DriveBaseFolderURL != "" {
+				folderURL = dest.DriveBaseFolderURL
+			}
+			row["session.video_folder_url"] = folderURL
+		}
+		if values.Str2(row["exercise.name"]) == "" {
+			row["exercise.video_url"] = ""
+			row["exercise.video_links"] = ""
+			continue
+		}
+		ids, _ := row["_video_ids"].([]string)
+		links := []string{}
+		seen := map[string]bool{}
+		for _, id := range ids {
+			var link string
+			if ref, ok := dest.VideoLinks[id]; ok {
+				if dest.VideoLinkMode == "day_folder" && ref.FolderURL != "" {
+					link = ref.FolderURL
+				} else {
+					link = ref.WebViewLink
+				}
+			} else if dest.DriveBasePath != "" {
+				basePath := strings.TrimRight(dest.DriveBasePath, "/")
+				filename := ""
+				if v, ok := videoByID[id]; ok {
+					filename = v.Filename
+				}
+				link = fmt.Sprintf("%s/%s/Week %d/%s/%s", basePath, programName, week, day, filename)
+			} else if dest.DriveBaseFolderURL != "" {
+				link = dest.DriveBaseFolderURL
+			}
+			if link == "" || seen[link] {
+				continue
+			}
+			seen[link] = true
+			links = append(links, link)
+		}
+		if len(links) > 0 {
+			row["exercise.video_url"] = links[0]
+			row["exercise.video_links"] = strings.Join(links, "\n")
+		} else {
+			row["exercise.video_url"] = ""
+			row["exercise.video_links"] = ""
+		}
+	}
+}
+
+func attachVideoIDs(sessions []map[string]any, rows []map[string]any) {
+	rowIndex := 0
+	for _, session := range sessions {
+		videos := values.Maps(session["videos"])
+		exercises := values.Maps(session["exercises"])
+		if len(exercises) == 0 {
+			ids := []string{}
+			for _, v := range videos {
+				if id := values.Str2(v["video_id"]); id != "" {
+					ids = append(ids, id)
+				}
+			}
+			if rowIndex < len(rows) {
+				rows[rowIndex]["_video_ids"] = ids
+			}
+			rowIndex++
+			continue
+		}
+		for _, exercise := range exercises {
+			name := strings.TrimSpace(strings.ToLower(values.Str2(exercise["name"])))
+			ids := []string{}
+			for _, v := range videos {
+				id := values.Str2(v["video_id"])
+				if id == "" {
+					continue
+				}
+				if strings.TrimSpace(strings.ToLower(values.Str2(v["exercise_name"]))) == name {
+					ids = append(ids, id)
+				}
+			}
+			if rowIndex < len(rows) {
+				rows[rowIndex]["_video_ids"] = ids
+			}
+			rowIndex++
+		}
+	}
+}
+
+func videoFilename(exerciseName string, setNumber int, videoID, s3Key string) string {
+	var b strings.Builder
+	prevSep := true
+	for _, r := range strings.ToLower(exerciseName) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			if prevSep && b.Len() > 0 {
+				b.WriteByte('_')
+			}
+			b.WriteRune(r)
+			prevSep = false
+		} else {
+			prevSep = true
+		}
+	}
+	name := b.String()
+	if setNumber > 0 {
+		name += "_set" + strconv.Itoa(setNumber)
+	}
+	var short strings.Builder
+	for _, r := range videoID {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			short.WriteRune(r)
+			if short.Len() >= 8 {
+				break
+			}
+		}
+	}
+	if short.Len() > 0 {
+		name += "_" + short.String()
+	}
+	ext := ""
+	if i := strings.LastIndex(s3Key, "."); i >= 0 && i < len(s3Key)-1 {
+		ext = s3Key[i:]
+	}
+	if ext == "" {
+		ext = ".mp4"
+	}
+	return name + ext
 }
 
 func repsSummary(sets int, reps any) string {

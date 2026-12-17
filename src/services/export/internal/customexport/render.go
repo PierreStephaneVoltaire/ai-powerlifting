@@ -13,12 +13,24 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+type BundleVideo struct {
+	VideoID       string
+	S3Key         string
+	ProgramName   string
+	Week          int
+	Day           string
+	ExerciseName  string
+	SetNumber     int
+	Filename      string
+}
+
 type DatasetBundle struct {
 	Sessions    []map[string]any `json:"sessions"`
 	Biometrics  []map[string]any `json:"biometrics"`
 	Supplements []map[string]any `json:"supplements"`
 	Logs        []map[string]any `json:"logs"`
 	WeightLog   []map[string]any `json:"weight_log"`
+	Videos      []BundleVideo      `json:"-"`
 }
 
 type RenderedExport struct {
@@ -321,6 +333,9 @@ func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, 
 			val := row[col.Field]
 			if val != nil {
 				f.SetCellValue(sheetName, cell, val)
+				if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
+					f.SetCellHyperLink(sheetName, cell, fmt.Sprint(val), "External")
+				}
 			}
 		}
 	}
@@ -335,11 +350,18 @@ func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, 
 				val := rows[i][col.Field]
 				if val != nil {
 					f.SetCellValue(sheetName, cell, val)
+					if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
+						f.SetCellHyperLink(sheetName, cell, fmt.Sprint(val), "External")
+					}
 				}
 			}
 		}
 	}
 	return warnings
+}
+
+func isHTTPURL(s string) bool {
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
 }
 
 func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool) []string {
@@ -372,6 +394,9 @@ func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapp
 						continue
 					}
 					f.SetCellValue(sheetName, cell, val)
+					if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
+						f.SetCellHyperLink(sheetName, cell, fmt.Sprint(val), "External")
+					}
 				}
 			}
 		}
@@ -389,6 +414,9 @@ func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapp
 							continue
 						}
 						f.SetCellValue(sheetName, cell, val)
+						if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
+							f.SetCellHyperLink(sheetName, cell, fmt.Sprint(val), "External")
+						}
 					}
 				}
 			}
@@ -592,6 +620,9 @@ func writeSessions(f *excelize.File, sheetName string, mapping CustomExportMappi
 			val := row[col.Field]
 			if val != nil {
 				f.SetCellValue(sheetName, cell, val)
+				if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
+					f.SetCellHyperLink(sheetName, cell, fmt.Sprint(val), "External")
+				}
 			}
 		}
 	}
@@ -606,6 +637,9 @@ func writeSessions(f *excelize.File, sheetName string, mapping CustomExportMappi
 				val := rows[i][col.Field]
 				if val != nil {
 					f.SetCellValue(sheetName, cell, val)
+					if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
+						f.SetCellHyperLink(sheetName, cell, fmt.Sprint(val), "External")
+					}
 				}
 			}
 		}

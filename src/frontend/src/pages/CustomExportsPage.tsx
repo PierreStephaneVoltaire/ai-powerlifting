@@ -46,7 +46,7 @@ import {
 } from '@/api/customExports'
 import { DatasetSelector } from '@/components/custom-exports/DatasetSelector'
 import { DecisionVerdictCard } from '@/components/custom-exports/DecisionVerdictCard'
-import { GoogleDrivePanel } from '@/components/custom-exports/GoogleDrivePanel'
+import { DestinationsPanel } from '@/components/custom-exports/DestinationsPanel'
 import { SavedExportCard } from '@/components/custom-exports/SavedExportCard'
 import { TemplateUploader } from '@/components/custom-exports/TemplateUploader'
 import { VisualColumnMapper } from '@/components/custom-exports/VisualColumnMapper'
@@ -95,6 +95,7 @@ export default function CustomExportsPage() {
   const [draft, setDraft] = useState<DraftState>({ name: '', spec: DEFAULT_SPEC })
   const [weekRange, setWeekRange] = useState<{ start: number | null; end: number | null }>({ start: null, end: null })
   const [destination, setDestination] = useState<CustomExportDestination | null>(null)
+  const [editingExportId, setEditingExportId] = useState<string | null>(null)
   const [templateFile, setTemplateFile] = useState<File | null>(null)
   const [instructions, setInstructions] = useState('')
   const [verdict, setVerdict] = useState<CustomExportVerdict | null>(null)
@@ -144,6 +145,7 @@ export default function CustomExportsPage() {
     setDraft({ name: '', spec: DEFAULT_SPEC })
     setWeekRange({ start: null, end: null })
     setDestination(null)
+    setEditingExportId(null)
     setTemplateFile(null)
     setInstructions('')
     setVerdict(null)
@@ -161,6 +163,7 @@ export default function CustomExportsPage() {
       const record = await getCustomExport(id)
       setDraft({ name: record.name, spec: record.spec })
       setDestination(record.destination ?? null)
+      setEditingExportId(record.export_id || record.sk || id)
       setTemplateFile(null)
       setInstructions('')
       setVerdict(null)
@@ -178,7 +181,7 @@ export default function CustomExportsPage() {
     try {
       await deleteCustomExport(id)
       notifications.show({ title: t('customExports.exportDeleted'), message: 'Export deleted.', color: 'teal' })
-      setSavedExports((prev) => prev.filter((item) => item.sk !== id))
+      setSavedExports((prev) => prev.filter((item) => (item.export_id || item.sk) !== id))
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
     }
@@ -245,7 +248,7 @@ export default function CustomExportsPage() {
     setPreviewLoading(true)
     setPreview(null)
     try {
-      const result = await previewCustomExport({ spec: draft.spec })
+      const result = await previewCustomExport({ spec: draft.spec, destination })
       setPreview(result)
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
@@ -258,8 +261,9 @@ export default function CustomExportsPage() {
     if (!draft.name.trim() || !canWrite) return
     setSaving(true)
     try {
-      const created = await saveCustomExport({ name: draft.name.trim(), spec: draft.spec, destination })
+      const created = await saveCustomExport({ id: editingExportId || undefined, name: draft.name.trim(), spec: draft.spec, destination })
       notifications.show({ title: t('customExports.exportSaved'), message: created.name, color: 'teal' })
+      setEditingExportId(null)
       resetDraft()
       const updated = await listCustomExports()
       setSavedExports(updated)
@@ -333,7 +337,7 @@ export default function CustomExportsPage() {
         <Stack gap={4} miw={0}>
           <Title order={2}>{t('customExports.title')}</Title>
           <Text fz="sm" c="dimmed" maw={640}>
-            Build AI-validated exports of your training data and sync them to your own Google Sheets.
+            Build AI-validated exports of your training data and sync them to destinations like Google Sheets, with more providers coming soon.
           </Text>
         </Stack>
         <Group gap="xs" wrap="wrap">
@@ -365,7 +369,7 @@ export default function CustomExportsPage() {
         <Tabs.List>
           <Tabs.Tab value="saved">{t('customExports.tabSaved')}</Tabs.Tab>
           <Tabs.Tab value="designer">{t('customExports.designer')}</Tabs.Tab>
-          <Tabs.Tab value="gdrive">{t('customExports.googleDrive')}</Tabs.Tab>
+          <Tabs.Tab value="destinations">{t('customExports.destinations', { defaultValue: 'Destinations' })}</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="saved" pt="md">
@@ -469,7 +473,7 @@ export default function CustomExportsPage() {
                     <Badge size="sm" variant="light" color="teal">{t('customExports.connected')}</Badge>
                   )}
                 </Group>
-                {destination ? (
+                {destination?.spreadsheet_id ? (
                   <Group justify="space-between" wrap="wrap" gap="sm">
                     <Stack gap={0} miw={0} style={{ flex: 1, minWidth: 200 }}>
                       <Text fz="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>
@@ -494,10 +498,10 @@ export default function CustomExportsPage() {
                 ) : (
                   <Group justify="space-between" wrap="wrap" gap="sm">
                     <Text fz="sm" c="dimmed" style={{ flex: 1, minWidth: 200 }}>
-                      No Google Sheet selected yet. Pick or create one in the Google Drive tab.
+                      No destination selected yet. Open Destinations to connect Google Drive and set your base folder.
                     </Text>
-                    <Button size="xs" variant="light" leftSection={<Link2 size={14} />} onClick={() => setTab('gdrive')}>
-                      Open Google Drive
+                    <Button size="xs" variant="light" leftSection={<Link2 size={14} />} onClick={() => setTab('destinations')}>
+                      Open Destinations
                     </Button>
                   </Group>
                 )}
@@ -526,7 +530,7 @@ export default function CustomExportsPage() {
                     color="blue"
                     leftSection={<HardDrive size={16} />}
                     loading={running === 'draft'}
-                    disabled={running === 'draft' || !destination || connection?.status !== 'connected'}
+                    disabled={running === 'draft' || !destination?.spreadsheet_id || connection?.status !== 'connected'}
                     onClick={() => void handleDraftSync()}
                   >
                     {t('customExports.syncToSheets')}
@@ -537,8 +541,8 @@ export default function CustomExportsPage() {
           </Stack>
         </Tabs.Panel>
 
-        <Tabs.Panel value="gdrive" pt="md">
-          <GoogleDrivePanel
+        <Tabs.Panel value="destinations" pt="md">
+          <DestinationsPanel
             connection={connection}
             destination={destination}
             onDestinationChange={setDestination}
@@ -548,16 +552,17 @@ export default function CustomExportsPage() {
             onDisconnect={() => void handleDisconnect()}
             onCreateSheet={async (title) => {
               const created = await createGDriveSheet({ title })
-              setDestination({
+              setDestination((prev) => ({
+                ...(prev ?? {}),
                 provider: 'google_sheets',
                 spreadsheet_id: created.spreadsheetId,
                 spreadsheet_title: title,
                 spreadsheet_url: created.spreadsheetUrl,
-                write_mode: 'sync_missing_weeks',
-                template_source_sheet: '',
+                write_mode: prev?.write_mode ?? 'sync_missing_weeks',
+                template_source_sheet: prev?.template_source_sheet ?? '',
                 week_hashes: {},
                 last_synced_at: '',
-              })
+              }))
             }}
           />
         </Tabs.Panel>

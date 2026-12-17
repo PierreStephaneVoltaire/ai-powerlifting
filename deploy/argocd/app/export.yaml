@@ -62,6 +62,8 @@ spec:
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: POWERLIFTING_S3_BUCKET
           value: nolift:private:dataset_bucket
+        - name: VIDEOS_BUCKET
+          value: powerlifting-session-videos
         - name: LITELLM_BASE_URL
           value: http://litellm.powerlifting.svc.cluster.local:4000
         - name: PL_EXPORT_DESIGNER_MODEL

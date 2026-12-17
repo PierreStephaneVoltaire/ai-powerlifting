@@ -1356,6 +1356,14 @@ export interface CustomExportSpec {
   text_template: string | null
 }
 
+export interface CustomExportVideoLink {
+  drive_file_id: string
+  web_view_link: string
+  folder_id?: string
+  folder_url?: string
+  filename?: string
+}
+
 export interface CustomExportVerdict {
   valid: boolean
   confidence: 'high' | 'medium' | 'low'
@@ -1373,6 +1381,14 @@ export interface CustomExportDestination {
   template_source_sheet: string
   week_hashes: Record<string, string>
   last_synced_at: string
+  drive_base_folder_id?: string
+  drive_base_folder_name?: string
+  drive_base_folder_url?: string
+  drive_base_path?: string
+  sync_videos?: boolean
+  video_link_mode?: 'file' | 'day_folder'
+  video_folder_ids?: Record<string, string>
+  video_links?: Record<string, CustomExportVideoLink>
 }
 
 export interface CustomExportDefinition {
@@ -1385,6 +1401,7 @@ export interface CustomExportDefinition {
   template_version: number
   created_at: string
   updated_at: string
+  export_id?: string
 }
 
 export interface CustomExportPreviewSheet {

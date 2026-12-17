@@ -65,7 +65,7 @@ function clearNonceCookie(res: Response): void {
 }
 
 async function jsonOperation(req: Request, res: Response, operation: string, payload: Record<string, unknown>): Promise<void> {
-  const data = await callOperation(operation, { pk: personPk(req), ...payload })
+  const data = await callOperation(operation, payload)
   res.json(data)
 }
 
@@ -92,22 +92,22 @@ export async function validateTemplate(req: Request, res: Response) {
   if (datasets !== undefined) payload.datasets = parseMaybeJson(datasets)
   if (spec !== undefined) payload.spec = parseMaybeJson(spec)
   if (typeof format === 'string') payload.format = format
-  const data = await callOperation('custom_export_validate', { pk: personPk(req), ...payload })
+  const data = await callOperation('custom_export_validate', payload)
   res.json(data)
 }
 
 export async function createCustomExport(req: Request, res: Response) {
-  const data = await callOperation('custom_export_save', { pk: personPk(req), ...req.body })
+  const data = await callOperation('custom_export_save', req.body)
   res.status(201).json(data)
 }
 
 export async function updateCustomExport(req: Request, res: Response) {
-  const data = await callOperation('custom_export_save', { export_id: req.params.id, pk: personPk(req), ...req.body })
+  const data = await callOperation('custom_export_save', { export_id: req.params.id, ...req.body })
   res.json(data)
 }
 
 export async function deleteCustomExport(req: Request, res: Response) {
-  const data = await callOperation('custom_export_delete', { export_id: req.params.id, pk: personPk(req) })
+  const data = await callOperation('custom_export_delete', { export_id: req.params.id })
   res.json(data)
 }
 
@@ -118,7 +118,11 @@ export async function previewCustomExport(req: Request, res: Response) {
 
 export async function runCustomExport(req: Request, res: Response) {
   try {
-    const result = await callOperation('custom_export_run', { export_id: req.params.id, pk: athletePk(req), ...req.body })
+    const payload: Record<string, unknown> = { pk: athletePk(req), ...req.body }
+    if (req.params.id && req.params.id !== 'draft') {
+      payload.export_id = req.params.id
+    }
+    const result = await callOperation('custom_export_run', payload)
     if (result && typeof result === 'object' && result.content_base64) {
       const buffer = Buffer.from(result.content_base64, 'base64')
       res.setHeader('Content-Type', (result.mime_type as string | undefined) || (result.content_type as string | undefined) || 'application/octet-stream')
@@ -179,11 +183,11 @@ export async function getGDrivePickerToken(req: Request, res: Response) {
 }
 
 export async function createGDriveSheet(req: Request, res: Response) {
-  const data = await callOperation('custom_export_gdrive_create_sheet', { pk: personPk(req), ...req.body })
+  const data = await callOperation('custom_export_gdrive_create_sheet', req.body)
   res.json(data)
 }
 
 export async function disconnectGDrive(req: Request, res: Response) {
-  const data = await callOperation('custom_export_gdrive_disconnect', { pk: personPk(req) })
+  const data = await callOperation('custom_export_gdrive_disconnect', {})
   res.json(data)
 }

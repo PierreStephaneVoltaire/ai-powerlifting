@@ -254,6 +254,23 @@ func (s *Service) customExportSave(ctx context.Context, args map[string]any, cal
 		"updated_at":   now,
 		"deleted_at":   "",
 	}
+	if destRaw, ok := args["destination"]; ok {
+		if destRaw != nil {
+			dest, err := decodeDestination(destRaw)
+			if err != nil {
+				return nil, apperr.Validation("destination must be a valid destination config")
+			}
+			destMap, err := encodeDestination(dest)
+			if err != nil {
+				return nil, apperr.Internal(err.Error())
+			}
+			item["destination"] = destMap
+		} else {
+			delete(item, "destination")
+		}
+	} else if existing != nil {
+		item["destination"] = existing["destination"]
+	}
 	if existing != nil {
 		item["created_at"] = firstSet(existing["created_at"], now)
 		if item["name"] == "" {
@@ -262,7 +279,7 @@ func (s *Service) customExportSave(ctx context.Context, args map[string]any, cal
 		if item["instructions"] == "" {
 			item["instructions"] = values.Str2(existing["instructions"])
 		}
-		for _, key := range []string{"destination", "template"} {
+		for _, key := range []string{"template"} {
 			if value, ok := existing[key]; ok && value != nil {
 				item[key] = value
 			}
@@ -351,6 +368,8 @@ func (s *Service) customExportPreview(ctx context.Context, args, access map[stri
 	if err != nil {
 		return nil, err
 	}
+	destination := request.destination(args)
+	ApplyVideoLinks(&bundle, destination)
 	preview, err := customexport.Preview(request.Spec, bundle, s.templateBytes(ctx, caller.Person, request.Definition))
 	if err != nil {
 		return nil, apperr.Internal(err.Error())
@@ -383,9 +402,11 @@ func (s *Service) customExportRun(ctx context.Context, args, access map[string]a
 		return nil, err
 	}
 	destination := request.destination(args)
-	if values.Str2(args["mode"]) == "google_sheets" || destination.Provider == "google_sheets" {
+	mode := values.Str2(args["mode"])
+	if mode == "google_sheets" || (mode == "" && destination.Provider == "google_sheets") {
 		return s.customExportSync(ctx, caller, request, bundle, destination)
 	}
+	ApplyVideoLinks(&bundle, destination)
 	rendered, err := customexport.Render(request.Spec, bundle, s.templateBytes(ctx, caller.Person, request.Definition))
 	if err != nil {
 		return nil, apperr.Internal(err.Error())
@@ -497,6 +518,64 @@ func (s *Service) customExportSync(ctx context.Context, caller auth.Caller, requ
 	}
 	spec := request.Spec
 	spec.Format = "xlsx"
+	videosUploaded := 0
+	if destination.SyncVideos || specUsesVideoFields(spec) {
+		cfg, err := s.googleOAuth()
+		if err != nil {
+			return nil, err
+		}
+		if destination.VideoLinks == nil {
+			destination.VideoLinks = make(map[string]customexport.DriveVideoRef)
+		}
+		if destination.VideoFolderIDs == nil {
+			destination.VideoFolderIDs = make(map[string]string)
+		}
+		folderCache := make(map[string]string)
+		for key, value := range destination.VideoFolderIDs {
+			folderCache[key] = value
+		}
+		for _, v := range bundle.Videos {
+			if v.S3Key == "" {
+				continue
+			}
+			if _, ok := destination.VideoLinks[v.VideoID]; ok {
+				continue
+			}
+			programName := v.ProgramName
+			if programName == "" {
+				programName = "Program"
+			}
+			day := v.Day
+			if day == "" {
+				day = "Day"
+			}
+			dayFolderID, dayFolderURL, err := customexport.EnsureVideoFolderHierarchy(ctx, cfg, s.googleHTTP(), accessToken, destination.DriveBaseFolderID, programName, v.Week, day, folderCache)
+			if err != nil {
+				return nil, apperr.Upstream(fmt.Sprintf("ensure video folder hierarchy: %v", err))
+			}
+			key := fmt.Sprintf("%s/%s/Week %d/%s", destination.DriveBaseFolderID, programName, v.Week, day)
+			destination.VideoFolderIDs[key] = dayFolderID
+			folderCache[key] = dayFolderID
+			if s.Videos != nil {
+				data, contentType, err := s.Videos.GetVideo(ctx, v.S3Key)
+				if err != nil {
+					return nil, apperr.Upstream(fmt.Sprintf("get video %s: %v", v.VideoID, err))
+				}
+				if contentType == "" {
+					contentType = "video/mp4"
+				}
+				ref, err := customexport.UploadDriveVideo(ctx, cfg, s.googleHTTP(), accessToken, dayFolderID, v.Filename, contentType, data)
+				if err != nil {
+					return nil, apperr.Upstream(fmt.Sprintf("upload video %s: %v", v.VideoID, err))
+				}
+				ref.FolderID = dayFolderID
+				ref.FolderURL = dayFolderURL
+				destination.VideoLinks[v.VideoID] = ref
+				videosUploaded++
+			}
+		}
+		ApplyVideoLinks(&bundle, destination)
+	}
 	rendered, err := customexport.Render(spec, bundle, s.templateBytes(ctx, caller.Person, request.Definition))
 	if err != nil {
 		return nil, apperr.Internal(err.Error())
@@ -540,16 +619,18 @@ func (s *Service) customExportSync(ctx context.Context, caller auth.Caller, requ
 			return nil, &apperr.Error{Status: http.StatusConflict, Code: "conflict", Message: "Custom export changed during sync"}
 		}
 	}
-	return map[string]any{
-		"mode":           "google_sheets",
-		"spreadsheet":    result.Spreadsheet,
-		"sheets_added":   stringList(result.SheetsAdded),
-		"weeks_synced":   stringList(result.WeeksSynced),
-		"weeks_skipped":  stringList(result.WeeksSkipped),
-		"requests_sent":  result.RequestsSent,
-		"week_hashes":    hashes,
-		"last_synced_at": now,
-	}, nil
+	resultMap := map[string]any{
+		"mode":            "google_sheets",
+		"spreadsheet":     result.Spreadsheet,
+		"sheets_added":    stringList(result.SheetsAdded),
+		"weeks_synced":    stringList(result.WeeksSynced),
+		"weeks_skipped":   stringList(result.WeeksSkipped),
+		"requests_sent":   result.RequestsSent,
+		"week_hashes":     hashes,
+		"last_synced_at":  now,
+		"videos_uploaded": videosUploaded,
+	}
+	return resultMap, nil
 }
 
 func bumpVersion(current string) string {

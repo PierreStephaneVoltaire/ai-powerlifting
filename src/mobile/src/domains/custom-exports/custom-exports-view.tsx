@@ -25,7 +25,7 @@ import {
   saveCustomExport,
 } from './api'
 
-type ExportTab = 'saved' | 'designer' | 'drive'
+type ExportTab = 'saved' | 'designer' | 'destinations'
 type DatasetKey = keyof CustomExportSpec['datasets']
 type LayoutMode = CustomExportSpec['layout']['mode']
 type WriteMode = CustomExportDestination['write_mode']
@@ -44,7 +44,7 @@ const DEFAULT_SPEC: CustomExportSpec = {
 const TABS: { key: ExportTab; labelKey: StringKey }[] = [
   { key: 'saved', labelKey: 'customExports.tabs.saved' },
   { key: 'designer', labelKey: 'customExports.tabs.designer' },
-  { key: 'drive', labelKey: 'customExports.tabs.drive' },
+  { key: 'destinations', labelKey: 'customExports.tabs.destinations' },
 ]
 
 const FORMATS: ExportFormatOption[] = ['xlsx', 'csv', 'md', 'txt']
@@ -72,6 +72,10 @@ const WRITE_MODES: { key: WriteMode; labelKey: StringKey }[] = [
 
 function datasetsFor(spec: CustomExportSpec): DatasetKey[] {
   return (Object.keys(spec.datasets) as DatasetKey[]).filter((key) => spec.datasets[key])
+}
+
+function recordId(record: CustomExportDefinition): string {
+  return record.export_id || record.sk
 }
 
 function driveStatusTone(status: GoogleDriveConnection['status']): 'accent' | 'warning' | undefined {
@@ -105,6 +109,9 @@ export function CustomExportsView() {
   const [sheetTitle, setSheetTitle] = useState('')
   const [creatingSheet, setCreatingSheet] = useState(false)
   const [writeMode, setWriteMode] = useState<WriteMode>('sync_missing_weeks')
+  const [syncVideos, setSyncVideos] = useState(false)
+  const [driveBasePath, setDriveBasePath] = useState('')
+  const [videoLinkMode, setVideoLinkMode] = useState<'file' | 'day_folder'>('file')
 
   const describeError = (error: unknown): string =>
     error instanceof Error && error.message ? error.message : t('common.error')
@@ -130,6 +137,12 @@ export function CustomExportsView() {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    setSyncVideos(destination?.sync_videos ?? false)
+    setDriveBasePath(destination?.drive_base_path ?? '')
+    setVideoLinkMode(destination?.video_link_mode ?? 'file')
+  }, [destination])
+
   const refreshExports = useCallback(async () => {
     try {
       setSavedExports(await listCustomExports())
@@ -140,11 +153,11 @@ export function CustomExportsView() {
 
   const handleDownload = async (record: CustomExportDefinition) => {
     if (runningId) return
-    setRunningId(record.sk)
+    setRunningId(recordId(record))
     setErrorMessage(null)
     setNotice(null)
     try {
-      const result = await runCustomExportDownload({ id: record.sk })
+      const result = await runCustomExportDownload({ id: recordId(record) })
       setNotice(result.status === 'shared'
         ? t('exports.shared', { filename: result.filename })
         : t('exports.saved', { filename: result.filename }))
@@ -157,11 +170,11 @@ export function CustomExportsView() {
 
   const handleSync = async (record: CustomExportDefinition) => {
     if (runningId) return
-    setRunningId(record.sk)
+    setRunningId(recordId(record))
     setErrorMessage(null)
     setNotice(null)
     try {
-      const result = await runCustomExportSync({ id: record.sk })
+      const result = await runCustomExportSync({ id: recordId(record) })
       setNotice(t('customExports.synced', { sheets: result.sheets, rows: result.rows }))
       await refreshExports()
     } catch (error) {
@@ -172,11 +185,11 @@ export function CustomExportsView() {
   }
 
   const handleDelete = async (record: CustomExportDefinition) => {
-    setRunningId(record.sk)
+    setRunningId(recordId(record))
     setErrorMessage(null)
     setNotice(null)
     try {
-      await deleteCustomExport(record.sk)
+      await deleteCustomExport(recordId(record))
       setNotice(t('customExports.exportDeleted'))
       await refreshExports()
     } catch (error) {
@@ -201,7 +214,12 @@ export function CustomExportsView() {
     setPreviewLoading(true)
     setErrorMessage(null)
     try {
-      setPreview(await previewCustomExport({ spec }))
+      setPreview(
+        await previewCustomExport({
+          spec,
+          destination: destination ? { ...destination, sync_videos: syncVideos, drive_base_path: driveBasePath, video_link_mode: videoLinkMode } : null,
+        }),
+      )
     } catch (error) {
       setErrorMessage(describeError(error))
     } finally {
@@ -214,13 +232,20 @@ export function CustomExportsView() {
     setSaving(true)
     setErrorMessage(null)
     try {
-      await saveCustomExport({ name: name.trim(), spec, destination })
+      await saveCustomExport({
+        name: name.trim(),
+        spec,
+        destination: destination ? { ...destination, sync_videos: syncVideos, drive_base_path: driveBasePath, video_link_mode: videoLinkMode } : null,
+      })
       setNotice(t('customExports.exportSaved'))
       setName('')
       setSpec(structuredClone(DEFAULT_SPEC))
       setDestination(null)
       setPreview(null)
       setWriteMode('sync_missing_weeks')
+      setSyncVideos(false)
+      setDriveBasePath('')
+      setVideoLinkMode('file')
       await refreshExports()
       setTab('saved')
     } catch (error) {
@@ -273,6 +298,9 @@ export function CustomExportsView() {
         template_source_sheet: '',
         week_hashes: {},
         last_synced_at: '',
+        sync_videos: syncVideos,
+        drive_base_path: driveBasePath,
+        video_link_mode: videoLinkMode,
       })
       setSheetTitle('')
       setNotice(t('customExports.drive.sheetCreated'))
@@ -353,8 +381,9 @@ export function CustomExportsView() {
             savedExports.map((record) => {
               const drive = record.destination?.provider === 'google_sheets'
               const syncedWeeks = record.destination ? Object.keys(record.destination.week_hashes ?? {}).length : 0
+              const id = recordId(record)
               return (
-                <View key={record.sk} style={styles.exportItem}>
+                <View key={id} style={styles.exportItem}>
                   <View style={styles.rowBetween}>
                     <Text style={[styles.exportName, { color: colors.textPrimary }]} numberOfLines={1}>
                       {record.name}
@@ -379,22 +408,22 @@ export function CustomExportsView() {
                   </Row>
                   <Row>
                     <LinkButton
-                      label={runningId === record.sk ? t('common.loading') : t('customExports.download')}
-                      testID={`custom-exports-download-${record.sk}`}
+                      label={runningId === id ? t('common.loading') : t('customExports.download')}
+                      testID={`custom-exports-download-${id}`}
                       disabled={Boolean(runningId)}
                       onPress={() => { void handleDownload(record) }}
                     />
                     {drive ? (
                       <LinkButton
-                        label={runningId === record.sk ? t('common.loading') : t('customExports.syncToSheets')}
-                        testID={`custom-exports-sync-${record.sk}`}
+                        label={runningId === id ? t('common.loading') : t('customExports.syncToSheets')}
+                        testID={`custom-exports-sync-${id}`}
                         disabled={Boolean(runningId)}
                         onPress={() => { void handleSync(record) }}
                       />
                     ) : null}
                     <LinkButton
                       label={t('common.delete')}
-                      testID={`custom-exports-delete-${record.sk}`}
+                      testID={`custom-exports-delete-${id}`}
                       disabled={Boolean(runningId)}
                       onPress={() => confirmDelete(record)}
                     />
@@ -552,8 +581,8 @@ export function CustomExportsView() {
         </Card>
       ) : null}
 
-      {tab === 'drive' ? (
-        <Card testID="custom-exports-drive">
+      {tab === 'destinations' ? (
+        <Card testID="custom-exports-destinations">
           <View style={styles.rowBetween}>
             <CardTitle>{t('customExports.drive.title')}</CardTitle>
             <Badge
@@ -576,14 +605,14 @@ export function CustomExportsView() {
             {connection?.status !== 'connected' ? (
               <LinkButton
                 label={connectionLoading ? t('common.loading') : t('customExports.drive.connect')}
-                testID="custom-exports-drive-connect"
+                testID="custom-exports-destinations-connect"
                 disabled={connectionLoading}
                 onPress={() => { void handleConnect() }}
               />
             ) : (
               <LinkButton
                 label={connectionLoading ? t('common.loading') : t('customExports.drive.disconnect')}
-                testID="custom-exports-drive-disconnect"
+                testID="custom-exports-destinations-disconnect"
                 disabled={connectionLoading}
                 onPress={() => { void handleDisconnect() }}
               />
@@ -610,7 +639,7 @@ export function CustomExportsView() {
           <Row>
             <LinkButton
               label={creatingSheet ? t('common.loading') : t('customExports.drive.createSheet')}
-              testID="custom-exports-drive-create-sheet"
+              testID="custom-exports-destinations-create-sheet"
               disabled={connection?.status !== 'connected' || creatingSheet || !sheetTitle.trim()}
               onPress={() => { void handleCreateSheet() }}
             />
@@ -629,6 +658,66 @@ export function CustomExportsView() {
                 onPress={() => applyWriteMode(mode.key)}
               />
             ))}
+          </Row>
+
+          <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>
+            {t('customExports.video.storageLabel')}
+          </Text>
+          <Row>
+            <Chip
+              label={t('customExports.video.syncVideos')}
+              active={syncVideos}
+              testID="custom-exports-video-sync"
+              onPress={() => setSyncVideos((previous) => !previous)}
+            />
+          </Row>
+          <TextInput
+            testID="custom-exports-input-drive-base-path"
+            value={driveBasePath}
+            onChangeText={setDriveBasePath}
+            placeholder={t('customExports.video.basePathPlaceholder')}
+            placeholderTextColor={colors.textMuted}
+            style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
+          />
+          <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>
+            {t('customExports.video.linkModeLabel')}
+          </Text>
+          <Row>
+            <Chip
+              key="video-link-file"
+              label={t('customExports.video.linkMode.file')}
+              active={videoLinkMode === 'file'}
+              testID="custom-exports-video-link-file"
+              onPress={() => setVideoLinkMode('file')}
+            />
+            <Chip
+              key="video-link-day-folder"
+              label={t('customExports.video.linkMode.day_folder')}
+              active={videoLinkMode === 'day_folder'}
+              testID="custom-exports-video-link-day-folder"
+              onPress={() => setVideoLinkMode('day_folder')}
+            />
+          </Row>
+        </Card>
+      ) : null}
+
+      {tab === 'destinations' ? (
+        <Card testID="custom-exports-upcoming-destinations">
+          <View style={styles.rowBetween}>
+            <CardTitle>{t('customExports.upcomingDestinations.title')}</CardTitle>
+            <Badge label={t('customExports.comingSoon')} tone="warning" />
+          </View>
+          <Row>
+            <Badge label={t('customExports.upcomingDestinations.s3.title')} tone="warning" />
+            <Text numberOfLines={2} style={{ color: colors.textMuted, fontSize: 11 }}>
+              {t('customExports.upcomingDestinations.s3.desc')}
+            </Text>
+          </Row>
+          <Row>
+            <Badge label={t('customExports.upcomingDestinations.email.title')} tone="warning" />
+            <Text numberOfLines={2} style={{ color: colors.textMuted, fontSize: 11 }}>
+              {t('customExports.upcomingDestinations.email.desc')}
+            </Text>
           </Row>
         </Card>
       ) : null}
