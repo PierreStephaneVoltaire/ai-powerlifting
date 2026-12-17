@@ -455,6 +455,7 @@ resource "kubectl_manifest" "gateway_api_application" {
 resource "kubectl_manifest" "platform_helm_application" {
   for_each          = local.platform_helm_apps
   server_side_apply = true
+  force_conflicts   = true
   field_manager     = "terraform"
   yaml_body = yamlencode({
     apiVersion = "argoproj.io/v1alpha1"

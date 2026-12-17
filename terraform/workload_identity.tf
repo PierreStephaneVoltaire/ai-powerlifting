@@ -46,6 +46,7 @@ locals {
     "pl-rankings"              = ["powerlifting-data-2b0f699b"]
     "pl-coach"                 = ["powerlifting-data-2b0f699b"]
     "pl-assistant"             = ["powerlifting-data-2b0f699b"]
+    "pl-export"                = ["powerlifting-data-2b0f699b"]
   }
   workload_identity_dynamo_actions = {
     "pl-analytics"     = ["GetItem", "Query"]
@@ -76,6 +77,7 @@ locals {
     "pl-rankings"              = ["GetObject", "PutObject"]
     "pl-coach"                 = ["GetObject"]
     "pl-assistant"             = ["GetObject"]
+    "pl-export"                = ["GetObject", "PutObject"]
   }
   workload_identity_s3_prefixes = {
     "powerlifting-app-backend" = "videos/*"
@@ -88,6 +90,7 @@ locals {
     "pl-rankings"              = "datasets/openpowerlifting-*"
     "pl-coach"                 = "lifetime/*/latest.md"
     "pl-assistant"             = "lifetime/*/latest.md"
+    "pl-export"                = "custom-exports/*"
   }
   workload_identity_list_prefixes = {
     "pl-analytics"        = "analysis/*"

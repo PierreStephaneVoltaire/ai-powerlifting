@@ -1277,6 +1277,7 @@ export interface OnboardingStatus {
   has_athlete_basics: boolean
 }
 export function routePermission(path: string): string | null {
+  if (path.startsWith('/custom-exports')) return 'ai:use'
   if (/^\/(login|auth|onboarding|about|profiles|assistant)(\/|$)/.test(path) || path === '/' || path === '/dashboard' || path === '/more') return null
   if (/^\/(settings|profile|roster|inbox)(\/|$)/.test(path)) return 'settings:read'
   if (/^\/(sessions|calendar|session|list)(\/|$)/.test(path)) return 'sessions:read'
@@ -1297,4 +1298,126 @@ export function routePermission(path: string): string | null {
   if (path.startsWith('/videos')) return 'videos:read'
   if (/^\/(notes|log|supplements)(\/|$)/.test(path)) return 'program:read'
   return 'unmapped:read'
+}
+
+export interface CustomExportDatasets {
+  sessions: boolean
+  biometrics: boolean
+  supplements: boolean
+  logs: boolean
+  weight_log: boolean
+}
+
+export interface CustomExportColumnMapping {
+  col: string
+  header: string
+  field: string
+  first_row_only?: boolean
+}
+
+export interface CustomExportDayBlock {
+  day: string
+  start_row: number
+  max_rows: number
+}
+
+export interface CustomExportMapping {
+  dataset: 'sessions' | 'biometrics' | 'supplements' | 'logs' | 'weight_log'
+  sheet_target: string
+  granularity: 'exercise' | 'set' | 'session'
+  group_by: 'day_of_week' | 'session_date' | 'flat'
+  overflow_policy: 'truncate_with_warning' | 'append_below' | 'error'
+  start_row?: number
+  max_rows?: number
+  blocks?: CustomExportDayBlock[]
+  columns: CustomExportColumnMapping[]
+}
+
+export interface CustomExportProtectedRange {
+  sheet: string
+  range: string
+  reason: string
+}
+
+export interface CustomExportLayout {
+  mode: 'one_sheet_per_week' | 'single_sheet'
+  week_sheet_pattern?: string
+  template_week_sheet?: string
+  summary_sheets?: string[]
+}
+
+export interface CustomExportSpec {
+  version: number
+  format: 'xlsx' | 'csv' | 'md' | 'txt'
+  datasets: CustomExportDatasets
+  layout: CustomExportLayout
+  protected_ranges: CustomExportProtectedRange[]
+  mappings: CustomExportMapping[]
+  text_template: string | null
+}
+
+export interface CustomExportVerdict {
+  valid: boolean
+  confidence: 'high' | 'medium' | 'low'
+  blockers: string[]
+  warnings: string[]
+  spec: CustomExportSpec | null
+}
+
+export interface CustomExportDestination {
+  provider: 'google_sheets'
+  spreadsheet_id: string
+  spreadsheet_title: string
+  spreadsheet_url: string
+  write_mode: 'replace_sheet' | 'add_sheet' | 'sync_missing_weeks'
+  template_source_sheet: string
+  week_hashes: Record<string, string>
+  last_synced_at: string
+}
+
+export interface CustomExportDefinition {
+  pk: string
+  sk: string
+  name: string
+  spec: CustomExportSpec
+  destination: CustomExportDestination | null
+  template_s3_key: string | null
+  template_version: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CustomExportPreviewSheet {
+  name: string
+  headers: string[][]
+  rows: string[][]
+  formula_cells: string[]
+}
+
+export interface CustomExportPreview {
+  sheets: CustomExportPreviewSheet[]
+  warnings: string[]
+  truncated: boolean
+}
+
+export interface GoogleDriveConnection {
+  status: 'connected' | 'disconnected' | 'needs_reconnect'
+  email: string
+  google_sub: string
+  connected_at: string
+  updated_at: string
+}
+
+export interface GooglePickerToken {
+  access_token: string
+  developer_key: string
+  app_id: string
+  expires_in: number
+}
+
+export interface CustomExportFieldOption {
+  dataset: 'sessions' | 'biometrics' | 'supplements' | 'logs' | 'weight_log'
+  field: string
+  label: string
+  type: 'string' | 'number' | 'boolean' | 'date'
 }

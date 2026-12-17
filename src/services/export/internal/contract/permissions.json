@@ -102,6 +102,48 @@
     "permission": "analytics:write",
     "cache_read": "analytics:read"
   },
+  "custom_export_delete": {
+    "permission": "ai:use"
+  },
+  "custom_export_fields": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_auth_url": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_callback": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_create_sheet": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_disconnect": {
+    "permission": "profile:read"
+  },
+  "custom_export_gdrive_picker_token": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_status": {
+    "permission": "profile:read"
+  },
+  "custom_export_get": {
+    "permission": "ai:use"
+  },
+  "custom_export_list": {
+    "permission": "ai:use"
+  },
+  "custom_export_preview": {
+    "permission": "ai:use"
+  },
+  "custom_export_run": {
+    "permission": "ai:use"
+  },
+  "custom_export_save": {
+    "permission": "ai:use"
+  },
+  "custom_export_validate": {
+    "permission": "ai:use"
+  },
   "days_until": {
     "permission": "calculations:read",
     "public": true
@@ -139,6 +181,12 @@
   },
   "fatigue_profile_estimate": {
     "permission": "lift-profiles:write"
+  },
+  "favorite": {
+    "permission": "settings:write"
+  },
+  "favorites": {
+    "permission": "settings:read"
   },
   "federation_master_list": {
     "permission": "federation:read",
@@ -183,6 +231,9 @@
   },
   "grant_revoke": {
     "permission": "grants:write"
+  },
+  "handler_context": {
+    "permission": "competition:read"
   },
   "health_complete_user_competition": {
     "permission": "competition:write"
@@ -282,6 +333,12 @@
   "muscle_group_estimate": {
     "permission": "lift-profiles:write"
   },
+  "notifications": {
+    "permission": "settings:read"
+  },
+  "notifications_read": {
+    "permission": "settings:write"
+  },
   "onboarding_status": {
     "permission": "settings:read"
   },
@@ -301,6 +358,10 @@
   },
   "profile_get_current": {
     "permission": "profile:read"
+  },
+  "profile_media_resolve": {
+    "permission": "profile:read",
+    "public": true
   },
   "profile_search": {
     "permission": "profile:read",
@@ -331,6 +392,21 @@
   "program_update_phases": {
     "permission": "program:write"
   },
+  "relationship_history": {
+    "permission": "settings:read"
+  },
+  "relationship_list": {
+    "permission": "settings:read"
+  },
+  "relationship_request": {
+    "permission": "settings:write"
+  },
+  "relationship_respond": {
+    "permission": "settings:write"
+  },
+  "relationship_revoke": {
+    "permission": "grants:write"
+  },
   "session_create": {
     "permission": "sessions:write"
   },
@@ -360,6 +436,12 @@
   },
   "settings_get": {
     "permission": "settings:read"
+  },
+  "settings_publication_get": {
+    "permission": "settings:read"
+  },
+  "settings_publication_update": {
+    "permission": "settings:write"
   },
   "settings_tag_add": {
     "permission": "settings:write"
@@ -400,6 +482,10 @@
   "supplement_phases_update": {
     "permission": "program:write"
   },
+  "tag_catalog_get": {
+    "permission": "profile:read",
+    "public": true
+  },
   "template_apply": {
     "permission": "templates:read"
   },
@@ -418,11 +504,11 @@
   "template_create_from_block": {
     "permission": "templates:write"
   },
-  "template_create_from_payload": {
-    "permission": "templates:write"
-  },
   "template_create_from_import": {
     "permission": "imports:write"
+  },
+  "template_create_from_payload": {
+    "permission": "templates:write"
   },
   "template_delete": {
     "permission": "templates:write",
@@ -437,8 +523,14 @@
   "template_list": {
     "permission": "templates:read"
   },
+  "template_patch": {
+    "permission": "templates:write"
+  },
   "template_publish": {
     "permission": "templates:write"
+  },
+  "template_report": {
+    "permission": "templates:read"
   },
   "template_unarchive": {
     "permission": "templates:write"
@@ -480,55 +572,5 @@
   },
   "weight_log_remove": {
     "permission": "weight-log:write"
-  },
-  "profile_media_resolve": {
-    "permission": "profile:read",
-    "public": true
-  },
-  "tag_catalog_get": {
-    "permission": "profile:read",
-    "public": true
-  },
-  "relationship_request": {
-    "permission": "settings:write"
-  },
-  "relationship_respond": {
-    "permission": "settings:write"
-  },
-  "relationship_revoke": {
-    "permission": "grants:write"
-  },
-  "relationship_list": {
-    "permission": "settings:read"
-  },
-  "relationship_history": {
-    "permission": "settings:read"
-  },
-  "favorite": {
-    "permission": "settings:write"
-  },
-  "favorites": {
-    "permission": "settings:read"
-  },
-  "notifications": {
-    "permission": "settings:read"
-  },
-  "notifications_read": {
-    "permission": "settings:write"
-  },
-  "settings_publication_get": {
-    "permission": "settings:read"
-  },
-  "settings_publication_update": {
-    "permission": "settings:write"
-  },
-  "handler_context": {
-    "permission": "competition:read"
-  },
-  "template_report": {
-    "permission": "templates:read"
-  },
-  "template_patch": {
-    "permission": "templates:write"
   }
 }

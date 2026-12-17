@@ -34,6 +34,7 @@ locals {
     imports          = { models = [], agents = ["pl-imports"], agent_access_groups = ["nolift-imports"] }
     lift-profile     = { models = [], agents = ["pl-lift_profiles"], agent_access_groups = ["nolift-lift_profiles"] }
     templates        = { models = [], agents = ["pl-templates"], agent_access_groups = ["nolift-templates"] }
+    exports          = { models = ["pl-export-designer"], agents = [], agent_access_groups = [] }
     reference-ingest = { models = ["pl-reference-embed"], agents = [], agent_access_groups = [] }
     fable-validator  = { models = ["openrouter/fable-5.2"], agents = [], agent_access_groups = [] }
   }

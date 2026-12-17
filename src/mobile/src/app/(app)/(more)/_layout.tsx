@@ -25,6 +25,7 @@ const TITLES: Record<string, StringKey> = {
   'designer/template': 'templates.title',
   'designer/template/edit': 'templates.editTitle',
   exports: 'exports.title',
+  'custom-exports': 'customExports.title',
   tools: 'nav.tools',
   'tools/plate': 'tools.plate.title',
   'tools/dots': 'tools.dots.title',

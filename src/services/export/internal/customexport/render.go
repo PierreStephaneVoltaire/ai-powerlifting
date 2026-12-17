@@ -1,0 +1,644 @@
+package customexport
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/csv"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/xuri/excelize/v2"
+)
+
+type DatasetBundle struct {
+	Sessions    []map[string]any `json:"sessions"`
+	Biometrics  []map[string]any `json:"biometrics"`
+	Supplements []map[string]any `json:"supplements"`
+	Logs        []map[string]any `json:"logs"`
+	WeightLog   []map[string]any `json:"weight_log"`
+}
+
+type RenderedExport struct {
+	Format     string
+	Filename   string
+	Content    []byte
+	WeekHashes map[string]string
+	Sheets     map[string][][]string
+	Warnings   []string
+}
+
+type PreviewResult struct {
+	Sheets     map[string][][]string `json:"sheets"`
+	WeekHashes map[string]string     `json:"week_hashes"`
+	Truncated  bool                  `json:"truncated"`
+	Warnings   []string              `json:"warnings"`
+}
+
+const (
+	prefixFormulaChars = "=+-@\t\r"
+	maxPreviewWeeks    = 2
+	maxPreviewRows     = 50
+)
+
+func Render(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byte) (*RenderedExport, error) {
+	switch spec.Format {
+	case "xlsx":
+		return renderXLSX(spec, bundle, templateBytes)
+	case "csv":
+		return renderCSV(spec, bundle)
+	case "md":
+		return renderMarkdown(spec, bundle)
+	case "txt":
+		return renderText(spec, bundle)
+	default:
+		return nil, fmt.Errorf("unsupported format: %s", spec.Format)
+	}
+}
+
+func Preview(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byte) (*PreviewResult, error) {
+	limitedBundle := limitBundleForPreview(bundle)
+	rendered, err := Render(spec, limitedBundle, templateBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &PreviewResult{
+		Sheets:     rendered.Sheets,
+		WeekHashes: rendered.WeekHashes,
+		Truncated:  true,
+		Warnings:   rendered.Warnings,
+	}, nil
+}
+
+func ComputeWeekHashes(spec CustomExportSpec, bundle DatasetBundle) map[string]string {
+	weeks := extractWeeks(bundle.Sessions)
+	hashes := make(map[string]string)
+	for _, week := range weeks {
+		weekBundle := filterBundleByWeek(bundle, week)
+		hash := computeWeekHash(spec, weekBundle)
+		hashes[week] = hash
+	}
+	return hashes
+}
+
+func limitBundleForPreview(bundle DatasetBundle) DatasetBundle {
+	weeks := extractWeeks(bundle.Sessions)
+	sort.Strings(weeks)
+	previewWeeks := weeks
+	if len(previewWeeks) > maxPreviewWeeks {
+		previewWeeks = previewWeeks[:maxPreviewWeeks]
+	}
+	filtered := filterBundleByWeeks(bundle, previewWeeks)
+	for dsName, rows := range map[string][]map[string]any{
+		"sessions":    filtered.Sessions,
+		"biometrics":  filtered.Biometrics,
+		"supplements": filtered.Supplements,
+		"logs":        filtered.Logs,
+		"weight_log":  filtered.WeightLog,
+	} {
+		if len(rows) > maxPreviewRows {
+			switch dsName {
+			case "sessions":
+				filtered.Sessions = rows[:maxPreviewRows]
+			case "biometrics":
+				filtered.Biometrics = rows[:maxPreviewRows]
+			case "supplements":
+				filtered.Supplements = rows[:maxPreviewRows]
+			case "logs":
+				filtered.Logs = rows[:maxPreviewRows]
+			case "weight_log":
+				filtered.WeightLog = rows[:maxPreviewRows]
+			}
+		}
+	}
+	return filtered
+}
+
+func extractWeeks(sessions []map[string]any) []string {
+	weekSet := make(map[string]bool)
+	for _, s := range sessions {
+		if w, ok := s["session.week_number"]; ok {
+			weekSet[fmt.Sprint(w)] = true
+		} else if w, ok := s["session.week"]; ok {
+			weekSet[fmt.Sprint(w)] = true
+		}
+	}
+	weeks := make([]string, 0, len(weekSet))
+	for w := range weekSet {
+		weeks = append(weeks, w)
+	}
+	sort.Strings(weeks)
+	return weeks
+}
+
+func renderXLSX(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byte) (*RenderedExport, error) {
+	var f *excelize.File
+	var err error
+	if len(templateBytes) > 0 {
+		f, err = excelize.OpenReader(bytes.NewReader(templateBytes))
+		if err != nil {
+			return nil, fmt.Errorf("open template: %w", err)
+		}
+	} else {
+		f = excelize.NewFile()
+		defer func() { _ = f.Close() }()
+	}
+
+	fullCalcOnLoad := true
+	_ = f.SetCalcProps(&excelize.CalcPropsOptions{FullCalcOnLoad: &fullCalcOnLoad})
+
+	weekHashes := make(map[string]string)
+	sheetsData := make(map[string][][]string)
+	warnings := []string{}
+
+	weeks := extractWeeks(bundle.Sessions)
+	sort.Strings(weeks)
+
+	for _, mapping := range spec.Mappings {
+		if spec.Layout.Mode == "one_sheet_per_week" {
+			templateSheet := spec.Layout.TemplateWeekSheet
+			for _, week := range weeks {
+				sheetName := strings.Replace(spec.Layout.WeekSheetPattern, "{week}", week, -1)
+				weekBundle := filterBundleByWeek(bundle, week)
+				weekHashes[week] = computeWeekHash(spec, weekBundle)
+
+				if index, _ := f.GetSheetIndex(sheetName); index < 0 {
+					if templateSheet != "" {
+						if templateIndex, _ := f.GetSheetIndex(templateSheet); templateIndex >= 0 {
+							created, err := f.NewSheet(sheetName)
+							if err != nil {
+								return nil, fmt.Errorf("new sheet: %w", err)
+							}
+							if err := f.CopySheet(templateIndex, created); err != nil {
+								return nil, fmt.Errorf("copy template sheet: %w", err)
+							}
+						} else if _, err := f.NewSheet(sheetName); err != nil {
+							return nil, fmt.Errorf("new sheet: %w", err)
+						}
+					} else if _, err := f.NewSheet(sheetName); err != nil {
+						return nil, fmt.Errorf("new sheet: %w", err)
+					}
+				}
+
+				formulaCells := getFormulaCells(f, sheetName)
+				w := writeMappingToSheet(f, sheetName, mapping, weekBundle, formulaCells)
+				warnings = append(warnings, w...)
+
+				rows, _ := f.GetRows(sheetName)
+				sheetsData[sheetName] = rows
+			}
+			for _, summary := range spec.Layout.SummarySheets {
+				if index, _ := f.GetSheetIndex(summary); index >= 0 {
+					formulaCells := getFormulaCells(f, summary)
+					w := writeMappingToSheet(f, summary, mapping, bundle, formulaCells)
+					warnings = append(warnings, w...)
+					rows, _ := f.GetRows(summary)
+					sheetsData[summary] = rows
+				}
+			}
+		} else {
+			sheetName := mapping.SheetTarget
+			if index, _ := f.GetSheetIndex(sheetName); index < 0 {
+				f.NewSheet(sheetName)
+			}
+			formulaCells := getFormulaCells(f, sheetName)
+			w := writeMappingToSheet(f, sheetName, mapping, bundle, formulaCells)
+			warnings = append(warnings, w...)
+			rows, _ := f.GetRows(sheetName)
+			sheetsData[sheetName] = rows
+		}
+	}
+
+	if len(templateBytes) == 0 {
+		if idx, err := f.GetSheetIndex("Sheet1"); err == nil && idx > 0 {
+			f.DeleteSheet("Sheet1")
+		}
+	}
+
+	content, err := f.WriteToBuffer()
+	if err != nil {
+		return nil, fmt.Errorf("write xlsx: %w", err)
+	}
+
+	return &RenderedExport{
+		Format:     "xlsx",
+		Filename:   "export.xlsx",
+		Content:    content.Bytes(),
+		WeekHashes: weekHashes,
+		Sheets:     sheetsData,
+		Warnings:   warnings,
+	}, nil
+}
+
+func filterBundleByWeek(bundle DatasetBundle, week string) DatasetBundle {
+	return filterBundleByWeeks(bundle, []string{week})
+}
+
+func filterBundleByWeeks(bundle DatasetBundle, weeks []string) DatasetBundle {
+	weekSet := make(map[string]bool)
+	for _, w := range weeks {
+		weekSet[w] = true
+	}
+	filter := func(rows []map[string]any, weekKey string) []map[string]any {
+		var out []map[string]any
+		for _, r := range rows {
+			if w, ok := r[weekKey]; ok && weekSet[fmt.Sprint(w)] {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	return DatasetBundle{
+		Sessions:    filter(bundle.Sessions, "session.week_number"),
+		Biometrics:  filter(bundle.Biometrics, "biometrics.week"),
+		Supplements: filter(bundle.Supplements, "supplement.week"),
+		Logs:        filter(bundle.Logs, "log.week"),
+		WeightLog:   filter(bundle.WeightLog, "weight_log.week"),
+	}
+}
+
+func getFormulaCells(f *excelize.File, sheetName string) map[string]bool {
+	cells := make(map[string]bool)
+	rows, _ := f.GetRows(sheetName)
+	colCount := 0
+	for _, row := range rows {
+		if len(row) > colCount {
+			colCount = len(row)
+		}
+	}
+	for rowIdx := 1; rowIdx <= len(rows); rowIdx++ {
+		for colIdx := 1; colIdx <= colCount; colIdx++ {
+			cellName, _ := excelize.CoordinatesToCellName(colIdx, rowIdx)
+			formula, _ := f.GetCellFormula(sheetName, cellName)
+			if formula != "" {
+				cells[cellName] = true
+			}
+		}
+	}
+	return cells
+}
+
+func writeMappingToSheet(f *excelize.File, sheetName string, mapping CustomExportMapping, bundle DatasetBundle, formulaCells map[string]bool) []string {
+	warnings := []string{}
+	rows := getDatasetRows(bundle, mapping.Dataset)
+
+	if mapping.Granularity == "exercise" || mapping.Granularity == "set" {
+		if mapping.GroupBy == "flat" {
+			w := writeFlat(f, sheetName, mapping, rows, formulaCells)
+			warnings = append(warnings, w...)
+		} else {
+			w := writeDayBlocks(f, sheetName, mapping, rows, formulaCells)
+			warnings = append(warnings, w...)
+		}
+	} else if mapping.Granularity == "session" {
+		w := writeSessions(f, sheetName, mapping, rows, formulaCells)
+		warnings = append(warnings, w...)
+	}
+	return warnings
+}
+
+func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool) []string {
+	warnings := []string{}
+	startRow := mapping.StartRow
+	maxRows := mapping.MaxRows
+	for i, row := range rows {
+		if i >= maxRows {
+			if mapping.OverflowPolicy == "truncate_with_warning" {
+				warnings = append(warnings, fmt.Sprintf("truncated %d rows exceeding max_rows %d", len(rows)-i, maxRows))
+			} else if mapping.OverflowPolicy == "error" {
+				warnings = append(warnings, fmt.Sprintf("overflow error: %d rows exceed max_rows %d", len(rows), maxRows))
+			}
+			break
+		}
+		targetRow := startRow + i
+		for _, col := range mapping.Columns {
+			cell := col.Col + strconv.Itoa(targetRow)
+			if formulaCells[cell] {
+				continue
+			}
+			val := row[col.Field]
+			if val != nil {
+				f.SetCellValue(sheetName, cell, val)
+			}
+		}
+	}
+	if mapping.OverflowPolicy == "append_below" && len(rows) > maxRows {
+		for i := maxRows; i < len(rows); i++ {
+			targetRow := startRow + i
+			for _, col := range mapping.Columns {
+				cell := col.Col + strconv.Itoa(targetRow)
+				if formulaCells[cell] {
+					continue
+				}
+				val := rows[i][col.Field]
+				if val != nil {
+					f.SetCellValue(sheetName, cell, val)
+				}
+			}
+		}
+	}
+	return warnings
+}
+
+func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool) []string {
+	warnings := []string{}
+	byDay := make(map[string][]map[string]any)
+	for _, row := range rows {
+		day := fmt.Sprint(row["session.day_of_week"])
+		byDay[day] = append(byDay[day], row)
+	}
+	for _, block := range mapping.Blocks {
+		dayRows := byDay[block.Day]
+		for i, row := range dayRows {
+			if i >= block.MaxRows {
+				if mapping.OverflowPolicy == "truncate_with_warning" {
+					warnings = append(warnings, fmt.Sprintf("day %s truncated %d rows exceeding max_rows %d", block.Day, len(dayRows)-i, block.MaxRows))
+				} else if mapping.OverflowPolicy == "error" {
+					warnings = append(warnings, fmt.Sprintf("day %s overflow error: %d rows exceed max_rows %d", block.Day, len(dayRows), block.MaxRows))
+				}
+				break
+			}
+			targetRow := block.StartRow + i
+			for _, col := range mapping.Columns {
+				cell := col.Col + strconv.Itoa(targetRow)
+				if formulaCells[cell] {
+					continue
+				}
+				val := row[col.Field]
+				if val != nil {
+					if col.FirstRowOnly && i > 0 {
+						continue
+					}
+					f.SetCellValue(sheetName, cell, val)
+				}
+			}
+		}
+		if mapping.OverflowPolicy == "append_below" && len(dayRows) > block.MaxRows {
+			for i := block.MaxRows; i < len(dayRows); i++ {
+				targetRow := block.StartRow + i
+				for _, col := range mapping.Columns {
+					cell := col.Col + strconv.Itoa(targetRow)
+					if formulaCells[cell] {
+						continue
+					}
+					val := dayRows[i][col.Field]
+					if val != nil {
+						if col.FirstRowOnly {
+							continue
+						}
+						f.SetCellValue(sheetName, cell, val)
+					}
+				}
+			}
+		}
+	}
+	return warnings
+}
+
+func renderCSV(spec CustomExportSpec, bundle DatasetBundle) (*RenderedExport, error) {
+	var buf bytes.Buffer
+	writer := csv.NewWriter(&buf)
+
+	for _, mapping := range spec.Mappings {
+		rows := getDatasetRows(bundle, mapping.Dataset)
+		headers := make([]string, len(mapping.Columns))
+		for i, col := range mapping.Columns {
+			headers[i] = escapeCSVFormula(col.Header)
+		}
+		if err := writer.Write(headers); err != nil {
+			return nil, err
+		}
+
+		for _, row := range rows {
+			record := make([]string, len(mapping.Columns))
+			for i, col := range mapping.Columns {
+				val := row[col.Field]
+				if val != nil {
+					record[i] = escapeCSVFormula(fmt.Sprint(val))
+				}
+			}
+			if err := writer.Write(record); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return nil, err
+	}
+
+	return &RenderedExport{
+		Format:   "csv",
+		Filename: "export.csv",
+		Content:  buf.Bytes(),
+	}, nil
+}
+
+func escapeCSVFormula(s string) string {
+	if len(s) > 0 && strings.ContainsAny(string(s[0]), prefixFormulaChars) {
+		return "'" + s
+	}
+	return s
+}
+
+func renderMarkdown(spec CustomExportSpec, bundle DatasetBundle) (*RenderedExport, error) {
+	var buf bytes.Buffer
+
+	if spec.TextTemplate != nil {
+		content := *spec.TextTemplate
+		for _, mapping := range spec.Mappings {
+			rows := getDatasetRows(bundle, mapping.Dataset)
+			table := buildMarkdownTable(mapping, rows)
+			content = strings.ReplaceAll(content, "{{table}}", table)
+		}
+		buf.WriteString(content)
+	} else {
+		for _, mapping := range spec.Mappings {
+			rows := getDatasetRows(bundle, mapping.Dataset)
+			buf.WriteString(buildMarkdownTable(mapping, rows))
+			buf.WriteString("\n\n")
+		}
+	}
+
+	return &RenderedExport{
+		Format:   "md",
+		Filename: "export.md",
+		Content:  buf.Bytes(),
+	}, nil
+}
+
+func buildMarkdownTable(mapping CustomExportMapping, rows []map[string]any) string {
+	var buf bytes.Buffer
+	headers := make([]string, len(mapping.Columns))
+	for i, col := range mapping.Columns {
+		headers[i] = col.Header
+	}
+	buf.WriteString("| " + strings.Join(headers, " | ") + " |\n")
+	buf.WriteString("| " + strings.Repeat("--- | ", len(headers)) + "\n")
+	for _, row := range rows {
+		cells := make([]string, len(mapping.Columns))
+		for i, col := range mapping.Columns {
+			val := row[col.Field]
+			if val != nil {
+				cells[i] = fmt.Sprint(val)
+			}
+		}
+		buf.WriteString("| " + strings.Join(cells, " | ") + " |\n")
+	}
+	return buf.String()
+}
+
+func renderText(spec CustomExportSpec, bundle DatasetBundle) (*RenderedExport, error) {
+	var buf bytes.Buffer
+
+	if spec.TextTemplate != nil {
+		content := *spec.TextTemplate
+		for _, mapping := range spec.Mappings {
+			rows := getDatasetRows(bundle, mapping.Dataset)
+			table := buildTextTable(mapping, rows)
+			content = strings.ReplaceAll(content, "{{table}}", table)
+		}
+		buf.WriteString(content)
+	} else {
+		for _, mapping := range spec.Mappings {
+			rows := getDatasetRows(bundle, mapping.Dataset)
+			buf.WriteString(buildTextTable(mapping, rows))
+			buf.WriteString("\n\n")
+		}
+	}
+
+	return &RenderedExport{
+		Format:   "txt",
+		Filename: "export.txt",
+		Content:  buf.Bytes(),
+	}, nil
+}
+
+func buildTextTable(mapping CustomExportMapping, rows []map[string]any) string {
+	var buf bytes.Buffer
+	headers := make([]string, len(mapping.Columns))
+	widths := make([]int, len(mapping.Columns))
+	for i, col := range mapping.Columns {
+		headers[i] = col.Header
+		widths[i] = len(col.Header)
+	}
+	allRows := make([][]string, len(rows))
+	for r, row := range rows {
+		allRows[r] = make([]string, len(mapping.Columns))
+		for i, col := range mapping.Columns {
+			val := row[col.Field]
+			if val != nil {
+				s := fmt.Sprint(val)
+				allRows[r][i] = s
+				if len(s) > widths[i] {
+					widths[i] = len(s)
+				}
+			}
+		}
+	}
+	format := make([]string, len(widths))
+	for i, w := range widths {
+		format[i] = "%-" + strconv.Itoa(w) + "s"
+	}
+	headerFmt := strings.Join(format, " | ")
+	buf.WriteString(fmt.Sprintf(headerFmt+"\n", toInterfaceSlice(headers)...))
+	sep := make([]string, len(widths))
+	for i, w := range widths {
+		sep[i] = strings.Repeat("-", w)
+	}
+	buf.WriteString(strings.Join(sep, "-+-") + "\n")
+	for _, row := range allRows {
+		buf.WriteString(fmt.Sprintf(headerFmt+"\n", toInterfaceSlice(row)...))
+	}
+	return buf.String()
+}
+
+func toInterfaceSlice(s []string) []any {
+	out := make([]any, len(s))
+	for i, v := range s {
+		out[i] = v
+	}
+	return out
+}
+
+func writeSessions(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool) []string {
+	warnings := []string{}
+	startRow := mapping.StartRow
+	if startRow <= 0 {
+		startRow = 1
+	}
+	maxRows := mapping.MaxRows
+	if maxRows <= 0 {
+		maxRows = len(rows)
+	}
+	for i, row := range rows {
+		if i >= maxRows {
+			if mapping.OverflowPolicy == "truncate_with_warning" {
+				warnings = append(warnings, fmt.Sprintf("truncated %d rows exceeding max_rows %d", len(rows)-i, maxRows))
+			} else if mapping.OverflowPolicy == "error" {
+				warnings = append(warnings, fmt.Sprintf("overflow error: %d rows exceed max_rows %d", len(rows), maxRows))
+			}
+			break
+		}
+		targetRow := startRow + i
+		for _, col := range mapping.Columns {
+			cell := col.Col + strconv.Itoa(targetRow)
+			if formulaCells[cell] {
+				continue
+			}
+			val := row[col.Field]
+			if val != nil {
+				f.SetCellValue(sheetName, cell, val)
+			}
+		}
+	}
+	if mapping.OverflowPolicy == "append_below" && len(rows) > maxRows {
+		for i := maxRows; i < len(rows); i++ {
+			targetRow := startRow + i
+			for _, col := range mapping.Columns {
+				cell := col.Col + strconv.Itoa(targetRow)
+				if formulaCells[cell] {
+					continue
+				}
+				val := rows[i][col.Field]
+				if val != nil {
+					f.SetCellValue(sheetName, cell, val)
+				}
+			}
+		}
+	}
+	return warnings
+}
+
+func getDatasetRows(bundle DatasetBundle, dataset string) []map[string]any {
+	switch dataset {
+	case "sessions":
+		return bundle.Sessions
+	case "biometrics":
+		return bundle.Biometrics
+	case "supplements":
+		return bundle.Supplements
+	case "logs":
+		return bundle.Logs
+	case "weight_log":
+		return bundle.WeightLog
+	default:
+		return nil
+	}
+}
+func computeWeekHash(spec CustomExportSpec, bundle DatasetBundle) string {
+	var buf bytes.Buffer
+	for _, mapping := range spec.Mappings {
+		rows := getDatasetRows(bundle, mapping.Dataset)
+		for _, row := range rows {
+			for _, col := range mapping.Columns {
+				buf.WriteString(fmt.Sprint(row[col.Field]))
+			}
+		}
+	}
+	hash := sha256.Sum256(buf.Bytes())
+	return "sha256:" + hex.EncodeToString(hash[:])
+}

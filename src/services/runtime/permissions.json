@@ -109,6 +109,48 @@
     "permission": "analytics:write",
     "cache_read": "analytics:read"
   },
+  "custom_export_delete": {
+    "permission": "ai:use"
+  },
+  "custom_export_fields": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_auth_url": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_callback": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_create_sheet": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_disconnect": {
+    "permission": "profile:read"
+  },
+  "custom_export_gdrive_picker_token": {
+    "permission": "ai:use"
+  },
+  "custom_export_gdrive_status": {
+    "permission": "profile:read"
+  },
+  "custom_export_get": {
+    "permission": "ai:use"
+  },
+  "custom_export_list": {
+    "permission": "ai:use"
+  },
+  "custom_export_preview": {
+    "permission": "ai:use"
+  },
+  "custom_export_run": {
+    "permission": "ai:use"
+  },
+  "custom_export_save": {
+    "permission": "ai:use"
+  },
+  "custom_export_validate": {
+    "permission": "ai:use"
+  },
   "days_until": {
     "permission": "calculations:read",
     "public": true

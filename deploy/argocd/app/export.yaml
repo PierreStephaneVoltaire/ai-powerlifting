@@ -60,6 +60,54 @@ spec:
           value: http://pl-{domain}.powerlifting.svc.cluster.local:8000
         - name: VALKEY_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
+        - name: POWERLIFTING_S3_BUCKET
+          value: nolift:private:dataset_bucket
+        - name: LITELLM_BASE_URL
+          value: http://litellm.powerlifting.svc.cluster.local:4000
+        - name: PL_EXPORT_DESIGNER_MODEL
+          value: pl-export-designer
+        - name: LITELLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-exports
+              key: LITELLM_API_KEY
+              optional: true
+        - name: GOOGLE_OAUTH_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: pl-export-google-oauth
+              key: GOOGLE_OAUTH_CLIENT_ID
+              optional: true
+        - name: GOOGLE_OAUTH_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: pl-export-google-oauth
+              key: GOOGLE_OAUTH_CLIENT_SECRET
+              optional: true
+        - name: GOOGLE_OAUTH_REDIRECT_URI
+          valueFrom:
+            secretKeyRef:
+              name: pl-export-google-oauth
+              key: GOOGLE_OAUTH_REDIRECT_URI
+              optional: true
+        - name: GOOGLE_PICKER_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: pl-export-google-oauth
+              key: GOOGLE_PICKER_API_KEY
+              optional: true
+        - name: GOOGLE_CLOUD_APP_ID
+          valueFrom:
+            secretKeyRef:
+              name: pl-export-google-oauth
+              key: GOOGLE_CLOUD_APP_ID
+              optional: true
+        - name: GOOGLE_TOKEN_ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: pl-export-google-oauth
+              key: GOOGLE_TOKEN_ENCRYPTION_KEY
+              optional: true
         - name: AWS_DEFAULT_REGION
         - name: AWS_EC2_METADATA_DISABLED
         - name: AWS_REGION

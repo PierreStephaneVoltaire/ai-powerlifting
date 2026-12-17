@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -123,6 +124,10 @@ func (r *Registry) All() []*Operation {
 		out = append(out, r.operations[name])
 	}
 	return out
+}
+
+func MCPExcluded(name string) bool {
+	return name == "custom_export_run" || strings.HasPrefix(name, "custom_export_gdrive_")
 }
 
 func (o *Operation) HasInput(name string) bool {

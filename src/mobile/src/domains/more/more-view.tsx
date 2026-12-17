@@ -30,6 +30,7 @@ const SECTIONS: { title: StringKey; destinations: Destination[] }[] = [
     title: 'more.sections.analytics',
     destinations: [
       { path: '/analysis/custom-frames', label: 'more.customMetrics', testID: 'custom-frames', ios: 'chart.xyaxis.line', android: 'monitoring' },
+      { path: '/custom-exports', label: 'more.customExports', testID: 'custom-exports', ios: 'square.and.arrow.up.on.square', android: 'cloud_upload' },
       { path: '/tools', label: 'more.tools', testID: 'tools', ios: 'wrench.and.screwdriver', android: 'build' },
       { path: '/exports', label: 'more.exports', testID: 'exports', ios: 'square.and.arrow.down', android: 'download' },
     ],

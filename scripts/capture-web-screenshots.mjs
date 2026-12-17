@@ -65,6 +65,7 @@ const PERSONA_SCREENS = {
       { name: 'assistant', path: '/assistant' },
       { name: 'profile', path: '/profile' },
       { name: 'settings', path: '/settings' },
+      { name: 'custom-exports', path: '/custom-exports' },
     ],
   },
   coach: {

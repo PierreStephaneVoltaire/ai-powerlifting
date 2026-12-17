@@ -6,10 +6,10 @@ const ROUTE_SCOPES: Record<string, Scope> = {
   programs: 'program', sessions: 'sessions', exercises: 'glossary', maxes: 'performance', weight: 'weight-log',
   supplements: 'program', 'diet-notes': 'program', 'block-notes': 'program', competitions: 'competition',
   goals: 'goals', federations: 'federation', analytics: 'analytics', videos: 'videos',
-  templates: 'templates', export: 'program', import: 'imports', grants: 'grants', settings: 'settings', onboarding: 'settings', setup: 'settings', stats: 'analytics', jobs: 'settings', assistant: 'settings', 'custom-frames': 'analytics',
+  templates: 'templates', export: 'program', import: 'imports', grants: 'grants', settings: 'settings', onboarding: 'settings', setup: 'settings', stats: 'analytics', jobs: 'settings', assistant: 'settings', 'custom-frames': 'analytics', 'custom-exports': 'program',
 }
 
-const READ_ONLY_POSTS = new Set(['/api/analytics/analysis/sections/queue', '/api/analytics/block-comparison', '/api/analytics/block-comparison/ai', '/api/custom-frames/preview'])
+const READ_ONLY_POSTS = new Set(['/api/analytics/analysis/sections/queue', '/api/analytics/block-comparison', '/api/analytics/block-comparison/ai', '/api/custom-frames/preview', '/api/custom-exports/preview', '/api/custom-exports/validate'])
 
 export function isReadOnlyPost(method: string, path: string): boolean {
   if (method !== 'POST') return false

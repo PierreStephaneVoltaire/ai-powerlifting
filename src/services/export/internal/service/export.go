@@ -23,6 +23,9 @@ import (
 )
 
 func (s *Service) export(ctx context.Context, name string, args, access map[string]any, caller auth.Caller) (any, error) {
+	if strings.HasPrefix(name, "custom_export_") {
+		return s.customExport(ctx, name, access, args, caller)
+	}
 	if name == "get_analysis_markdown" || name == "analytics.markdown" {
 		return s.markdown(ctx, args, access, caller)
 	}
