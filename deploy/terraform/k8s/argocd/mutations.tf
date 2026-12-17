@@ -12,6 +12,7 @@ locals {
     llm_domain                = var.llm_domain
     chat_domain               = local.chat_domain
     chat_url                  = "https://${local.chat_domain}"
+    chat_auth_url             = "https://${local.chat_domain}/api/auth"
     lobechat_auth_issuer      = "https://${var.auth_domain}/application/o/lobechat/"
     lobechat_models_json      = var.app_inputs.lobechat_models_json
     lobechat_mcp_aliases_json = var.app_inputs.lobechat_mcp_aliases_json

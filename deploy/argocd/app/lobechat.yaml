@@ -32,7 +32,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
       - name: lobechat
-        image: lobehub/lobe-chat-database:latest
+        image: lobehub/lobe-chat-database@sha256:20136c08da376da970ad659d58c553effa739cb7cde8b936eb1d30716649b893
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
@@ -42,7 +42,9 @@ spec:
         - name: APP_URL
           value: nolift:private:chat_url
         - name: NEXTAUTH_URL
-          value: nolift:private:chat_url
+          value: nolift:private:chat_auth_url
+        - name: DATABASE_DRIVER
+          value: node
         - name: NEXT_AUTH_SSO_PROVIDERS
           value: authentik
         - name: AUTH_AUTHENTIK_ISSUER
@@ -88,21 +90,23 @@ spec:
               key: LITELLM_API_KEY
               optional: false
         readinessProbe:
-          httpGet:
-            path: /api/health
+          tcpSocket:
             port: 3210
-            scheme: HTTP
-          initialDelaySeconds: 20
           periodSeconds: 10
-          timeoutSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
         livenessProbe:
-          httpGet:
-            path: /api/health
+          tcpSocket:
             port: 3210
-            scheme: HTTP
-          initialDelaySeconds: 45
           periodSeconds: 20
-          timeoutSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        startupProbe:
+          tcpSocket:
+            port: 3210
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 60
         resources:
           requests:
             cpu: 100m

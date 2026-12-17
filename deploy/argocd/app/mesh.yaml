@@ -431,7 +431,6 @@ spec:
     matchLabels:
       app: pl-calculations
 ---
----
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
