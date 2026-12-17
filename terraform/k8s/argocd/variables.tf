@@ -33,6 +33,10 @@ variable "argocd_target_revision" {
 variable "auth_domain" { type = string }
 variable "app_domain" { type = string }
 variable "llm_domain" { type = string }
+variable "chat_domain" {
+  type    = string
+  default = ""
+}
 variable "secrets_domain" { type = string }
 variable "dataset_bucket" { type = string }
 variable "litellm_image" {
@@ -72,6 +76,8 @@ variable "app_inputs" {
     litellm_keys_checksum            = string
     external_service_entries_enabled = bool
     litellm_openai_default_enabled   = bool
+    lobechat_models_json             = optional(string, "[]")
+    lobechat_mcp_aliases_json        = optional(string, "[]")
     waypoint_callers                 = set(string)
     ingress                          = set(string)
     egress                           = set(string)

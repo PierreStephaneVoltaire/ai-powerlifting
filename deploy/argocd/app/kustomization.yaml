@@ -7,6 +7,7 @@ resources:
 - assistant.yaml
 - openbao-auth.yaml
 - calculations.yaml
+- cline-dispatcher.yaml
 - competition.yaml
 - databases.yaml
 - ecr-refresher.yaml
@@ -22,6 +23,7 @@ resources:
 - lift-profiles.yaml
 - litellm-keys.yaml
 - litellm.yaml
+- lobechat.yaml
 - mesh.yaml
 - oauth2-proxy.yaml
 - performance.yaml
@@ -127,6 +129,24 @@ replacements:
   targets:
   - select: {kind: Deployment, name: pl-calculations}
     fieldPaths: ['spec.template.spec.containers.[name=calculations].image']
+    options: {delimiter: '@', index: 0}
+- source:
+    kind: Deployment
+    name: pl-cline-dispatcher
+    fieldPath: spec.template.spec.containers.[name=cline-dispatcher].image
+    options: {delimiter: ':latest@', index: 0}
+  targets:
+  - select: {kind: Deployment, name: pl-cline-dispatcher}
+    fieldPaths: ['metadata.annotations.[nolift.io/cline-dispatcher-image-base]']
+    options: {create: true}
+- source:
+    kind: Deployment
+    name: pl-cline-dispatcher
+    fieldPath: metadata.annotations.[nolift.io/cline-dispatcher-image-base]
+    options: {delimiter: '@', index: 0}
+  targets:
+  - select: {kind: Deployment, name: pl-cline-dispatcher}
+    fieldPaths: ['spec.template.spec.containers.[name=cline-dispatcher].image']
     options: {delimiter: '@', index: 0}
 - source:
     kind: Deployment

@@ -4,6 +4,8 @@ output "manifest_inputs" {
     job_token_public_key             = local.job_token_public_key
     mcp_aliases                      = join(",", sort(keys(local.litellm_mcp_registry)))
     mcp_aliases_json                 = jsonencode(sort(keys(local.litellm_mcp_registry)))
+    lobechat_models_json             = jsonencode(sort(keys(var.litellm_models)))
+    lobechat_mcp_aliases_json        = jsonencode(sort(keys(local.litellm_mcp_servers)))
     litellm_checksum                 = sha256(kubernetes_config_map_v1.litellm.data["config.yaml"])
     litellm_skills_checksum          = sha256(jsonencode(local.litellm_skills))
     litellm_keys_checksum            = local.litellm_virtual_key_registration

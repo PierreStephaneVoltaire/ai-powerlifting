@@ -3,37 +3,43 @@ data "aws_ssm_parameter" "csp_media_base_url" {
 }
 
 locals {
-  hosts = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
+  chat_domain = var.chat_domain != "" ? var.chat_domain : replace(var.llm_domain, "/^[^.]+\\./", "chat.")
+  hosts       = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, chat = local.chat_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
   private_values = {
-    app_domain               = var.app_domain
-    auth_domain              = var.auth_domain
-    csp_media_origin         = regex("^https://[a-z0-9.-]+", nonsensitive(data.aws_ssm_parameter.csp_media_base_url.value))
-    llm_domain               = var.llm_domain
-    region                   = var.region
-    ecr_registry             = local.ecr
-    dataset_bucket           = var.dataset_bucket
-    reference_bucket         = "powerlifting-reference-documents-${data.aws_caller_identity.current.account_id}-${var.region}"
-    reference_vector_bucket  = "powerlifting-reference-vectors-${data.aws_caller_identity.current.account_id}-${var.region}"
-    discord_operator_id      = var.coach_inputs.discord_operator_id
-    operator_person          = var.coach_inputs.operator_person
-    discord_persons          = var.coach_inputs.discord_persons
-    job_token_public_key     = var.app_inputs.job_token_public_key
-    mcp_aliases              = var.app_inputs.mcp_aliases
-    mcp_aliases_json         = var.app_inputs.mcp_aliases_json
-    llm_url                  = "https://${var.llm_domain}"
-    authorization_endpoint   = "https://${var.auth_domain}/application/o/authorize/"
-    token_endpoint           = "https://${var.auth_domain}/application/o/token/"
-    userinfo_endpoint        = "https://${var.auth_domain}/application/o/userinfo/"
-    litellm_checksum         = var.app_inputs.litellm_checksum
-    litellm_skills_checksum  = var.app_inputs.litellm_skills_checksum
-    litellm_keys_checksum    = var.app_inputs.litellm_keys_checksum
-    tunnel_checksum          = var.network_inputs.tunnel_checksum
-    litellm_image            = var.litellm_image
-    grafana_datasources_hash = var.core_inputs.grafana_datasources_hash
-    grafana_dashboards_hash  = var.core_inputs.grafana_dashboards_hash
-    promtail_config_hash     = var.core_inputs.promtail_config_hash
-    prometheus_config_hash   = var.core_inputs.prometheus_config_hash
-    metrics_retention_days   = tostring(var.core_inputs.metrics_retention_days)
+    app_domain                = var.app_domain
+    auth_domain               = var.auth_domain
+    csp_media_origin          = regex("^https://[a-z0-9.-]+", nonsensitive(data.aws_ssm_parameter.csp_media_base_url.value))
+    llm_domain                = var.llm_domain
+    chat_domain               = local.chat_domain
+    chat_url                  = "https://${local.chat_domain}"
+    lobechat_auth_issuer      = "https://${var.auth_domain}/application/o/lobechat/"
+    lobechat_models_json      = var.app_inputs.lobechat_models_json
+    lobechat_mcp_aliases_json = var.app_inputs.lobechat_mcp_aliases_json
+    region                    = var.region
+    ecr_registry              = local.ecr
+    dataset_bucket            = var.dataset_bucket
+    reference_bucket          = "powerlifting-reference-documents-${data.aws_caller_identity.current.account_id}-${var.region}"
+    reference_vector_bucket   = "powerlifting-reference-vectors-${data.aws_caller_identity.current.account_id}-${var.region}"
+    discord_operator_id       = var.coach_inputs.discord_operator_id
+    operator_person           = var.coach_inputs.operator_person
+    discord_persons           = var.coach_inputs.discord_persons
+    job_token_public_key      = var.app_inputs.job_token_public_key
+    mcp_aliases               = var.app_inputs.mcp_aliases
+    mcp_aliases_json          = var.app_inputs.mcp_aliases_json
+    llm_url                   = "https://${var.llm_domain}"
+    authorization_endpoint    = "https://${var.auth_domain}/application/o/authorize/"
+    token_endpoint            = "https://${var.auth_domain}/application/o/token/"
+    userinfo_endpoint         = "https://${var.auth_domain}/application/o/userinfo/"
+    litellm_checksum          = var.app_inputs.litellm_checksum
+    litellm_skills_checksum   = var.app_inputs.litellm_skills_checksum
+    litellm_keys_checksum     = var.app_inputs.litellm_keys_checksum
+    tunnel_checksum           = var.network_inputs.tunnel_checksum
+    litellm_image             = var.litellm_image
+    grafana_datasources_hash  = var.core_inputs.grafana_datasources_hash
+    grafana_dashboards_hash   = var.core_inputs.grafana_dashboards_hash
+    promtail_config_hash      = var.core_inputs.promtail_config_hash
+    prometheus_config_hash    = var.core_inputs.prometheus_config_hash
+    metrics_retention_days    = tostring(var.core_inputs.metrics_retention_days)
   }
 
   workload_patches = { for app, workloads in local.workloads : app => [

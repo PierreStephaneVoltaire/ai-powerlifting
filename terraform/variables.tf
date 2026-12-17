@@ -53,6 +53,15 @@ variable "secrets_domain" {
   }
 }
 
+variable "chat_domain" {
+  type    = string
+  default = ""
+  validation {
+    condition     = var.chat_domain == "" || (endswith(var.chat_domain, ".${var.app_zone}") && !contains([var.app_domain, var.auth_domain, var.llm_domain, var.argocd_domain, var.secrets_domain], var.chat_domain))
+    error_message = "Set chat_domain to a distinct hostname in the portal's Cloudflare zone."
+  }
+}
+
 variable "glossary_table_name" {
   type = string
 }

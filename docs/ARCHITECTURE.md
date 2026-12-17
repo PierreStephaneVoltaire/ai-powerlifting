@@ -973,6 +973,58 @@ their source. Report deduplication and import review/apply retain their existing
 native contracts. Environment variables left in retained AI helpers do not
 select a separate inference provider.
 
+## Engineering secretary and Cline dispatch
+
+The operator-facing Engineering Secretary is LobeChat
+(`lobehub/lobe-chat-database`) in the `powerlifting` namespace under Istio
+Ambient, reached at `chat.<domain>` over HTTPS. Authentik provides
+admin-gated OIDC sign-in, restricted to the operators allowed to use the
+secretary. KEDA scales the deployment to zero when idle: a dedicated
+`InterceptorRoute` matches the chat host header, activates the deployment and
+forwards the request through the KEDA HTTP interceptor. Conversation state and
+memory share the existing pgvector-enabled `assistant-postgres` cluster in a
+dedicated `lobechat` database; no separate database, Redis or object store is
+added.
+
+LobeChat calls LiteLLM through a dedicated `lobechat` virtual key. The key
+holds every configured LiteLLM model alias, the `pl-domain-mcp` group (the
+twelve domain MCP services) and the `ops-mcp` group (`github` and
+`cline_dispatcher`). `pl-assistant` keeps its existing narrower access and
+remains strictly `pl-domain-mcp` only. Domain MCP services still accept only
+short-lived ES256 `JobToken` JWTs (`iss = pl-assistant`, `aud = pl-domain-mcp`);
+the secretary mints their token read-only, scoped to `*:read` operations for
+the operator, and presents it on LiteLLM `/mcp` calls. No shell, filesystem or
+repo-edit MCP server is registered, so the chat interface cannot write code.
+
+Cline runs asynchronously through `cline-dispatcher`, a Go service in
+`powerlifting` using Dapr state on `pl-valkey` for durable jobs, leases and
+status (`queued` → `running` → `pr_opened` | `failed`). It exposes MCP tools
+(`dispatch_cline_task`, `get_task_status`, `list_worktrees`) to LiteLLM and an
+authenticated worker API (`POST /worker/claim`, `/worker/heartbeat`,
+`/worker/complete`) protected by a worker bearer token. A host systemd worker
+on `nolift-k3s-server` — never on the AWS Spot workers — pulls claimed jobs,
+creates a low-disk `git worktree` on a non-`feature/*` branch, runs the
+existing `cline` CLI against LiteLLM with the repo hooks and git guardrails
+active, pushes the branch, opens a draft PR referencing the issue and reports
+completion. `pl-valkey` and Dapr stay inside the mesh; the host only reaches
+the dispatcher's authenticated API.
+
+```mermaid
+flowchart LR
+  Operator["Operator browser<br/>chat.<domain>"] --> Edge["Gateway API edge<br/>KEDA InterceptorRoute"]
+  Edge --> Lobe["LobeChat<br/>KEDA 0..1 · Ambient"]
+  Lobe <--> Auth["Authentik OIDC<br/>admin-gated"]
+  Lobe <--> PG[("assistant-postgres<br/>lobechat + pgvector")]
+  Lobe -->|"lobechat virtual key"| LLM["LiteLLM"]
+  LLM --> Domain["pl-domain-mcp<br/>read-only ES256 JobToken"]
+  LLM --> Ops["ops-mcp<br/>github · cline_dispatcher"]
+  Ops --> Dispatch["pl-cline-dispatcher · Go<br/>Dapr state on pl-valkey"]
+  Worker["Host systemd worker<br/>nolift-k3s-server · Cline CLI"] -->|"claim / heartbeat / complete"| Dispatch
+  Worker -->|"Cline inference"| LLM
+```
+
+See [ADR 0028](adr/0028-lobechat-engineering-secretary-and-cline-dispatch.md).
+
 ## Public page rendering
 
 The frontend Node server returns initial semantic HTML for `/`, `/about`,

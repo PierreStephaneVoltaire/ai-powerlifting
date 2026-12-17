@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily prune of merged NoLift Cline worktrees
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+Unit=nolift-cline-worktree-prune.service
+
+[Install]
+WantedBy=timers.target

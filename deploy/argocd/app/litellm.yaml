@@ -49,6 +49,12 @@ spec:
           value: preferred_username
         - name: GENERIC_USER_ROLE_ATTRIBUTE
           value: litellm_role
+        - name: GITHUB_MCP_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: litellm-github-mcp
+              key: GITHUB_MCP_TOKEN
+              optional: true
         - name: STORE_MODEL_IN_DB
           value: 'False'
         - name: NO_DOCS

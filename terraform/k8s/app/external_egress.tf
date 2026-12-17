@@ -28,7 +28,7 @@ locals {
     if try(yamldecode(document).spec.template.metadata.labels["nolift.io/aws-workload"] == "true", false) || try(yamldecode(document).spec.jobTemplate.spec.template.metadata.labels["nolift.io/aws-workload"] == "true", false)
   ]]...))
   required_external_callers = concat(
-    ["oauth2-proxy", "litellm", "pl-profile", "pl-coach-discord"],
+    ["oauth2-proxy", "litellm", "lobechat", "pl-profile", "pl-coach-discord"],
     tolist(local.aws_workload_accounts),
     ["pl-analytics", "pl-program", "pl-sessions", "pl-competition", "pl-glossary", "pl-federation", "pl-goals", "pl-performance", "pl-weight-log", "pl-export", "pl-imports", "pl-lift-profiles", "pl-templates", "pl-videos", "ecr-refresher", "pl-analytics-ai", "pl-analytics-export", "pl-rankings", "pl-assistant", "powerlifting-app-backend"]
   )

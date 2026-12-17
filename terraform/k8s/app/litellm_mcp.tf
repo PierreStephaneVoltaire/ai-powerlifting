@@ -18,15 +18,36 @@ locals {
     var.litellm_mcp_servers,
   )
 
-  litellm_mcp_servers = {
-    for alias, server in local.litellm_mcp_registry : alias => {
-      url           = server.url
+  litellm_ops_mcp_servers = {
+    github = {
+      url           = "https://api.githubcopilot.com/mcp/"
+      transport     = "http"
+      auth_type     = "bearer_token"
+      auth_value    = "os.environ/GITHUB_MCP_TOKEN"
+      extra_headers = []
+      access_groups = ["ops-mcp"]
+    }
+    cline_dispatcher = {
+      url           = "http://pl-cline-dispatcher.${var.namespace}.svc.cluster.local:8000/mcp"
       transport     = "http"
       auth_type     = "none"
-      extra_headers = server.extra_headers
-      access_groups = ["pl-domain-mcp"]
+      extra_headers = []
+      access_groups = ["ops-mcp"]
     }
   }
+
+  litellm_mcp_servers = merge(
+    {
+      for alias, server in local.litellm_mcp_registry : alias => {
+        url           = server.url
+        transport     = "http"
+        auth_type     = "none"
+        extra_headers = server.extra_headers
+        access_groups = ["pl-domain-mcp"]
+      }
+    },
+    local.litellm_ops_mcp_servers,
+  )
 
   litellm_domain_key_consumers = {
     analytics-ai     = { models = [], agents = ["pl-analytics"], agent_access_groups = ["nolift-analytics"] }
@@ -47,6 +68,13 @@ locals {
         agents              = []
         agent_access_groups = []
         access_groups       = ["nolift-assistant", "pl-domain-mcp"]
+      }
+      lobechat = {
+        models              = sort(keys(var.litellm_models))
+        mcp_servers         = sort(keys(local.litellm_mcp_servers))
+        agents              = []
+        agent_access_groups = []
+        access_groups       = ["nolift-lobechat", "pl-domain-mcp", "ops-mcp"]
       }
     },
     { for consumer, cfg in local.litellm_domain_key_consumers : consumer => {
@@ -83,5 +111,20 @@ resource "kubernetes_secret_v1" "litellm_virtual_key" {
 
   data = {
     LITELLM_API_KEY = "sk-${random_password.litellm_virtual_key[each.key].result}"
+  }
+}
+
+resource "kubernetes_secret_v1" "litellm_github_mcp" {
+  metadata {
+    name      = "litellm-github-mcp"
+    namespace = var.namespace
+  }
+
+  data = {
+    GITHUB_MCP_TOKEN = ""
+  }
+
+  lifecycle {
+    ignore_changes = [data]
   }
 }

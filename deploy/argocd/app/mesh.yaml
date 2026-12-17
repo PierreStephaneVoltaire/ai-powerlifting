@@ -42,6 +42,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-templates
         - cluster.local/ns/powerlifting/sa/pl-export
         - cluster.local/ns/powerlifting/sa/reference-ingest
+        - cluster.local/ns/powerlifting/sa/lobechat
     to:
     - operation:
         ports:
@@ -90,6 +91,47 @@ spec:
   selector:
     matchLabels:
       app: litellm
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobechat-edge-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
+    to:
+    - operation:
+        ports:
+        - '3210'
+  selector:
+    matchLabels:
+      app: lobechat
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobechat-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: lobechat
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -388,6 +430,69 @@ spec:
   selector:
     matchLabels:
       app: pl-calculations
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pl-cline-dispatcher-allowed-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
+    to:
+    - operation:
+        ports:
+        - '8000'
+  targetRefs:
+  - group: ''
+    kind: Service
+    name: pl-cline-dispatcher
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pl-cline-dispatcher-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: pl-cline-dispatcher
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pl-cline-dispatcher-edge-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-powerlifting
+    to:
+    - operation:
+        ports:
+        - '8000'
+  selector:
+    matchLabels:
+      app: pl-cline-dispatcher
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -1199,6 +1304,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-templates
         - cluster.local/ns/powerlifting/sa/pl-videos
         - cluster.local/ns/powerlifting/sa/pl-weight-log
+        - cluster.local/ns/powerlifting/sa/pl-cline-dispatcher
     to:
     - operation:
         ports:

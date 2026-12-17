@@ -59,6 +59,17 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
       }
     }
 
+    dynamic "ingress_rule" {
+      for_each = var.chat_hostname != "" ? [1] : []
+      content {
+        hostname = var.chat_hostname
+        service  = var.chat_origin_url
+        origin_request {
+          http_host_header = var.chat_hostname
+        }
+      }
+    }
+
     ingress_rule {
       service = "http_status:404"
     }
@@ -100,6 +111,15 @@ resource "cloudflare_record" "argocd" {
 resource "cloudflare_record" "secrets" {
   zone_id = cloudflare_zone.this.id
   name    = trimsuffix(var.secrets_hostname, ".${var.zone}")
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied = true
+}
+
+resource "cloudflare_record" "chat" {
+  count   = var.chat_hostname != "" ? 1 : 0
+  zone_id = cloudflare_zone.this.id
+  name    = trimsuffix(var.chat_hostname, ".${var.zone}")
   type    = "CNAME"
   content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
   proxied = true

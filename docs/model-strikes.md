@@ -21,3 +21,4 @@ Brief log of Cline executor strikes (3 strikes per task per 5-hour window) and p
 
 | Time (UTC) | Provider | Event |
 |---|---|---|
+| 2026-12-17 16:13 | openrouter-free | stalled on parallel Wave 1 calls (openrouter/nemotron-3-ultra-free); escalated to synthetic + opencode |

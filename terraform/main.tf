@@ -2,7 +2,7 @@ module "ecr" {
   source = "./modules/ecr"
 
   repository_prefix                = "if"
-  repository_names                 = ["powerlifting-app-backend", "powerlifting-app-frontend", "powerlifting-analytics", "powerlifting-rankings", "powerlifting-analytics-ai", "powerlifting-prompt-cache-api", "powerlifting-glossary", "powerlifting-analytics-export", "powerlifting-sessions", "powerlifting-program", "powerlifting-competition", "powerlifting-calculations", "powerlifting-export", "powerlifting-imports", "powerlifting-templates", "powerlifting-weight-log", "powerlifting-goals", "powerlifting-lift-profiles", "powerlifting-federation", "powerlifting-performance", "powerlifting-profile", "powerlifting-coach-agent", "powerlifting-coach-discord", "powerlifting-assistant", "powerlifting-fns"]
+  repository_names                 = ["powerlifting-app-backend", "powerlifting-app-frontend", "powerlifting-analytics", "powerlifting-rankings", "powerlifting-analytics-ai", "powerlifting-prompt-cache-api", "powerlifting-glossary", "powerlifting-analytics-export", "powerlifting-sessions", "powerlifting-program", "powerlifting-competition", "powerlifting-calculations", "powerlifting-export", "powerlifting-imports", "powerlifting-templates", "powerlifting-weight-log", "powerlifting-goals", "powerlifting-lift-profiles", "powerlifting-federation", "powerlifting-performance", "powerlifting-profile", "powerlifting-coach-agent", "powerlifting-coach-discord", "powerlifting-assistant", "powerlifting-fns", "powerlifting-cline-dispatcher"]
   untagged_expiry_repository_names = ["powerlifting-fns"]
 }
 
@@ -77,6 +77,8 @@ module "tunnel" {
   argocd_origin_url    = var.tunnel_origin_url
   secrets_hostname     = var.secrets_domain
   secrets_origin_url   = var.tunnel_origin_url
+  chat_hostname        = var.chat_domain
+  chat_origin_url      = var.tunnel_origin_url
   token_parameter_name = "/powerlifting/k8s/tunnel-token"
 }
 

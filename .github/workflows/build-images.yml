@@ -358,6 +358,7 @@ jobs:
       TF_VAR_llm_domain: ${{ vars.LLM_DOMAIN }}
       TF_VAR_argocd_domain: ${{ vars.ARGOCD_DOMAIN }}
       TF_VAR_secrets_domain: ${{ vars.SECRETS_DOMAIN }}
+      TF_VAR_chat_domain: ${{ vars.CHAT_DOMAIN }}
       TF_VAR_litellm_provider_keys: ${{ secrets.LITELLM_PROVIDER_KEYS }}
       TF_VAR_glossary_table_name: ${{ vars.GLOSSARY_TABLE_NAME }}
       TF_VAR_glossary_catalog_function_name: ${{ vars.GLOSSARY_CATALOG_FUNCTION_NAME }}
@@ -411,6 +412,7 @@ jobs:
       TF_VAR_llm_domain: ${{ vars.LLM_DOMAIN }}
       TF_VAR_argocd_domain: ${{ vars.ARGOCD_DOMAIN }}
       TF_VAR_secrets_domain: ${{ vars.SECRETS_DOMAIN }}
+      TF_VAR_chat_domain: ${{ vars.CHAT_DOMAIN }}
       TF_VAR_litellm_provider_keys: ${{ secrets.LITELLM_PROVIDER_KEYS }}
       TF_VAR_glossary_table_name: ${{ vars.GLOSSARY_TABLE_NAME }}
       TF_VAR_glossary_catalog_function_name: ${{ vars.GLOSSARY_CATALOG_FUNCTION_NAME }}

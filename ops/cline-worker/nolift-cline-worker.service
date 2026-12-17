@@ -1,0 +1,14 @@
+[Unit]
+Description=NoLift Cline dispatch worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/nolift/cline-worker.env
+ExecStart=/bin/sh -euc 'cd "$${CLINE_REPO_DIR:-/opt/ai-powerlifting}"; exec node ops/cline-worker/worker.mjs'
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

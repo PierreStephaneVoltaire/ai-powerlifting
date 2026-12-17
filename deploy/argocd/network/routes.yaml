@@ -275,3 +275,84 @@ spec:
     - path:
         type: PathPrefix
         value: /
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: chat-headers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  snippets:
+  - context: http.server.location
+    value: |
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-PL-Source-Principal "";
+      proxy_set_header X-Internal-Api-Token "";
+      proxy_read_timeout 600s;
+      proxy_buffering off;
+      client_max_body_size 50M;
+      add_header X-Frame-Options "SAMEORIGIN" always;
+      add_header X-Content-Type-Options "nosniff" always;
+      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: chat
+  namespace: powerlifting
+  annotations:
+    nolift.io/hostname: chat
+spec:
+  hostnames:
+  - chat.invalid
+  parentRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: edge
+  rules:
+  - backendRefs:
+    - group: ''
+      kind: Service
+      name: pl-cline-dispatcher
+      port: 8000
+      weight: 1
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          type: ReplacePrefixMatch
+          replacePrefixMatch: /worker
+    - extensionRef:
+        group: gateway.nginx.org
+        kind: SnippetsFilter
+        name: chat-headers
+      type: ExtensionRef
+    matches:
+    - path:
+        type: PathPrefix
+        value: /_cline-worker
+  - backendRefs:
+    - group: ''
+      kind: Service
+      name: keda-add-ons-http-interceptor-proxy
+      namespace: keda
+      port: 8080
+      weight: 1
+    filters:
+    - requestHeaderModifier:
+        set:
+        - name: X-NoLift-Route
+          value: lobechat
+      type: RequestHeaderModifier
+    - extensionRef:
+        group: gateway.nginx.org
+        kind: SnippetsFilter
+        name: chat-headers
+      type: ExtensionRef
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+

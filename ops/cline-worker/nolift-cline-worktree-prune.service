@@ -1,0 +1,7 @@
+[Unit]
+Description=NoLift prune merged Cline worktrees
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/nolift/cline-worker.env
+ExecStart=/bin/sh -euc 'repo="$${CLINE_REPO_DIR:-/opt/ai-powerlifting}"; root="$${CLINE_WORKTREE_ROOT:-$$(dirname "$$repo")}"; git -C "$$repo" fetch --prune origin master; git -C "$$repo" worktree prune; for wt in "$$root"/wt-*; do [ -d "$$wt" ] || continue; [ ! -L "$$wt" ] || continue; branch="$$(git -C "$$wt" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"; [ -n "$$branch" ] || continue; [ "$$branch" != "HEAD" ] || continue; [ "$$branch" != "master" ] || continue; [ "$$branch" != "main" ] || continue; case "$$branch" in feature/*) continue;; esac; if git -C "$$repo" merge-base --is-ancestor "$$branch" origin/master 2>/dev/null; then git -C "$$repo" worktree remove --force "$$wt"; git -C "$$repo" branch -d "$$branch" || true; fi; done; git -C "$$repo" worktree prune'
