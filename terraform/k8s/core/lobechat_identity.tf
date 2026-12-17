@@ -73,27 +73,30 @@ resource "kubernetes_secret_v1" "lobechat_postgres" {
   type = "kubernetes.io/basic-auth"
 }
 
+resource "aws_ssm_parameter" "lobechat_db_password" {
+  name  = "/powerlifting/lobechat/db_password"
+  type  = "SecureString"
+  value = random_password.lobechat_postgres.result
+}
+
 resource "random_bytes" "lobechat_key_vaults_secret" {
   length = 32
+}
+
+resource "aws_ssm_parameter" "lobechat_key_vaults_secret" {
+  name  = "/powerlifting/lobechat/key_vaults_secret"
+  type  = "SecureString"
+  value = random_bytes.lobechat_key_vaults_secret.base64
 }
 
 resource "random_bytes" "lobechat_next_auth_secret" {
   length = 32
 }
 
-resource "kubernetes_secret_v1" "lobechat" {
-  metadata {
-    name      = "lobechat-secrets"
-    namespace = kubernetes_namespace_v1.powerlifting.metadata[0].name
-  }
-  data = {
-    KEY_VAULTS_SECRET     = random_bytes.lobechat_key_vaults_secret.base64
-    NEXT_AUTH_SECRET      = random_bytes.lobechat_next_auth_secret.base64
-    AUTH_AUTHENTIK_ID     = authentik_provider_oauth2.lobechat.client_id
-    AUTH_AUTHENTIK_SECRET = authentik_provider_oauth2.lobechat.client_secret
-    DATABASE_URL          = "postgresql://lobechat:${random_password.lobechat_postgres.result}@assistant-postgres-rw.powerlifting.svc.cluster.local:5432/lobechat?sslmode=prefer"
-  }
-  type = "Opaque"
+resource "aws_ssm_parameter" "lobechat_next_auth_secret" {
+  name  = "/powerlifting/lobechat/next_auth_secret"
+  type  = "SecureString"
+  value = random_bytes.lobechat_next_auth_secret.base64
 }
 
 resource "random_password" "cline_dispatcher_worker_token" {
@@ -105,15 +108,4 @@ resource "aws_ssm_parameter" "cline_dispatcher_worker_token" {
   name  = "/powerlifting/cline-dispatcher/worker_token"
   type  = "SecureString"
   value = random_password.cline_dispatcher_worker_token.result
-}
-
-resource "kubernetes_secret_v1" "cline_dispatcher_secrets" {
-  metadata {
-    name      = "cline-dispatcher-secrets"
-    namespace = kubernetes_namespace_v1.powerlifting.metadata[0].name
-  }
-  data = {
-    CLINE_WORKER_TOKEN = random_password.cline_dispatcher_worker_token.result
-  }
-  type = "Opaque"
 }

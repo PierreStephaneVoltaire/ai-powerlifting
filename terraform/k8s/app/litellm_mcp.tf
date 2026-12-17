@@ -113,18 +113,3 @@ resource "kubernetes_secret_v1" "litellm_virtual_key" {
     LITELLM_API_KEY = "sk-${random_password.litellm_virtual_key[each.key].result}"
   }
 }
-
-resource "kubernetes_secret_v1" "litellm_github_mcp" {
-  metadata {
-    name      = "litellm-github-mcp"
-    namespace = var.namespace
-  }
-
-  data = {
-    GITHUB_MCP_TOKEN = ""
-  }
-
-  lifecycle {
-    ignore_changes = [data]
-  }
-}

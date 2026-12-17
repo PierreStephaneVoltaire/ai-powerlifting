@@ -159,6 +159,11 @@ data "aws_ssm_parameters_by_path" "litellm_provider_keys" {
   with_decryption = true
 }
 
+data "aws_ssm_parameters_by_path" "litellm_mcp_tokens" {
+  path            = "/powerlifting/litellm/mcp_tokens"
+  with_decryption = true
+}
+
 locals {
   litellm_provider_keys = zipmap(
     [for name in nonsensitive(data.aws_ssm_parameters_by_path.litellm_provider_keys.names) : basename(name)],
@@ -168,6 +173,14 @@ locals {
   litellm_key_names = keys(local.litellm_provider_keys)
 
   litellm_env_names = { for name in local.litellm_key_names : name => "${upper(replace(name, "-", "_"))}_API_KEY" }
+
+  litellm_mcp_tokens = zipmap(
+    [for name in nonsensitive(data.aws_ssm_parameters_by_path.litellm_mcp_tokens.names) : basename(name)],
+    data.aws_ssm_parameters_by_path.litellm_mcp_tokens.values,
+  )
+
+  litellm_mcp_token_names     = keys(local.litellm_mcp_tokens)
+  litellm_mcp_token_env_names = { for name in local.litellm_mcp_token_names : name => "${upper(replace(name, "-", "_"))}_TOKEN" }
 
   litellm_credentials = [
     for name, provider in var.litellm_providers : {
@@ -286,6 +299,7 @@ resource "kubernetes_secret_v1" "litellm" {
       GENERIC_CLIENT_SECRET = data.aws_ssm_parameter.litellm["sso_client_secret"].value
     },
     { for name in local.litellm_key_names : local.litellm_env_names[name] => local.litellm_provider_keys[name] },
+    { for name in local.litellm_mcp_token_names : local.litellm_mcp_token_env_names[name] => local.litellm_mcp_tokens[name] },
   )
 }
 
