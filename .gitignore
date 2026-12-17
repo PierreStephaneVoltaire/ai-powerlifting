@@ -61,5 +61,6 @@ fixtures/
 
 # Agent harness config (repo-wide)
 .claude/*
-!.claude/agents/
+!.claude/agents
+!.claude/settings.json
 !.claude/skills
