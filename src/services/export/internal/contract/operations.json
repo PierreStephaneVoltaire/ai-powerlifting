@@ -396,7 +396,8 @@
         },
         "filename": {
           "type": "string"
-        }
+        },
+        "destination": {}
       },
       "required": [
         "pk"
@@ -512,7 +513,8 @@
           "type": "string"
         },
         "datasets": {},
-        "spec": {}
+        "spec": {},
+        "destination": {}
       },
       "required": [
         "pk"

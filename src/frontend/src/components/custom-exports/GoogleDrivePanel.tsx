@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Badge, Button, Group, Modal, Paper, Select, Stack, Text, TextInput } from '@mantine/core'
-import { FileText, HardDrive, Link2, LogOut, RefreshCw } from 'lucide-react'
+import { Badge, Button, Group, Modal, Paper, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { ExternalLink, FileText, Folder, HardDrive, Link2, LogOut, RefreshCw, X } from 'lucide-react'
 import type { CustomExportDestination, GoogleDriveConnection } from '@powerlifting/types'
 import { getGDrivePickerToken } from '@/api/customExports'
 import { WRITE_MODE_LABELS } from './labels'
@@ -19,6 +19,19 @@ interface GoogleDrivePanelProps {
 const WRITE_MODE_OPTIONS = (Object.keys(WRITE_MODE_LABELS) as Array<CustomExportDestination['write_mode']>).map(
   (value) => ({ value, label: WRITE_MODE_LABELS[value] }),
 )
+
+function emptyDestination(): CustomExportDestination {
+  return {
+    provider: 'google_sheets',
+    spreadsheet_id: '',
+    spreadsheet_title: '',
+    spreadsheet_url: '',
+    write_mode: 'sync_missing_weeks',
+    template_source_sheet: '',
+    week_hashes: {},
+    last_synced_at: '',
+  }
+}
 
 export function GoogleDrivePanel({
   connection,
@@ -67,14 +80,50 @@ export function GoogleDrivePanel({
           if (data.action === pickerNs.Action.PICKED && data.docs?.[0]?.id) {
             const id = data.docs[0].id
             onDestinationChange({
+              ...(destination ?? emptyDestination()),
               provider: 'google_sheets',
               spreadsheet_id: id,
               spreadsheet_title: data.docs[0].name ?? id,
               spreadsheet_url: `https://docs.google.com/spreadsheets/d/${id}/edit`,
-              write_mode: 'sync_missing_weeks',
-              template_source_sheet: '',
-              week_hashes: {},
-              last_synced_at: '',
+              write_mode: destination?.write_mode ?? 'sync_missing_weeks',
+              template_source_sheet: destination?.template_source_sheet ?? '',
+              week_hashes: destination?.spreadsheet_id === id ? (destination?.week_hashes ?? {}) : {},
+              last_synced_at: destination?.spreadsheet_id === id ? (destination?.last_synced_at ?? '') : '',
+            })
+          }
+        })
+        .build()
+      builder.setVisible(true)
+    } catch {
+    }
+  }
+
+  async function handlePickFolder() {
+    try {
+      const token = await getGDrivePickerToken()
+      await ensurePickerReady()
+      const pickerNs = (window as unknown as { google?: { picker?: { Action: { PICKED: string }; Builder: new () => any; View: new (type: string) => any; ViewId: { FOLDERS: string; SPREADSHEETS: string }; DocsView?: { prototype?: unknown; new (...args: unknown[]): { setSelectFolderEnabled: (enabled: boolean) => unknown } } } } }).google?.picker
+      if (!pickerNs) throw new Error('Google Picker failed to load')
+      let folderView: unknown
+      if (pickerNs.DocsView) {
+        folderView = new pickerNs.DocsView().setSelectFolderEnabled(true)
+      } else {
+        folderView = new pickerNs.View(pickerNs.ViewId.FOLDERS)
+      }
+      const builder = new pickerNs.Builder()
+        .addView(folderView)
+        .setOAuthToken(token.access_token)
+        .setDeveloperKey(token.developer_key)
+        .setAppId(token.app_id)
+        .setCallback((data: any) => {
+          if (data.action === pickerNs.Action.PICKED && data.docs?.[0]?.id) {
+            const id = data.docs[0].id
+            const base = destination ?? emptyDestination()
+            onDestinationChange({
+              ...base,
+              drive_base_folder_id: id,
+              drive_base_folder_name: data.docs[0].name ?? id,
+              drive_base_folder_url: `https://drive.google.com/drive/folders/${id}`,
             })
           }
         })
@@ -87,6 +136,18 @@ export function GoogleDrivePanel({
   const connected = connection?.status === 'connected'
   const needsReconnect = connection?.status === 'needs_reconnect'
   const syncedWeeks = destination ? Object.keys(destination.week_hashes).length : 0
+  const videoLinksCount = destination ? Object.keys(destination.video_links ?? {}).length : 0
+  const baseFolder = destination?.drive_base_folder_id
+    ? {
+        id: destination.drive_base_folder_id,
+        name: destination.drive_base_folder_name ?? '',
+        url: destination.drive_base_folder_url ?? '',
+      }
+    : null
+
+  function updateDestination(updates: Partial<CustomExportDestination>) {
+    onDestinationChange({ ...(destination ?? emptyDestination()), ...updates })
+  }
 
   return (
     <Paper withBorder p="md" className="if-card">
@@ -124,7 +185,7 @@ export function GoogleDrivePanel({
               </Button>
             </Group>
 
-            {destination ? (
+            {destination?.spreadsheet_id ? (
               <Paper withBorder p="sm" radius="md">
                 <Stack gap="sm">
                   <Group justify="space-between" wrap="wrap" gap="sm">
@@ -144,7 +205,7 @@ export function GoogleDrivePanel({
                     label="Write mode"
                     data={WRITE_MODE_OPTIONS}
                     value={destination.write_mode}
-                    onChange={(val) => val && onDestinationChange({ ...destination, write_mode: val })}
+                    onChange={(val) => val && onDestinationChange({ ...destination, write_mode: val as CustomExportDestination['write_mode'] })}
                   />
                   <Group justify="space-between" wrap="wrap" gap="sm">
                     <Text fz="xs" c="dimmed">
@@ -170,6 +231,48 @@ export function GoogleDrivePanel({
               </Text>
             )}
 
+            <Paper withBorder p="sm" radius="md">
+              <Stack gap="sm">
+                <Group justify="space-between" wrap="wrap" gap="sm">
+                  <Text fw={500}>Base Drive folder</Text>
+                  {baseFolder ? (
+                    <Group gap="xs" wrap="wrap">
+                      <Badge size="sm" variant="light" color="blue" leftSection={<Folder size={12} />} style={{ overflowWrap: 'anywhere' }}>
+                        {baseFolder.name}
+                      </Badge>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        color="red"
+                        leftSection={<X size={12} />}
+                        onClick={() => updateDestination({ drive_base_folder_id: undefined, drive_base_folder_name: undefined, drive_base_folder_url: undefined })}
+                      >
+                        Clear
+                      </Button>
+                      <Button
+                        size="xs"
+                        component="a"
+                        href={baseFolder.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        variant="light"
+                        leftSection={<ExternalLink size={12} />}
+                      >
+                        Open folder
+                      </Button>
+                    </Group>
+                  ) : (
+                    <Button variant="light" color="blue" leftSection={<Folder size={16} />} onClick={handlePickFolder}>
+                      Pick base Drive folder
+                    </Button>
+                  )}
+                </Group>
+                <Text fz="xs" c="dimmed">
+                  Base folder used for video storage and as the default prefix for base Drive paths.
+                </Text>
+              </Stack>
+            </Paper>
+
             <Group gap="sm" wrap="wrap">
               <Button variant="light" color="blue" leftSection={<Link2 size={16} />} onClick={handlePickSheet}>
                 Pick existing Google Sheet
@@ -189,6 +292,45 @@ export function GoogleDrivePanel({
             </Button>
           </Stack>
         )}
+
+        <Paper withBorder p="sm" radius="md">
+          <Stack gap="sm">
+            <Group justify="space-between" wrap="wrap" gap="sm">
+              <Text fw={500}>Video storage & links</Text>
+              {videoLinksCount > 0 && (
+                <Badge size="sm" variant="light" color="teal">
+                  {videoLinksCount} synced video{videoLinksCount === 1 ? '' : 's'}
+                </Badge>
+              )}
+            </Group>
+            <Switch
+              checked={Boolean(destination?.sync_videos)}
+              onChange={(event) => updateDestination({ sync_videos: event.currentTarget.checked })}
+              label="Upload exercise videos to Google Drive"
+            />
+            <Text fz="xs" c="dimmed">
+              {`Videos are stored under <Base folder> / <Program> / Week {number} / <Day>.`}
+            </Text>
+            <TextInput
+              label="Base Drive path or folder URL"
+              value={destination?.drive_base_path ?? ''}
+              placeholder="https://drive.google.com/drive/folders/... or /My Drive/Coaching"
+              onChange={(e) => updateDestination({ drive_base_path: e.currentTarget.value })}
+            />
+            <Text fz="xs" c="dimmed">
+              Used when generating video links in downloaded files (.xlsx/.csv/.md/.txt) before syncing.
+            </Text>
+            <Select
+              label="Video link target"
+              data={[
+                { value: 'file', label: 'Direct video file link' },
+                { value: 'day_folder', label: 'Day folder link' },
+              ]}
+              value={destination?.video_link_mode ?? 'file'}
+              onChange={(val) => val && updateDestination({ video_link_mode: val as 'file' | 'day_folder' })}
+            />
+          </Stack>
+        </Paper>
 
         <Modal
           opened={createSheetOpen}

@@ -101,6 +101,14 @@ func main() {
 	if bucket := os.Getenv("POWERLIFTING_S3_BUCKET"); bucket != "" {
 		svc.Templates = &store.S3Store{Client: s3.NewFromConfig(awsCfg), Bucket: bucket, Prefix: "custom-exports"}
 	}
+	if videosBucket := os.Getenv("VIDEOS_BUCKET"); videosBucket != "" {
+		videoStore, err := store.NewS3VideoStore(context.Background(), videosBucket)
+		if err != nil {
+			log.Error("init video store", "error", err)
+		} else {
+			svc.Videos = videoStore
+		}
+	}
 	sessionsTable := os.Getenv("IF_SESSIONS_TABLE_NAME")
 	if sessionsTable == "" {
 		sessionsTable = "if-sessions"

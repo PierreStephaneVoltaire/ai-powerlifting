@@ -15,6 +15,7 @@ interface SavedExportCardProps {
 export function SavedExportCard({ record, running, onDownload, onSync, onEdit, onDelete }: SavedExportCardProps) {
   const drive = record.destination ? record.destination.provider === 'google_sheets' : false
   const syncedWeeks = record.destination ? Object.keys(record.destination.week_hashes ?? {}).length : 0
+  const syncedVideos = record.destination ? Object.keys(record.destination.video_links ?? {}).length : 0
   const datasets = (Object.keys(record.spec.datasets) as Array<keyof CustomExportSpec['datasets']>).filter(
     (key) => record.spec.datasets[key],
   )
@@ -66,6 +67,11 @@ export function SavedExportCard({ record, running, onDownload, onSync, onEdit, o
           ) : (
             <Badge size="xs" variant="outline" color="gray" leftSection={<HardDrive size={11} />}>
               Local only
+            </Badge>
+          )}
+          {syncedVideos > 0 && (
+            <Badge size="xs" variant="light" color="blue" leftSection={<HardDrive size={11} />}>
+              {syncedVideos} synced video{syncedVideos === 1 ? '' : 's'}
             </Badge>
           )}
         </Stack>

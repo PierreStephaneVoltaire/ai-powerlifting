@@ -1,29 +1,35 @@
 package customexport
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type fakeGoogleServer struct {
-	mu           sync.Mutex
-	tokenForms   []url.Values
-	revokeTokens []string
-	createBodies []map[string]any
-	batchBodies  []map[string]any
-	batchRaws    [][]byte
-	batchCount   int
+	mu                 sync.Mutex
+	tokenForms         []url.Values
+	revokeTokens       []string
+	createBodies       []map[string]any
+	batchBodies        []map[string]any
+	batchRaws          [][]byte
+	batchCount         int
+	uploadRaws         [][]byte
+	uploadContentTypes []string
 }
 
 func newFakeGoogleServer() *fakeGoogleServer {
@@ -141,6 +147,33 @@ func (f *fakeGoogleServer) handler(w http.ResponseWriter, r *http.Request) {
 			},
 			"protectedRanges": []any{map[string]any{"sheetId": int64(0), "range": map[string]any{"sheetId": int64(0), "startRowIndex": float64(5), "endRowIndex": float64(6), "startColumnIndex": float64(1), "endColumnIndex": float64(2)}}},
 		})
+	case (strings.HasPrefix(path, "/drive/v3/files") || strings.HasPrefix(path, "/upload/drive/v3/files")) && r.Method == http.MethodGet:
+		_ = r.ParseForm()
+		q := r.URL.Query().Get("q")
+		_ = q
+		respondJSON(w, 200, map[string]any{
+			"files": []any{map[string]any{"id": "existing-folder-123", "webViewLink": "https://drive.google.com/drive/folders/existing-folder-123"}},
+		})
+	case (strings.HasPrefix(path, "/drive/v3/files") || strings.HasPrefix(path, "/upload/drive/v3/files")) && r.Method == http.MethodPost:
+		if strings.Contains(r.URL.RawQuery, "uploadType=multipart") {
+			raw, _ := io.ReadAll(r.Body)
+			f.mu.Lock()
+			f.uploadRaws = append(f.uploadRaws, raw)
+			f.uploadContentTypes = append(f.uploadContentTypes, r.Header.Get("Content-Type"))
+			f.mu.Unlock()
+			respondJSON(w, 200, map[string]any{
+				"id":          "video-file-456",
+				"webViewLink": "https://drive.google.com/file/d/video-file-456/view",
+			})
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		folderID := "new-folder-" + fmt.Sprintf("%d", time.Now().UnixNano())
+		respondJSON(w, 200, map[string]any{
+			"id":          folderID,
+			"webViewLink": "https://drive.google.com/drive/folders/" + folderID,
+		})
 	default:
 		http.NotFound(w, r)
 	}
@@ -156,6 +189,18 @@ func lastBatchRaw(f *fakeGoogleServer) []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.batchRaws[len(f.batchRaws)-1]
+}
+
+func lastUploadRaw(f *fakeGoogleServer) []byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.uploadRaws[len(f.uploadRaws)-1]
+}
+
+func lastUploadContentType(f *fakeGoogleServer) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.uploadContentTypes[len(f.uploadContentTypes)-1]
 }
 
 func updateCellReqs(body map[string]any) []map[string]any {
@@ -689,5 +734,126 @@ func TestSyncSpreadsheet_UnsupportedMode(t *testing.T) {
 	dest := DestinationConfig{Provider: "google_sheets", SpreadsheetID: "1abc", WriteMode: "weird"}
 	if _, err := SyncSpreadsheet(context.Background(), cfg, &http.Client{}, "access-token", dest, CustomExportSpec{}, map[string][][]any{"1": {{"x"}}}, nil); err == nil {
 		t.Error("expected error for unsupported write mode")
+	}
+}
+
+func TestEnsureDriveFolder_CreateAndReuse(t *testing.T) {
+	f := newFakeGoogleServer()
+	ts := httptest.NewServer(http.HandlerFunc(f.handler))
+	defer ts.Close()
+	cfg := GoogleOAuthConfig{DriveBaseURL: ts.URL}
+	ctx := context.Background()
+	client := ts.Client()
+	token := "test-token"
+
+	folderID1, folderURL1, err := EnsureDriveFolder(ctx, cfg, client, token, "parent-123", "Test Folder")
+	if err != nil {
+		t.Fatalf("first create failed: %v", err)
+	}
+	if folderID1 == "" || folderURL1 == "" {
+		t.Fatal("expected non-empty folder ID and URL")
+	}
+
+	folderID2, folderURL2, err := EnsureDriveFolder(ctx, cfg, client, token, "parent-123", "Test Folder")
+	if err != nil {
+		t.Fatalf("second call (reuse) failed: %v", err)
+	}
+	if folderID2 != folderID1 || folderURL2 != folderURL1 {
+		t.Errorf("expected same folder on reuse: got %s/%s vs %s/%s", folderID2, folderURL2, folderID1, folderURL1)
+	}
+}
+
+func TestEnsureVideoFolderHierarchy(t *testing.T) {
+	f := newFakeGoogleServer()
+	ts := httptest.NewServer(http.HandlerFunc(f.handler))
+	defer ts.Close()
+	cfg := GoogleOAuthConfig{DriveBaseURL: ts.URL}
+	ctx := context.Background()
+	client := ts.Client()
+	token := "test-token"
+	cache := make(map[string]string)
+
+	dayID, dayURL, err := EnsureVideoFolderHierarchy(ctx, cfg, client, token, "base-123", "MyProgram", 3, "Monday", cache)
+	if err != nil {
+		t.Fatalf("ensure hierarchy failed: %v", err)
+	}
+	if dayID == "" || dayURL == "" {
+		t.Fatal("expected non-empty day folder ID and URL")
+	}
+	if !strings.Contains(dayURL, dayID) {
+		t.Errorf("day URL should contain folder ID: %s", dayURL)
+	}
+	if len(cache) != 3 {
+		t.Errorf("expected 3 cached entries (program, week, day), got %d", len(cache))
+	}
+
+	dayID2, dayURL2, err := EnsureVideoFolderHierarchy(ctx, cfg, client, token, "base-123", "MyProgram", 3, "Monday", cache)
+	if err != nil {
+		t.Fatalf("second call failed: %v", err)
+	}
+	if dayID2 != dayID || dayURL2 != dayURL {
+		t.Errorf("expected cached result on second call")
+	}
+	if len(cache) != 3 {
+		t.Errorf("cache should not grow on reuse, got %d", len(cache))
+	}
+}
+
+func TestUploadDriveVideo(t *testing.T) {
+	f := newFakeGoogleServer()
+	ts := httptest.NewServer(http.HandlerFunc(f.handler))
+	defer ts.Close()
+	cfg := GoogleOAuthConfig{DriveBaseURL: ts.URL}
+	ctx := context.Background()
+	client := ts.Client()
+	token := "test-token"
+	videoData := []byte("fake video content")
+
+	ref, err := UploadDriveVideo(ctx, cfg, client, token, "folder-123", "test.mp4", "video/mp4", videoData)
+	if err != nil {
+		t.Fatalf("upload failed: %v", err)
+	}
+	if ref.DriveFileID == "" || ref.WebViewLink == "" {
+		t.Fatal("expected non-empty file ID and web view link")
+	}
+	if ref.FolderID != "folder-123" {
+		t.Errorf("expected folder ID to match parent: %s", ref.FolderID)
+	}
+	if ref.Filename != "test.mp4" {
+		t.Errorf("expected filename to be preserved: %s", ref.Filename)
+	}
+
+	contentType := lastUploadContentType(f)
+	if !strings.HasPrefix(contentType, "multipart/related; boundary=") {
+		t.Errorf("expected multipart/related content type, got %q", contentType)
+	}
+	boundary := strings.TrimPrefix(contentType, "multipart/related; boundary=")
+	reader := multipart.NewReader(bytes.NewReader(lastUploadRaw(f)), boundary)
+	part1, err := reader.NextPart()
+	if err != nil {
+		t.Fatalf("expected metadata part: %v", err)
+	}
+	if part1.Header.Get("Content-Type") != "application/json; charset=UTF-8" {
+		t.Errorf("expected part 1 content type application/json, got %q", part1.Header.Get("Content-Type"))
+	}
+	raw1, _ := io.ReadAll(part1)
+	var meta map[string]any
+	if err := json.Unmarshal(raw1, &meta); err != nil {
+		t.Fatalf("expected part 1 to be JSON metadata: %v", err)
+	}
+	if meta["name"] != "test.mp4" {
+		t.Errorf("expected metadata name test.mp4, got %v", meta["name"])
+	}
+	parents, _ := meta["parents"].([]any)
+	if len(parents) != 1 || parents[0] != "folder-123" {
+		t.Errorf("expected metadata parents [folder-123], got %v", meta["parents"])
+	}
+	part2, err := reader.NextPart()
+	if err != nil {
+		t.Fatalf("expected data part: %v", err)
+	}
+	raw2, _ := io.ReadAll(part2)
+	if string(raw2) != string(videoData) {
+		t.Error("expected part 2 body to equal upload data")
 	}
 }

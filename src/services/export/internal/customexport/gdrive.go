@@ -14,7 +14,9 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"sort"
 	"strconv"
@@ -36,15 +38,31 @@ type GoogleOAuthConfig struct {
 	SheetsBaseURL     string
 }
 
+type DriveVideoRef struct {
+	DriveFileID string `json:"drive_file_id"`
+	WebViewLink string `json:"web_view_link"`
+	FolderID    string `json:"folder_id,omitempty"`
+	FolderURL   string `json:"folder_url,omitempty"`
+	Filename    string `json:"filename,omitempty"`
+}
+
 type DestinationConfig struct {
-	Provider            string            `json:"provider"`
-	SpreadsheetID       string            `json:"spreadsheet_id"`
-	SpreadsheetTitle    string            `json:"spreadsheet_title"`
-	SpreadsheetURL      string            `json:"spreadsheet_url"`
-	WriteMode           string            `json:"write_mode"`
-	TemplateSourceSheet string            `json:"template_source_sheet,omitempty"`
-	WeekHashes          map[string]string `json:"week_hashes"`
-	LastSyncedAt        string            `json:"last_synced_at,omitempty"`
+	Provider             string             `json:"provider"`
+	SpreadsheetID        string             `json:"spreadsheet_id"`
+	SpreadsheetTitle     string             `json:"spreadsheet_title"`
+	SpreadsheetURL       string             `json:"spreadsheet_url"`
+	WriteMode            string             `json:"write_mode"`
+	TemplateSourceSheet  string             `json:"template_source_sheet,omitempty"`
+	WeekHashes           map[string]string  `json:"week_hashes"`
+	LastSyncedAt         string             `json:"last_synced_at,omitempty"`
+	DriveBaseFolderID    string             `json:"drive_base_folder_id,omitempty"`
+	DriveBaseFolderName  string             `json:"drive_base_folder_name,omitempty"`
+	DriveBaseFolderURL   string             `json:"drive_base_folder_url,omitempty"`
+	DriveBasePath        string             `json:"drive_base_path,omitempty"`
+	SyncVideos           bool               `json:"sync_videos,omitempty"`
+	VideoLinkMode        string             `json:"video_link_mode,omitempty"`
+	VideoFolderIDs       map[string]string  `json:"video_folder_ids,omitempty"`
+	VideoLinks           map[string]DriveVideoRef `json:"video_links,omitempty"`
 }
 
 type OAuthTokenResult struct {
@@ -793,4 +811,162 @@ func extendedValue(cell any) map[string]any {
 	default:
 		return map[string]any{"stringValue": fmt.Sprintf("%v", cell)}
 	}
+}
+
+func EnsureDriveFolder(ctx context.Context, cfg GoogleOAuthConfig, httpClient *http.Client, accessToken, parentID, name string) (folderID, webViewLink string, err error) {
+	cfg = cfg.withDefaults()
+	escapedName := strings.ReplaceAll(name, "'", "\\'")
+	q := fmt.Sprintf("mimeType='application/vnd.google-apps.folder' and name='%s' and trashed=false", escapedName)
+	if parentID != "" {
+		q += fmt.Sprintf(" and '%s' in parents", parentID)
+	}
+	u := cfg.DriveBaseURL + "/drive/v3/files?" + url.Values{"q": []string{q}, "fields": []string{"files(id,webViewLink)"}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		var result struct {
+			Files []struct {
+				ID           string `json:"id"`
+				WebViewLink  string `json:"webViewLink"`
+			} `json:"files"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&result); err == nil && len(result.Files) > 0 {
+			return result.Files[0].ID, result.Files[0].WebViewLink, nil
+		}
+	}
+	body := map[string]any{
+		"name":     name,
+		"mimeType": "application/vnd.google-apps.folder",
+	}
+	if parentID != "" {
+		body["parents"] = []string{parentID}
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return "", "", err
+	}
+	req, err = http.NewRequestWithContext(ctx, http.MethodPost, cfg.DriveBaseURL+"/drive/v3/files?fields=id,webViewLink", bytes.NewReader(raw))
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	resp, err = httpClient.Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", "", fmt.Errorf("create folder failed: status %d", resp.StatusCode)
+	}
+	var created struct {
+		ID          string `json:"id"`
+		WebViewLink string `json:"webViewLink"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		return "", "", err
+	}
+	return created.ID, created.WebViewLink, nil
+}
+
+func EnsureVideoFolderHierarchy(ctx context.Context, cfg GoogleOAuthConfig, httpClient *http.Client, accessToken, baseFolderID, programName string, week int, day string, cache map[string]string) (dayFolderID, dayFolderURL string, err error) {
+	if programName == "" {
+		programName = "Program"
+	}
+	if week <= 0 {
+		week = 0
+	}
+	if day == "" {
+		day = "Day"
+	}
+	programPath := fmt.Sprintf("%s/%s", baseFolderID, programName)
+	weekPath := fmt.Sprintf("%s/Week %d", programPath, week)
+	dayPath := fmt.Sprintf("%s/%s", weekPath, day)
+	if id, ok := cache[dayPath]; ok {
+		return id, "https://drive.google.com/drive/folders/" + id, nil
+	}
+	programID, _, err := EnsureDriveFolder(ctx, cfg, httpClient, accessToken, baseFolderID, programName)
+	if err != nil {
+		return "", "", err
+	}
+	cache[fmt.Sprintf("%s/%s", baseFolderID, programName)] = programID
+	weekID, _, err := EnsureDriveFolder(ctx, cfg, httpClient, accessToken, programID, fmt.Sprintf("Week %d", week))
+	if err != nil {
+		return "", "", err
+	}
+	cache[weekPath] = weekID
+	dayID, dayURL, err := EnsureDriveFolder(ctx, cfg, httpClient, accessToken, weekID, day)
+	if err != nil {
+		return "", "", err
+	}
+	cache[dayPath] = dayID
+	return dayID, dayURL, nil
+}
+
+func UploadDriveVideo(ctx context.Context, cfg GoogleOAuthConfig, httpClient *http.Client, accessToken, parentFolderID, filename, contentType string, data []byte) (DriveVideoRef, error) {
+	cfg = cfg.withDefaults()
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	metadata := map[string]any{
+		"name":    filename,
+		"parents": []string{parentFolderID},
+	}
+	metadataBytes, err := json.Marshal(metadata)
+	if err != nil {
+		return DriveVideoRef{}, err
+	}
+	metadataPart, err := writer.CreatePart(textproto.MIMEHeader{"Content-Type": {"application/json; charset=UTF-8"}})
+	if err != nil {
+		return DriveVideoRef{}, err
+	}
+	if _, err := metadataPart.Write(metadataBytes); err != nil {
+		return DriveVideoRef{}, err
+	}
+	filePart, err := writer.CreatePart(textproto.MIMEHeader{"Content-Type": {contentType}})
+	if err != nil {
+		return DriveVideoRef{}, err
+	}
+	if _, err := filePart.Write(data); err != nil {
+		return DriveVideoRef{}, err
+	}
+	if err := writer.Close(); err != nil {
+		return DriveVideoRef{}, err
+	}
+	u := cfg.DriveBaseURL + "/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, &buf)
+	if err != nil {
+		return DriveVideoRef{}, err
+	}
+	req.Header.Set("Content-Type", "multipart/related; boundary="+writer.Boundary())
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return DriveVideoRef{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return DriveVideoRef{}, fmt.Errorf("upload video failed: status %d", resp.StatusCode)
+	}
+	var result struct {
+		ID          string `json:"id"`
+		WebViewLink string `json:"webViewLink"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return DriveVideoRef{}, err
+	}
+	return DriveVideoRef{
+		DriveFileID: result.ID,
+		WebViewLink: result.WebViewLink,
+		FolderID:    parentFolderID,
+		FolderURL:   "https://drive.google.com/drive/folders/" + parentFolderID,
+		Filename:    filename,
+	}, nil
 }

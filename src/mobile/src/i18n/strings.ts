@@ -2008,7 +2008,7 @@ const en = {
     tabs: {
       saved: 'Saved',
       designer: 'Designer',
-      drive: 'Google Drive',
+      destinations: 'Destinations',
     },
     savedTitle: 'Saved exports',
     savedCount: '{{count}} saved',
@@ -2070,6 +2070,28 @@ const en = {
         sync_missing_weeks: 'Sync missing weeks',
       },
     },
+    video: {
+      storageLabel: 'Video storage & links',
+      syncVideos: 'Upload exercise videos',
+      basePathPlaceholder: 'https://drive.google.com/drive/folders/... or /My Drive/Coaching',
+      linkModeLabel: 'Video link target',
+      linkMode: {
+        file: 'Direct video link',
+        day_folder: 'Day folder link',
+      },
+    },
+    upcomingDestinations: {
+      title: 'Upcoming destinations',
+      s3: {
+        title: 'Amazon S3',
+        desc: 'Export directly to an S3 bucket.',
+      },
+      email: {
+        title: 'Email',
+        desc: 'Deliver scheduled export attachments via email.',
+      },
+    },
+    comingSoon: 'Coming soon',
   },
 } as const
 
@@ -3919,7 +3941,7 @@ const fr: Record<StringKey, string> = {
   'customExports.subtitle': 'Créez des exports personnalisés de vos données d’entraînement et synchronisez-les avec vos propres Google Sheets.',
   'customExports.tabs.saved': 'Enregistrés',
   'customExports.tabs.designer': 'Concepteur',
-  'customExports.tabs.drive': 'Google Drive',
+  'customExports.tabs.destinations': 'Destinations',
   'customExports.savedTitle': 'Exports enregistrés',
   'customExports.savedCount': '{{count}} enregistré(s)',
   'customExports.noSavedExports': 'Aucun export personnalisé enregistré pour le moment.',
@@ -3972,6 +3994,18 @@ const fr: Record<StringKey, string> = {
   'customExports.drive.writeMode.replace_sheet': 'Remplacer la feuille',
   'customExports.drive.writeMode.add_sheet': 'Ajouter une feuille',
   'customExports.drive.writeMode.sync_missing_weeks': 'Synchroniser les semaines manquantes',
+  'customExports.video.storageLabel': 'Stockage vidéo & liens',
+  'customExports.video.syncVideos': 'Importer les vidéos d\'exercices',
+  'customExports.video.basePathPlaceholder': 'https://drive.google.com/drive/folders/... ou /Mon Drive/Coaching',
+  'customExports.video.linkModeLabel': 'Cible du lien vidéo',
+  'customExports.video.linkMode.file': 'Lien direct vers la vidéo',
+  'customExports.video.linkMode.day_folder': 'Lien vers le dossier du jour',
+  'customExports.upcomingDestinations.title': 'Destinations à venir',
+  'customExports.upcomingDestinations.s3.title': 'Amazon S3',
+  'customExports.upcomingDestinations.s3.desc': 'Exporter directement vers un bucket S3.',
+  'customExports.upcomingDestinations.email.title': 'Email',
+  'customExports.upcomingDestinations.email.desc': 'Envoyer les pièces jointes d\'export planifiées par email.',
+  'customExports.comingSoon': 'Bientôt disponible',
 }
 
 function lookup(source: unknown, path: string): string | undefined {

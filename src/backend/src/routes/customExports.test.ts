@@ -94,6 +94,16 @@ test('every route wires through to the expected pl-export operation', async () =
       if ((body as Record<string, unknown> | undefined)?.destination) {
         return Response.json({ status: 'synced', spreadsheet_id: '1Bxi', write_mode: 'sync_missing_weeks' })
       }
+      const spec = (body as Record<string, unknown> | undefined)?.spec as Record<string, unknown> | undefined
+      const format = (spec?.format as string) || 'xlsx'
+      if (format === 'md') {
+        return Response.json({
+          filename: 'plan.md',
+          content_type: 'text/markdown',
+          content_disposition: 'attachment; filename="plan.md"',
+          content_base64: Buffer.from('# Plan\n\n| date | lift |\n| --- | --- |\n| 2026-11-02 | Squat |\n| 2026-11-09 | Bench |\n').toString('base64'),
+        })
+      }
       return Response.json({
         filename: 'plan.xlsx',
         content_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -141,6 +151,7 @@ test('every route wires through to the expected pl-export operation', async () =
     assert.equal(validateBody.echo.filename, 'template.xlsx')
     assert.equal(typeof validateBody.echo.base64_content, 'string')
     assert.equal(validateBody.echo.instructions, 'highlight day 1')
+    assert.equal(validateBody.echo.pk, undefined)
 
     const validateNoFile = await originalFetch(`${base}/api/custom-exports/validate`, {
       method: 'POST',
@@ -156,6 +167,9 @@ test('every route wires through to the expected pl-export operation', async () =
       body: JSON.stringify({ format: 'xlsx', datasets: { sessions: true } }),
     })
     assert.equal(create.status, 201)
+    const createBody = await create.json()
+    assert.equal(createBody.operation, 'custom_export_save')
+    assert.equal(createBody.echo.pk, undefined)
 
     const update = await originalFetch(`${base}/api/custom-exports/export-1`, {
       method: 'PUT',
@@ -163,11 +177,17 @@ test('every route wires through to the expected pl-export operation', async () =
       body: JSON.stringify({ format: 'csv' }),
     })
     assert.equal(update.status, 200)
-    assert.equal((await update.json()).operation, 'custom_export_save')
+    const updateBody = await update.json()
+    assert.equal(updateBody.operation, 'custom_export_save')
+    assert.equal(updateBody.echo.export_id, 'export-1')
+    assert.equal(updateBody.echo.pk, undefined)
 
     const del = await originalFetch(`${base}/api/custom-exports/export-1`, { method: 'DELETE', headers: authHeaders })
     assert.equal(del.status, 200)
-    assert.equal((await del.json()).operation, 'custom_export_delete')
+    const delBody = await del.json()
+    assert.equal(delBody.operation, 'custom_export_delete')
+    assert.equal(delBody.echo.export_id, 'export-1')
+    assert.equal(delBody.echo.pk, undefined)
 
     const preview = await originalFetch(`${base}/api/custom-exports/preview`, {
       method: 'POST',
@@ -175,7 +195,9 @@ test('every route wires through to the expected pl-export operation', async () =
       body: JSON.stringify({}),
     })
     assert.equal(preview.status, 200)
-    assert.equal((await preview.json()).operation, 'custom_export_preview')
+    const previewBody = await preview.json()
+    assert.equal(previewBody.operation, 'custom_export_preview')
+    assert.equal(previewBody.echo.pk, 'person-1')
 
     const runDownload = await originalFetch(`${base}/api/custom-exports/export-1/run`, {
       method: 'POST',
@@ -194,6 +216,16 @@ test('every route wires through to the expected pl-export operation', async () =
     })
     assert.equal(runSync.status, 200)
     assert.equal((await runSync.json()).status, 'synced')
+
+    const runDraft = await originalFetch(`${base}/api/custom-exports/draft/run`, {
+      method: 'POST',
+      headers: { ...authHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify({ spec: { version: 1, format: 'md', datasets: { sessions: true }, layout: { mode: 'single_sheet' }, mappings: [{ dataset: 'sessions', sheet_target: 'Export', granularity: 'session', group_by: 'flat', overflow_policy: 'truncate_with_warning', columns: [{ col: 'A', header: 'date', field: 'session.date' }] }] } }),
+    })
+    assert.equal(runDraft.status, 200)
+    assert.equal(runDraft.headers.get('content-type'), 'text/markdown')
+    const runDraftContent = await runDraft.text()
+    assert.ok(runDraftContent.includes('2026-11-02') || runDraftContent.includes('Squat') || runDraftContent.includes('Bench'))
 
     const status = await originalFetch(`${base}/api/custom-exports/integrations/google-drive/status`, { headers: authHeaders })
     assert.equal(status.status, 200)

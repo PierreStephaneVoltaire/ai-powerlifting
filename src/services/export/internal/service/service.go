@@ -71,6 +71,7 @@ type Service struct {
 	GoogleHTTP *http.Client
 	Now        func() time.Time
 	Log        *slog.Logger
+	Videos     customexport.VideoStore
 }
 
 func New(registry *contract.Registry, access Accessor, storage Storage, versions Versions, log *slog.Logger) *Service {

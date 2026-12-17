@@ -1,11 +1,16 @@
 package customexport
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 )
+
+type VideoStore interface {
+	GetVideo(ctx context.Context, s3Key string) ([]byte, string, error)
+}
 
 type CustomExportDatasets struct {
 	Sessions    bool `json:"sessions"`
@@ -105,10 +110,12 @@ var fieldCatalog = map[string][]string{
 		"session.id", "session.date", "session.week", "session.week_number",
 		"session.block", "session.phase_name", "session.day", "session.status",
 		"session.completed", "session.body_weight_kg", "session.session_rpe",
-		"session.session_notes", "session.day_of_week",
+		"session.session_notes", "session.day_of_week", "session.program_name",
+		"session.video_folder_url",
 		"exercise.name", "exercise.sets", "exercise.reps", "exercise.kg",
 		"exercise.rpe", "exercise.notes", "exercise.top_weight_kg",
-		"exercise.reps_summary", "exercise.sets_count",
+		"exercise.reps_summary", "exercise.sets_count", "exercise.video_url",
+		"exercise.video_links",
 		"set.reps", "set.kg", "set.rpe",
 	},
 	"biometrics": {

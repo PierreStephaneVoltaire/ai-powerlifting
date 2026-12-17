@@ -238,6 +238,9 @@ resource "aws_iam_role_policy" "workload_identity" {
       each.key == "powerlifting-app-backend" ? [{
         Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::powerlifting-session-videos/*"
       }] : [],
+      each.key == "pl-export" ? [{
+        Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::powerlifting-session-videos/videos/*"
+      }] : [],
       flatten([for enabled in(each.key == "pl-coach-discord" ? [true] : []) : [{
         Effect   = "Allow"
         Action   = ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"]
