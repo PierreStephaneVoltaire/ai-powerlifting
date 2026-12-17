@@ -19,9 +19,12 @@ export type {
   AssistantHistoryTurn,
   AssistantJob,
   AssistantJobStatus,
+  AssistantModelOverride,
   AssistantProgress,
   AssistantProposal,
   AssistantScope,
+  AssistantThinkingLevel,
   AssistantTurnContent,
+  AssistantTurnOptions,
   ProposalState,
 } from './api'

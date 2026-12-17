@@ -103,15 +103,26 @@ func (w *Workflows) ConversationTurn(ctx *workflow.WorkflowContext) (any, error)
 		}
 		w.record(ctx, input.Person, input.ConversationID, "history_unavailable", "", outcome, map[string]any{"history_reference": guard.HistoryReference})
 	}
-	w.record(ctx, input.Person, input.ConversationID, "orchestrate", w.Config.CoordinatorModel, "start", map[string]any{
+	selectedModel := w.Config.CoordinatorModel
+	if input.Model != "" {
+		selectedModel = input.Model
+	}
+	detail := map[string]any{
 		"profile": profile.Name, "signals": guard.Signals, "history_gap": historyGap, "history_turns": history.Turns, "security_floor": string(state.Floor),
-	})
+	}
+	if input.Model != "" {
+		detail["model_override"] = input.Model
+	}
+	if input.ReasoningEffort != "" {
+		detail["reasoning_effort"] = input.ReasoningEffort
+	}
+	w.record(ctx, input.Person, input.ConversationID, "orchestrate", selectedModel, "start", detail)
 	sharedWith := ""
 	if historyErr == nil && history.Shared {
 		sharedWith = resolved.Identity.Person
 	}
 	result, err := w.runAgent(ctx, run{
-		Profile: profile, Orchestrator: true, Model: w.Config.CoordinatorModel, Identity: resolved.Identity, ConversationID: input.ConversationID,
+		Profile: profile, Orchestrator: true, Model: selectedModel, ModelOverride: input.Model, ReasoningEffort: input.ReasoningEffort, Identity: resolved.Identity, ConversationID: input.ConversationID,
 		Context: input.Context, Message: message, Messages: append(slices.Clone(history.Messages), input.Messages...), HistoryBefore: history.NextBefore,
 		Signals: guard.Signals, HistoryGap: historyGap, HistoryReference: guard.HistoryReference, SharedWith: sharedWith, State: state,
 	})
@@ -141,7 +152,7 @@ func (w *Workflows) SubagentTask(ctx *workflow.WorkflowContext) (any, error) {
 	state.Floor = input.Floor
 	state.Assessment = input.Assessment
 	result, err := w.runAgent(ctx, run{
-		WebOnly: input.WebOnly, Profile: profile, Model: input.Model, Identity: input.Identity, ConversationID: input.ConversationID, Depth: input.Depth,
+		WebOnly: input.WebOnly, Profile: profile, Model: input.Model, ModelOverride: input.ModelOverride, ReasoningEffort: input.ReasoningEffort, Identity: input.Identity, ConversationID: input.ConversationID, Depth: input.Depth,
 		Context: input.Context, Task: input.Task, Message: input.Message, Messages: []llm.Message{{Role: "user", Content: input.Task}}, Reference: input.Reference,
 		Signals: input.Signals, HistoryGap: input.HistoryGap, HistoryReference: input.HistoryReference, State: state,
 	})

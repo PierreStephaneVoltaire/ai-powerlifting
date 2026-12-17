@@ -89,6 +89,8 @@ type run struct {
 	Profile          tools.Profile
 	Orchestrator     bool
 	Model            string
+	ModelOverride    string
+	ReasoningEffort  string
 	Identity         access.Identity
 	ConversationID   string
 	Depth            int
@@ -143,7 +145,7 @@ func (w *Workflows) runAgent(ctx *workflow.WorkflowContext, params run) (outcome
 	var result outcome
 	if ctx.IsPatched("reference-gap-isolated") && params.WebOnly {
 		response, err := call[activities.ModelCallOutput](ctx, activities.NameModelCall, activities.ModelCallInput{
-			Model: params.Model, PromptID: "web-gap-researcher", Variables: map[string]any{"task": params.Task},
+			Model: params.Model, ReasoningEffort: params.ReasoningEffort, PromptID: "web-gap-researcher", Variables: map[string]any{"task": params.Task},
 		}, modelRetry)
 		if err != nil {
 			return result, err
@@ -215,7 +217,7 @@ func (w *Workflows) runAgent(ctx *workflow.WorkflowContext, params run) (outcome
 				policy = &workflow.RetryPolicy{MaxAttempts: 1}
 				params.Model = model
 			}
-			return call[activities.ModelCallOutput](ctx, activities.NameModelCall, activities.ModelCallInput{Model: model, Meta: meta, Messages: state.Messages, Tools: defs, PromptID: coachPrompt(params.Orchestrator), Variables: variables}, policy)
+			return call[activities.ModelCallOutput](ctx, activities.NameModelCall, activities.ModelCallInput{Model: model, ReasoningEffort: params.ReasoningEffort, Meta: meta, Messages: state.Messages, Tools: defs, PromptID: coachPrompt(params.Orchestrator), Variables: variables}, policy)
 		})
 		if err != nil {
 			return result, err
@@ -432,6 +434,9 @@ func (w *Workflows) delegate(ctx *workflow.WorkflowContext, params run, call age
 	} else if w.Config.WebModel != "" && model == w.Config.WebModel {
 		return "error: web model cannot be used for a non-web task"
 	}
+	if !usedWeb && params.ModelOverride != "" {
+		model = params.ModelOverride
+	}
 	w.record(ctx, params.Identity.Person, params.ConversationID, eventKind, model, "started", map[string]any{
 		"delegation_id": sequence, "kind": kind, "tier": tier.String(), "complexity": delegation.Complexity, "escalate_from": delegation.EscalateFrom, "needs_web": delegation.NeedsWeb, "web": usedWeb, "model": model, "depth": params.Depth + 1,
 	})
@@ -456,7 +461,7 @@ func (w *Workflows) delegate(ctx *workflow.WorkflowContext, params run, call age
 	err = ctx.CallChildWorkflow(NameSubagentTask,
 		workflow.WithChildWorkflowInstanceID(fmt.Sprintf("%s:sub:%d", ctx.ID(), sequence)),
 		workflow.WithChildWorkflowInput(SubagentInput{
-			WebOnly: gapOnly, Kind: kind, Model: model, Task: delegation.Task, Message: childMessage, Identity: params.Identity, ConversationID: params.ConversationID, Depth: params.Depth + 1, Budget: share, Context: childContext,
+			WebOnly: gapOnly, Kind: kind, Model: model, ModelOverride: params.ModelOverride, ReasoningEffort: params.ReasoningEffort, Task: delegation.Task, Message: childMessage, Identity: params.Identity, ConversationID: params.ConversationID, Depth: params.Depth + 1, Budget: share, Context: childContext,
 			Signals: childSignals, HistoryGap: params.HistoryGap, HistoryReference: params.HistoryReference, Floor: params.State.Floor, Assessment: childAssessment, Reference: childReference,
 		}),
 	).Await(&output)

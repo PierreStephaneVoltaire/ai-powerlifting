@@ -2,6 +2,15 @@ import { nativeFetch } from '@/domains/auth'
 
 export type AssistantScope = 'general' | 'session-design' | 'template-phase' | 'goals' | 'supplements' | 'biometrics' | 'research'
 
+export type AssistantModelOverride = '' | 'pl-light' | 'pl-standard' | 'pl-strong'
+
+export type AssistantThinkingLevel = '' | 'none' | 'low' | 'medium' | 'high'
+
+export interface AssistantTurnOptions {
+  model?: AssistantModelOverride
+  reasoning_effort?: AssistantThinkingLevel
+}
+
 export interface AssistantContext {
   session_date?: string
   session_index?: number
@@ -91,7 +100,7 @@ function scopePath(scope: AssistantScope): string {
   return `/assistant/conversations/${encodeURIComponent(scope)}`
 }
 
-export async function submitTurn(scope: AssistantScope, message: string, context: AssistantContext): Promise<AssistantJob> {
+export async function submitTurn(scope: AssistantScope, message: string, context: AssistantContext, options?: AssistantTurnOptions): Promise<AssistantJob> {
   return nativeFetch<AssistantJob>(`${scopePath(scope)}/turns`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -99,6 +108,8 @@ export async function submitTurn(scope: AssistantScope, message: string, context
       messages: [{ role: 'user', content: message }],
       surface: scope,
       context,
+      ...(options?.model ? { model: options.model } : {}),
+      ...(options?.reasoning_effort ? { reasoning_effort: options.reasoning_effort } : {}),
     }),
   })
 }

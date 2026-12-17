@@ -81,22 +81,60 @@
 
 .assistant-composer {
   display: flex;
-  align-items: flex-end;
-  gap: .5rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .35rem;
   width: calc(100% - 2rem);
-  padding: .5rem;
+  padding: .5rem .6rem;
   background: var(--color-surface-elevated);
   box-shadow: 0 0 0 1px var(--color-border), var(--shadow-100);
-  border-radius: var(--radius-3xl);
+  border-radius: var(--radius-2xl);
 }
 
 .assistant-composer:focus-within {
   outline: 2px solid var(--color-border-strong);
 }
 
-.assistant-composer > [data-variant="soft"] {
+.assistant-composer-overrides {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  flex-wrap: wrap;
+  padding-inline: .25rem;
+}
+
+.assistant-composer-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: .5rem;
+}
+
+.assistant-composer-controls > [data-variant="soft"] {
   background: transparent;
   box-shadow: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.assistant-composer .assistant-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  height: auto;
+  min-height: 28px;
+  padding: 0 .65rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: .85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.assistant-composer .assistant-pill[data-disabled] {
+  opacity: .6;
 }
 
 .assistant-workspace {

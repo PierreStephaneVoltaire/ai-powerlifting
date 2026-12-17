@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native'
 import { MenuView } from '@expo/ui/community/menu'
-import { t } from '@/i18n/strings'
+import { t, type StringKey } from '@/i18n/strings'
 import { AppIcon } from '@/ui/app-icon'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
@@ -16,14 +16,31 @@ import {
   type AssistantConversation,
   type AssistantHistoryTurn,
   type AssistantJob,
+  type AssistantModelOverride,
   type AssistantProposal,
   type AssistantScope,
+  type AssistantThinkingLevel,
   type AssistantContext,
 } from './api'
 import { AssistantProposalCard } from './proposal-card'
 import { AssistantProgress } from './assistant-progress'
 
 const SCOPES: AssistantScope[] = ['general', 'session-design', 'template-phase', 'goals', 'supplements', 'biometrics', 'research']
+
+const MODEL_OPTIONS: { value: AssistantModelOverride; labelKey: StringKey }[] = [
+  { value: '', labelKey: 'assistant.modelAuto' },
+  { value: 'pl-light', labelKey: 'assistant.modelLight' },
+  { value: 'pl-standard', labelKey: 'assistant.modelMedium' },
+  { value: 'pl-strong', labelKey: 'assistant.modelStrong' },
+]
+
+const THINKING_OPTIONS: { value: AssistantThinkingLevel; labelKey: StringKey }[] = [
+  { value: '', labelKey: 'assistant.thinkingAuto' },
+  { value: 'none', labelKey: 'assistant.thinkingNone' },
+  { value: 'low', labelKey: 'assistant.thinkingLow' },
+  { value: 'medium', labelKey: 'assistant.thinkingMedium' },
+  { value: 'high', labelKey: 'assistant.thinkingHigh' },
+]
 
 function scopeLabel(scope: AssistantScope): string {
   return t(`assistant.scope.${scope}` as 'assistant.scope.general')
@@ -59,6 +76,8 @@ export function AssistantView({ onApplied, testID = 'assistant-view', context }:
   const [turns, setTurns] = useState<AssistantHistoryTurn[]>([])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [message, setMessage] = useState('')
+  const [model, setModel] = useState<AssistantModelOverride>('')
+  const [thinking, setThinking] = useState<AssistantThinkingLevel>('')
   const [job, setJob] = useState<AssistantJob | null>(null)
   const [sending, setSending] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(true)
@@ -73,6 +92,9 @@ export function AssistantView({ onApplied, testID = 'assistant-view', context }:
 
   const readOnlyConversation = conversation !== null
   const inputDisabled = readOnly || readOnlyConversation
+  const triggerDisabled = inputDisabled || sending || (job !== null && !isTerminal(job.status))
+  const modelLabel = t(MODEL_OPTIONS.find(option => option.value === model)?.labelKey ?? 'assistant.modelAuto')
+  const thinkingLabel = t(THINKING_OPTIONS.find(option => option.value === thinking)?.labelKey ?? 'assistant.thinkingAuto')
 
   const loadHistory = useCallback(async (targetScope: AssistantScope, conversationId?: string, expand?: string): Promise<AssistantHistoryTurn[]> => {
     const history = await fetchHistory(targetScope, expand, conversationId)
@@ -201,7 +223,10 @@ export function AssistantView({ onApplied, testID = 'assistant-view', context }:
     setSending(true)
     setHistoryError(null)
     try {
-      const submitted = await submitTurn(scope, text, context ?? {})
+      const submitted = await submitTurn(scope, text, context ?? {}, {
+        model: model || undefined,
+        reasoning_effort: thinking || undefined,
+      })
       setMessage('')
       setJob(submitted)
     } catch (error) {
@@ -433,8 +458,77 @@ export function AssistantView({ onApplied, testID = 'assistant-view', context }:
       </ScrollView>
 
       {!readOnlyConversation ? (
-        <View style={[styles.inputRow, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
-          <TextInput
+        <>
+          <View style={styles.controlsRow}>
+            <MenuView
+              title={t('assistant.modelLabel')}
+              actions={MODEL_OPTIONS.map(option => ({
+                id: option.value,
+                title: t(option.labelKey),
+                state: model === option.value ? ('on' as const) : ('off' as const),
+              }))}
+              onPressAction={(event: { nativeEvent: { event: string } }) => {
+                if (triggerDisabled) return
+                setModel(event.nativeEvent.event as AssistantModelOverride)
+              }}
+              testID="assistant-model-menu"
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('assistant.modelLabel')}
+                disabled={triggerDisabled}
+                style={({ pressed }) => [
+                  styles.scopeTrigger,
+                  {
+                    backgroundColor: colors.bgElevated,
+                    borderColor: colors.borderSubtle,
+                    opacity: triggerDisabled ? 0.6 : pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <AppIcon ios="memorychip" android="memory" size={16} color={colors.accent} />
+                <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+                  {modelLabel}
+                </Text>
+                <AppIcon ios="chevron.up.chevron.down" android="unfold_more" size={13} color={colors.textMuted} />
+              </Pressable>
+            </MenuView>
+            <MenuView
+              title={t('assistant.thinkingLabel')}
+              actions={THINKING_OPTIONS.map(option => ({
+                id: option.value,
+                title: t(option.labelKey),
+                state: thinking === option.value ? ('on' as const) : ('off' as const),
+              }))}
+              onPressAction={(event: { nativeEvent: { event: string } }) => {
+                if (triggerDisabled) return
+                setThinking(event.nativeEvent.event as AssistantThinkingLevel)
+              }}
+              testID="assistant-thinking-menu"
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('assistant.thinkingLabel')}
+                disabled={triggerDisabled}
+                style={({ pressed }) => [
+                  styles.scopeTrigger,
+                  {
+                    backgroundColor: colors.bgElevated,
+                    borderColor: colors.borderSubtle,
+                    opacity: triggerDisabled ? 0.6 : pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <AppIcon ios="brain" android="self_improvement" size={16} color={colors.accent} />
+                <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+                  {thinkingLabel}
+                </Text>
+                <AppIcon ios="chevron.up.chevron.down" android="unfold_more" size={13} color={colors.textMuted} />
+              </Pressable>
+            </MenuView>
+          </View>
+          <View style={[styles.inputRow, { backgroundColor: colors.bgSurface, borderColor: colors.borderSubtle }]}>
+            <TextInput
             testID="assistant-input"
             value={message}
             onChangeText={setMessage}
@@ -462,6 +556,7 @@ export function AssistantView({ onApplied, testID = 'assistant-view', context }:
             )}
           </Pressable>
         </View>
+        </>
       ) : null}
       {readOnlyConversation ? (
         <Text style={[styles.readOnlyNote, { color: colors.textMuted }]}>{t('assistant.readOnlyConversation')}</Text>
@@ -492,6 +587,12 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
   },
   scopeBar: {
     flexGrow: 0,

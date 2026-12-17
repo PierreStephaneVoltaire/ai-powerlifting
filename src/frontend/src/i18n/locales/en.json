@@ -252,7 +252,18 @@
       "applied": "Applied",
       "rejected": "Dismissed",
       "failed": "Failed"
-    }
+    },
+    "modelLabel": "Model",
+    "thinkingLabel": "Thinking",
+    "modelAuto": "Auto",
+    "modelLight": "Light",
+    "modelMedium": "Medium",
+    "modelStrong": "Strong",
+    "thinkingAuto": "Auto",
+    "thinkingNone": "Off",
+    "thinkingLow": "Low",
+    "thinkingMedium": "Medium",
+    "thinkingHigh": "High"
   },
   "videos": {
     "deleteButton": "Delete video",
