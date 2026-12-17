@@ -43,6 +43,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "doc-coauthoring": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "bbc814b3a6f7dc506e6f08d5f440a8886d1e23126aa2293720f55c185bde3d88",
+      "skillPath": "skills/doc-coauthoring/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
     "domain-modeling": {
       "computedHash": "2d8afb403cc79dc694a35dfd0c8dabe5f47b04c7b104e8291cf0dbbb9fe41d2e",
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
@@ -102,6 +109,13 @@
       "computedHash": "7314eef4d38959d0223f70ed05df364ef67b976dc181fa223cc482af338bc3d2",
       "skillPath": "plugins/expo/skills/expo-ui/SKILL.md",
       "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
       "sourceType": "github"
     },
     "git-guardrails-claude-code": {
@@ -166,6 +180,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "mcp-builder": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "b483b56d6673134497e45489c317f26ae0f1429c194db0297e43073e17e6748c",
+      "skillPath": "skills/mcp-builder/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
     "migrate-to-shoehorn": {
       "computedHash": "b2fb43d4c6504963c4abffc85e8d7b4587872fc3b5d369da57195d19323203c9",
       "skillPath": "skills/misc/migrate-to-shoehorn/SKILL.md",
@@ -183,6 +204,13 @@
       "computedHash": "4911d662576a1490e6ea2a4414610b12ea6d6d4b24418f910178188d26e970da",
       "skillPath": "skills/personal/obsidian-vault/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "pdf": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "d1c7caf5f35eb7d37877dd7fc33a095037be2b34fb5d2f7f4d43bde3165bb4ee",
+      "skillPath": "skills/pdf/SKILL.md",
+      "source": "anthropics/skills",
       "sourceType": "github"
     },
     "prototype": {
@@ -296,6 +324,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "webapp-testing": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "51b7349e77ec63b7744a6f63647e7566a0b4d2e301121cc10e8c2113af6556a2",
+      "skillPath": "skills/webapp-testing/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
     "wizard": {
       "computedHash": "77b77df5f5853e36392359971d9f63e3fb6bf8d80c8e316c41788e16f1d12e5b",
       "skillPath": "skills/in-progress/wizard/SKILL.md",
@@ -324,6 +359,13 @@
       "computedHash": "e8a4ddd60d7bbf4e4d8e015388304c992d9453dad2a60c508338453c7d4c150b",
       "skillPath": "skills/in-progress/writing-shape/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "xlsx": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "f32b1c2b5d5d31e02964df110d6489613d9345f86830c118cfe24159d8448ce6",
+      "skillPath": "skills/xlsx/SKILL.md",
+      "source": "anthropics/skills",
       "sourceType": "github"
     }
   },

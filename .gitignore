@@ -60,4 +60,6 @@ app/src/agent/prompts/specialists/
 fixtures/
 
 # Agent harness config (repo-wide)
-.claude/
+.claude/*
+!.claude/agents/
+!.claude/skills
