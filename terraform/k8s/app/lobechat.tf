@@ -4,11 +4,6 @@ data "aws_ssm_parameter" "lobechat" {
   with_decryption = true
 }
 
-data "aws_ssm_parameter" "cline_dispatcher_worker_token" {
-  name            = "/powerlifting/cline-dispatcher/worker_token"
-  with_decryption = true
-}
-
 resource "kubernetes_secret_v1" "lobechat" {
   metadata {
     name      = "lobechat-secrets"
@@ -26,15 +21,3 @@ resource "kubernetes_secret_v1" "lobechat" {
   }
 }
 
-resource "kubernetes_secret_v1" "cline_dispatcher_secrets" {
-  metadata {
-    name      = "cline-dispatcher-secrets"
-    namespace = var.namespace
-  }
-
-  type = "Opaque"
-
-  data = {
-    CLINE_WORKER_TOKEN = data.aws_ssm_parameter.cline_dispatcher_worker_token.value
-  }
-}

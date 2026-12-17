@@ -1,0 +1,115 @@
+# ADR 0028 — Self-Hosted LobeHub Operator Chat, Full LiteLLM Model & MCP Access, Authentik SSO & Native Execution Devices
+
+**Status** Proposed · **Date** 2026-12-17
+
+## Context
+
+NoLift already runs LiteLLM (`ghcr.io/berriai/litellm:v1.108.8`), Authentik OIDC, CNPG PostgreSQL (`assistant-postgres` with `pgvector`), Valkey (`pl-valkey`), Istio Ambient Mesh (`nolift-waypoint`), Gateway API (`edge`), and KEDA HTTP idle-scaling in namespace `powerlifting`, with the k3s control plane running on the Ubuntu dev machine (`nolift-k3s-server` over Tailscale).
+
+We want a voice-enabled (TTS/STT) web/mobile engineering chat accessible while away from home on `chat.nolift.training` that:
+
+1. Has access to **all models configured in LiteLLM** and **all** cluster MCP servers (`pl-domain-mcp` + GitHub) to investigate bugs on `master`, plan features, file GitHub issues, and draft ADRs.
+2. **Never writes or executes code itself** in the planning/triage chat.
+3. Delegates coding tasks to a real coding harness on `nolift-k3s-server` pointed at LiteLLM, with clean separation between `ai-powerlifting` work and throwaway scratchpad tasks — without container-per-task RAM/disk bloat or custom orchestration plumbing.
+
+---
+
+## Decision
+
+```mermaid
+flowchart LR
+    USER["Operator (Phone / Desktop)\nHTTPS chat.nolift.training\nWeb Speech STT / EdgeSpeech TTS"]
+    EDGE["Gateway API (edge)\nHTTPRoute chat + KEDA Interceptor"]
+    AUTH["Authentik OIDC\nOperator / Admin Policy Binding"]
+    LOBE["LobeHub (lobehub/lobe-chat-database)\nKEDA 0..1 · Ambient Mesh"]
+    PG["assistant-postgres (CNPG)\nDeclarative Database: lobechat + pgvector"]
+    LLM["LiteLLM Proxy (:4000)\nAll models + pl-domain-mcp + ops-mcp"]
+    DMCP["12 pl-domain-mcp Services\nRead-only ES256 JobToken auth"]
+    GH["GitHub MCP (ops-mcp)\napi.githubcopilot.com/mcp/"]
+    DEV["Host Execution Device (nolift-k3s-server)\nlh CLI systemd daemon\nOpenCode / Claude Code / Codex"]
+
+    USER --> EDGE --> LOBE
+    LOBE <--> AUTH
+    LOBE <--> PG
+    LOBE -->|"lobechat virtual key"| LLM
+    LLM --> DMCP
+    LLM --> GH
+    LOBE <-->|"Native Execution Devices"| DEV
+    DEV -->|"coding-harness virtual key"| LLM
+```
+
+### 1. Lean LobeHub Deployment on k3s (Reuse DB + KEDA Scale-to-Zero)
+
+- **Workload:** Deploy `lobehub/lobe-chat-database` in namespace `powerlifting` (`replicas: 1` active) under Istio Ambient (`istio.io/dataplane-mode: ambient`, `istio.io/use-waypoint: nolift-waypoint`).
+- **Database Reuse:** Add a `lobechat` managed role and declarative CNPG `Database` (`postgresql.cnpg.io/v1`, `name: lobechat`, `owner: lobechat`, `extensions: [{ name: vector, ensure: present }]`) to existing `assistant-postgres` (`deploy/argocd/app/databases.yaml`), reusing `pgvector`. Omit MinIO/RustFS, Redis, Langfuse, and SearXNG initially to keep RAM and disk minimal.
+- **Scale-to-Zero:** Front LobeHub with a dedicated KEDA HTTP `InterceptorRoute` (header-matched via `X-NoLift-Route: lobechat`) and `ScaledObject` (`idleReplicaCount: 0`, `minReplicaCount: 1`, `maxReplicaCount: 1`) in `deploy/argocd/app/lobechat.yaml` so it consumes **0 MiB RAM** when idle without coupling to `nolift-idle-gate`.
+- **NetworkPolicy & Mesh:** Add `lobechat-isolation` to `deploy/argocd/app/network-policy.yaml` allowing egress only to `nolift-waypoint` (`15008`), `assistant-postgres` (`5432`), `litellm` (`4000`), `authentik-server` (`80`), and `kube-dns` (`53`), plus matching Istio `AuthorizationPolicy` entries in `deploy/argocd/app/mesh.yaml` and `external-egress.yaml`.
+
+### 2. Authentik SSO, SSM-Backed Secrets & HTTPS Edge Route
+
+- **Same Domain (`chat.nolift.training`):** Derive `chat.${var.app_zone}` in root `terraform/` (`module.tunnel`) and `chat.<zone>` from `llm_domain` in `terraform/k8s/{core,argocd}/` so no extra domain variable is required.
+- **Authentik OIDC:** Provision a dedicated Authentik OAuth2/OIDC provider and application (`nolift-lobechat`) for `https://chat.nolift.training/api/auth/callback/authentik` in `terraform/k8s/core/lobechat_identity.tf`, restricted via `authentik_policy_binding` (`litellm_users`) to admin/operator users.
+- **SSM Parameter Store Source of Truth:** Persist all generated LobeHub secrets (`/powerlifting/lobechat/{sso_client_id,sso_client_secret,db_password,key_vaults_secret,next_auth_secret}`) and the GitHub MCP PAT (`/powerlifting/litellm/mcp_tokens/github_mcp`) in AWS SSM Parameter Store and pull them via Terraform (`data "aws_ssm_parameter"` / `data "aws_ssm_parameters_by_path"`) into Kubernetes Secrets (`lobechat-secrets` and `litellm-keys`) — never manual Kubernetes secrets.
+- **HTTPS Ingress:** Add a `chat` `HTTPRoute` on `Gateway` `edge` in `deploy/argocd/network/routes.yaml` injecting `X-NoLift-Route: lobechat` and forwarding to the KEDA HTTP interceptor proxy. Serving over HTTPS unlocks browser microphone access for STT.
+
+### 3. Unified Access to All LiteLLM Models & MCP Servers
+
+- **Centralized MCP Registry (`terraform/k8s/app/litellm_mcp.tf`):**
+  - Keep all 12 domain MCP servers in `litellm_mcp_domains` (`pl-domain-mcp`).
+  - Add `github` (Streamable HTTP GitHub MCP at `https://api.githubcopilot.com/mcp/` authenticated via `GITHUB_MCP_TOKEN` from SSM `/powerlifting/litellm/mcp_tokens/github_mcp`, with Istio `external-egress.yaml` allowlist for `litellm`) under `ops-mcp`.
+  - Keep `pl-assistant` strictly restricted to `pl-domain-mcp` only.
+- **Virtual Keys (`terraform/k8s/app/litellm_mcp.tf` + `deploy/argocd/app/litellm-keys.yaml`):**
+  - `lobechat` consumer: granted **all configured LiteLLM models** (`sort(keys(var.litellm_models))`, `$100/30d` cap) plus **both** `pl-domain-mcp` and `ops-mcp` (`sort(keys(local.litellm_mcp_servers))`).
+  - `coding-harness` consumer: dedicated LiteLLM virtual key granted **all configured LiteLLM models** (`$100/30d` cap, no MCP servers) and persisted to SSM Parameter Store (`/powerlifting/litellm/coding_harness_api_key`) so coding CLI spend and rate limits on `nolift-k3s-server` are tracked separately from LobeHub chat.
+- **Domain MCP Auth Forwarding:** Because `pl-domain-mcp` enforces `extra_headers = ["authorization"]` (ADR 0008), pass an authorized short-lived read-only ES256 operator `JobToken` on LiteLLM `/mcp` calls so domain tool queries pass identity checks without weakening `pl-domain-mcp` security.
+
+### 4. Native Execution Devices + External Coding Harness on `nolift-k3s-server`
+
+- **Device Pairing (Zero Custom Dispatcher):** Install the **LobeHub CLI (`lh`)** on Ubuntu `nolift-k3s-server` and sign in via OIDC device flow against `https://chat.nolift.training`. Run it under systemd (`ops/lobehub-device/nolift-lobehub-device.service`) so `nolift-k3s-server` stays registered as an online **Execution Device** reachable from web/mobile while away from home.
+- **Coding Harness (LiteLLM-backed):** Run **OpenCode** (primary — native OpenAI-compatible LiteLLM `/v1` support across any model) and optionally **Claude Code** or **Codex** on `nolift-k3s-server` authenticated with the `coding-harness` LiteLLM virtual key, connected via **Create Agent → Connect External Agents** in LobeHub. They automatically read `AGENTS.md`, `.agents/skills/`, `.claude/`, and `.codex/`.
+- **Agent Separation (Hard No-Coding Boundary + No Repo Pollution):**
+
+| LobeHub Agent | Backing Runtime | Execution Device / Folder | Purpose |
+| --- | --- | --- | --- |
+| **Engineering Assistant** | Native LobeHub agent (LiteLLM + `ops-mcp`) | **None** (no execution device, no sandbox) | Bug triage on `master`, feature planning, GitHub issues, ADR drafting (`to-issues`, `to-prd`, `triage`, `ADR-FORMAT`). Cannot touch files or run shell commands. |
+| **Live Cluster Investigator** | Native LobeHub agent (LiteLLM + read-only `pl-domain-mcp` + GitHub read) | **None** (read-only) | Investigates live athlete/app state against `master` code and hands off confirmed bugs to GitHub issues / Engineering Assistant. |
+| **Repo Coder** | External Agent (OpenCode / Claude Code / Codex) | `nolift-k3s-server` → `~/worktrees/` or `ai-powerlifting` | Implements approved GitHub issues on non-`feature/*` branches by default, honors `.agents/hooks/block-pr-merge.sh` / git guardrails, opens draft PRs. |
+| **Scratchpad Coder** | Separate External Agent (OpenCode / Claude Code) | `nolift-k3s-server` → `~/scratch/` | Throwaway scripts, prototypes, and experiments with zero repo context and zero risk of polluting `ai-powerlifting`. |
+
+### 5. TTS & STT
+
+- **Default (0 MiB Cluster RAM):** Use LobeHub's built-in **EdgeSpeech TTS** + **Browser Web Speech API STT** over the HTTPS `chat.nolift.training` route.
+- **Optional LiteLLM Audio:** Expose `/v1/audio/transcriptions` (`whisper-1` / `gpt-transcribe`) and `/v1/audio/speech` (`tts-1`) in `var.litellm_models`; because `lobechat` receives all LiteLLM models dynamically, audio endpoints become available automatically with zero local GPU/RAM overhead.
+
+---
+
+## Considered Options
+
+- **Custom Dapr + Cline MCP Dispatcher:** Rejected once the coding harness became flexible; LobeHub's built-in Execution Devices + Connect External Agents (OpenCode / Claude Code / Codex) provide live diffs, streaming tool output, and per-agent working directories with zero custom cluster services or worker plumbing to maintain.
+- **NVIDIA OpenShell / Container-per-Task Sandboxes:** Rejected due to RAM/disk overhead on `nolift-k3s-server` from duplicating Go/Rust/Node/Expo toolchains and adding an extra sandbox control plane when host process isolation is not required.
+- **Open WebUI + Tether:** Strong alternative with the same host-device model, but LobeHub is chosen for native multi-agent separation, built-in MCP/Skills ecosystem, and direct compatibility with `.agents/skills/` and `AGENTS.md`.
+
+---
+
+## Consequences
+
+- **Positive:** Only **one** new pod (`lobechat`) added to k3s (0 MiB RAM when idle via KEDA), zero custom glue services or ECR images, full access to all LiteLLM models and all 12+ MCP servers behind LiteLLM, Authentik SSO on `chat.nolift.training`, SSM-backed secrets, and strict folder isolation between scratchpad tasks and `ai-powerlifting`.
+- **Trade-offs:**
+  - `lh` CLI on `nolift-k3s-server` must stay online for remote coding from work (managed via systemd).
+  - First chat request after an idle window incurs a ~10–20s KEDA cold start.
+  - Because `Repo Coder` runs unisolated on the host, rely on branch-only worktrees, `.agents/hooks/block-pr-merge.sh`, and external-agent approval prompts for destructive commands.
+
+---
+
+## Implementation Plan
+
+1. **Provision Authentik OIDC, SSM secrets, and CNPG DB role (`terraform/k8s/core/` + `terraform/k8s/app/` + `deploy/argocd/app/databases.yaml`):**
+   Add admin-gated `nolift-lobechat` Authentik OIDC provider/app for `chat.nolift.training`, store generated secrets in SSM Parameter Store, pull them into Kubernetes Secrets in `app`, and add the `lobechat` managed role and declarative CNPG `Database` (`vector` extension) to `assistant-postgres`.
+2. **Update LiteLLM MCP registry and virtual keys (`terraform/k8s/app/litellm_mcp.tf`, `litellm.tf`, `argocd.tf`, `deploy/argocd/app/litellm-keys.yaml`):**
+   Pull `/powerlifting/litellm/mcp_tokens` from SSM into `litellm-keys`, register `github` under `ops-mcp`, and sync both `lobechat` (all models + `pl-domain-mcp` + `ops-mcp`) and `coding-harness` (all models, key exported to SSM `/powerlifting/litellm/coding_harness_api_key`).
+3. **Deploy LobeHub with KEDA, NetworkPolicy, Mesh, and HTTPS route (`deploy/argocd/`):**
+   Deploy `lobechat.yaml` with dedicated KEDA `InterceptorRoute` + `ScaledObject` (`0..1`), `lobechat-isolation` in `network-policy.yaml`, `AuthorizationPolicy`s in `mesh.yaml` & `external-egress.yaml`, and the `chat` `HTTPRoute` in `routes.yaml`.
+4. **Configure `lh` CLI Execution Device & External Coding Harness on `nolift-k3s-server` (`ops/lobehub-device/`):**
+   Provide the systemd unit keeping `lh` online on `nolift-k3s-server` and pair OpenCode (and/or Claude Code / Codex) backed by the `coding-harness` LiteLLM key.
+5. **Configure LobeHub agents & TTS/STT (`prompts/lobechat/` + `docs/ARCHITECTURE.md`):**
+   Maintain ready-to-paste prompts for Engineering Assistant (no execution device) and Live Cluster Investigator, connect Repo Coder (`ai-powerlifting` / `~/worktrees`) and Scratchpad Coder (`~/scratch`) via Connect External Agents, and document the architecture in `docs/ARCHITECTURE.md`.

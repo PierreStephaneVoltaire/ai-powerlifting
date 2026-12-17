@@ -27,13 +27,6 @@ locals {
       extra_headers = []
       access_groups = ["ops-mcp"]
     }
-    cline_dispatcher = {
-      url           = "http://pl-cline-dispatcher.${var.namespace}.svc.cluster.local:8000/mcp"
-      transport     = "http"
-      auth_type     = "none"
-      extra_headers = []
-      access_groups = ["ops-mcp"]
-    }
   }
 
   litellm_mcp_servers = merge(
@@ -76,6 +69,13 @@ locals {
         agent_access_groups = []
         access_groups       = ["nolift-lobechat", "pl-domain-mcp", "ops-mcp"]
       }
+      coding-harness = {
+        models              = sort(keys(var.litellm_models))
+        mcp_servers         = []
+        agents              = []
+        agent_access_groups = []
+        access_groups       = ["nolift-coding-harness"]
+      }
     },
     { for consumer, cfg in local.litellm_domain_key_consumers : consumer => {
       models              = cfg.models
@@ -112,4 +112,10 @@ resource "kubernetes_secret_v1" "litellm_virtual_key" {
   data = {
     LITELLM_API_KEY = "sk-${random_password.litellm_virtual_key[each.key].result}"
   }
+}
+
+resource "aws_ssm_parameter" "coding_harness_virtual_key" {
+  name  = "/powerlifting/litellm/coding_harness_api_key"
+  type  = "SecureString"
+  value = "sk-${random_password.litellm_virtual_key["coding-harness"].result}"
 }

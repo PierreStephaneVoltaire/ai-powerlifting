@@ -175,6 +175,7 @@ spec:
           }
           sync_consumer assistant nolift-assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background","pl-reference","pl-reference-embed"]' "$LITELLM_ASSISTANT_MCP_SERVERS" "$assistant_mcp_ids" '["powerlifting-stats","powerlifting-math"]' 120 400000 '[]' '[]'
           sync_consumer lobechat nolift-lobechat "$KEY_LOBECHAT" "$LITELLM_LOBECHAT_MODELS" "$LITELLM_LOBECHAT_MCP_SERVERS" "$lobechat_mcp_ids" '["powerlifting-stats","powerlifting-math"]' 120 400000 '[]' '[]' 100 30d
+          sync_consumer coding-harness nolift-coding-harness "$KEY_CODING_HARNESS" "$LITELLM_LOBECHAT_MODELS" '[]' '[]' '[]' 120 400000 '[]' '[]' 100 30d
           sync_consumer analytics-ai nolift-analytics-ai "$KEY_ANALYTICS_AI" '[]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000 '["pl-analytics"]' '["nolift-analytics"]'
           sync_consumer glossary nolift-glossary "$KEY_GLOSSARY" '[]' '[]' '[]' '[]' 60 200000 '["pl-glossary"]' '["nolift-glossary"]'
           sync_consumer imports nolift-imports "$KEY_IMPORTS" '[]' '[]' '[]' '[]' 30 200000 '["pl-imports"]' '["nolift-imports"]'
@@ -209,6 +210,11 @@ spec:
           value: nolift:private:lobechat_models_json
         - name: LITELLM_LOBECHAT_MCP_SERVERS
           value: nolift:private:lobechat_mcp_aliases_json
+        - name: KEY_CODING_HARNESS
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-coding-harness
+              key: LITELLM_API_KEY
         - name: KEY_ANALYTICS_AI
           valueFrom:
             secretKeyRef:

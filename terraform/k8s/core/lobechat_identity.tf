@@ -25,11 +25,11 @@ resource "authentik_provider_oauth2" "lobechat" {
 }
 
 resource "authentik_application" "lobechat" {
-  name               = "NoLift Engineering Secretary"
+  name               = "NoLift LobeHub"
   slug               = "lobechat"
   protocol_provider  = authentik_provider_oauth2.lobechat.id
   meta_launch_url    = "https://${local.lobechat_domain}"
-  meta_description   = "LobeChat engineering secretary"
+  meta_description   = "LobeHub engineering assistant"
   policy_engine_mode = "any"
 }
 
@@ -92,15 +92,4 @@ resource "aws_ssm_parameter" "lobechat_next_auth_secret" {
   name  = "/powerlifting/lobechat/next_auth_secret"
   type  = "SecureString"
   value = random_bytes.lobechat_next_auth_secret.base64
-}
-
-resource "random_password" "cline_dispatcher_worker_token" {
-  length  = 48
-  special = false
-}
-
-resource "aws_ssm_parameter" "cline_dispatcher_worker_token" {
-  name  = "/powerlifting/cline-dispatcher/worker_token"
-  type  = "SecureString"
-  value = random_password.cline_dispatcher_worker_token.result
 }

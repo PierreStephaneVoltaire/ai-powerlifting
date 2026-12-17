@@ -315,27 +315,6 @@ spec:
   - backendRefs:
     - group: ''
       kind: Service
-      name: pl-cline-dispatcher
-      port: 8000
-      weight: 1
-    filters:
-    - type: URLRewrite
-      urlRewrite:
-        path:
-          type: ReplacePrefixMatch
-          replacePrefixMatch: /worker
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: chat-headers
-      type: ExtensionRef
-    matches:
-    - path:
-        type: PathPrefix
-        value: /_cline-worker
-  - backendRefs:
-    - group: ''
-      kind: Service
       name: keda-add-ons-http-interceptor-proxy
       namespace: keda
       port: 8080

@@ -973,57 +973,71 @@ their source. Report deduplication and import review/apply retain their existing
 native contracts. Environment variables left in retained AI helpers do not
 select a separate inference provider.
 
-## Engineering secretary and Cline dispatch
+## LobeHub operator chat and execution devices
 
-The operator-facing Engineering Secretary is LobeChat
+The operator-facing Engineering Assistant is LobeHub
 (`lobehub/lobe-chat-database`) in the `powerlifting` namespace under Istio
-Ambient, reached at `chat.<domain>` over HTTPS. Authentik provides
+Ambient, reached at `chat.nolift.training` over HTTPS. Authentik provides
 admin-gated OIDC sign-in, restricted to the operators allowed to use the
-secretary. KEDA scales the deployment to zero when idle: a dedicated
-`InterceptorRoute` matches the chat host header, activates the deployment and
-forwards the request through the KEDA HTTP interceptor. Conversation state and
-memory share the existing pgvector-enabled `assistant-postgres` cluster in a
-dedicated `lobechat` database; no separate database, Redis or object store is
-added.
+assistant. KEDA scales the deployment to zero when idle (0..1): a dedicated
+`InterceptorRoute` matches `X-NoLift-Route: lobechat`, activates the deployment
+and forwards the request through the KEDA HTTP interceptor, so the pod consumes
+no cluster memory while idle. Conversation state and memory share the existing
+pgvector-enabled `assistant-postgres` cluster in a dedicated `lobechat`
+database; no separate database, Redis or object store is added. Generated
+LobeHub secrets (OIDC client, database password, key vaults, next-auth) and the
+GitHub MCP token are stored in AWS SSM Parameter Store and pulled by Terraform
+into Kubernetes Secrets; no secret is created manually.
 
-LobeChat calls LiteLLM through a dedicated `lobechat` virtual key. The key
-holds every configured LiteLLM model alias, the `pl-domain-mcp` group (the
-twelve domain MCP services) and the `ops-mcp` group (`github` and
-`cline_dispatcher`). `pl-assistant` keeps its existing narrower access and
-remains strictly `pl-domain-mcp` only. Domain MCP services still accept only
-short-lived ES256 `JobToken` JWTs (`iss = pl-assistant`, `aud = pl-domain-mcp`);
-the secretary mints their token read-only, scoped to `*:read` operations for
-the operator, and presents it on LiteLLM `/mcp` calls. No shell, filesystem or
-repo-edit MCP server is registered, so the chat interface cannot write code.
+LobeHub calls LiteLLM through a dedicated `lobechat` virtual key. The key holds
+every configured LiteLLM model alias, the `pl-domain-mcp` group (the twelve
+domain MCP services) and the `ops-mcp` group, which exposes `github` only.
+`pl-assistant` keeps its existing narrower access and remains strictly
+`pl-domain-mcp` only. Domain MCP services still accept only short-lived ES256
+`JobToken` JWTs (`iss = pl-assistant`, `aud = pl-domain-mcp`); the assistant
+mints their token read-only, scoped to `*:read` operations for the operator,
+and presents it on LiteLLM `/mcp` calls. No shell, filesystem or repo-edit MCP
+server is registered, so the chat interface cannot write code.
 
-Cline runs asynchronously through `cline-dispatcher`, a Go service in
-`powerlifting` using Dapr state on `pl-valkey` for durable jobs, leases and
-status (`queued` → `running` → `pr_opened` | `failed`). It exposes MCP tools
-(`dispatch_cline_task`, `get_task_status`, `list_worktrees`) to LiteLLM and an
-authenticated worker API (`POST /worker/claim`, `/worker/heartbeat`,
-`/worker/complete`) protected by a worker bearer token. A host systemd worker
-on `nolift-k3s-server` — never on the AWS Spot workers — pulls claimed jobs,
-creates a low-disk `git worktree` on a non-`feature/*` branch, runs the
-existing `cline` CLI against LiteLLM with the repo hooks and git guardrails
-active, pushes the branch, opens a draft PR referencing the issue and reports
-completion. `pl-valkey` and Dapr stay inside the mesh; the host only reaches
-the dispatcher's authenticated API.
+Coding runs through LobeHub's native Execution Devices and Connect External
+Agents rather than a custom dispatcher service. The LobeHub CLI (`lh`) runs as
+a systemd daemon on `nolift-k3s-server`, signed in through OIDC device flow and
+kept online as an Execution Device, so it is reachable from web and mobile away
+from home. External agents — OpenCode (primary, using LiteLLM's
+OpenAI-compatible `/v1` endpoint), with Claude Code and Codex optional — are
+connected to that device and authenticate with a separate `coding-harness`
+LiteLLM virtual key. That key grants every configured LiteLLM model alias and
+zero MCP servers, and is stored in SSM Parameter Store at
+`/powerlifting/litellm/coding_harness_api_key`, so coding-harness spend and
+rate limits stay separate from LobeHub chat.
+
+Three agents are kept separate. The Engineering Assistant is a native LobeHub
+agent with no execution device and no sandbox: it triages bugs on `master`,
+plans features, files GitHub issues and drafts ADRs, and cannot touch files or
+run shell commands. The Repo Coder is an external agent bound to
+`nolift-k3s-server` in `ai-powerlifting` or `~/worktrees/`, implements approved
+issues on non-`feature/*` branches with the repo hooks and git guardrails
+active, and opens draft PRs. The Scratchpad Coder is a separate external agent
+bound to `nolift-k3s-server` in `~/scratch/`, for throwaway scripts and
+experiments with no repo context and no risk of polluting `ai-powerlifting`.
 
 ```mermaid
 flowchart LR
-  Operator["Operator browser<br/>chat.<domain>"] --> Edge["Gateway API edge<br/>KEDA InterceptorRoute"]
-  Edge --> Lobe["LobeChat<br/>KEDA 0..1 · Ambient"]
+  Operator["Operator browser<br/>chat.nolift.training"] --> Edge["Gateway API edge<br/>KEDA InterceptorRoute"]
+  Edge --> Lobe["LobeHub (lobehub/lobe-chat-database)<br/>KEDA 0..1 · Ambient"]
   Lobe <--> Auth["Authentik OIDC<br/>admin-gated"]
   Lobe <--> PG[("assistant-postgres<br/>lobechat + pgvector")]
   Lobe -->|"lobechat virtual key"| LLM["LiteLLM"]
   LLM --> Domain["pl-domain-mcp<br/>read-only ES256 JobToken"]
-  LLM --> Ops["ops-mcp<br/>github · cline_dispatcher"]
-  Ops --> Dispatch["pl-cline-dispatcher · Go<br/>Dapr state on pl-valkey"]
-  Worker["Host systemd worker<br/>nolift-k3s-server · Cline CLI"] -->|"claim / heartbeat / complete"| Dispatch
-  Worker -->|"Cline inference"| LLM
+  LLM --> Ops["ops-mcp<br/>github only"]
+  Lobe <-->|"Native Execution Devices"| Device["lh CLI systemd daemon<br/>nolift-k3s-server"]
+  Device <--> Repo["Repo Coder<br/>OpenCode / Claude Code / Codex<br/>ai-powerlifting · ~/worktrees"]
+  Device <--> Scratch["Scratchpad Coder<br/>OpenCode / Claude Code<br/>~/scratch"]
+  Repo -->|"coding-harness virtual key"| LLM
+  Scratch -->|"coding-harness virtual key"| LLM
 ```
 
-See [ADR 0028](adr/0028-lobechat-engineering-secretary-and-cline-dispatch.md).
+See [ADR 0028](adr/0028-lobehub-engineering-assistant-and-execution-devices.md).
 
 ## Public page rendering
 

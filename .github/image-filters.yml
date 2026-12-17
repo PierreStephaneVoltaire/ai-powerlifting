@@ -122,10 +122,6 @@ powerlifting-assistant:
   - 'src/services/operations/**'
   - 'src/services/runtime/permissions.json'
   - 'docker/powerlifting-assistant.pkr.hcl'
-powerlifting-cline-dispatcher:
-  - 'src/services/cline-dispatcher/**'
-  - 'src/services/otel/**'
-  - 'docker/powerlifting-cline-dispatcher.pkr.hcl'
 otel:
   - 'src/services/otel/**'
 pdfdoc:

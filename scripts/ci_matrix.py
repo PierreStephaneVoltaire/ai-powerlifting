@@ -39,7 +39,6 @@ IMAGE_TARGETS: tuple[ImageTarget, ...] = (
     ImageTarget("powerlifting-glossary", "powerlifting-glossary", "go", "src/services/glossary"),
     ImageTarget("powerlifting-coach-discord", "powerlifting-coach-discord", "python", "src/services/coach_discord"),
     ImageTarget("powerlifting-assistant", "powerlifting-assistant", "go", "src/services/assistant"),
-    ImageTarget("powerlifting-cline-dispatcher", "powerlifting-cline-dispatcher", "go", "src/services/cline-dispatcher"),
 )
 
 SERVICE_TARGETS: tuple[ImageTarget, ...] = tuple(target for target in IMAGE_TARGETS if target.is_service)
