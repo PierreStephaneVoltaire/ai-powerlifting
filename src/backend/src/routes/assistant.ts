@@ -5,6 +5,8 @@ import { assistantUrl } from '../utils/coachUrl'
 
 const SCOPES = ['general', 'session-design', 'template-phase', 'goals', 'supplements', 'biometrics', 'research']
 const AREAS = ['program']
+const MODELS = ['pl-light', 'pl-standard', 'pl-strong']
+const REASONING_EFFORTS = ['none', 'low', 'medium', 'high']
 const router = Router()
 
 function identity(req: Request): { athlete: string; person: string } {
@@ -26,10 +28,12 @@ function optionalInt(value: unknown): number | undefined {
 }
 
 function turnBody(req: Request, athlete: string) {
-  const { messages, surface, context } = req.body || {}
+  const { messages, surface, context, model, reasoning_effort } = req.body || {}
   if (!Array.isArray(messages) || messages.length === 0) throw new AppError('messages are required', 422, 'VALIDATION')
   const scope = String(req.params.scope)
   if (surface !== undefined && surface !== scope) throw new AppError('surface must match the scope', 422, 'VALIDATION')
+  if (model !== undefined && model !== '' && (typeof model !== 'string' || !MODELS.includes(model))) throw new AppError('Unsupported model override', 422, 'VALIDATION')
+  if (reasoning_effort !== undefined && reasoning_effort !== '' && (typeof reasoning_effort !== 'string' || !REASONING_EFFORTS.includes(reasoning_effort))) throw new AppError('Unsupported thinking level', 422, 'VALIDATION')
   const source = context && typeof context === 'object' ? context : {}
   const clean: Record<string, unknown> = {}
   if (typeof source.session_date === 'string') clean.session_date = source.session_date
@@ -39,7 +43,7 @@ function turnBody(req: Request, athlete: string) {
   const exerciseIndex = optionalInt(source.exercise_index)
   if (sessionIndex !== undefined) clean.session_index = sessionIndex
   if (exerciseIndex !== undefined) clean.exercise_index = exerciseIndex
-  return { athlete, messages, surface: scope, context: clean }
+  return { athlete, messages, surface: scope, context: clean, model: model || undefined, reasoning_effort: reasoning_effort || undefined }
 }
 
 function proxy(path: (req: Request, athlete: string, person: string) => string, method: 'GET' | 'POST', body?: (req: Request, athlete: string) => unknown) {

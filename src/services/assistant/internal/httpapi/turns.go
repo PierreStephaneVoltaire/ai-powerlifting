@@ -20,10 +20,12 @@ const (
 )
 
 type TurnRequest struct {
-	Messages []llm.Message           `json:"messages"`
-	Athlete  string                  `json:"athlete"`
-	Surface  string                  `json:"surface"`
-	Context  workflow.RequestContext `json:"context"`
+	Messages        []llm.Message           `json:"messages"`
+	Athlete         string                  `json:"athlete"`
+	Surface         string                  `json:"surface"`
+	Context         workflow.RequestContext `json:"context"`
+	Model           string                  `json:"model,omitempty"`
+	ReasoningEffort string                  `json:"reasoning_effort,omitempty"`
 }
 
 func newJobID() (string, error) {
@@ -57,6 +59,16 @@ func validateTurn(request TurnRequest) error {
 		if _, ok := tools.LookupProfile(request.Surface); !ok {
 			return errors.New("unknown surface profile")
 		}
+	}
+	switch request.Model {
+	case "", "pl-light", "pl-standard", "pl-strong":
+	default:
+		return errors.New("unsupported model override")
+	}
+	switch request.ReasoningEffort {
+	case "", "none", "low", "medium", "high":
+	default:
+		return errors.New("unsupported thinking level")
 	}
 	return nil
 }
@@ -120,7 +132,7 @@ func (s *Server) createTurn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "conversation store unavailable")
 		return
 	}
-	input := workflow.TurnInput{Compact: compact, TurnID: jobID, ConversationID: ref.ID, Person: caller.Person, Athlete: ref.Athlete, Surface: request.Surface, Messages: request.Messages, Context: request.Context}
+	input := workflow.TurnInput{Compact: compact, TurnID: jobID, ConversationID: ref.ID, Person: caller.Person, Athlete: ref.Athlete, Surface: request.Surface, Messages: request.Messages, Context: request.Context, Model: request.Model, ReasoningEffort: request.ReasoningEffort}
 	if err := s.Engine.Schedule(r.Context(), jobID, input); err != nil {
 		s.Log.Error("schedule workflow", "error", err)
 		_ = s.Store.CompleteTurn(r.Context(), store.Completion{TurnID: jobID, Status: "failed", Error: "workflow engine unavailable"})

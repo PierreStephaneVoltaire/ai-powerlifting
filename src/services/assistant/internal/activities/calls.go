@@ -31,7 +31,7 @@ func (d *Deps) modelCall(ctx context.Context, in ModelCallInput) (llm.ChatRespon
 	if err != nil {
 		return llm.ChatResponse{}, err
 	}
-	request := llm.ChatRequest{Model: in.Model, Meta: in.Meta, Messages: messages, Tools: in.Tools, MaxTokens: in.MaxTokens}
+	request := llm.ChatRequest{Model: in.Model, ReasoningEffort: in.ReasoningEffort, Meta: in.Meta, Messages: messages, Tools: in.Tools, MaxTokens: in.MaxTokens}
 	if in.Meta.TurnID == "" || d.Store == nil {
 		return d.Chat(ctx, request)
 	}

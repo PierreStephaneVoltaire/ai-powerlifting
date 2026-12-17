@@ -30,8 +30,26 @@ type Engine interface {
 	RaiseApproval(ctx context.Context, workflowID, proposalID string, event activities.ApprovalEvent) error
 }
 
+type Store interface {
+	Advance(ctx context.Context, id string, event store.Event, approver string, result json.RawMessage) (store.Proposal, error)
+	CancelTurn(ctx context.Context, id string) error
+	ClearHistory(ctx context.Context, ref store.ConversationRef) error
+	CompleteTurn(ctx context.Context, done store.Completion) error
+	EnsureConversation(ctx context.Context, ref store.ConversationRef, person string) error
+	History(ctx context.Context, query store.HistoryQuery) ([]store.HistoryTurn, error)
+	InsertTurn(ctx context.Context, turn store.Turn) error
+	IsParticipant(ctx context.Context, conversationID, person string) (bool, error)
+	ListGeneralConversations(ctx context.Context, athlete, person string, permissions []string) ([]store.ConversationSummary, error)
+	Ping(ctx context.Context) error
+	Progress(ctx context.Context, turnID string) (*store.Progress, error)
+	Proposal(ctx context.Context, id string) (store.Proposal, error)
+	ProposalsForTurn(ctx context.Context, turnID string) ([]store.Proposal, error)
+	RecentActivity(ctx context.Context, personPK, workflowID string, limit int) ([]store.ActivityEvent, error)
+	Turn(ctx context.Context, id string) (store.Turn, error)
+}
+
 type Server struct {
-	Store          *store.Store
+	Store          Store
 	Access         *access.Client
 	Audit          *audit.Recorder
 	Engine         Engine

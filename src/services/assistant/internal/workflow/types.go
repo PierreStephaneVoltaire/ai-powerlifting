@@ -24,14 +24,16 @@ type RequestContext struct {
 }
 
 type TurnInput struct {
-	Compact        bool           `json:"compact,omitempty"`
-	TurnID         string         `json:"turn_id"`
-	ConversationID string         `json:"conversation_id"`
-	Person         string         `json:"person"`
-	Athlete        string         `json:"athlete"`
-	Surface        string         `json:"surface"`
-	Messages       []llm.Message  `json:"messages"`
-	Context        RequestContext `json:"context"`
+	Compact         bool           `json:"compact,omitempty"`
+	TurnID          string         `json:"turn_id"`
+	ConversationID  string         `json:"conversation_id"`
+	Person          string         `json:"person"`
+	Athlete         string         `json:"athlete"`
+	Surface         string         `json:"surface"`
+	Messages        []llm.Message  `json:"messages"`
+	Context         RequestContext `json:"context"`
+	Model           string         `json:"model,omitempty"`
+	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
 }
 
 type TurnOutput struct {
@@ -45,6 +47,8 @@ type SubagentInput struct {
 	WebOnly          bool                             `json:"web_only,omitempty"`
 	Kind             string                           `json:"kind"`
 	Model            string                           `json:"model"`
+	ModelOverride    string                           `json:"model_override,omitempty"`
+	ReasoningEffort  string                           `json:"reasoning_effort,omitempty"`
 	Task             string                           `json:"task"`
 	Message          string                           `json:"message"`
 	Identity         access.Identity                  `json:"identity"`

@@ -124,13 +124,14 @@ type ListToolsOutput struct {
 }
 
 type ModelCallInput struct {
-	Model     string         `json:"model"`
-	Meta      llm.Metadata   `json:"meta"`
-	Messages  []llm.Message  `json:"messages"`
-	Tools     []llm.ToolDef  `json:"tools"`
-	MaxTokens int            `json:"max_tokens"`
-	PromptID  string         `json:"prompt_id,omitempty"`
-	Variables map[string]any `json:"prompt_variables,omitempty"`
+	Model           string         `json:"model"`
+	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
+	Meta            llm.Metadata   `json:"meta"`
+	Messages        []llm.Message  `json:"messages"`
+	Tools           []llm.ToolDef  `json:"tools"`
+	MaxTokens       int            `json:"max_tokens"`
+	PromptID        string         `json:"prompt_id,omitempty"`
+	Variables       map[string]any `json:"prompt_variables,omitempty"`
 }
 
 type ToolCallInput struct {
