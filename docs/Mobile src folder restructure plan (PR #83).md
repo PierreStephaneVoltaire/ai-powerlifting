@@ -241,7 +241,7 @@ profiles), gated tabs render, sign-in handoff still opens the OAuth URL.
     
 *   Extracting `i18n/strings.ts` into per-domain catalogs.
     
-*   Adding tests (existing test scripts under root `scripts/` are untouched).
+*   Adding tests (existing test scripts under root `utils/scripts/` are untouched).
     
 *   Web app (`src/frontend/`) — its flat-ish layout is a separate future discussion.
     

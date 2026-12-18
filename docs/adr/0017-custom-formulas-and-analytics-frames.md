@@ -11,7 +11,7 @@ Athletes and coaches want to customize training metrics, fork built-in formulas 
 Athletes are lifters, not programmers — forcing them to learn a scripting language or write Python code is unacceptable. At the same time, user-defined metric evaluations must stay isolated from the Kubernetes mesh (ADR 0006) while delivering interactive previews and heavier cohort/backtest analytics within the `<$20/month` cost ceiling.
 
 This ADR implements **Hybrid Path `P4`** on top of a **declarative `FrameSpec` v1 configuration** edited through a visual Formula Builder:
-- **Tier 1 (Interactive / Single-Athlete Preview)**: Native **Rust AWS Lambda** container (`pl-custom-frame-runner`, built via **Packer** `docker/powerlifting-custom-frame-runner.pkr.hcl`) for sub-second interactive previews, ±10% parameter sensitivity sweeps, and quick next-week correlation checks (`$0/mo` within AWS Lambda Free Tier).
+- **Tier 1 (Interactive / Single-Athlete Preview)**: Native **Rust AWS Lambda** container (`pl-custom-frame-runner`, built via **Packer** `deploy/docker/powerlifting-custom-frame-runner.pkr.hcl`) for sub-second interactive previews, ±10% parameter sensitivity sweeps, and quick next-week correlation checks (`$0/mo` within AWS Lambda Free Tier).
 - **Tier 2 (Heavy Batch Backtest & Cohort Frames)**: **Apache Spark** on AWS EMR Serverless Flex (shared with ADR 0016, `~$0.50–$2/mo` scale-to-zero) evaluating the exact same declarative `FrameSpec` JSON for rolling-origin holdout backtests, ±0.15 AI prior sensitivity sweeps, and 3M-row OpenPowerlifting cohort comparisons.
 
 ---
@@ -45,13 +45,13 @@ Both Tier 1 (Rust Lambda) and Tier 2 (Spark) consume the same versioned semantic
 Formulas are stored as structured JSON (`FrameSpec`), never source code:
 - **Formula kinds**: `inol`, `weighted_sum`, `rolling_regression`, `recovery_decay`, `ratio`.
 - **Configurable fields**: `dataset`, `group_by` (`week` | `date`), `lift_filter` (`all` | `squat` | `bench` | `deadlift`), `value_field`, weighted `terms[]` (field, weight/parameter binding, transform, scale/baseline), `rolling_window`, `decay_param`, `clamps`, `status_zones`, and bounded numeric `parameters[]` (`name`, `label`, `default`, `min`, `max`, `unit`).
-- Stored in DynamoDB table `if-powerlifting-custom-frames` (`terraform/modules/custom_frames/`):
+- Stored in DynamoDB table `if-powerlifting-custom-frames` (`deploy/terraform/modules/custom_frames/`):
   - Fields: `metric_id`, `version` (monotonic int), `athlete_pk`, `name`, `description`, `forked_from`, `engine` (`"lambda_frame"` | `"spark_batch"`), `parameters`, `spec`, `definition_hash` (canonical SHA-256 of `spec` + `parameters` + `schema_version`), `schema_version`, `created_at`.
   - Saving changes creates a new immutable `version`; runs record `(metric_id, version, definition_hash, rpe_table)` for full reproducibility.
 
 ### 2.3 Tier 1 — Rust Lambda Frame Runner (`src/lambda/custom-frame-runner/`)
 
-- **Runtime & Build**: Rust 1.94 (`edition = "2024"`, `lambda_runtime`) compiled statically into `cgr.dev/chainguard/wolfi-base:latest` via **Packer** (`docker/powerlifting-custom-frame-runner.pkr.hcl`) with non-root user `65532:65532`. Zero Dockerfiles.
+- **Runtime & Build**: Rust 1.94 (`edition = "2024"`, `lambda_runtime`) compiled statically into `cgr.dev/chainguard/wolfi-base:latest` via **Packer** (`deploy/docker/powerlifting-custom-frame-runner.pkr.hcl`) with non-root user `65532:65532`. Zero Dockerfiles.
 - **Execution flow**:
   1. Authenticated caller invokes `POST /api/custom-frames/preview` or `POST /api/custom-frames/:metricId/run` via Express.
   2. Backend validates `FrameSpec` and bounded `parameters`, builds the authorized semantic slice from existing analytics/program/session/glossary reads, and invokes AWS Lambda `powerlifting-custom-frames` (`ca-central-1`).
@@ -90,9 +90,9 @@ Formulas are stored as structured JSON (`FrameSpec`), never source code:
 
 Owns:
 - `src/lambda/custom-frame-runner/` (Rust Lambda binary, declarative `FrameSpec` engine, unit tests)
-- `docker/powerlifting-custom-frame-runner.pkr.hcl` (Packer image build)
+- `deploy/docker/powerlifting-custom-frame-runner.pkr.hcl` (Packer image build)
 - `src/pipeline/custom_frames/` (Spark batch backtest job, declarative `FrameSpec` evaluator, unit tests)
-- `terraform/modules/custom_frames/` (Lambda `powerlifting-custom-frames`, IAM role/policy, CloudWatch log group, DynamoDB table `if-powerlifting-custom-frames`)
+- `deploy/terraform/modules/custom_frames/` (Lambda `powerlifting-custom-frames`, IAM role/policy, CloudWatch log group, DynamoDB table `if-powerlifting-custom-frames`)
 - `src/backend/src/routes/customFrames.ts`, `src/backend/src/services/customFrames/*`, `src/backend/src/services/customFramesService.ts` (mounted in `server.ts`, scoped in `auth/scopes.ts`)
 - `src/frontend/src/pages/CustomFramesPage.tsx`, `src/frontend/src/api/customFrames.ts`, `src/frontend/src/components/custom-frames/*` (route in `App.tsx`)
 
@@ -100,4 +100,4 @@ Owns:
 
 - Athletes tune and validate custom training formulas visually without learning any programming language.
 - Keeps ADR 0006's Istio Ambient mesh boundary intact by evaluating all custom formulas in a CloudWatch-Logs-only Rust AWS Lambda and scoped EMR Serverless batch jobs.
-- Uses Packer (`docker/powerlifting-custom-frame-runner.pkr.hcl`) and Rust consistently with the rest of the repository.
+- Uses Packer (`deploy/docker/powerlifting-custom-frame-runner.pkr.hcl`) and Rust consistently with the rest of the repository.

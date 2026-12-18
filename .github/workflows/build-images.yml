@@ -11,27 +11,27 @@ on:
       - "src/dependencies/**"
       - "src/services/**"
       - "src/lambda/**"
-      - "docker/**"
-      - "terraform/**"
+      - "deploy/docker/**"
+      - "deploy/terraform/**"
       - "deploy/argocd/**"
       - "prompts/**"
       - "src/package.json"
       - "src/package-lock.json"
       - "src/tsconfig.json"
-      - "scripts/image_tag.py"
-      - "scripts/ci_matrix.py"
-      - "scripts/migrate_identity_pointers.py"
-      - "scripts/verify_workload_identity.py"
-      - "scripts/k3s-workload-identity*"
-      - "scripts/k3s-home-tailnet-setup.sh"
-      - "scripts/verify_network_canary.py"
-      - "scripts/test_verify_*.py"
-      - "scripts/test_keda_scaling.py"
+      - "utils/scripts/image_tag.py"
+      - "utils/scripts/ci_matrix.py"
+      - "utils/scripts/migrate_identity_pointers.py"
+      - "utils/scripts/verify_workload_identity.py"
+      - "utils/scripts/k3s-workload-identity*"
+      - "utils/scripts/k3s-home-tailnet-setup.sh"
+      - "utils/scripts/verify_network_canary.py"
+      - "utils/scripts/test_verify_*.py"
+      - "utils/scripts/test_keda_scaling.py"
       - ".github/workflows/build-images.yml"
       - ".github/workflows/pull-requests.yml"
       - ".github/image-filters.yml"
       - "!**/*.md"
-      - "skills/**"
+      - "src/skills/**"
 
   workflow_dispatch:
     inputs:
@@ -92,7 +92,7 @@ jobs:
               && (github.event_name == 'push' || (inputs.apply_terraform == 'true'
                 && (github.ref_name == 'master' || (inputs.backend_only != 'true' && inputs.frontend_only != 'true')))) }}
         run: |
-          image_tag="$(python3 scripts/image_tag.py "$RELEASE_BRANCH")"
+          image_tag="$(python3 utils/scripts/image_tag.py "$RELEASE_BRANCH")"
           live_release=false
           if [[ "$OWNER_RELEASE" == true && ( "$RELEASE_BRANCH" == master || "$RELEASE_BRANCH" == feature/* ) ]]; then
             image_tag=latest
@@ -137,7 +137,7 @@ jobs:
           APPLY_TERRAFORM: ${{ inputs.apply_terraform }}
           SERVICES_INPUT: ${{ inputs.services }}
         run: |
-          python3 scripts/ci_matrix.py deploy \
+          python3 utils/scripts/ci_matrix.py deploy \
             --event "$EVENT_NAME" \
             --changed "${CHANGED:-[]}" \
             --backend-only "${BACKEND_ONLY:-false}" \
@@ -171,10 +171,10 @@ jobs:
         with:
           version: 1.13.x
 
-      - working-directory: docker
+      - working-directory: deploy/docker
         run: packer init powerlifting-backend.pkr.hcl
 
-      - working-directory: docker
+      - working-directory: deploy/docker
         run: |
           packer build -color=false \
             -var "image_repository=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO_PREFIX }}-powerlifting-app-backend" \
@@ -211,10 +211,10 @@ jobs:
         with:
           version: 1.13.x
 
-      - working-directory: docker
+      - working-directory: deploy/docker
         run: packer init ${{ matrix.service.image }}.pkr.hcl
 
-      - working-directory: docker
+      - working-directory: deploy/docker
         run: |
           packer build -color=false \
             -var "image_repository=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO_PREFIX }}-${{ matrix.service.repository }}" \
@@ -252,7 +252,7 @@ jobs:
 
       - name: Read CloudFront media base URL from terraform output
         id: tfout
-        working-directory: terraform
+        working-directory: deploy/terraform
         run: |
           terraform init -input=false
           MEDIA_URL=$(terraform output -raw cloudfront_media_base_url)
@@ -262,10 +262,10 @@ jobs:
         with:
           version: 1.13.x
 
-      - working-directory: docker
+      - working-directory: deploy/docker
         run: packer init powerlifting-frontend.pkr.hcl
 
-      - working-directory: docker
+      - working-directory: deploy/docker
         run: |
           packer build -color=false \
             -var "image_repository=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO_PREFIX }}-powerlifting-app-frontend" \
@@ -291,13 +291,13 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
-      - working-directory: terraform
+      - working-directory: deploy/terraform
         run: terraform init -input=false
 
-      - working-directory: terraform
+      - working-directory: deploy/terraform
         run: terraform validate
 
-      - working-directory: terraform/k8s/nodes
+      - working-directory: deploy/terraform/k8s/nodes
         run: |
           terraform init -backend=false -input=false
           terraform validate
@@ -387,10 +387,10 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
-      - working-directory: terraform
+      - working-directory: deploy/terraform
         run: terraform init -input=false
 
-      - working-directory: terraform
+      - working-directory: deploy/terraform
         run: terraform plan -input=false -no-color -var="region=${{ env.AWS_REGION }}"
 
   terraform-apply:
@@ -440,11 +440,11 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
-      - working-directory: terraform
+      - working-directory: deploy/terraform
         run: terraform init -input=false
 
       - id: apply
-        working-directory: terraform
+        working-directory: deploy/terraform
         run: |
           umask 077
           terraform plan -input=false -no-color -var="region=${{ env.AWS_REGION }}" -out="$RUNNER_TEMP/aws.tfplan"
@@ -505,12 +505,12 @@ jobs:
 
       - run: python -m pip install awscli boto3==1.42.83 PyYAML==6.0.3
 
-      - run: python3 scripts/test_keda_scaling.py
+      - run: python3 utils/scripts/test_keda_scaling.py
 
       - name: Preserve existing identity pointers
         run: |
-          python scripts/migrate_identity_pointers.py
-          python scripts/migrate_identity_pointers.py --apply
+          python utils/scripts/migrate_identity_pointers.py
+          python utils/scripts/migrate_identity_pointers.py --apply
 
       - name: Fetch Kubernetes Terraform variables
         run: |
@@ -564,7 +564,7 @@ jobs:
         run: |
           set -euo pipefail
           manifest="$RUNNER_TEMP/k3s-workload-issuer.json"
-          bash scripts/k3s-workload-identity-plan.sh "$WORKLOAD_IDENTITY_ISSUER" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$manifest"
+          bash utils/scripts/k3s-workload-identity-plan.sh "$WORKLOAD_IDENTITY_ISSUER" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" > "$manifest"
           if [ -s "$manifest" ]; then
             kubectl apply -f "$manifest"
             for _ in {1..90}; do
@@ -587,11 +587,11 @@ jobs:
         run: |
           set -euo pipefail
           for stack in core perms network mesh app coach; do
-            directory="terraform/k8s/$stack"
+            directory="deploy/terraform/k8s/$stack"
             key="powerlifting-app/k8s/$stack.tfstate"
             variables="$RUNNER_TEMP/k8s.tfvars"
             if [[ $stack == coach ]]; then
-              directory=terraform/coach
+              directory=deploy/terraform/coach
               key=powerlifting-app/coach/terraform.tfstate
               variables="$RUNNER_TEMP/coach.tfvars"
             fi
@@ -610,14 +610,14 @@ jobs:
           TF_VAR_argocd_target_revision: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          terraform -chdir=terraform/k8s/argocd init -input=false -backend-config="bucket=$TF_STATE_BUCKET" \
+          terraform -chdir=deploy/terraform/k8s/argocd init -input=false -backend-config="bucket=$TF_STATE_BUCKET" \
             -backend-config="key=powerlifting-app/k8s/argocd.tfstate" -backend-config="region=$AWS_REGION" -backend-config="encrypt=true" -backend-config="use_lockfile=true"
 
-          TF_VAR_core_inputs=$(terraform -chdir=terraform/k8s/core output -json manifest_inputs)
-          TF_VAR_app_inputs=$(terraform -chdir=terraform/k8s/app output -json manifest_inputs)
-          TF_VAR_coach_inputs=$(terraform -chdir=terraform/coach output -json manifest_inputs)
-          TF_VAR_network_inputs=$(terraform -chdir=terraform/k8s/network output -json manifest_inputs)
-          TF_VAR_argocd_client_secret=$(terraform -chdir=terraform/k8s/core output -raw argocd_client_secret)
+          TF_VAR_core_inputs=$(terraform -chdir=deploy/terraform/k8s/core output -json manifest_inputs)
+          TF_VAR_app_inputs=$(terraform -chdir=deploy/terraform/k8s/app output -json manifest_inputs)
+          TF_VAR_coach_inputs=$(terraform -chdir=deploy/terraform/coach output -json manifest_inputs)
+          TF_VAR_network_inputs=$(terraform -chdir=deploy/terraform/k8s/network output -json manifest_inputs)
+          TF_VAR_argocd_client_secret=$(terraform -chdir=deploy/terraform/k8s/core output -raw argocd_client_secret)
           export TF_VAR_core_inputs TF_VAR_app_inputs TF_VAR_coach_inputs TF_VAR_network_inputs TF_VAR_argocd_client_secret
 
           updater=deployment/argocd-image-updater-controller
@@ -632,20 +632,20 @@ jobs:
             kubectl -n argocd wait --for=delete pod -l app.kubernetes.io/name=argocd-image-updater --timeout=2m
           fi
 
-          terraform -chdir=terraform/k8s/argocd apply -input=false -compact-warnings -auto-approve \
+          terraform -chdir=deploy/terraform/k8s/argocd apply -input=false -compact-warnings -auto-approve \
             -var-file="$RUNNER_TEMP/k8s.tfvars" > /dev/null
 
       - name: Reconcile worker infrastructure
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: |
-          terraform -chdir=terraform/k8s/nodes init -input=false -backend-config="bucket=$TF_STATE_BUCKET" \
+          terraform -chdir=deploy/terraform/k8s/nodes init -input=false -backend-config="bucket=$TF_STATE_BUCKET" \
             -backend-config="key=powerlifting-app/k8s/nodes.tfstate" -backend-config="region=$AWS_REGION" -backend-config="encrypt=true" -backend-config="use_lockfile=true"
-          terraform -chdir=terraform/k8s/nodes apply -input=false -auto-approve -compact-warnings -var-file="$RUNNER_TEMP/k8s.tfvars"
+          terraform -chdir=deploy/terraform/k8s/nodes apply -input=false -auto-approve -compact-warnings -var-file="$RUNNER_TEMP/k8s.tfvars"
 
       - name: Wait for home server Tailscale setup
         if: ${{ vars.WORKERS_ENABLED == 'true' }}
-        run: sh scripts/k3s-home-tailnet-setup.sh
+        run: sh utils/scripts/k3s-home-tailnet-setup.sh
 
       - name: Verify Argo CD login through the gateway
         env:
@@ -668,9 +668,9 @@ jobs:
       - name: Verify projected AWS trust
         run: |
           set -euo pipefail
-          namespace="$(terraform -chdir=terraform/k8s/core output -raw namespace)"
+          namespace="$(terraform -chdir=deploy/terraform/k8s/core output -raw namespace)"
           role="$(kubectl -n "$namespace" get deployment pl-rankings -o json | jq -r '.spec.template.spec.containers[].env[]? | select(.name == "AWS_ROLE_ARN") | .value')"
-          python3 scripts/verify_workload_identity.py \
+          python3 utils/scripts/verify_workload_identity.py \
             --namespace "$namespace" --region "$AWS_REGION" \
             --service-account pl-rankings --role-arn "$role"
 

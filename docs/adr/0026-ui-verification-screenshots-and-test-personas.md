@@ -21,16 +21,16 @@ All three accounts live in Authentik and map to distinct NoLift Persons:
 | Persona | Authentik Username | Purpose | Data State |
 |---|---|---|---|
 | **Populated Athlete** | `acceptance-luna-20260915` (`person_be8959131fea4ca395a38e8f`) | Realistic day-to-day athlete views (dashboard, program, sessions, analytics, competitions, lift profiles, supplements, templates, assistant). | Existing synthetic items purged; populated by a one-way clone of `sir_simpalot`'s training records rewritten to `acceptance-luna`'s `person_pk`. |
-| **Fresh Athlete** | `acceptance-new-athlete` | First-run onboarding, empty states, and initial program creation. | Zero training records (resettable via `scripts/purge_test_athlete_items.py`). |
+| **Fresh Athlete** | `acceptance-new-athlete` | First-run onboarding, empty states, and initial program creation. | Zero training records (resettable via `utils/scripts/purge_test_athlete_items.py`). |
 | **Coach & Handler** | `acceptance-coach` | Coach roster, Handler competition-day roster, athlete switching, delegated edits, and verifying private log notes remain hidden. | Coach + Handler roles enabled, with active Coach and Handler **Grants** targeting `acceptance-luna-20260915` tied to its upcoming Competition Entry. |
 
 #### DynamoDB Cleanup & Cloning Rules (`sir_simpalot` → `acceptance-luna`)
-- Extend `scripts/purge_test_athlete_items.py` to cover all athlete-partitioned tables (`if-health`, `if-sessions`, `if-health-templates`, `if-user`, `if-powerlifting-requests`, `if-powerlifting-goals`, `if-powerlifting-analysis-cache`, `if-powerlifting-user-competitions`, `if-powerlifting-user-federations`, `if-powerlifting-notifications`, `if-supplements`, and athlete-scoped items in `if-powerlifting-glossary`).
-- Add `scripts/clone_athlete_data.py` (read-only on source, writes only to target `person_pk`):
+- Extend `utils/scripts/purge_test_athlete_items.py` to cover all athlete-partitioned tables (`if-health`, `if-sessions`, `if-health-templates`, `if-user`, `if-powerlifting-requests`, `if-powerlifting-goals`, `if-powerlifting-analysis-cache`, `if-powerlifting-user-competitions`, `if-powerlifting-user-federations`, `if-powerlifting-notifications`, `if-supplements`, and athlete-scoped items in `if-powerlifting-glossary`).
+- Add `utils/scripts/clone_athlete_data.py` (read-only on source, writes only to target `person_pk`):
   - Copies `sir_simpalot`'s training/program/sessions/competitions/goals/lift-profiles/supplements/templates/glossary-overlay items (including real private log notes, so Coach private-note hiding is verified against realistic data) into `acceptance-luna-20260915`, rewriting partition keys and owner IDs.
   - Excludes authentication bindings, existing grants, Discord webhooks, notification tokens, and private-only secrets.
   - Never mutates or deletes any `sir_simpalot` record.
-- Extend `scripts/test-auth-session.mjs` with `--persona luna|new|coach` (defaulting to `luna`) so any script can mint a short-lived headless OIDC session for any of the three accounts.
+- Extend `utils/scripts/test-auth-session.mjs` with `--persona luna|new|coach` (defaulting to `luna`) so any script can mint a short-lived headless OIDC session for any of the three accounts.
 
 ### 2. Canonical Screenshot Directory (`utils/imgs/`)
 
@@ -49,8 +49,8 @@ Canonical screen names (grouped by persona):
 
 ### 3. Automated Capture & Mandatory UI Verification Rule
 
-- Add `scripts/capture-web-screenshots.mjs` (Playwright) to authenticate as each persona, navigate to the target screens, fail on console/page errors, and overwrite `utils/imgs/web/{desktop,mobile}/<screen>.png`.
-- Add `scripts/capture-android-screenshots.sh` to boot `nolift_pixel` if not running, launch the Expo Android app, navigate through the target screens, and capture `utils/imgs/mobile/android/<screen>.png` via `adb exec-out screencap -p`.
+- Add `utils/scripts/capture-web-screenshots.mjs` (Playwright) to authenticate as each persona, navigate to the target screens, fail on console/page errors, and overwrite `utils/imgs/web/{desktop,mobile}/<screen>.png`.
+- Add `utils/scripts/capture-android-screenshots.sh` to boot `nolift_pixel` if not running, launch the Expo Android app, navigate through the target screens, and capture `utils/imgs/mobile/android/<screen>.png` via `adb exec-out screencap -p`.
 - Add an operating rule in `AGENTS.md`: **every UI edit on web or mobile must re-capture the affected screens in `utils/imgs/`, visually inspect the PNGs, and include the updated screenshots in the PR.**
 
 ### 4. Local Android Emulator Toolchain
@@ -61,12 +61,12 @@ Canonical screen names (grouped by persona):
 ## Implementation Plan
 
 1. **Phase 1 — Personas & Data:**
-   - Extend `scripts/purge_test_athlete_items.py` and add `scripts/clone_athlete_data.py`.
+   - Extend `utils/scripts/purge_test_athlete_items.py` and add `utils/scripts/clone_athlete_data.py`.
    - Purge `acceptance-luna-20260915` DynamoDB data and clone `sir_simpalot` data onto it.
    - Create `acceptance-new-athlete` and `acceptance-coach` in Authentik + NoLift onboarding, and issue Coach & Handler grants for `acceptance-coach` → `acceptance-luna-20260915`.
-   - Update `scripts/test-auth-session.mjs` to support `--persona`.
+   - Update `utils/scripts/test-auth-session.mjs` to support `--persona`.
 2. **Phase 2 — Screenshot Capture & Baseline:**
-   - Add `scripts/capture-web-screenshots.mjs` and `scripts/capture-android-screenshots.sh`.
+   - Add `utils/scripts/capture-web-screenshots.mjs` and `utils/scripts/capture-android-screenshots.sh`.
    - Generate and visually verify the initial `utils/imgs/` baseline for web (desktop + mobile viewport) and Android.
 3. **Phase 3 — Guardrail:**
    - Add the mandatory screenshot capture + visual inspection rule to `AGENTS.md`.

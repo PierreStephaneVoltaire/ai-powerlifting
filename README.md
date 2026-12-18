@@ -279,9 +279,9 @@ ai-powerlifting/
 │   ├── lambda/               AWS Lambdas (Rust, Go, Python)
 │   ├── pipeline/             Apache Spark batch jobs
 │   └── dependencies/types/   Shared TypeScript types
-├── docker/                   Packer image templates (*.pkr.hcl)
+├── deploy/docker/            Packer image templates (*.pkr.hcl)
 ├── deploy/argocd/            Kubernetes manifests tracked by Argo CD
-├── terraform/                AWS, Cloudflare, and k3s Terraform stacks
+├── deploy/terraform/         AWS, Cloudflare, and k3s Terraform stacks
 └── docs/                     Architecture and formulas documentation
 ```
 

@@ -540,8 +540,8 @@ flowchart TD
 3. Create branch `ui/phase3-analytics-and-profiles` for Section `5.1`, Section `5.5`, Section `5.6`, Section `5.8`, Section `5.9`, and Section `5.11` (Analysis charts, Lift Profiles, Glossary, Video pagination, Settings, Coaching, and Assistant).
 4. Run `npm run typecheck` and `npm run build` in `src/` after each phase.
 5. Run `npm run typecheck` and `npm run lint` in `src/mobile/` after each phase.
-6. Capture desktop (`1440 x 900`) and small-phone (`375 x 812`) Web screenshots with `node scripts/capture-web-screenshots.mjs` per ADR 0026.
-7. Capture Android Pixel 7 screenshots with `bash scripts/capture-android-screenshots.sh`.
+6. Capture desktop (`1440 x 900`) and small-phone (`375 x 812`) Web screenshots with `node utils/scripts/capture-web-screenshots.mjs` per ADR 0026.
+7. Capture Android Pixel 7 screenshots with `bash utils/scripts/capture-android-screenshots.sh`.
 8. Inspect every updated PNG in `utils/imgs/web/` and `utils/imgs/mobile/` before opening each pull request.
 ---
 

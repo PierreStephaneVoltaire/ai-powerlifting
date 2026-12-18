@@ -75,8 +75,8 @@ spec:
             cat /tmp/response >&2
             return 1
           }
-          upsert_plugin powerlifting-stats '{"name":"powerlifting-stats","version":"1.0.0","description":"Statistical analysis, robust trend evaluation, correlation confounding, and percentile interpretation for NoLift powerlifting analytics.","source":{"source":"git-subdir","url":"https://github.com/PierreStephaneVoltaire/ai-powerlifting.git","path":"skills/powerlifting-stats"},"category":"analytics","domain":"powerlifting","namespace":"nolift","keywords":["powerlifting","statistics","theil-sen","kendall","analytics","correlation"]}'
-          upsert_plugin powerlifting-math '{"name":"powerlifting-math","version":"1.0.0","description":"Powerlifting formula semantics and deterministic MCP routing for e1RM, RPE/RIR, INOL, DOTS, IPF GL, 4D fatigue, ACWR, Banister TSB, and attempt selection.","source":{"source":"git-subdir","url":"https://github.com/PierreStephaneVoltaire/ai-powerlifting.git","path":"skills/powerlifting-math"},"category":"calculations","domain":"powerlifting","namespace":"nolift","keywords":["powerlifting","math","e1rm","inol","dots","ipf-gl","attempts","fatigue"]}'
+          upsert_plugin powerlifting-stats '{"name":"powerlifting-stats","version":"1.0.0","description":"Statistical analysis, robust trend evaluation, correlation confounding, and percentile interpretation for NoLift powerlifting analytics.","source":{"source":"git-subdir","url":"https://github.com/PierreStephaneVoltaire/ai-powerlifting.git","path":"src/skills/powerlifting-stats"},"category":"analytics","domain":"powerlifting","namespace":"nolift","keywords":["powerlifting","statistics","theil-sen","kendall","analytics","correlation"]}'
+          upsert_plugin powerlifting-math '{"name":"powerlifting-math","version":"1.0.0","description":"Powerlifting formula semantics and deterministic MCP routing for e1RM, RPE/RIR, INOL, DOTS, IPF GL, 4D fatigue, ACWR, Banister TSB, and attempt selection.","source":{"source":"git-subdir","url":"https://github.com/PierreStephaneVoltaire/ai-powerlifting.git","path":"src/skills/powerlifting-math"},"category":"calculations","domain":"powerlifting","namespace":"nolift","keywords":["powerlifting","math","e1rm","inol","dots","ipf-gl","attempts","fatigue"]}'
           existing_skills=$(curl -fsS "$base/v1/skills?custom_llm_provider=litellm_proxy&limit=100" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
           for md in /etc/litellm-skills/*.md; do
             [ -f "$md" ] || continue
@@ -113,6 +113,10 @@ spec:
           done
           mcp_servers_json=$(curl -fsS "$base/v1/mcp/server" -H "Authorization: Bearer $LITELLM_MASTER_KEY")
           assistant_mcp_ids=$(jq -nc --argjson all "$mcp_servers_json" --argjson wanted "$LITELLM_ASSISTANT_MCP_SERVERS" '
+            ($all | if type == "object" and has("data") then .data else . end) as $items |
+            [$wanted[] as $name | ($items[]? | select((.alias // "") == $name or .server_name == $name) | .server_id)] | unique
+          ')
+          lobechat_mcp_ids=$(jq -nc --argjson all "$mcp_servers_json" --argjson wanted "$LITELLM_LOBECHAT_MCP_SERVERS" '
             ($all | if type == "object" and has("data") then .data else . end) as $items |
             [$wanted[] as $name | ($items[]? | select((.alias // "") == $name or .server_name == $name) | .server_id)] | unique
           ')
@@ -170,6 +174,8 @@ spec:
             register "$consumer" "$key" "$models" "$servers" "$skills" "$group_id" "$rpm" "$tpm" "$agent_ids" "$agent_groups" "$max_budget" "$budget_duration"
           }
           sync_consumer assistant nolift-assistant "$KEY_ASSISTANT" '["pl-coordinator","pl-responder-fast","pl-embed","pl-light","pl-strong","pl-web","pl-analysis","pl-standard","pl-documents","pl-background","pl-reference","pl-reference-embed"]' "$LITELLM_ASSISTANT_MCP_SERVERS" "$assistant_mcp_ids" '["powerlifting-stats","powerlifting-math"]' 120 400000 '[]' '[]'
+          sync_consumer lobechat nolift-lobechat "$KEY_LOBECHAT" "$LITELLM_LOBECHAT_MODELS" "$LITELLM_LOBECHAT_MCP_SERVERS" "$lobechat_mcp_ids" '["powerlifting-stats","powerlifting-math"]' 120 400000 '[]' '[]' 100 30d
+          sync_consumer coding-harness nolift-coding-harness "$KEY_CODING_HARNESS" "$LITELLM_LOBECHAT_MODELS" '[]' '[]' '[]' 120 400000 '[]' '[]' 100 30d
           sync_consumer analytics-ai nolift-analytics-ai "$KEY_ANALYTICS_AI" '[]' '[]' '[]' '["powerlifting-stats","powerlifting-math"]' 60 200000 '["pl-analytics"]' '["nolift-analytics"]'
           sync_consumer glossary nolift-glossary "$KEY_GLOSSARY" '[]' '[]' '[]' '[]' 60 200000 '["pl-glossary"]' '["nolift-glossary"]'
           sync_consumer imports nolift-imports "$KEY_IMPORTS" '[]' '[]' '[]' '[]' 30 200000 '["pl-imports"]' '["nolift-imports"]'
@@ -195,6 +201,20 @@ spec:
               key: LITELLM_API_KEY
         - name: LITELLM_ASSISTANT_MCP_SERVERS
           value: nolift:private:mcp_aliases_json
+        - name: KEY_LOBECHAT
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-lobechat
+              key: LITELLM_API_KEY
+        - name: LITELLM_LOBECHAT_MODELS
+          value: nolift:private:lobechat_models_json
+        - name: LITELLM_LOBECHAT_MCP_SERVERS
+          value: nolift:private:lobechat_mcp_aliases_json
+        - name: KEY_CODING_HARNESS
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-coding-harness
+              key: LITELLM_API_KEY
         - name: KEY_ANALYTICS_AI
           valueFrom:
             secretKeyRef:

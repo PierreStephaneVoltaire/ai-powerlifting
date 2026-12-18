@@ -41,7 +41,7 @@ Add first-class PDF export support across the full analytics export stack using 
 ### 2. Service & operation contracts
 
 - **`src/services/pdfdoc` (shared Go module)**:
-  - Zero-dependency pure-Go PDF 1.4 writer and Markdown-to-PDF layout engine referenced by both `src/services/export` and `src/services/analytics-export` via `replace powerlifting/pdfdoc => ../pdfdoc` (matching Packer's `/workspace/services:ro` build context; stripped from `docker/powerlifting-services.pkr.hcl`).
+  - Zero-dependency pure-Go PDF 1.4 writer and Markdown-to-PDF layout engine referenced by both `src/services/export` and `src/services/analytics-export` via `replace powerlifting/pdfdoc => ../pdfdoc` (matching Packer's `/workspace/services:ro` build context; stripped from `deploy/docker/powerlifting-services.pkr.hcl`).
 - **`src/services/export` (`pl-export`)**:
   - Update `src/services/operations/export.json` and embedded `internal/contract/operations.json` so `export_program_history` accepts `format: "pdf"` (alongside `"xlsx"` and `"md"`/`"markdown"`) and returns `format: "pdf"` with `.pdf` filename and base64 PDF payload.
   - Render the permission- and window-scoped Markdown report via `powerlifting/pdfdoc`.
@@ -68,7 +68,7 @@ Add first-class PDF export support across the full analytics export stack using 
 ## Cost & operational impact
 
 - **Monthly cost**: **$0/month** (no new pods, sidecars, Lambdas, or third-party APIs).
-- **Container & binary impact**: Zero changes required to `docker/powerlifting-export.pkr.hcl`, `docker/powerlifting-analytics-export.pkr.hcl`, ArgoCD manifests, NetworkPolicies, or Terraform — both remain `CGO_ENABLED=0` static Go binaries on `wolfi-base`.
+- **Container & binary impact**: Zero changes required to `deploy/docker/powerlifting-export.pkr.hcl`, `deploy/docker/powerlifting-analytics-export.pkr.hcl`, ArgoCD manifests, NetworkPolicies, or Terraform — both remain `CGO_ENABLED=0` static Go binaries on `wolfi-base`.
 - **Supply-chain impact**: Zero new Go module dependencies.
 
 ## Consequences

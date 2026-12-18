@@ -22,6 +22,7 @@ resources:
 - lift-profiles.yaml
 - litellm-keys.yaml
 - litellm.yaml
+- lobechat.yaml
 - mesh.yaml
 - oauth2-proxy.yaml
 - performance.yaml

@@ -1,0 +1,207 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lobechat
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lobechat
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lobechat
+  template:
+    metadata:
+      labels:
+        app: lobechat
+        istio.io/dataplane-mode: ambient
+    spec:
+      serviceAccountName: lobechat
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      shareProcessNamespace: false
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: lobechat
+        # trivy:ignore:KSV0125,KSV0020,KSV0021
+        image: lobehub/lobe-chat-database@sha256:20136c08da376da970ad659d58c553effa739cb7cde8b936eb1d30716649b893
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 3210
+          protocol: TCP
+        env:
+        - name: APP_URL
+          value: nolift:private:chat_url
+        - name: NEXTAUTH_URL
+          value: nolift:private:chat_auth_url
+        - name: DATABASE_DRIVER
+          value: node
+        - name: NEXT_AUTH_SSO_PROVIDERS
+          value: authentik
+        - name: AUTH_AUTHENTIK_ISSUER
+          value: nolift:private:lobechat_auth_issuer
+        - name: OPENAI_PROXY_URL
+          value: http://litellm.powerlifting.svc.cluster.local:4000/v1
+        - name: ENABLED_OPENAI
+          value: '1'
+        - name: KEY_VAULTS_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: KEY_VAULTS_SECRET
+              optional: false
+        - name: NEXT_AUTH_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: NEXT_AUTH_SECRET
+              optional: false
+        - name: AUTH_AUTHENTIK_ID
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: AUTH_AUTHENTIK_ID
+              optional: false
+        - name: AUTH_AUTHENTIK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: AUTH_AUTHENTIK_SECRET
+              optional: false
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: DATABASE_URL
+              optional: false
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: litellm-virtual-key-lobechat
+              key: LITELLM_API_KEY
+              optional: false
+        readinessProbe:
+          tcpSocket:
+            port: 3210
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          tcpSocket:
+            port: 3210
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        startupProbe:
+          tcpSocket:
+            port: 3210
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 60
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /app/.next/cache
+          name: next-cache
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir: {}
+        name: tmp
+      - emptyDir: {}
+        name: next-cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lobechat
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  ports:
+  - name: http
+    port: 3210
+    protocol: TCP
+    targetPort: 3210
+  selector:
+    app: lobechat
+  type: ClusterIP
+---
+apiVersion: http.keda.sh/v1beta1
+kind: InterceptorRoute
+metadata:
+  name: lobechat-wake
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  target:
+    service: lobechat
+    port: 3210
+  rules:
+  - headers:
+    - name: X-NoLift-Route
+      value: lobechat
+    paths:
+    - value: /
+  scalingMetric:
+    concurrency:
+      targetValue: 1
+  timeouts:
+    readiness: 110s
+  coldStart:
+    maxPendingRequests: 50
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: lobechat
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  scaleTargetRef:
+    name: lobechat
+  pollingInterval: 5
+  cooldownPeriod: 1800
+  initialCooldownPeriod: 1800
+  idleReplicaCount: 0
+  minReplicaCount: 1
+  maxReplicaCount: 1
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+  triggers:
+  - type: external-push
+    metadata:
+      scalerAddress: keda-add-ons-http-external-scaler.keda.svc.cluster.local:9090
+      interceptorRoute: lobechat-wake

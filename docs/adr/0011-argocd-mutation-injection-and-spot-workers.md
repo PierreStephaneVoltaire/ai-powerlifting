@@ -14,7 +14,7 @@ inside the module. the corresponding instructions below.
 
 ## Context
 
-- **Slow deploys.** Every master push, and every push to a branch with an open PR, runs `kubernetes-apply` on the in-cluster runner. That job applies five Terraform states in sequence (`core perms network mesh app`), then Coach, then waits on every rollout. It took 9 minutes in the last successful master run. Images are resolved from tag to digest at apply time (`terraform/k8s/app/images.tf`).
+- **Slow deploys.** Every master push, and every push to a branch with an open PR, runs `kubernetes-apply` on the in-cluster runner. That job applies five Terraform states in sequence (`core perms network mesh app`), then Coach, then waits on every rollout. It took 9 minutes in the last successful master run. Images are resolved from tag to digest at apply time (`deploy/terraform/k8s/app/images.tf`).
 - **Not enough compute.** The cluster is one k3s v1.34.5 node (16 CPU / 32 GiB). It is also the workstation and the CI runner disk. Memory limits are at 101%.
 - **Rule for this document.** It lives in the public repo, so it names no host, LAN address, account ID or domain.
 - **Private values.** The repo `PierreStephaneVoltaire/ai-powerlifting` is **public**. The only private values the workloads use are:
@@ -40,7 +40,7 @@ Crossplane is out of scope. It will be one more Argo Application later.
 - **No custom renderer.** The draft built a Config Management Plugin with a custom renderer. It is dropped: Argo already supports inline Kustomize patches in the Application spec. [Argo CD Kustomize](https://argo-cd.readthedocs.io/en/stable/user-guide/kustomize/)
 - **No CRD deletion.** The draft deleted the leftover Argo CRDs. Live check: they carry `meta.helm.sh/release-name=argocd` / `argocd-image-updater` in namespace `argocd`, and 0 instances exist. Installing releases with those names in `argocd` adopts them.
 - **Private workers.** Workers run in private subnets without public IPs or direct inbound access. A single ARM64 fck-nat instance in a dedicated public subnet provides IPv4 egress. Tailscale joins over outbound connectivity and can use direct paths or DERP relay.
-- **Argo SSO is in scope.** The draft said "Authentik config is out of scope", but Authentik clients are already Terraform-managed (`terraform/k8s/core/litellm_identity.tf`). Argo SSO follows that pattern.
+- **Argo SSO is in scope.** The draft said "Authentik config is out of scope", but Authentik clients are already Terraform-managed (`deploy/terraform/k8s/core/litellm_identity.tf`). Argo SSO follows that pattern.
 - **No manual tokens.** The draft relied on manually created tokens and console checks. Terraform now mints the k3s bootstrap token and the Tailscale key. The pipeline does every step.
 - **Conversion is planned.** The draft ignored that every workload is HCL today. Converting them to YAML is the main work and is planned below.
 
@@ -52,9 +52,9 @@ Crossplane is out of scope. It will be one more Argo Application later.
 
 | Moves to Git manifests (Argo)                                                                                                                             | Stays in Terraform                                                                                                                                                                    |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `terraform/k8s/app`: Deployments, Services, ServiceAccounts, waypoint, AuthorizationPolicies, PeerAuthentication, NetworkPolicies, non-private ConfigMaps | all `kubernetes_secret_v1`, `random_password`, `tls_private_key`, `aws_ssm_parameter`                                                                                                 |
-| `terraform/coach`: Deployments, Services, ServiceAccounts, mesh and network policies                                                                      | PVCs, which Argo must never prune                                                                                                                                                     |
-| `terraform/k8s/network`: HTTPRoutes, SnippetsFilters, cloudflared Deployment                                                                              | namespaces, Authentik (`authentik_*`), platform Helm releases (Istio, CNPG, Dapr, Authentik, gateway, ARC), monitoring stack, ECR refresher CronJob, `kubernetes_job_v1.litellm_keys` |
+| `deploy/terraform/k8s/app`: Deployments, Services, ServiceAccounts, waypoint, AuthorizationPolicies, PeerAuthentication, NetworkPolicies, non-private ConfigMaps | all `kubernetes_secret_v1`, `random_password`, `tls_private_key`, `aws_ssm_parameter`                                                                                                 |
+| `deploy/terraform/coach`: Deployments, Services, ServiceAccounts, mesh and network policies                                                                      | PVCs, which Argo must never prune                                                                                                                                                     |
+| `deploy/terraform/k8s/network`: HTTPRoutes, SnippetsFilters, cloudflared Deployment                                                                              | namespaces, Authentik (`authentik_*`), platform Helm releases (Istio, CNPG, Dapr, Authentik, gateway, ARC), monitoring stack, ECR refresher CronJob, `kubernetes_job_v1.litellm_keys` |
 |                                                                                                                                                           | any ConfigMap or manifest that embeds a private value through a channel other than the four in A3                                                                                     |
 
 The Git layout mirrors the stacks. Every folder has a `kustomization.yaml` that lists its resource files.
@@ -80,7 +80,7 @@ Manifests mark where a private value goes. Terraform scans these markers. It doe
 | Annotation `nolift.io/home-node: "true"` (pl-coach)                                                                                                                           | `nodeSelector: {kubernetes.io/hostname: <node_name>}`                                                                                                                                                   |
 | HTTPRoute annotation `nolift.io/hostname: app\|auth\|llm\|argocd`                                                                                                             | JSON patch `replace /spec/hostnames`                                                                                                                                                                    |
 
-### A3. Terraform stack `terraform/k8s/argocd`
+### A3. Terraform stack `deploy/terraform/k8s/argocd`
 
 This is a new state (`powerlifting-app/k8s/argocd.tfstate`), applied by the in-cluster runner after `app`. Split it into these files:
 
@@ -215,7 +215,7 @@ spec:
   - `admin.enabled: false`.
 - **Exposure.**
   - New HTTPRoute `argocd` in `network`, plus a ReferenceGrant from `argocd` to `argocd-server:80`.
-  - New tunnel hostname in `terraform/modules/tunnel` and `terraform/main.tf`, copying the `llm_hostname` wiring.
+  - New tunnel hostname in `deploy/terraform/modules/tunnel` and `deploy/terraform/main.tf`, copying the `llm_hostname` wiring.
   - New variable `argocd_domain` in `TF_VAR_*` and `K8S_TFVARS`.
 
 ### A4. Handoff from Terraform to Argo with no restarts
@@ -223,7 +223,7 @@ spec:
 Run as **PR 1**, inside the normal pipeline, with `argocd_auto_sync = false`.
 
 1. Apply the `argocd` stack. Argo, Image Updater, the Applications (manual sync) and the ImageUpdaters now exist.
-2. `scripts/argocd_handoff.sh` (pipeline step, idempotent) seeds images:
+2. `utils/scripts/argocd_handoff.sh` (pipeline step, idempotent) seeds images:
    - For each Application whose `spec.source.kustomize.images` is empty, read each live Deployment's current `repo@sha256` image.
    - `kubectl patch application … --type merge` the matching `images` entries.
    - The first render therefore equals what is running. This is the "pipeline updates it" fallback.
@@ -249,7 +249,7 @@ The Personal plan includes 6 users and 50 tagged devices. Ephemeral nodes are me
 
 **One-time account input** (the only operator action, like the Cloudflare token): a Tailscale OAuth client with scopes `policy_file`, `oauth_keys`, `auth_keys`, `devices:core`, `dns`, stored as CI secrets `TAILSCALE_OAUTH_CLIENT_ID` / `TAILSCALE_OAUTH_CLIENT_SECRET`.
 
-Terraform provider `tailscale/tailscale` (~> 0.30), in the new k8s stack `terraform/k8s/nodes`:
+Terraform provider `tailscale/tailscale` (~> 0.30), in the new k8s stack `deploy/terraform/k8s/nodes`:
 
 - `tailscale_acl.policy`
   - If the tailnet already has a policy, the pipeline imports it once, idempotently: `terraform state list | grep -q tailscale_acl.policy || terraform import tailscale_acl.policy acl`. Its existing rules are carried into the HCL.
@@ -266,9 +266,9 @@ Terraform provider `tailscale/tailscale` (~> 0.30), in the new k8s stack `terraf
 
 ### B2. Home server joins the tailnet (gated, with automatic rollback)
 
-Use the existing host-mutation pattern: a system-upgrade-controller `Plan`, like `scripts/k3s-workload-identity-plan.sh` and `-host.sh`, but rendered by Terraform in the `nodes` stack. Its node selector is the control-plane label, so no hostname appears in Git. Use a `public.ecr.aws/docker/library/alpine` image.
+Use the existing host-mutation pattern: a system-upgrade-controller `Plan`, like `utils/scripts/k3s-workload-identity-plan.sh` and `-host.sh`, but rendered by Terraform in the `nodes` stack. Its node selector is the control-plane label, so no hostname appears in Git. Use a `public.ecr.aws/docker/library/alpine` image.
 
-The host script `scripts/k3s-tailnet-host.sh`, running under chroot `/host`:
+The host script `utils/scripts/k3s-tailnet-host.sh`, running under chroot `/host`:
 
 1. Install Tailscale from its apt repo if missing. Run `tailscale up --auth-key=$KEY?preauthorized=true --advertise-tags=tag:k3s-server --hostname=nolift-k3s-server --port=41641`, then `tailscale set --auto-update=false`.
 2. Back up `config.yaml.d/`. Write `zzzz-nolift-tailnet.yaml`, which sets the node IP to the Tailscale address so the API advertise address, kubelet and flannel all move to the tailnet. Every value is computed when the script runs; none is in Git:
@@ -295,7 +295,7 @@ The `nodes` stack also writes these SSM parameters, so the AWS side never needs 
   - `kubernetes_secret_v1` named `bootstrap-token-<id>` in `kube-system`, type `bootstrap.kubernetes.io/token`, with `usage-bootstrap-authentication=true`, `usage-bootstrap-signing=true`, `auth-extra-groups=system:bootstrappers:k3s:default-node-token`
   - Value `K10<sha256(GET /cacerts)>::<id>.<secret>`. The CA hash is read with `data "http"` from the supervisor's `/cacerts`, so the agent pins the server CA. [k3s token](https://docs.k3s.io/cli/token)
 
-### B3. AWS module `terraform/modules/k3s_workers` (AWS root, applied by CI)
+### B3. AWS module `deploy/terraform/modules/k3s_workers` (AWS root, applied by CI)
 
 | Variable                                       | Default                                                                              | Purpose                                                                                                                              |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -346,11 +346,11 @@ The `nodes` stack also writes these SSM parameters, so the AWS side never needs 
    ```
 4. **Join watchdog.** If the node is not `Ready` 15 min after boot (checked with the agent's kubelet kubeconfig), run `shutdown -h now`. The ASG then replaces the instance, so a worker that never joins does not keep running and billing.
 
-### B4. Cluster side (`terraform/k8s/nodes` + `core`)
+### B4. Cluster side (`deploy/terraform/k8s/nodes` + `core`)
 
 - **Spot interruptions and scale-in.** `helm_release.nth`: aws-node-termination-handler in queue mode, from `oci://public.ecr.aws/aws-ec2/helm/aws-node-termination-handler`.
   - `enableSqsTerminationDraining`, `useProviderId: true`.
-  - AWS access through the existing workload-identity pattern: a new IAM role `nolift-aws-node-termination-handler` in `terraform/workload_identity.tf` with `sqs:ReceiveMessage/DeleteMessage`, `autoscaling:CompleteLifecycleAction` and `ec2:DescribeInstances`.
+  - AWS access through the existing workload-identity pattern: a new IAM role `nolift-aws-node-termination-handler` in `deploy/terraform/workload_identity.tf` with `sqs:ReceiveMessage/DeleteMessage`, `autoscaling:CompleteLifecycleAction` and `ec2:DescribeInstances`.
   - It cordons and drains the node on interruption, rebalance or scale-in, then completes the lifecycle hook.
 - **Reaper.** A `kubernetes_cron_job_v1` named `node-reaper`, every 10 min, using the same `public.ecr.aws/aws-cli/aws-cli` + curl/jq pattern as `ecr-token-refresher`. It deletes `nolift.io/pool=aws-spot` Nodes that have been NotReady for more than 10 min, and `tag:k3s-worker` Tailscale devices that have been offline for more than 10 min.
 - **DaemonSets.**
@@ -398,7 +398,7 @@ Tailscale is $0.
 ```
 push master (src/**) → GitHub-hosted build → ECR :latest digest changes → Image Updater (≤2 min poll)
                      → writes Application kustomize.images → Argo renders master + Terraform patches → rollout
-push master (terraform/k8s/** or deploy/argocd/**) → in-cluster runner applies changed state(s)
+push master (deploy/terraform/k8s/** or deploy/argocd/**) → in-cluster runner applies changed state(s)
                      → mutations regenerated from the same checkout → Argo auto-sync
 ```
 
@@ -419,7 +419,7 @@ Every check runs in the pipeline or is read-only. No full test suites.
 - **Digest:** push a master build of one service. Within about 2 min, the Application's `kustomize.images` shows the new digest and only that Deployment rolls. Re-running the same digest causes no rollout. A Terraform re-apply leaves `kustomize.images` unchanged (server-side apply ownership).
 - **Rollback:** re-tag the previous digest as `latest` in ECR, and the running image follows. ECR keeps the last 5 images; some repos expire untagged images after 1 day.
 - **SSO:** log in at `https://<argocd_domain>` through Authentik as a member of `argocd-admins`. `admin` login is refused. Users outside the group have no permissions.
-- **App OIDC unchanged:** `node scripts/test-auth-session.mjs`, then `node scripts/test-live-api.mjs`, and the existing `scripts/verify_workload_identity.py` step.
+- **App OIDC unchanged:** `node utils/scripts/test-auth-session.mjs`, then `node utils/scripts/test-live-api.mjs`, and the existing `utils/scripts/verify_workload_identity.py` step.
 
 **Workers** (with `worker_desired = 1`)
 
@@ -433,7 +433,7 @@ Every check runs in the pipeline or is read-only. No full test suites.
   - `istio-cni-node` and `ztunnel` are Ready on the worker.
   - A test pod in the ambient namespace with an allowed caller identity reaches a `pl-*` Service across nodes.
   - A disallowed identity is denied by the existing AuthorizationPolicies.
-  - `scripts/verify_network_canary.py` passes.
+  - `utils/scripts/verify_network_canary.py` passes.
 - **AWS OIDC from the worker:** move `pl-rankings` there via the opt-in. `verify_workload_identity.py --service-account pl-rankings` passes, and a cold ECR pull succeeds. From the pod, `curl -m2 http://169.254.169.254` must fail (hop limit 1).
 - **Lifecycle:**
   - Set `worker_desired = 0`: NTH drains the node, the lifecycle hook completes, and the reaper removes the Node and the Tailscale device. Opt-in pods fall back to the home node.
@@ -445,20 +445,20 @@ Every check runs in the pipeline or is read-only. No full test suites.
 
 - **New:**
   - `deploy/argocd/{app,coach,network}/*`
-  - `terraform/k8s/argocd/*`, `terraform/k8s/nodes/*`
-  - `terraform/modules/k3s_workers/*` (incl. `worker-init.sh.tftpl`)
-  - `scripts/argocd_handoff.sh` (removed in PR 2), `scripts/k3s-tailnet-host.sh`
+  - `deploy/terraform/k8s/argocd/*`, `deploy/terraform/k8s/nodes/*`
+  - `deploy/terraform/modules/k3s_workers/*` (incl. `worker-init.sh.tftpl`)
+  - `utils/scripts/argocd_handoff.sh` (removed in PR 2), `utils/scripts/k3s-tailnet-host.sh`
 - **Edited:**
-  - `terraform/main.tf`, `terraform/variables.tf` (worker module and variables, `argocd_domain`)
-  - `terraform/modules/tunnel/*` (argocd hostname)
-  - `terraform/workload_identity.tf` (NTH and reaper roles)
-  - `terraform/k8s/core/{logs,metrics}.tf` (tolerations), `terraform/k8s/core/litellm_identity.tf` pattern copied for Argo
-  - `terraform/k8s/mesh/main.tf` (tolerations if needed), `terraform/k8s/network/*` (Argo route)
-  - `terraform/k8s/app/*` and `terraform/coach/*` (workloads deleted after handoff; `images.tf` removed)
+  - `deploy/terraform/main.tf`, `deploy/terraform/variables.tf` (worker module and variables, `argocd_domain`)
+  - `deploy/terraform/modules/tunnel/*` (argocd hostname)
+  - `deploy/terraform/workload_identity.tf` (NTH and reaper roles)
+  - `deploy/terraform/k8s/core/{logs,metrics}.tf` (tolerations), `deploy/terraform/k8s/core/litellm_identity.tf` pattern copied for Argo
+  - `deploy/terraform/k8s/mesh/main.tf` (tolerations if needed), `deploy/terraform/k8s/network/*` (Argo route)
+  - `deploy/terraform/k8s/app/*` and `deploy/terraform/coach/*` (workloads deleted after handoff; `images.tf` removed)
   - `.github/workflows/build-images.yml`, `.github/image-filters.yml`
 - **Reused:**
-  - `terraform/k8s/modules/workload-aws` (env contract)
+  - `deploy/terraform/k8s/modules/workload-aws` (env contract)
   - the `ecr-token-refresher` Secret
-  - the system-upgrade-controller Plan pattern from `scripts/k3s-workload-identity-*.sh`
+  - the system-upgrade-controller Plan pattern from `utils/scripts/k3s-workload-identity-*.sh`
   - the Authentik client pattern from `core/litellm_identity.tf`
-  - `scripts/verify_workload_identity.py`, `scripts/verify_network_canary.py`, `scripts/test-auth-session.mjs`
+  - `utils/scripts/verify_workload_identity.py`, `utils/scripts/verify_network_canary.py`, `utils/scripts/test-auth-session.mjs`

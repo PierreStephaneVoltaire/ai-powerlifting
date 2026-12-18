@@ -14,7 +14,7 @@ Deterministic formulas keep training numbers auditable, but cannot directly answ
 
 At the same time, NoLift already stores ~3M+ rows of the public **OpenPowerlifting** dataset in S3 (`s3://powerlifting-data-2b0f699b/datasets/openpowerlifting-*.csv` in `ca-central-1`). While `pl-rankings` strips individual attempt columns (`Squat1Kg`–`Deadlift3Kg`) when generating its slim rankings Parquet, the raw CSV retains millions of labeled competition attempts with sign-encoded hit/miss outcomes (`> 0` make, `< 0` miss).
 
-[ADR 0016](0016-data-pipeline-custom-analytics-and-batch-processing.md) previously proposed training a `P(make)` model on EMR Serverless Spark, but that pipeline was never implemented (`src/pipeline/` contains only ADR 0017's `custom_frames`, and `terraform/modules/` has no `data_pipeline` module).
+[ADR 0016](0016-data-pipeline-custom-analytics-and-batch-processing.md) previously proposed training a `P(make)` model on EMR Serverless Spark, but that pipeline was never implemented (`src/pipeline/` contains only ADR 0017's `custom_frames`, and `deploy/terraform/modules/` has no `data_pipeline` module).
 
 ### Explicit scope boundary (why personalized PRR ML is deferred)
 
@@ -32,7 +32,7 @@ Numbers still come from code/models—never from the LLM. When an athlete or coa
 flowchart TB
   subgraph Trigger["Training & Promotion (Manual / Quarterly)"]
     GHA["GitHub Actions<br/>workflow_dispatch / quarterly"]
-    TF["Terraform CI<br/>terraform/modules/attempt_ml/"]
+    TF["Terraform CI<br/>deploy/terraform/modules/attempt_ml/"]
   end
 
   subgraph Pipeline["AWS SageMaker Pipeline (ca-central-1, Spot CPU)"]
@@ -117,7 +117,7 @@ flowchart TB
 - **Batched typed JSON contract:** `inference.py` accepts `{"instances": [{...}, ...]}` and returns `{"model_version": "...", "predictions": [{"p_make": 0.74, "raw_p": 0.77, "band": "balanced"}, ...]}`.
   - All 6 attempts (`S2, S3, B2, B3, D2, D3`) or an entire candidate jump grid for one lift are scored in **one single `InvokeEndpoint` call**.
   - `pl-analytics` (Rust) sends typed JSON without duplicating categorical encoding or calibration curves in Rust.
-- **Serverless Endpoint configuration (`terraform/modules/attempt_ml/`):**
+- **Serverless Endpoint configuration (`deploy/terraform/modules/attempt_ml/`):**
   - Endpoint name: `nolift-attempt-pmake`
   - Memory: **`2048 MB` CPU** (fast vCPU allocation for ~5–50 MB model + Python cold start in ~1–3s)
   - **`MaxConcurrency = 2`** (hard AWS blast-radius ceiling)
@@ -134,7 +134,7 @@ flowchart TB
   4. **`ConditionStep` (Automated Quality Gate):** Blocks registration unless `test_roc_auc >= 0.72`, `test_brier < base_rate_brier`, and `test_ece <= 0.02`.
   5. **`RegisterModel`:** Registers passing artifacts into SageMaker Model Package Group `nolift-attempt-pmake` with status **`PendingManualApproval`** and attached `evaluation.json` metrics.
 - **Triggering:** Dedicated GitHub Actions workflow (`.github/workflows/ml-attempt-pmake.yml`) supporting **`workflow_dispatch`** (with optional `dataset_key` / hyperparameter inputs) and an optional **quarterly schedule** (matching OpenPowerlifting refresh cadence).
-- **Promotion & Rollback:** After inspecting `evaluation.json`, the operator approves the Model Package in SageMaker Model Registry and pins `attempt_pmake_model_package_arn` in `terraform/` (applied by CI). Updating the Serverless EndpointConfig is declarative in Terraform with zero IaC drift and one-line rollback to any prior approved Model Package ARN.
+- **Promotion & Rollback:** After inspecting `evaluation.json`, the operator approves the Model Package in SageMaker Model Registry and pins `attempt_pmake_model_package_arn` in `deploy/terraform/` (applied by CI). Updating the Serverless EndpointConfig is declarative in Terraform with zero IaC drift and one-line rollback to any prior approved Model Package ARN.
 
 ---
 
@@ -145,11 +145,11 @@ flowchart TB
   - **Authenticated Persons only:** Reject unauthenticated/public callers even when a public profile enables `public_training_summary_enabled` (bots/crawlers must never wake a paid AWS endpoint).
   - **Inputs:** Supports either `attempts: [...]` (batch of 1–12 candidate attempts across Squat/Bench/Deadlift with `lift`, `attempt_num`, `opener_kg`, `prev_attempt_kg`, `target_attempt_kg`, optional `opener_made`, `prev_attempt_made`) or a `jump_grid` mode (auto-generates conservative/balanced/aggressive candidate jumps around an opener or 2nd attempt and returns expected kg added = `target_kg * p_make` or `jump_kg * p_make`).
   - **Auto-enrichment:** Reads the selected Athlete's `sex`, `bodyweight_kg`, `equipment`, `age_class`, target `federation` / `tested`, and `prior_meet_miss_rate` from DynamoDB (`if-health` + `if-powerlifting-user-competitions`), allowing request-level overrides for what-if coaching questions.
-  - **Rust AWS SDK & resilience:** Add `aws-sdk-sagemakerruntime` to `src/services/analytics/Cargo.toml`, grant `pl-analytics`'s IRSA role (`terraform/workload_identity.tf`) `sagemaker:InvokeEndpoint` scoped exclusively to `nolift-attempt-pmake`, enforce a **`6s` client timeout**, fail soft with a structured `unavailable` reason if the endpoint times out/errors, and enforce a per-Person rate limit (**20 uncached invocations/min** in `pl-valkey`).
+  - **Rust AWS SDK & resilience:** Add `aws-sdk-sagemakerruntime` to `src/services/analytics/Cargo.toml`, grant `pl-analytics`'s IRSA role (`deploy/terraform/workload_identity.tf`) `sagemaker:InvokeEndpoint` scoped exclusively to `nolift-attempt-pmake`, enforce a **`6s` client timeout**, fail soft with a structured `unavailable` reason if the endpoint times out/errors, and enforce a per-Person rate limit (**20 uncached invocations/min** in `pl-valkey`).
   - **Valkey caching:** Cache predictions in `pl-valkey` for **24 hours** keyed by `ml:pmake:<model_version>:<sha256(rounded_feature_tuple)>` so repeat clicks and identical jump checks return in `<15ms` without touching SageMaker.
   - **Observability:** Emit OTel spans and metrics (`ml.pmake.cache_hit`, `ml.pmake.invoke_ms`, `ml.pmake.model_version`, `ml.pmake.error`) to the cluster OTel collector.
 - **MCP + ADR 0008 wiring for `pl-analytics`:**
-  - `pl-analytics` already serves `POST /mcp` (`src/services/analytics/src/mcp.rs`), but `src/services/analytics/src/caller.rs` currently reads mesh headers only and `"analytics"` is not yet in `litellm_mcp_domains` (`terraform/k8s/app/litellm_mcp.tf`).
+  - `pl-analytics` already serves `POST /mcp` (`src/services/analytics/src/mcp.rs`), but `src/services/analytics/src/caller.rs` currently reads mesh headers only and `"analytics"` is not yet in `litellm_mcp_domains` (`deploy/terraform/k8s/app/litellm_mcp.tf`).
   - Add ADR 0008 ES256 job-token verification (`Authorization: Bearer <jwt>`, checking signature against `PL_JOB_TOKEN_PUBLIC_KEY`, `aud`, `exp`, and allowed operation scope before running `access_context`) to `pl-analytics`, add `"analytics"` to `litellm_mcp_domains`, and register `predict_attempt_success` (`analytics:read`) in `src/services/assistant/internal/tools/catalog.go`.
   - Keep `pl-competition`'s `calculate_attempts` completely untouched (`<10ms`, pure deterministic).
 
@@ -168,7 +168,7 @@ flowchart TB
 ### 6. Cost Guardrails & Billing Hygiene
 
 - **Expected monthly AWS spend:** **`~$0–$3/mo`** at personal/small-group scale (pennies per quarterly Spot Processing + Spot Training run; `$0/mo` Serverless idle; pennies for active invocations).
-- **Hard Terraform guardrails (`terraform/modules/attempt_ml/`):**
+- **Hard Terraform guardrails (`deploy/terraform/modules/attempt_ml/`):**
   - `MaxConcurrency = 2` on the Serverless EndpointConfig.
   - AWS Budgets / CloudWatch billing alarm scoped to SageMaker at **`$5/mo`**.
   - S3 lifecycle policy on `ml/attempt-pmake/processed/` expiring intermediate Parquet splits after **30–90 days** while retaining registered `models/` and `eval/` artifacts.
@@ -181,7 +181,7 @@ flowchart TB
 
 | Phase | Scope | Exit Bar / Verification |
 |---|---|---|
-| **Phase 1 — Terraform Infra & SageMaker Pipeline (`terraform/modules/attempt_ml/`, `src/ml/attempt_pmake/`)** | Provision SageMaker execution IAM role, S3 prefixes + lifecycle, Model Package Group `nolift-attempt-pmake`, `$5/mo` budget alarm, and GitHub Actions workflow `.github/workflows/ml-attempt-pmake.yml`. Build Processing, Spot Training, Calibration/Eval, and `inference.py` scripts with unit tests on fixture CSV rows. | First end-to-end Pipeline run succeeds on live OpenPowerlifting CSV in `ca-central-1`; `evaluation.json` passes `AUC >= 0.72`, `Brier < base_rate`, `ECE <= 0.02`; Model Package registered as `PendingManualApproval`. |
+| **Phase 1 — Terraform Infra & SageMaker Pipeline (`deploy/terraform/modules/attempt_ml/`, `src/ml/attempt_pmake/`)** | Provision SageMaker execution IAM role, S3 prefixes + lifecycle, Model Package Group `nolift-attempt-pmake`, `$5/mo` budget alarm, and GitHub Actions workflow `.github/workflows/ml-attempt-pmake.yml`. Build Processing, Spot Training, Calibration/Eval, and `inference.py` scripts with unit tests on fixture CSV rows. | First end-to-end Pipeline run succeeds on live OpenPowerlifting CSV in `ca-central-1`; `evaluation.json` passes `AUC >= 0.72`, `Brier < base_rate`, `ECE <= 0.02`; Model Package registered as `PendingManualApproval`. |
 | **Phase 2 — Approve & Provision Serverless Endpoint** | Approve Model Package in Registry, pin ARN in Terraform, CI applies Serverless Endpoint (`2048 MB`, `MaxConcurrency = 2`). | Live `aws sagemaker-runtime invoke-endpoint` test returns calibrated JSON predictions for batched Squat/Bench/Deadlift 2nd & 3rd attempts within cold/warm SLA; verified zero Studio/MLflow/EBS resources exist. |
 | **Phase 3 — `pl-analytics` Endpoint, Valkey Cache & MCP/ADR 0008 Wiring** | Add `aws-sdk-sagemakerruntime` + IRSA `InvokeEndpoint` on `pl-analytics`; implement `predict_attempt_success` with DynamoDB enrichment, Valkey 24h cache, `6s` timeout, 20/min uncached rate limit, authenticated-only check, and OTel metrics; add ES256 job-token verification to `pl-analytics` and register `"analytics"` in `litellm_mcp_domains` + `catalog.go`. | Rust unit/integration tests pass; live API check verifies unauthenticated denial, Valkey cache hit (`<15ms`), soft failure on simulated timeout, and `pl-assistant` MCP tool call answering attempt-aggressiveness questions with grounded numbers. |
 | **Phase 4 — Web & Mobile Attempt Selector UI** | Add explicit **"Check Hit Probability"** button + calibrated `P(make)` / aggressiveness badges (EN/FR i18n) to Web (`src/frontend/`) and Mobile (`src/mobile/src/domains/tools/attempts-tool-view.tsx`) Attempt Selector screens. | Web & mobile builds/typecheck/lint pass; verified zero calls fire on page load or typing, and button click renders all 6 attempt probabilities cleanly (and degrades gracefully on timeout). |

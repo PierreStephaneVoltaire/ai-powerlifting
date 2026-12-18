@@ -20,7 +20,7 @@ Custom interactive/batch user formulas and analytics frames are cleanly separate
 
 | Layer | Selected technology | Deployment & IaC | Verified est. monthly cost |
 |---|---|---|---|
-| **CDC & Event Producer** | **AWS Lambda** (Python 3.12) on DynamoDB Streams (`if-sessions`, `if-health`, `if-powerlifting-glossary`) | Terraform (`terraform/modules/data_pipeline/`) | **$0/mo** (permanent Lambda free tier: 1M reqs + 400k GB-s/mo) |
+| **CDC & Event Producer** | **AWS Lambda** (Python 3.12) on DynamoDB Streams (`if-sessions`, `if-health`, `if-powerlifting-glossary`) | Terraform (`deploy/terraform/modules/data_pipeline/`) | **$0/mo** (permanent Lambda free tier: 1M reqs + 400k GB-s/mo) |
 | **Event Streaming** | **Self-hosted Kafka (Strimzi KRaft) or Redpanda Community** single-node broker | Argo CD (`deploy/argocd/pipeline/`) pinned to **`nolift.io/pool=aws-spot`** (zero home-node RAM) | **$0 extra license** (runs on existing EC2 Spot worker) |
 | **Lakehouse Storage** | **S3 Partitioned Parquet** (`bronze/`, `silver/`, `gold/`, `glossary_scd2/`) in `powerlifting-data-2b0f699b` | Existing S3 bucket + lifecycle rules | **~$0.50–$1.50/mo** |
 | **Automated AWS Spark** | **AWS EMR Serverless (Apache Spark, Flex tier, scale-to-zero)** | Terraform + GitHub Actions / EventBridge schedule | **~$1–$5/mo** (10–30 min/wk batch runtime, 1-min billing minimum) |
@@ -73,7 +73,7 @@ Extends NoLift's existing `powerlifting-reference-documents` S3 bucket (`referen
    - Maintains a golden YAML/JSON eval set of domain Q&A queries (federation equipment/attempt rules + supplement dose/evidence questions) and runs `Recall@k` / citation-hit checks in CI / post-ingest before promoting a new collection alias, logging eval scores as versioned artifacts in S3.
 3. **Compliance boundary**: Ingest only publicly published official federation rulebooks and authorized/user-owned evidence notes; never scrape paywalled content in violation of source terms.
 
-### 2.4 Optional Snowflake Gold stage (`terraform/modules/snowflake_gold/`, default disabled)
+### 2.4 Optional Snowflake Gold stage (`deploy/terraform/modules/snowflake_gold/`, default disabled)
 
 - Provisioned cleanly via Terraform behind `var.snowflake_enabled = false` so the core branch deploys at `~$2–$7/mo` with zero external account setup required.
 - When toggled on: creates an X-Small warehouse (`AUTO_SUSPEND = 60`, `AUTO_RESUME = TRUE`), a strict **Resource Monitor (`CREDIT_QUOTA = 4`, `SUSPEND_IMMEDIATE` at 100%)**, an S3 External Stage reading `s3://<data-bucket>/gold/`, and scheduled `COPY INTO` tasks for Gold tables.
@@ -85,7 +85,7 @@ Extends NoLift's existing `powerlifting-reference-documents` S3 bucket (`referen
 Owns exclusively:
 - `src/pipeline/spark/`, `src/pipeline/rag/`, `src/pipeline/tests/`
 - `src/lambda/pipeline-cdc/` and `src/lambda/rag-ingest/` (new Lambdas)
-- `terraform/modules/data_pipeline/` and `terraform/modules/snowflake_gold/` (new Terraform modules + additive root wiring)
+- `deploy/terraform/modules/data_pipeline/` and `deploy/terraform/modules/snowflake_gold/` (new Terraform modules + additive root wiring)
 - `deploy/argocd/pipeline/` (new Argo CD app for Spot-hosted Redpanda/Kafka)
 - `docs/DATA_PIPELINE.md` (architecture + cost guardrails)
 

@@ -39,6 +39,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/litellm
+        - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/oauth2-proxy
 ---
 apiVersion: networking.istio.io/v1
@@ -864,3 +865,45 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/pl-export
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: github-mcp
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: github-mcp
+spec:
+  hosts:
+  - api.githubcopilot.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: github-mcp-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: github-mcp
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: github-mcp
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
