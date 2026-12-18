@@ -35,7 +35,7 @@ build {
   provisioner "shell-local" {
     inline = [
       "rm -rf .build/imports && mkdir -p .build/imports",
-      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e CARGO_TARGET_DIR=/tmp/target -e CARGO_BUILD_JOBS=4 -v \"$(cd .. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/imports:/out\" -w /workspace/services/imports --entrypoint /bin/sh cgr.dev/chainguard/rust:latest -c 'cargo build --release --locked && cp /tmp/target/release/pl-imports /out/pl-imports'"
+      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e CARGO_TARGET_DIR=/tmp/target -e CARGO_BUILD_JOBS=4 -v \"$(cd ../.. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/imports:/out\" -w /workspace/services/imports --entrypoint /bin/sh cgr.dev/chainguard/rust:latest -c 'cargo build --release --locked && cp /tmp/target/release/pl-imports /out/pl-imports'"
     ]
   }
 

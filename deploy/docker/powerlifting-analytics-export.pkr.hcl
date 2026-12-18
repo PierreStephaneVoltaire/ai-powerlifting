@@ -39,7 +39,7 @@ build {
   provisioner "shell-local" {
     inline = [
       "rm -rf .build/analytics-export && mkdir -p .build/analytics-export",
-      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd .. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/analytics-export:/out\" -w /workspace/services/analytics-export cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-analytics-export ."
+      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd ../.. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/analytics-export:/out\" -w /workspace/services/analytics-export cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-analytics-export ."
     ]
   }
 

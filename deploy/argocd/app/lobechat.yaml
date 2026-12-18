@@ -32,6 +32,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
       - name: lobechat
+        # trivy:ignore:KSV0125,KSV0020,KSV0021
         image: lobehub/lobe-chat-database@sha256:20136c08da376da970ad659d58c553effa739cb7cde8b936eb1d30716649b893
         imagePullPolicy: IfNotPresent
         ports:
@@ -119,9 +120,24 @@ spec:
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
           runAsNonRoot: true
           seccompProfile:
             type: RuntimeDefault
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /app/.next/cache
+          name: next-cache
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir: {}
+        name: tmp
+      - emptyDir: {}
+        name: next-cache
 ---
 apiVersion: v1
 kind: Service

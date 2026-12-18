@@ -34,7 +34,7 @@ build {
   provisioner "shell-local" {
     inline = [
       "rm -rf .build/custom-frame-runner && mkdir -p .build/custom-frame-runner",
-      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e CARGO_TARGET_DIR=/tmp/target -e CARGO_BUILD_JOBS=4 -v \"$(cd .. && pwd)/src/lambda/custom-frame-runner:/workspace/custom-frame-runner:ro\" -v \"$(pwd)/.build/custom-frame-runner:/out\" -w /workspace/custom-frame-runner --entrypoint /bin/sh cgr.dev/chainguard/rust:latest -c 'cargo build --release --locked && cp /tmp/target/release/pl-custom-frame-runner /out/pl-custom-frame-runner'"
+      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -e CARGO_TARGET_DIR=/tmp/target -e CARGO_BUILD_JOBS=4 -v \"$(cd ../.. && pwd)/src/lambda/custom-frame-runner:/workspace/custom-frame-runner:ro\" -v \"$(pwd)/.build/custom-frame-runner:/out\" -w /workspace/custom-frame-runner --entrypoint /bin/sh cgr.dev/chainguard/rust:latest -c 'cargo build --release --locked && cp /tmp/target/release/pl-custom-frame-runner /out/pl-custom-frame-runner'"
     ]
   }
 

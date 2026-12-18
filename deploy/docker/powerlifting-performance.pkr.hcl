@@ -39,7 +39,7 @@ build {
   provisioner "shell-local" {
     inline = [
       "rm -rf .build/performance && mkdir -p .build/performance",
-      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd .. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/performance:/out\" -w /workspace/services/performance cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-performance ."
+      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd ../.. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/performance:/out\" -w /workspace/services/performance cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-performance ."
     ]
   }
 

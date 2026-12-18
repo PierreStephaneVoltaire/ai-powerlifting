@@ -39,7 +39,7 @@ build {
   provisioner "shell-local" {
     inline = [
       "rm -rf .build/weight-log && mkdir -p .build/weight-log",
-      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd .. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/weight-log:/out\" -w /workspace/services/weight_log cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-weight-log ."
+      "docker run --rm --platform linux/amd64 --user $(id -u):$(id -g) -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOPATH=/tmp/go -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH=amd64 -v \"$(cd ../.. && pwd)/src/services:/workspace/services:ro\" -v \"$(pwd)/.build/weight-log:/out\" -w /workspace/services/weight_log cgr.dev/chainguard/go:latest build -trimpath -ldflags '-s -w' -o /out/pl-weight-log ."
     ]
   }
 
