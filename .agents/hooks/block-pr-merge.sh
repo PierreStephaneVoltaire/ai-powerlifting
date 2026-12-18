@@ -7,10 +7,6 @@ json_get() {
   printf '%s' "$INPUT" | jq -r "$1 // empty" 2>/dev/null || true
 }
 
-extract_strings() {
-  printf '%s' "$INPUT" | jq -r "$1 | [.. | strings] | join(\" \")" 2>/dev/null || true
-}
-
 AGY_COMMAND=$(json_get '.toolCall.args.CommandLine')
 
 HARNESS=""
@@ -21,13 +17,18 @@ if [ -n "${AGY_COMMAND:-}" ]; then
   COMMAND="$AGY_COMMAND"
 elif printf '%s' "$INPUT" | jq -e 'has("tool_call") or has("preToolUse")' >/dev/null 2>&1; then
   HARNESS="cline"
-  COMMAND=$(extract_strings '.tool_call.input // .preToolUse.parameters')
+  TOOL_NAME=$(json_get '.tool_call.name // .preToolUse.toolName')
+  case "$TOOL_NAME" in
+    execute_command|run_command|bash|shell) ;;
+    *) printf '{"cancel":false}\n'; exit 0 ;;
+  esac
+  COMMAND=$(json_get '.tool_call.input.command // .preToolUse.parameters.command')
 elif [ "$(json_get '.hook_event_name')" = "BeforeTool" ]; then
   HARNESS="gemini"
-  COMMAND=$(extract_strings '.tool_input')
+  COMMAND=$(json_get '.tool_input.command')
 elif printf '%s' "$INPUT" | jq -e 'has("tool_name") and has("model") and has("turn_id")' >/dev/null 2>&1; then
   HARNESS="codex"
-  COMMAND=$(extract_strings '.tool_input')
+  COMMAND=$(json_get '.tool_input.command')
 elif [ "$(json_get '.hook_event_name')" = "PreToolUse" ]; then
   HARNESS="claude"
   COMMAND=$(json_get '.tool_input.command')
@@ -53,7 +54,7 @@ block() {
     agy) jq -nc --arg reason "$BLOCK_MESSAGE" '{decision: "deny", reason: $reason}' ;;
     cline) jq -nc --arg message "$BLOCK_MESSAGE" '{cancel: true, errorMessage: $message}' ;;
     gemini) jq -nc --arg reason "$BLOCK_MESSAGE" '{decision: "deny", reason: $reason}' ;;
-    codex) jq -nc --arg reason "$BLOCK_MESSAGE" '{decision: "block", reason: $reason, hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}' ;;
+    codex) jq -nc --arg reason "$BLOCK_MESSAGE" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}' ;;
     *) printf '%s\n' "$BLOCK_MESSAGE" >&2; exit 2 ;;
   esac
   exit 0
