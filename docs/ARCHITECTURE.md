@@ -984,7 +984,13 @@ assistant. KEDA scales the deployment to zero when idle (0..1): a dedicated
 and forwards the request through the KEDA HTTP interceptor, so the pod consumes
 no cluster memory while idle. Conversation state and memory share the existing
 pgvector-enabled `assistant-postgres` cluster in a dedicated `lobechat`
-database; no separate database, Redis or object store is added. Generated
+database; no separate database, Redis or object-storage service is added. File
+uploads use the existing private `powerlifting-session-videos` S3 bucket under
+`lobechat/files/`. The LobeChat image is built from the pinned upstream digest
+with a guarded patch that uses the AWS SDK default credential chain. Its pod
+assumes the dedicated `nolift-lobechat` role through its projected Kubernetes
+service-account token; that role can read, write and delete only objects under
+the LobeChat prefix. No S3 access key is stored or injected. Generated
 LobeHub secrets (OIDC client, database password, key vaults, next-auth) and the
 GitHub MCP token are stored in AWS SSM Parameter Store and pulled by Terraform
 into Kubernetes Secrets; no secret is created manually.

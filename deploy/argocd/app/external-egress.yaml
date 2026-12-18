@@ -526,6 +526,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-profile
         - cluster.local/ns/powerlifting/sa/pl-videos
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
+        - cluster.local/ns/powerlifting/sa/lobechat
 ---
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry

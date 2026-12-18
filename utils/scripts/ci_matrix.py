@@ -73,6 +73,7 @@ def pr_outputs(changed: set[str], branch: str) -> dict[str, str]:
     return {
         "matrix": json.dumps(images, separators=(",", ":")),
         "shared_go": json.dumps(shared_go, separators=(",", ":")),
+        "lobechat": "true" if "lobechat" in changed else "false",
         "tag": image_tag(branch),
         "backend_tests": "true" if "powerlifting-backend" in changed else "false",
         "frontend_tests": "true" if "powerlifting-frontend" in changed else "false",
@@ -135,6 +136,7 @@ def deploy_outputs(
         "service_matrix": json.dumps(service_matrix, separators=(",", ":")),
         "terraform": "true" if terraform else "false",
         "kubernetes": "true" if kubernetes else "false",
+        "lobechat": "true" if "lobechat" in changed else "false",
     }
 
 

@@ -79,6 +79,15 @@ class CiMatrixTests(unittest.TestCase):
         self.assertEqual(deploy["services"], "false")
         self.assertEqual(deploy["service_matrix"], "[]")
 
+    def test_lobechat_change_is_selected_independently(self) -> None:
+        changed = matched_filters(self.filters, ["deploy/docker/lobechat/Dockerfile"])
+        self.assertIn("lobechat", changed)
+        pr = ci_matrix.pr_outputs(changed, "fix/lobechat-s3")
+        self.assertEqual(pr["lobechat"], "true")
+        deploy = ci_matrix.deploy_outputs("push", changed)
+        self.assertEqual(deploy["terraform"], "false")
+        self.assertEqual(deploy["kubernetes"], "false")
+
     def test_backend_only_change_only_builds_backend(self) -> None:
         changed = matched_filters(self.filters, ["src/backend/src/server.ts"])
         self.assertEqual(changed, {"powerlifting-backend", "node"})

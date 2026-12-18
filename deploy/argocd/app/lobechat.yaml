@@ -24,6 +24,7 @@ spec:
       labels:
         app: lobechat
         istio.io/dataplane-mode: ambient
+        nolift.io/aws-workload: 'true'
     spec:
       serviceAccountName: lobechat
       automountServiceAccountToken: false
@@ -33,7 +34,7 @@ spec:
       containers:
       - name: lobechat
         # trivy:ignore:KSV0125,KSV0020,KSV0021
-        image: lobehub/lobe-chat-database@sha256:20136c08da376da970ad659d58c553effa739cb7cde8b936eb1d30716649b893
+        image: if-powerlifting-lobechat
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
@@ -91,15 +92,23 @@ spec:
               key: LITELLM_API_KEY
               optional: false
         - name: S3_ENDPOINT
-          value: https://s3.amazonaws.com
+          value: https://s3.ca-central-1.amazonaws.com
         - name: S3_REGION
           value: ca-central-1
         - name: S3_BUCKET
-          value: file-storage-disabled
-        - name: S3_ACCESS_KEY_ID
-          value: file-storage-disabled
-        - name: S3_SECRET_ACCESS_KEY
-          value: file-storage-disabled
+          value: powerlifting-session-videos
+        - name: S3_SET_ACL
+          value: '0'
+        - name: S3_ENABLE_PATH_STYLE
+          value: '0'
+        - name: NEXT_PUBLIC_S3_FILE_PATH
+          value: lobechat/files
+        - name: AWS_DEFAULT_REGION
+        - name: AWS_EC2_METADATA_DISABLED
+        - name: AWS_REGION
+        - name: AWS_ROLE_ARN
+        - name: AWS_STS_REGIONAL_ENDPOINTS
+        - name: AWS_WEB_IDENTITY_TOKEN_FILE
         readinessProbe:
           tcpSocket:
             port: 3210
@@ -141,6 +150,9 @@ spec:
           name: tmp
         - mountPath: /app/.next/cache
           name: next-cache
+        - mountPath: /secrets/aws
+          name: aws
+          readOnly: true
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -150,6 +162,13 @@ spec:
         name: tmp
       - emptyDir: {}
         name: next-cache
+      - name: aws
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: sts.amazonaws.com
+              expirationSeconds: 3600
+              path: web-identity-token
 ---
 apiVersion: v1
 kind: Service

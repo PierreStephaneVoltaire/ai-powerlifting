@@ -49,6 +49,7 @@ jobs:
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
       node: ${{ steps.filter.outputs.node }}
       ci: ${{ steps.filter.outputs.ci }}
+      lobechat: ${{ steps.images.outputs.lobechat }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -130,6 +131,21 @@ jobs:
           IMAGE: ${{ matrix.target.image }}
           IMAGE_TAG: ${{ needs.changes.outputs.image_tag }}
         run: packer build -color=false -except=publish -var="image_repository=nolift-ci/$IMAGE" -var="image_tag=$IMAGE_TAG" "$IMAGE.pkr.hcl"
+
+  lobechat:
+    name: Test LobeChat upload image
+    needs: changes
+    if: ${{ needs.changes.outputs.lobechat == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+      - run: node --test deploy/docker/lobechat/*.test.mjs
+      - run: docker build --tag nolift-ci/lobechat:pull-request deploy/docker/lobechat
 
   shared-go:
     name: Test ${{ matrix.directory || 'shared Go' }}
