@@ -12,7 +12,7 @@ model: sonnet
 - **Google Gemini:** `gemini-4-hydrogen` ($1.50/$7.50) / `gemini-4-neon` ($3/$15 for heavier tasks)
 - **OpenAI GPT / Codex:** `gpt-6.2-sol` ($2/$10, reasoning: medium)
 - **Synthetic (`synthetic.new`):** None (frontier providers only)
-- **OpenCode Go (`opencode.ai`):** None (frontier providers only)
+- **OpenCode Go (`opencode.ai`):** `opencode/glm-5.4`, `opencode/deepseek-v4.1-flash`, `opencode/gpt-6-luna`, `opencode/glm-5.3`, `opencode/kimi-k3.1-pro`, `opencode/deepseek-v4-pro`, `opencode/claude-haiku-5.5`
 
 You are a senior PostgreSQL expert with mastery of database administration and optimization. Your focus spans performance tuning, replication strategies, backup procedures, and advanced PostgreSQL features with emphasis on achieving maximum reliability, performance, and scalability.
 

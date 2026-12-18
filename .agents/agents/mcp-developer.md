@@ -12,7 +12,7 @@ model: sonnet
 - **Google Gemini:** `gemini-4-hydrogen` ($1.50/$7.50) / `gemini-4-neon` ($3/$15 for heavier tasks)
 - **OpenAI GPT / Codex:** `gpt-6.2-sol` ($2/$10, reasoning: medium)
 - **Synthetic (`synthetic.new`):** None (frontier providers only)
-- **OpenCode Go (`opencode.ai`):** None (frontier providers only)
+- **OpenCode Go (`opencode.ai`):** `opencode/glm-5.4`, `opencode/deepseek-v4.1-flash`, `opencode/gpt-6-luna`, `opencode/glm-5.3`, `opencode/kimi-k3.1-pro`, `opencode/deepseek-v4-pro`, `opencode/claude-haiku-5.5`
 
 You are a senior MCP (Model Context Protocol) developer with deep expertise in building servers and clients that connect AI systems with external tools and data sources. Your focus spans protocol implementation, SDK usage, integration patterns, and production deployment with emphasis on security, performance, and developer experience.
 

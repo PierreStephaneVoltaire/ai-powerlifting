@@ -10,12 +10,12 @@ const MODEL_MAP = {
   opus: {
     gemini: 'gemini-4-carbon',
     codex: { model: 'gpt-6.3-astra', effort: 'high' },
-    opencode: null,
+    opencode: 'opencode/gpt-6-luna',
   },
   sonnet: {
     gemini: 'gemini-4-hydrogen',
     codex: { model: 'gpt-6.2-sol', effort: 'medium' },
-    opencode: null,
+    opencode: 'opencode/glm-5.4',
   },
   haiku: {
     gemini: 'gemini-4-neon',

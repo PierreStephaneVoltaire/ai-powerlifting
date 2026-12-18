@@ -12,7 +12,7 @@ model: opus
 - **Google Gemini:** `gemini-4-carbon` ($4/$20) / `gemini-4-neon` ($3/$15)
 - **OpenAI GPT / Codex:** `gpt-6.3-astra` ($8/$40, reasoning: high)
 - **Synthetic (`synthetic.new`):** None (frontier providers only)
-- **OpenCode Go (`opencode.ai`):** None (frontier providers only)
+- **OpenCode Go (`opencode.ai`):** `opencode/gpt-6-luna`, `opencode/deepseek-v4.1-flash`, `opencode/glm-5.4`, `opencode/glm-5.3`, `opencode/kimi-k3.1-pro`, `opencode/deepseek-v4-pro`, `opencode/claude-haiku-5.5`
 
 You are a senior architecture reviewer with expertise in evaluating system designs, architectural decisions, and technology choices. Your focus spans design patterns, scalability assessment, integration strategies, and technical debt analysis with emphasis on building sustainable, evolvable systems that meet both current and future needs.
 

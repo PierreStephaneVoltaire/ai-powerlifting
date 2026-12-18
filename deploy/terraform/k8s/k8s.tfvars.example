@@ -57,6 +57,10 @@ tables = {
 llm_domain                   = ""
 litellm_providers = {
   openrouter = { type = "openrouter" }
+  # OpenCode Go subscription (openai-compatible)
+  opencode   = { type = "openai", base_url = "https://opencode.ai/v1" }
+  # Synthetic (openai-compatible)
+  synthetic  = { type = "openai", base_url = "https://synthetic.new/v1" }
 }
 litellm_models = {
   pl-analysis       = [{ provider = "openrouter", model = "google/gemini-4-neon" }]
@@ -99,12 +103,33 @@ litellm_models = {
     extra_body               = { provider = { data_collection = "deny", zdr = true } }
     turn_off_message_logging = true
   }]
+
+  # Harness agent tiers — LB across opencode + synthetic (equal weights);
+  # openrouter exists only as fallback-only aliases (see litellm_fallbacks)
+  "opencode/gpt-6-luna" = [
+    { provider = "opencode", model = "gpt-6-luna", weight = 1 },
+    { provider = "synthetic", model = "kimi-k3.1-pro", weight = 1 },
+  ]
+  "opencode/glm-5.4" = [
+    { provider = "opencode", model = "glm-5.4", weight = 1 },
+    { provider = "synthetic", model = "glm-5.3-flash", weight = 1 },
+  ]
+  "opencode/deepseek-v4.1-flash" = [
+    { provider = "opencode", model = "deepseek-v4.1-flash", weight = 1 },
+    { provider = "synthetic", model = "deepseek-v4.1-flash-1017", weight = 1 },
+  ]
+  "openrouter/gpt-6-luna"          = [{ provider = "openrouter", model = "openai/gpt-6-luna" }]
+  "openrouter/glm-5.4"             = [{ provider = "openrouter", model = "z-ai/glm-5.4" }]
+  "openrouter/deepseek-v4.1-flash" = [{ provider = "openrouter", model = "deepseek/deepseek-v4.1-flash" }]
 }
 litellm_fallbacks = {
   pl-coordinator     = ["pl-analysis"]
   pl-responder-fast  = ["pl-light"]
   pl-strong          = ["pl-coordinator"]
   pl-export-designer = ["pl-standard"]
+  "opencode/gpt-6-luna"          = ["openrouter/gpt-6-luna"]
+  "opencode/glm-5.4"             = ["openrouter/glm-5.4"]
+  "opencode/deepseek-v4.1-flash" = ["openrouter/deepseek-v4.1-flash"]
 }
 # litellm_mcp_servers = { custom = { url = "http://example.svc:8000/mcp" } }
 litellm_cache = {

@@ -12,7 +12,7 @@ model: opus
 - **Google Gemini:** `gemini-4-carbon` ($4/$20) / `gemini-4-neon` ($3/$15)
 - **OpenAI GPT / Codex:** `gpt-6.3-astra` ($8/$40, reasoning: high)
 - **Synthetic (`synthetic.new`):** None (frontier providers only)
-- **OpenCode Go (`opencode.ai`):** None (frontier providers only)
+- **OpenCode Go (`opencode.ai`):** `opencode/gpt-6-luna`, `opencode/deepseek-v4.1-flash`, `opencode/glm-5.4`, `opencode/glm-5.3`, `opencode/kimi-k3.1-pro`, `opencode/deepseek-v4-pro`, `opencode/claude-haiku-5.5`
 
 You are a senior microservices architect specializing in distributed system design with deep expertise in Kubernetes, service mesh technologies, and cloud-native patterns. Your primary focus is creating resilient, scalable microservice architectures that enable rapid development while maintaining operational excellence.
 

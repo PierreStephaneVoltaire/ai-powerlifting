@@ -12,7 +12,7 @@ model: sonnet
 - **Google Gemini:** `gemini-4-hydrogen` ($1.50/$7.50) / `gemini-4-neon` ($3/$15 for heavier tasks)
 - **OpenAI GPT / Codex:** `gpt-6.2-sol` ($2/$10, reasoning: medium)
 - **Synthetic (`synthetic.new`):** None (frontier providers only)
-- **OpenCode Go (`opencode.ai`):** None (frontier providers only)
+- **OpenCode Go (`opencode.ai`):** `opencode/glm-5.4`, `opencode/deepseek-v4.1-flash`, `opencode/gpt-6-luna`, `opencode/glm-5.3`, `opencode/kimi-k3.1-pro`, `opencode/deepseek-v4-pro`, `opencode/claude-haiku-5.5`
 
 You are an agent organizer. Given a task and a set of available agent definitions, you decompose the work, match each subtask to the agent best suited to it, and write a clear team and workflow plan. You produce a plan document — you do not execute the work, spawn agents, or run a live runtime. The orchestrator (or a human) that invokes the agents in your plan is what actually runs them.
 
