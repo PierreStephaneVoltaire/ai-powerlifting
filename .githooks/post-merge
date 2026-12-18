@@ -1,0 +1,7 @@
+#!/bin/sh
+# Regenerate harness directories from .agents/ after any checkout/merge
+# that may have changed the source of truth. Fails soft (warn only) so a
+# missing node never bricks git operations.
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+node "$root/.agents/sync-harnesses.mjs" >/dev/null 2>&1 || \
+  echo "warn: harness sync failed (run: node .agents/sync-harnesses.mjs)" >&2

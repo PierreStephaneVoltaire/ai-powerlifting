@@ -13,15 +13,20 @@ Canonical tier mapping used across `.claude/agents/`, `.gemini/agents/`, `.codex
 
 ## Cross-Tool Layout
 
-All harness assets are centralized under `.agents/`; every harness directory is
-a symlink into it, so skills, hooks, and custom agents stay in one place:
+`.agents/` is the single tracked source of truth. `.agents/agents/*.md` holds the
+32 canonical agent definitions (Claude frontmatter format), and
+`.agents/sync-harnesses.mjs` generates every harness directory from them. The
+generated paths and symlinks below are gitignored — run
+`node .agents/sync-harnesses.mjs` to (re)build them, or let Git do it
+automatically: the repo ships `.githooks/` (post-checkout + post-merge) and you
+enable them once with `git config core.hooksPath .githooks`:
 
-- **Actual files:** `.agents/skills/`, `.agents/agents/{claude,gemini,codex,opencode}/`, `.agents/hooks/`
-- **Claude Code:** `.claude/agents -> ../.agents/agents/claude`, `.claude/skills -> ../.agents/skills`, `.claude/settings.json` (hook -> `.agents/hooks/block-pr-merge.sh`)
-- **Gemini CLI / Antigravity:** `.gemini/agents -> ../.agents/agents/gemini`, `.gemini/skills -> ../.agents/skills`, `.gemini/settings.json` (hook -> `.agents/hooks/`); Antigravity reads `.agents/hooks.json`
-- **Codex CLI:** `.codex/agents -> ../.agents/agents/codex`, `.codex/skills -> ../.agents/skills`, `.codex/hooks.json` (hook -> `.agents/hooks/`)
-- **Cline:** `.cline/agents -> ../.agents/agents/claude`, `.cline/skills -> ../.agents/skills`, `.cline/hooks/PreToolUse.sh` + `.clinerules/hooks/PreToolUse` -> `.agents/hooks/block-pr-merge.sh`
-- **OpenCode:** `.opencode/agents -> ../.agents/agents/opencode`, `.opencode/skills -> ../.agents/skills`
+- **Tracked source of truth:** `.agents/agents/*.md`, `.agents/skills/`, `.agents/hooks/block-pr-merge.sh`, `.agents/hooks.json` (Antigravity)
+- **Claude Code:** `.claude/agents -> ../.agents/agents`, `.claude/skills -> ../.agents/skills`, `.claude/settings.json` (generated; hook -> `.agents/hooks/block-pr-merge.sh`)
+- **Gemini CLI / Antigravity:** `.gemini/agents/` (generated), `.gemini/settings.json` (generated; hook -> `.agents/hooks/`); Antigravity also reads tracked `.agents/hooks.json`
+- **Codex CLI:** `.codex/agents/*.toml` (generated), `.codex/hooks.json` (generated; hook -> `.agents/hooks/`)
+- **Cline:** `.cline/skills -> ../.agents/skills`, `.cline/hooks/PreToolUse.sh` + `.clinerules/hooks/PreToolUse` -> `.agents/hooks/block-pr-merge.sh`
+- **OpenCode:** `.opencode/agents/` (generated)
 
 ## Installed Subagents (32 from `VoltAgent/awesome-claude-code-subagents`)
 

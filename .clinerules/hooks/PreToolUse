@@ -1,1 +1,0 @@
-../../.agents/hooks/block-pr-merge.sh
