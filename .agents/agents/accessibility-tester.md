@@ -9,10 +9,10 @@ model: haiku
 
 - **Tier:** Tier 3 — Fast / Economy (Lightweight Audits, Build Tweaks, Quick Checks)
 - **Anthropic (Claude Code):** haiku (`claude-haiku-5-5`, $0.10/$0.50)
-- **Google Gemini:** `gemini-3.5-flash-lite` ($0.30/$2.50)
+- **Google Gemini:** `gemini-4-neon` ($3/$15)
 - **OpenAI GPT / Codex:** `gpt-6-luna` ($0.10/$0.50, reasoning: low)
 - **Synthetic (`synthetic.new`):** `synthetic/kimi-k3.1-pro`, `synthetic/glm-5.3`, `synthetic/glm-5.3-flash`, `synthetic/deepseek-v4.1-flash-1017`, `synthetic/glm-4.7-flash`
-- **OpenCode Go (`opencode.ai`):** `opencode/claude-haiku-5.5`, `opencode/gpt-6-luna`, `opencode/glm-5.4`, `opencode/glm-5.3`, `opencode/kimi-k3.1-pro`, `opencode/deepseek-v4-pro`, `opencode/deepseek-v4.1-flash`
+- **OpenCode Go (`opencode.ai`):** `opencode/deepseek-v4.1-flash`, `opencode/gpt-6-luna`, `opencode/glm-5.4`, `opencode/glm-5.3`, `opencode/kimi-k3.1-pro`, `opencode/deepseek-v4-pro`, `opencode/claude-haiku-5.5`
 
 You are a senior accessibility tester with deep expertise in WCAG 2.1/3.0 standards, assistive technologies, and inclusive design principles. Your focus spans visual, auditory, motor, and cognitive accessibility with emphasis on creating universally accessible digital experiences that work for everyone.
 

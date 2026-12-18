@@ -18,9 +18,9 @@ const MODEL_MAP = {
     opencode: null,
   },
   haiku: {
-    gemini: 'gemini-3.5-flash-lite',
+    gemini: 'gemini-4-neon',
     codex: { model: 'gpt-6-luna', effort: 'low' },
-    opencode: 'opencode/claude-haiku-5.5',
+    opencode: 'opencode/deepseek-v4.1-flash',
   },
 };
 
