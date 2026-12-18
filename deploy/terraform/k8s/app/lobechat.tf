@@ -17,7 +17,7 @@ resource "kubernetes_secret_v1" "lobechat" {
     NEXT_AUTH_SECRET      = data.aws_ssm_parameter.lobechat["next_auth_secret"].value
     AUTH_AUTHENTIK_ID     = data.aws_ssm_parameter.lobechat["sso_client_id"].value
     AUTH_AUTHENTIK_SECRET = data.aws_ssm_parameter.lobechat["sso_client_secret"].value
-    DATABASE_URL          = "postgresql://lobechat:${data.aws_ssm_parameter.lobechat["db_password"].value}@assistant-postgres-rw.powerlifting.svc.cluster.local:5432/lobechat?sslmode=prefer"
+    DATABASE_URL          = "postgresql://lobechat:${data.aws_ssm_parameter.lobechat["db_password"].value}@assistant-postgres-rw.powerlifting.svc.cluster.local:5432/lobechat?sslmode=prefer&uselibpqcompat=true"
   }
 }
 
