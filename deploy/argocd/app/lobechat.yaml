@@ -90,6 +90,10 @@ spec:
               name: litellm-virtual-key-lobechat
               key: LITELLM_API_KEY
               optional: false
+        - name: S3_ENDPOINT
+          value: https://s3.amazonaws.com
+        - name: S3_PUBLIC_DOMAIN
+          value: https://s3.amazonaws.com
         readinessProbe:
           tcpSocket:
             port: 3210
