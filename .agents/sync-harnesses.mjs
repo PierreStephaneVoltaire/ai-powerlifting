@@ -10,17 +10,17 @@ const MODEL_MAP = {
   opus: {
     gemini: 'gemini-4-carbon',
     codex: { model: 'gpt-6.3-astra', effort: 'high' },
-    opencode: 'opencode/gpt-6-luna',
+    opencode: 'litellm-opencode/opencode/gpt-6-luna',
   },
   sonnet: {
     gemini: 'gemini-4-hydrogen',
     codex: { model: 'gpt-6.2-sol', effort: 'medium' },
-    opencode: 'opencode/glm-5.4',
+    opencode: 'litellm-opencode/opencode/glm-5.4',
   },
   haiku: {
     gemini: 'gemini-4-neon',
     codex: { model: 'gpt-6-luna', effort: 'low' },
-    opencode: 'opencode/deepseek-v4.1-flash',
+    opencode: 'litellm-opencode/opencode/deepseek-v4.1-flash',
   },
 };
 

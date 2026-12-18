@@ -56,11 +56,11 @@ tables = {
 }
 llm_domain                   = ""
 litellm_providers = {
-  openrouter = { type = "openrouter" }
+  openrouter  = { type = "openrouter" }
   # OpenCode Go subscription (openai-compatible)
-  opencode   = { type = "openai", base_url = "https://opencode.ai/v1" }
+  opencode_go = { type = "openai", base_url = "https://opencode.ai/zen/go/v1" }
   # Synthetic (openai-compatible)
-  synthetic  = { type = "openai", base_url = "https://synthetic.new/v1" }
+  synthetic   = { type = "openai", base_url = "https://api.synthetic.new/openai/v1" }
 }
 litellm_models = {
   pl-analysis       = [{ provider = "openrouter", model = "google/gemini-4-neon" }]
@@ -104,23 +104,19 @@ litellm_models = {
     turn_off_message_logging = true
   }]
 
-  # Harness agent tiers — LB across opencode + synthetic (equal weights);
-  # openrouter exists only as fallback-only aliases (see litellm_fallbacks)
-  "opencode/gpt-6-luna" = [
-    { provider = "opencode", model = "gpt-6-luna", weight = 1 },
-    { provider = "synthetic", model = "kimi-k3.1-pro", weight = 1 },
-  ]
-  "opencode/glm-5.4" = [
-    { provider = "opencode", model = "glm-5.4", weight = 1 },
-    { provider = "synthetic", model = "glm-5.3-flash", weight = 1 },
-  ]
+  # Harness agent tiers — same-model LB only (never mix different models in
+  # one alias). luna/glm-5.4 exist only on opencode_go; deepseek-v4.1-flash
+  # exists on opencode_go + synthetic. openrouter aliases are fallback-only
+  # (see litellm_fallbacks) so they serve traffic only after the primaries.
+  "opencode/gpt-6-luna" = [{ provider = "opencode_go", model = "gpt-6-luna", weight = 1, mode = "chat", forward_client_headers_to_llm_api = true }]
+  "opencode/glm-5.4" = [{ provider = "opencode_go", model = "glm-5.4", weight = 1, mode = "chat", forward_client_headers_to_llm_api = true }]
   "opencode/deepseek-v4.1-flash" = [
-    { provider = "opencode", model = "deepseek-v4.1-flash", weight = 1 },
-    { provider = "synthetic", model = "deepseek-v4.1-flash-1017", weight = 1 },
+    { provider = "opencode_go", model = "deepseek-v4.1-flash", weight = 1, mode = "chat", forward_client_headers_to_llm_api = true },
+    { provider = "synthetic", model = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017", weight = 1, mode = "chat", forward_client_headers_to_llm_api = true },
   ]
-  "openrouter/gpt-6-luna"          = [{ provider = "openrouter", model = "openai/gpt-6-luna" }]
-  "openrouter/glm-5.4"             = [{ provider = "openrouter", model = "z-ai/glm-5.4" }]
-  "openrouter/deepseek-v4.1-flash" = [{ provider = "openrouter", model = "deepseek/deepseek-v4.1-flash" }]
+  "openrouter/gpt-6-luna"          = [{ provider = "openrouter", model = "openai/gpt-6-luna", mode = "chat", forward_client_headers_to_llm_api = true }]
+  "openrouter/glm-5.4"             = [{ provider = "openrouter", model = "z-ai/glm-5.4", mode = "chat", forward_client_headers_to_llm_api = true }]
+  "openrouter/deepseek-v4.1-flash" = [{ provider = "openrouter", model = "deepseek/deepseek-v4.1-flash", mode = "chat", forward_client_headers_to_llm_api = true }]
 }
 litellm_fallbacks = {
   pl-coordinator     = ["pl-analysis"]
