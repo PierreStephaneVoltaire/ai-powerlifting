@@ -8,7 +8,7 @@ locals {
       release_name       = "gateway"
       prune              = true
       values_file        = "values.yaml"
-      values_override    = { nginxGateway = { watchNamespaces = [var.namespace, "argocd", "keda"] } }
+      values_override    = { nginxGateway = { watchNamespaces = [var.namespace, "argocd", "keda", "openbao"] } }
       ignore_differences = []
     }
     dapr = {

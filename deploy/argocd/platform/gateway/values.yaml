@@ -6,6 +6,7 @@ nginxGateway:
     - powerlifting
     - argocd
     - keda
+    - openbao
   snippets:
     enable: true
 nginx:
