@@ -13,6 +13,7 @@ type DomainStepInput struct {
 	Task           string           `json:"task,omitempty"`
 	TurnID         string           `json:"turn_id"`
 	ConversationID string           `json:"conversation_id"`
+	ChatID         string           `json:"chat_id,omitempty"`
 	Person         string           `json:"person"`
 	Athlete        string           `json:"athlete"`
 	WorkflowID     string           `json:"workflow_id"`
@@ -135,6 +136,7 @@ func (r *ADKRunner) Run(ctx context.Context, subject Subject, in DomainStepInput
 		Person:         in.Person,
 		Athlete:        in.Athlete,
 		ConversationID: in.ConversationID,
+		ChatID:         in.ChatID,
 		WorkflowID:     in.WorkflowID,
 		Request:        in.Request,
 		Model:          in.Model,

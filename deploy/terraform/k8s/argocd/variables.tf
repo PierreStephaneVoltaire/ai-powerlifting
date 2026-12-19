@@ -70,6 +70,7 @@ variable "app_inputs" {
     litellm_checksum                 = string
     litellm_skills_checksum          = optional(string, "")
     litellm_keys_checksum            = string
+    lobechat_checksum                = optional(string, "")
     external_service_entries_enabled = bool
     litellm_openai_default_enabled   = bool
     lobechat_models_json             = optional(string, "[]")

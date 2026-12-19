@@ -19,12 +19,13 @@ import (
 
 func TestServerRoutesDomainAgentAndForwardsIdentity(t *testing.T) {
 	var headers http.Header
+	var bodies []map[string]any
 	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		headers = r.Header.Clone()
 		raw, _ := io.ReadAll(r.Body)
 		var body map[string]any
 		_ = json.Unmarshal(raw, &body)
-		_ = body
+		bodies = append(bodies, body)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"resp-1","object":"chat.completion","created":0,"model":"pl-analytics","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"analytics ready"}}]}`))
 	}))
@@ -49,9 +50,10 @@ func TestServerRoutesDomainAgentAndForwardsIdentity(t *testing.T) {
 
 	params, err := json.Marshal(a2a.SendMessageRequest{
 		Message: &a2a.Message{
-			ID:    "msg-1",
-			Role:  a2a.MessageRoleUser,
-			Parts: a2a.ContentParts{a2a.NewTextPart("how is progression")},
+			ID:        "msg-1",
+			ContextID: "chat_42",
+			Role:      a2a.MessageRoleUser,
+			Parts:     a2a.ContentParts{a2a.NewTextPart("how is progression")},
 			Metadata: map[string]any{
 				"person":  "person_1",
 				"athlete": "athlete_1",
@@ -97,6 +99,22 @@ func TestServerRoutesDomainAgentAndForwardsIdentity(t *testing.T) {
 	if headers.Get("x-litellm-tags") == "" {
 		t.Fatal("x-litellm-tags missing")
 	}
+	if headers.Get("x-litellm-session-id") != "chat_42" {
+		t.Fatalf("x-litellm-session-id = %q, want chat_42", headers.Get("x-litellm-session-id"))
+	}
+	var sawChatMetadata bool
+	for _, body := range bodies {
+		metadata, _ := body["metadata"].(map[string]any)
+		if metadata == nil {
+			continue
+		}
+		if metadata["chat_id"] == "chat_42" && metadata["session_id"] == "chat_42" && metadata["conversation_id"] == nil {
+			sawChatMetadata = true
+		}
+	}
+	if !sawChatMetadata {
+		t.Fatal("no LLM request carried metadata.chat_id/session_id = chat_42")
+	}
 }
 
 func TestServerUnknownDomainIs404(t *testing.T) {
@@ -132,14 +150,14 @@ func TestAgentSpecRejectsEmptyModel(t *testing.T) {
 
 func TestServerServesAgentCard(t *testing.T) {
 	tests := []struct {
-		name           string
-		publicURL      string
-		requestHost    string
-		requestHeader  string
-		requestTLS     bool
-		wantEndpoint   string
-		wantName       string
-		wantDesc       string
+		name          string
+		publicURL     string
+		requestHost   string
+		requestHeader string
+		requestTLS    bool
+		wantEndpoint  string
+		wantName      string
+		wantDesc      string
 	}{
 		{
 			name:          "PublicURL override",

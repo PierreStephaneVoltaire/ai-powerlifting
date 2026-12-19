@@ -1,0 +1,136 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: searxng
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: searxng-config
+  namespace: powerlifting
+data:
+  settings.yml: |
+    use_default_settings: true
+    server:
+      # Supplied through SEARXNG_SECRET from a Kubernetes Secret.
+      secret_key: ""
+      port: 8080
+      bind_address: "0.0.0.0"
+      limiter: false
+    search:
+      safe_search: 2
+      formats:
+        - html
+        - json
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: searxng
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: searxng
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: searxng
+        istio.io/dataplane-mode: ambient
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: searxng
+      enableServiceLinks: false
+      shareProcessNamespace: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 977
+        runAsGroup: 977
+        fsGroup: 977
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: searxng
+        image: searxng/searxng:2025.12.26-fa9729226
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: SEARXNG_SETTINGS_PATH
+          value: /etc/searxng/settings.yml
+        - name: SEARXNG_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: searxng-secrets
+              key: SEARXNG_SECRET
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - mountPath: /etc/searxng
+          name: config
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /var/cache/searxng
+          name: cache
+      volumes:
+      - name: config
+        configMap:
+          name: searxng-config
+      - emptyDir: {}
+        name: tmp
+      - emptyDir: {}
+        name: cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: searxng
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  ports:
+  - port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: searxng
+  type: ClusterIP

@@ -45,8 +45,12 @@ func passthroughHeaders(identity Identity, tags []string) map[string]string {
 	if identity.Athlete != "" {
 		headers[headerCustomerID] = identity.Athlete
 	}
-	if identity.Source != "" {
-		headers[headerSessionID] = identity.Source
+	sessionID := identity.ChatID
+	if sessionID == "" {
+		sessionID = identity.Source
+	}
+	if sessionID != "" {
+		headers[headerSessionID] = sessionID
 	}
 	if identity.Person != "" {
 		headers[headerTraceID] = identity.Person
@@ -93,13 +97,28 @@ func injectBodyIdentity(request *http.Request) error {
 		if identity.Athlete != "" {
 			payload["user"] = identity.Athlete
 		}
-		payload["metadata"] = map[string]any{
+		metadata := map[string]any{}
+		if existing, ok := payload["metadata"].(map[string]any); ok {
+			for key, value := range existing {
+				if key != "conversation_id" {
+					metadata[key] = value
+				}
+			}
+		}
+		for key, value := range map[string]any{
 			"tags":    []string{"assistant"},
 			"user_id": identity.Athlete,
 			"role":    identity.Role,
 			"source":  identity.Source,
 			"person":  identity.Person,
+		} {
+			metadata[key] = value
 		}
+		if identity.ChatID != "" {
+			metadata["session_id"] = identity.ChatID
+			metadata["chat_id"] = identity.ChatID
+		}
+		payload["metadata"] = metadata
 	}
 	if !cache.Empty() {
 		cacheMap := map[string]any{}

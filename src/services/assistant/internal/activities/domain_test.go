@@ -24,7 +24,7 @@ func TestADKRunnerPassesTheSubjectThrough(t *testing.T) {
 	runner := NewADKRunner(agent)
 
 	output, err := runner.Run(context.Background(), Subject{Person: "person_1", Athlete: "athlete_1", WorkflowID: "wf-1"}, DomainStepInput{
-		Domain: "imports", Person: "person_1", Athlete: "athlete_1", WorkflowID: "wf-1", Request: "parse this",
+		Domain: "imports", Person: "person_1", Athlete: "athlete_1", WorkflowID: "wf-1", ChatID: "context-chat", ConversationID: "stored-conversation", Request: "parse this",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +37,9 @@ func TestADKRunnerPassesTheSubjectThrough(t *testing.T) {
 	}
 	if agent.input.Person != "person_1" || agent.input.Athlete != "athlete_1" {
 		t.Fatalf("agent input identity = %+v", agent.input)
+	}
+	if agent.input.ChatID != "context-chat" || agent.input.ConversationID != "stored-conversation" {
+		t.Fatalf("agent input IDs = %+v, want separate chat and conversation IDs", agent.input)
 	}
 }
 

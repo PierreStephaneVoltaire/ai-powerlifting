@@ -907,3 +907,45 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/litellm
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-knowledge-mcp
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-knowledge-mcp
+spec:
+  hosts:
+  - knowledge-mcp.global.api.aws
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-knowledge-mcp-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-knowledge-mcp
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-knowledge-mcp
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm

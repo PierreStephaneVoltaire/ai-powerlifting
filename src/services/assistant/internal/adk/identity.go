@@ -9,6 +9,7 @@ type Identity struct {
 	Athlete string
 	Source  string
 	Role    string
+	ChatID  string
 }
 
 func (i Identity) Empty() bool {
@@ -17,6 +18,10 @@ func (i Identity) Empty() bool {
 
 func WithIdentity(ctx context.Context, person, athlete, source, role string) context.Context {
 	return context.WithValue(ctx, identityKey{}, Identity{Person: person, Athlete: athlete, Source: source, Role: role})
+}
+
+func WithChatIdentity(ctx context.Context, person, athlete, source, role, chatID string) context.Context {
+	return context.WithValue(ctx, identityKey{}, Identity{Person: person, Athlete: athlete, Source: source, Role: role, ChatID: chatID})
 }
 
 func IdentityFrom(ctx context.Context) Identity {

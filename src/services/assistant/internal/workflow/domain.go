@@ -17,6 +17,7 @@ type DomainInput struct {
 	Task           string           `json:"task,omitempty"`
 	TurnID         string           `json:"turn_id"`
 	ConversationID string           `json:"conversation_id"`
+	ChatID         string           `json:"chat_id,omitempty"`
 	WorkflowID     string           `json:"workflow_id"`
 	Person         string           `json:"person"`
 	Athlete        string           `json:"athlete"`
@@ -70,7 +71,7 @@ func (w *Workflows) DomainAgent(ctx *workflow.WorkflowContext) (any, error) {
 	var pendingResume []DomainDecision
 	for step := 0; step < maxDomainSteps; step++ {
 		result, err := call[DomainStepOutput](ctx, activities.NameDomainStep, DomainStepInput{
-			Domain: input.Domain, Task: input.Task, TurnID: input.TurnID, ConversationID: input.ConversationID,
+			Domain: input.Domain, Task: input.Task, TurnID: input.TurnID, ConversationID: input.ConversationID, ChatID: input.ChatID,
 			Person: input.Person, Athlete: input.Athlete, Request: input.Request,
 			Model: input.Model, Scope: input.Scope, Decisions: decisionKeys(approved),
 			Resume: pendingResume, Cache: input.Cache, WorkflowID: input.WorkflowID,

@@ -44,7 +44,7 @@ func (v *Verifier) keyFor(domain string) *ecdsa.PublicKey {
 	return v.key
 }
 
-func (v *Verifier) identity(metadata map[string]any, domain string) (adk.Identity, bool) {
+func (v *Verifier) identity(execCtx *a2asrv.ExecutorContext, metadata map[string]any, domain string) (adk.Identity, bool) {
 	key := v.keyFor(domain)
 	if key == nil {
 		return adk.Identity{}, false
@@ -57,11 +57,13 @@ func (v *Verifier) identity(metadata map[string]any, domain string) (adk.Identit
 	if err != nil || !verified.Matches(domain) {
 		return adk.Identity{}, false
 	}
-	return adk.Identity{
+	identity := adk.Identity{
 		Person:  verified.Person,
 		Athlete: verified.Athlete,
 		Source:  domain,
-	}, true
+		ChatID:  strings.TrimSpace(execCtx.ContextID),
+	}
+	return identity, true
 }
 
 func identityFrom(execCtx *a2asrv.ExecutorContext, domain string, verifier *Verifier) (adk.Identity, bool) {
@@ -77,13 +79,13 @@ func identityFrom(execCtx *a2asrv.ExecutorContext, domain string, verifier *Veri
 			metadata[key] = value
 		}
 	}
-	if identity, ok := verifier.identity(metadata, domain); ok {
+	if identity, ok := verifier.identity(execCtx, metadata, domain); ok {
 		return identity, true
 	}
 	if verifier != nil {
 		return adk.Identity{}, false
 	}
-	identity := adk.Identity{Source: domain}
+	identity := adk.Identity{Source: domain, ChatID: strings.TrimSpace(execCtx.ContextID)}
 	applyMetadata(&identity, metadata)
 	return identity, identity.Person != ""
 }

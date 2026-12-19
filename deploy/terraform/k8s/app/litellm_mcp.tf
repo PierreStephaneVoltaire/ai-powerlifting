@@ -27,6 +27,13 @@ locals {
       extra_headers = []
       access_groups = ["ops-mcp"]
     }
+    knowledge = {
+      url           = "https://knowledge-mcp.global.api.aws"
+      transport     = "http"
+      auth_type     = "none"
+      extra_headers = []
+      access_groups = ["ops-mcp"]
+    }
   }
 
   litellm_mcp_servers = merge(

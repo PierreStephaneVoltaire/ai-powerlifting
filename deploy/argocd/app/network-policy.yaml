@@ -2093,6 +2093,15 @@ spec:
         matchLabels:
           app: pl-valkey
   - ports:
+    - port: 8080
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: searxng
+  - ports:
     - port: 8787
       protocol: TCP
     - port: 8788

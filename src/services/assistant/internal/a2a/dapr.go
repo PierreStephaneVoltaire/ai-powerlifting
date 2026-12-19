@@ -34,16 +34,16 @@ func newDaprExecutor(s *Server, domain string, runnerConfig runner.Config) a2asr
 			identity := adk.IdentityFrom(ctx)
 			meta := mergedMetadata(execCtx)
 			input := workflow.DomainInput{
-				Domain:         domain,
-				Task:           taskFromMetadata(meta),
-				WorkflowID:     instance,
-				TurnID:         instance,
-				ConversationID: execCtx.ContextID,
-				Person:         identity.Person,
-				Athlete:        identity.Athlete,
-				Request:        requestText(execCtx),
-				Model:          s.DomainModelName(),
-				Cache:          cacheFromMetadata(meta),
+				Domain:     domain,
+				Task:       taskFromMetadata(meta),
+				WorkflowID: instance,
+				TurnID:     instance,
+				ChatID:     identity.ChatID,
+				Person:     identity.Person,
+				Athlete:    identity.Athlete,
+				Request:    requestText(execCtx),
+				Model:      s.DomainModelName(),
+				Cache:      cacheFromMetadata(meta),
 			}
 			if err := s.Domain.ScheduleDomain(ctx, instance, input); err != nil {
 				yield(nil, fmt.Errorf("schedule domain workflow: %w", err))

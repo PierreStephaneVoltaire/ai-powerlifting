@@ -34,7 +34,8 @@ func signedAssertion(t *testing.T, key *ecdsa.PrivateKey, domain, person, athlet
 
 func contextWith(messageMetadata map[string]any) *a2asrv.ExecutorContext {
 	return &a2asrv.ExecutorContext{
-		Message: &a2a.Message{ID: "m1", Role: a2a.MessageRoleUser, Metadata: messageMetadata},
+		ContextID: "chat_42",
+		Message:   &a2a.Message{ID: "m1", Role: a2a.MessageRoleUser, Metadata: messageMetadata},
 	}
 }
 
@@ -52,6 +53,29 @@ func TestVerifiedAssertionSuppliesIdentity(t *testing.T) {
 	}
 	if identity.Source != "analytics" {
 		t.Fatalf("source = %q, want the routed domain", identity.Source)
+	}
+}
+
+func TestVerifiedIdentityIgnoresSpoofedIdentityMetadata(t *testing.T) {
+	key, publicKey := callerKeys(t)
+	verifier := NewVerifier(publicKey)
+	raw := signedAssertion(t, key, "analytics", "person_verified", "athlete_verified")
+
+	identity, ok := identityFrom(contextWith(map[string]any{
+		metaAssert:        raw,
+		metaPerson:        "person_spoofed",
+		metaAthlete:       "athlete_spoofed",
+		metaSource:        "other-domain",
+		"conversation_id": "untrusted-conversation",
+	}), "analytics", verifier)
+	if !ok {
+		t.Fatal("verified assertion was rejected")
+	}
+	if identity.Person != "person_verified" || identity.Athlete != "athlete_verified" || identity.Source != "analytics" {
+		t.Fatalf("verified identity was overwritten: %+v", identity)
+	}
+	if identity.ChatID != "chat_42" {
+		t.Fatalf("chat id = %q, want the A2A context id", identity.ChatID)
 	}
 }
 

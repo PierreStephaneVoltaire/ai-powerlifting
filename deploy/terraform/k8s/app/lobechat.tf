@@ -4,6 +4,20 @@ data "aws_ssm_parameter" "lobechat" {
   with_decryption = true
 }
 
+data "aws_ssm_parameters_by_path" "lobechat_system_prompt" {
+  path            = "/powerlifting/lobechat"
+  recursive       = true
+  with_decryption = true
+}
+
+locals {
+  lobechat_system_prompt_by_name = zipmap(
+    nonsensitive(data.aws_ssm_parameters_by_path.lobechat_system_prompt.names),
+    data.aws_ssm_parameters_by_path.lobechat_system_prompt.values,
+  )
+  lobechat_system_prompt = try(local.lobechat_system_prompt_by_name["/powerlifting/lobechat/system_prompt"], "")
+}
+
 resource "kubernetes_secret_v1" "lobechat" {
   metadata {
     name      = "lobechat-secrets"
@@ -22,6 +36,7 @@ resource "kubernetes_secret_v1" "lobechat" {
     AGENT_GATEWAY_SERVICE_TOKEN  = data.aws_ssm_parameter.lobechat["gateway_service_token"].value
     DEVICE_GATEWAY_SERVICE_TOKEN = data.aws_ssm_parameter.lobechat["gateway_service_token"].value
     DATABASE_URL                 = "postgresql://lobechat:${data.aws_ssm_parameter.lobechat["db_password"].value}@assistant-postgres-rw.powerlifting.svc.cluster.local:5432/lobechat?sslmode=no-verify"
+    DEFAULT_AGENT_CONFIG         = jsonencode({ systemRole = local.lobechat_system_prompt })
   }
 }
 

@@ -13,7 +13,7 @@ import (
 func TestGuardUsesSingularLiteLLMApplyGuardrailContract(t *testing.T) {
 	var seen []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/apply_guardrail" {
+		if r.URL.Path != "/guardrails/apply_guardrail" {
 			http.NotFound(w, r)
 			return
 		}

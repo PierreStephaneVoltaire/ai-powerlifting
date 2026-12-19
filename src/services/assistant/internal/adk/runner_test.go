@@ -79,12 +79,25 @@ func TestRunnerUsesTheDefaultModel(t *testing.T) {
 	}
 }
 
+func TestChatIdentityPrefersA2AContextOverWorkflowAndConversation(t *testing.T) {
+	input := StepInput{ChatID: "context-chat", ConversationID: "stored-conversation", WorkflowID: "workflow"}
+	if got := IdentityFrom(WithChatIdentity(context.Background(), "p", "a", "analytics", "analytics", input.ChatID)).ChatID; got != "context-chat" {
+		t.Fatalf("chat id = %q, want context-chat", got)
+	}
+	if got := sessionIDFor(input); got != "workflow" {
+		t.Fatalf("ADK session id = %q, want workflow", got)
+	}
+}
+
 func TestSessionIDPrefersTheWorkflow(t *testing.T) {
 	if got := sessionIDFor(StepInput{WorkflowID: "wf", ConversationID: "conv"}); got != "wf" {
 		t.Fatalf("session id = %q", got)
 	}
 	if got := sessionIDFor(StepInput{ConversationID: "conv"}); got != "conv" {
 		t.Fatalf("session id = %q", got)
+	}
+	if got := sessionIDFor(StepInput{ChatID: "chat", ConversationID: "conv"}); got != "chat" {
+		t.Fatalf("session id = %q, want chat", got)
 	}
 	if got := sessionIDFor(StepInput{Person: "p", Athlete: "a"}); got != "p:a" {
 		t.Fatalf("session id = %q", got)

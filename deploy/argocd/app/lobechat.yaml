@@ -21,6 +21,8 @@ spec:
       app: lobechat
   template:
     metadata:
+      annotations:
+        checksum/config: nolift:private:lobechat_checksum
       labels:
         app: lobechat
         istio.io/dataplane-mode: ambient
@@ -64,6 +66,12 @@ spec:
           value: '0'
         - name: FTS_SEARCH_PROVIDER
           value: pg_like
+        - name: SEARCH_PROVIDERS
+          value: searxng
+        - name: SEARXNG_URL
+          value: http://searxng.powerlifting.svc.cluster.local:8080
+        - name: CRAWLER_IMPLS
+          value: naive
         - name: REDIS_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: REDIS_PREFIX
@@ -160,6 +168,12 @@ spec:
               name: lobechat-secrets
               key: DATABASE_URL
               optional: false
+        - name: DEFAULT_AGENT_CONFIG
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: DEFAULT_AGENT_CONFIG
+              optional: true
         - name: OPENAI_API_KEY
           valueFrom:
             secretKeyRef:
