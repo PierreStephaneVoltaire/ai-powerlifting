@@ -79,7 +79,6 @@ jobs:
       service_matrix: ${{ steps.result.outputs.service_matrix }}
       terraform: ${{ steps.result.outputs.terraform }}
       kubernetes: ${{ steps.result.outputs.kubernetes }}
-      lobechat: ${{ steps.result.outputs.lobechat }}
       image_tag: ${{ steps.release.outputs.image_tag }}
       live_release: ${{ steps.release.outputs.live_release }}
     steps:
@@ -275,32 +274,6 @@ jobs:
             -var "cloudfront_media_base_url=${{ steps.tfout.outputs.cloudfront_media_base_url }}" \
             powerlifting-frontend.pkr.hcl
 
-  build-lobechat:
-    needs: [changes, terraform-apply]
-    environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
-    runs-on: ubuntu-latest
-    if: ${{ always() && needs.changes.outputs.lobechat == 'true' && needs.changes.outputs.deploy == 'true' && (needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
-        with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2
-
-      - name: Build and publish LobeChat web-identity image
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE_TAG: ${{ needs.changes.outputs.image_tag }}
-        run: |
-          set -euo pipefail
-          image="$REGISTRY/if-powerlifting-lobechat:$IMAGE_TAG"
-          docker build --platform linux/amd64 --tag "$image" deploy/docker/lobechat
-          docker push "$image"
-
   terraform-validate:
     needs: changes
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
@@ -485,7 +458,7 @@ jobs:
           printf 'workload_issuer=%s\n' "$(terraform output -raw workload_identity_issuer)" >> "$GITHUB_OUTPUT"
 
   kubernetes-apply:
-    needs: [changes, terraform-apply, build-backend, build-services, build-frontend, build-lobechat]
+    needs: [changes, terraform-apply, build-backend, build-services, build-frontend]
     environment: ${{ github.ref_name == 'master' && 'main' || 'stage' }}
     runs-on: powerlifting-k8s
     if: >-
@@ -497,8 +470,7 @@ jobs:
           || ((needs.changes.outputs.backend != 'true' || needs.build-backend.result == 'success')
             && (needs.changes.outputs.services != 'true' || needs.build-services.result == 'success')
             && (needs.changes.outputs.frontend != 'true' || needs.build-frontend.result == 'success')))
-        && (needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success')
-        && (needs.changes.outputs.lobechat != 'true' || needs.build-lobechat.result == 'success') }}
+        && (needs.changes.outputs.terraform != 'true' || needs.terraform-apply.result == 'success') }}
     concurrency:
       group: kubernetes-apply
       cancel-in-progress: false

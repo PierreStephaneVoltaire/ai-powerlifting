@@ -39,7 +39,6 @@ locals {
     "powerlifting-app-backend" = ["powerlifting-session-videos"]
     "pl-profile"               = ["powerlifting-session-videos"]
     "pl-videos"                = ["powerlifting-session-videos"]
-    "lobechat"                 = ["powerlifting-session-videos"]
     "pl-analytics"             = ["powerlifting-data-2b0f699b"]
     "pl-analytics-ai"          = ["powerlifting-data-2b0f699b"]
     "pl-analytics-export"      = ["powerlifting-data-2b0f699b"]
@@ -71,7 +70,6 @@ locals {
     "powerlifting-app-backend" = ["PutObject", "AbortMultipartUpload", "ListMultipartUploadParts"]
     "pl-profile"               = ["PutObject", "DeleteObject"]
     "pl-videos"                = ["GetObject"]
-    "lobechat"                 = ["GetObject", "PutObject", "DeleteObject"]
     "pl-analytics"             = ["GetObject", "PutObject"]
     "pl-analytics-ai"          = ["GetObject", "PutObject"]
     "pl-analytics-export"      = ["GetObject", "PutObject"]
@@ -85,7 +83,6 @@ locals {
     "powerlifting-app-backend" = "videos/*"
     "pl-profile"               = "profiles/*"
     "pl-videos"                = "videos/*"
-    "lobechat"                 = "lobechat/files/*"
     "pl-analytics"             = "analysis/*"
     "pl-analytics-ai"          = "analysis-reports/*"
     "pl-analytics-export"      = "lifetime/*"

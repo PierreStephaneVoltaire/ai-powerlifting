@@ -145,15 +145,6 @@ ci:
   - '.github/image-filters.yml'
   - '.github/workflows/build-images.yml'
   - '.github/workflows/pull-requests.yml'
-lobechat:
-  - 'deploy/docker/lobechat/**'
-  - 'deploy/terraform/workload_identity.tf'
-  - 'deploy/terraform/main.tf'
-  - 'deploy/argocd/app/lobechat.yaml'
-  - 'deploy/argocd/app/external-egress.yaml'
-  - '.github/workflows/build-images.yml'
-  - '.github/workflows/pull-requests.yml'
-  - '.github/image-filters.yml'
 kubernetes:
   - 'deploy/argocd/**'
   - 'prompts/**'
