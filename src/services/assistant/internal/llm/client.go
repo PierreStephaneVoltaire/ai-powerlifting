@@ -58,7 +58,7 @@ func (m Metadata) Body() map[string]any {
 	if m.Role != "" {
 		tags = append(tags, "role:"+m.Role)
 	}
-	return map[string]any{
+	metadata := map[string]any{
 		"tags":       tags,
 		"trace_id":   m.WorkflowID,
 		"session_id": m.ConversationID,
@@ -66,6 +66,10 @@ func (m Metadata) Body() map[string]any {
 			"user_id": m.UserID, "conversation_id": m.ConversationID, "workflow_id": m.WorkflowID, "turn_id": m.TurnID, "role": m.Role,
 		},
 	}
+	if m.ConversationID != "" {
+		metadata["chat_id"] = m.ConversationID
+	}
+	return metadata
 }
 
 func (m Metadata) Headers() map[string]string {
@@ -204,7 +208,7 @@ func (c *Client) ApplyGuardrail(ctx context.Context, guardrailName, user, messag
 	if err != nil {
 		return false, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/apply_guardrail", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/guardrails/apply_guardrail", bytes.NewReader(body))
 	if err != nil {
 		return false, err
 	}

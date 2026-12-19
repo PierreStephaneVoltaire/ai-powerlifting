@@ -263,7 +263,7 @@ resource "aws_iam_role_policy" "workload_identity" {
         Effect   = "Allow", Action = ["s3vectors:QueryVectors", "s3vectors:GetVectors", "s3vectors:ListVectors"]
         Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
         }, {
-        Effect   = "Allow", Action = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+        Effect   = "Allow", Action = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:InvokeModelWithBidirectionalStream", "polly:SynthesizeSpeech"]
         Resource = "*"
       }]]),
       flatten([for enabled in(each.key == "reference-ingest" ? [true] : []) : [{

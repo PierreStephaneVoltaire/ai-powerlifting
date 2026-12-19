@@ -179,7 +179,7 @@ func (s *Server) routeFor(name string) http.Handler {
 				}
 				return ctx, adk.ErrCallerIdentityRequired
 			}
-			ctx = adk.WithIdentity(ctx, identity.Person, identity.Athlete, identity.Source, name)
+			ctx = adk.WithChatIdentity(ctx, identity.Person, identity.Athlete, identity.Source, name, identity.ChatID)
 			return adk.WithAgent(ctx, name), nil
 		},
 	})
@@ -209,6 +209,6 @@ func (s *Server) callerContext(ctx context.Context, execCtx *a2asrv.ExecutorCont
 		}
 		return ctx, adk.ErrCallerIdentityRequired
 	}
-	ctx = adk.WithIdentity(ctx, identity.Person, identity.Athlete, identity.Source, domain)
+	ctx = adk.WithChatIdentity(ctx, identity.Person, identity.Athlete, identity.Source, domain, identity.ChatID)
 	return adk.WithAgent(ctx, domain), nil
 }

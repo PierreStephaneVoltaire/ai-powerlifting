@@ -7,8 +7,8 @@ variable "litellm_providers" {
   }))
 
   validation {
-    condition     = alltrue([for provider in values(var.litellm_providers) : contains(["openrouter", "openai", "bedrock"], provider.type)])
-    error_message = "litellm_providers type must be openrouter, openai, or bedrock."
+    condition     = alltrue([for provider in values(var.litellm_providers) : contains(["openrouter", "openai", "bedrock", "aws_polly", "mistral"], provider.type)])
+    error_message = "litellm_providers type must be openrouter, openai, bedrock, aws_polly, or mistral."
   }
 }
 
@@ -190,7 +190,7 @@ locals {
         contains(local.litellm_key_names, name) ? { api_key = "os.environ/${local.litellm_env_names[name]}" } : {},
         provider.base_url != null ? { api_base = provider.base_url } : {},
       )
-    } if provider.type != "bedrock" && (contains(local.litellm_key_names, name) || provider.base_url != null)
+    } if !contains(["bedrock", "aws_polly"], provider.type) && (contains(local.litellm_key_names, name) || provider.base_url != null)
   ]
 
   litellm_skills = {
@@ -220,7 +220,7 @@ locals {
         )
         litellm_params = merge(
           { model = "${var.litellm_providers[deployment.provider].type}/${deployment.model}" },
-          var.litellm_providers[deployment.provider].type != "bedrock" ? { litellm_credential_name = deployment.provider } : {},
+          !contains(["bedrock", "aws_polly"], var.litellm_providers[deployment.provider].type) ? { litellm_credential_name = deployment.provider } : {},
           try(deployment.aws_region_name, null) != null ? { aws_region_name = deployment.aws_region_name } : (
             try(var.litellm_providers[deployment.provider].aws_region_name, null) != null ? { aws_region_name = var.litellm_providers[deployment.provider].aws_region_name } : {}
           ),

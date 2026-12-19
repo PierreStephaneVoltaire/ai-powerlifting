@@ -52,12 +52,16 @@ func daprServer(t *testing.T, scheduler DomainScheduler) *Server {
 
 func sendWith(t *testing.T, handler http.Handler, path string, assertion string) *httptest.ResponseRecorder {
 	t.Helper()
-	metadata := map[string]any{}
+	return sendWithContext(t, handler, path, assertion, "chat_42", map[string]any{})
+}
+
+func sendWithContext(t *testing.T, handler http.Handler, path, assertion, contextID string, metadata map[string]any) *httptest.ResponseRecorder {
+	t.Helper()
 	if assertion != "" {
 		metadata["caller_assertion"] = assertion
 	}
 	params, err := json.Marshal(a2a.SendMessageRequest{
-		Message: &a2a.Message{ID: "m1", Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("ping")}, Metadata: metadata},
+		Message: &a2a.Message{ID: "m1", ContextID: contextID, Role: a2a.MessageRoleUser, Parts: a2a.ContentParts{a2a.NewTextPart("ping")}, Metadata: metadata},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +110,31 @@ func TestDaprSchedulerIsUsedNotTheInProcessRunner(t *testing.T) {
 	}
 	if scheduler.scheduled[0].Domain != "analytics" {
 		t.Fatalf("domain = %q, want analytics", scheduler.scheduled[0].Domain)
+	}
+}
+
+func TestDaprSchedulerSeparatesChatAndConversationIDs(t *testing.T) {
+	scheduler := &fakeScheduler{output: workflow.DomainOutput{Status: "succeeded", Reply: "durable reply"}}
+	server := daprServer(t, scheduler)
+	key := signingKey(t)
+	server.Verifier = NewVerifier(&key.PublicKey)
+
+	recorder := sendWithContext(t, server.Handler(), "/a2a/analytics", assertionFor(t, key, "analytics"), "chat_42", map[string]any{
+		"conversation_id": "untrusted-conversation",
+	})
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", recorder.Code, recorder.Body.String())
+	}
+	if len(scheduler.scheduled) != 1 {
+		t.Fatalf("scheduled %d workflows, want 1", len(scheduler.scheduled))
+	}
+	input := scheduler.scheduled[0]
+	if input.ChatID != "chat_42" {
+		t.Fatalf("chat id = %q, want chat_42", input.ChatID)
+	}
+	if input.ConversationID != "" {
+		t.Fatalf("conversation id = %q, want empty because contextId is not a stored conversation key", input.ConversationID)
 	}
 }
 

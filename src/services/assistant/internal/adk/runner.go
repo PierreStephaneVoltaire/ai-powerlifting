@@ -16,6 +16,7 @@ type StepInput struct {
 	Person         string
 	Athlete        string
 	ConversationID string
+	ChatID         string
 	WorkflowID     string
 	Request        string
 	Model          string
@@ -158,7 +159,14 @@ func (r *Runner) Run(ctx context.Context, input StepInput) (StepOutput, error) {
 		return StepOutput{}, err
 	}
 
-	ctx = WithIdentity(ctx, input.Person, input.Athlete, input.Domain, input.Domain)
+	chatID := input.ChatID
+	if chatID == "" {
+		chatID = input.ConversationID
+	}
+	if chatID == "" {
+		chatID = input.WorkflowID
+	}
+	ctx = WithChatIdentity(ctx, input.Person, input.Athlete, input.Domain, input.Domain, chatID)
 	ctx = SetPermissions(ctx, permissions)
 	ctx = WithAgent(ctx, input.Domain)
 	if !input.Cache.Empty() {
@@ -171,6 +179,9 @@ func (r *Runner) Run(ctx context.Context, input StepInput) (StepOutput, error) {
 func sessionIDFor(input StepInput) string {
 	if input.WorkflowID != "" {
 		return input.WorkflowID
+	}
+	if input.ChatID != "" {
+		return input.ChatID
 	}
 	if input.ConversationID != "" {
 		return input.ConversationID

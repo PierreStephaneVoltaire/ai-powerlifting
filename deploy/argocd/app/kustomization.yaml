@@ -27,6 +27,7 @@ resources:
 - mesh.yaml
 - oauth2-proxy.yaml
 - rustfs.yaml
+- searxng.yaml
 - performance.yaml
 - powerlifting-app-backend.yaml
 - powerlifting-app-frontend.yaml

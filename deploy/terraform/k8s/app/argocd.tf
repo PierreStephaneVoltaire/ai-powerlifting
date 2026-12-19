@@ -17,6 +17,7 @@ output "manifest_inputs" {
     litellm_checksum                 = sha256(kubernetes_config_map_v1.litellm.data["config.yaml"])
     litellm_skills_checksum          = sha256(jsonencode(local.litellm_skills))
     litellm_keys_checksum            = local.litellm_virtual_key_registration
+    lobechat_checksum                = sha256(kubernetes_secret_v1.lobechat.data["DEFAULT_AGENT_CONFIG"])
     external_service_entries_enabled = var.external_service_entries_enabled
     litellm_openai_default_enabled   = local.litellm_openai_default_enabled
     waypoint_callers                 = [for caller in local.network_waypoint_callers : lookup(local.network_pod_names, caller, caller)]
