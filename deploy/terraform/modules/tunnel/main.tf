@@ -76,6 +76,22 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
     }
 
     ingress_rule {
+      hostname = var.gateway_hostname
+      service  = var.gateway_origin_url
+      origin_request {
+        http_host_header = var.gateway_hostname
+      }
+    }
+
+    ingress_rule {
+      hostname = var.device_gateway_hostname
+      service  = var.device_gateway_origin_url
+      origin_request {
+        http_host_header = var.device_gateway_hostname
+      }
+    }
+
+    ingress_rule {
       service = "http_status:404"
     }
   }
@@ -132,6 +148,22 @@ resource "cloudflare_record" "chat" {
 resource "cloudflare_record" "objects" {
   zone_id = cloudflare_zone.this.id
   name    = trimsuffix(var.objects_hostname, ".${var.zone}")
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied = true
+}
+
+resource "cloudflare_record" "gateway" {
+  zone_id = cloudflare_zone.this.id
+  name    = trimsuffix(var.gateway_hostname, ".${var.zone}")
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied = true
+}
+
+resource "cloudflare_record" "device_gateway" {
+  zone_id = cloudflare_zone.this.id
+  name    = trimsuffix(var.device_gateway_hostname, ".${var.zone}")
   type    = "CNAME"
   content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
   proxied = true

@@ -381,4 +381,86 @@ spec:
     - path:
         type: PathPrefix
         value: /
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: gateway-websocket-headers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  snippets:
+  - context: http.server.location
+    value: |
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-PL-Source-Principal "";
+      proxy_set_header X-Internal-Api-Token "";
+      proxy_read_timeout 3600s;
+      proxy_send_timeout 3600s;
+      proxy_buffering off;
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gateway
+  namespace: powerlifting
+  annotations:
+    nolift.io/hostname: gateway
+spec:
+  hostnames:
+  - gateway.invalid
+  parentRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: edge
+  rules:
+  - backendRefs:
+    - group: ''
+      kind: Service
+      name: lobehub-gateway
+      port: 8787
+      weight: 1
+    filters:
+    - extensionRef:
+        group: gateway.nginx.org
+        kind: SnippetsFilter
+        name: gateway-websocket-headers
+      type: ExtensionRef
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: device-gateway
+  namespace: powerlifting
+  annotations:
+    nolift.io/hostname: device-gateway
+spec:
+  hostnames:
+  - device-gateway.invalid
+  parentRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: edge
+  rules:
+  - backendRefs:
+    - group: ''
+      kind: Service
+      name: lobehub-gateway
+      port: 8788
+      weight: 1
+    filters:
+    - extensionRef:
+        group: gateway.nginx.org
+        kind: SnippetsFilter
+        name: gateway-websocket-headers
+      type: ExtensionRef
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
 

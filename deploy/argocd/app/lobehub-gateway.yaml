@@ -1,0 +1,121 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lobehub-gateway
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lobehub-gateway
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lobehub-gateway
+  template:
+    metadata:
+      labels:
+        app: lobehub-gateway
+        istio.io/dataplane-mode: ambient
+    spec:
+      serviceAccountName: lobehub-gateway
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      shareProcessNamespace: false
+      terminationGracePeriodSeconds: 30
+      containers:
+      - name: gateway
+        image: ghcr.io/lobehub/lobehub-gateway:0.5.3@sha256:bcc856e016b0fc97ea07d5dee1a10f5eca15bbed30d7419f8dda3a6f932e4c08
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: agent
+          containerPort: 8787
+          protocol: TCP
+        - name: device
+          containerPort: 8788
+          protocol: TCP
+        env:
+        - name: SERVICE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: lobehub-gateway-secrets
+              key: GATEWAY_SERVICE_TOKEN
+              optional: false
+        - name: JWKS_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              name: lobehub-gateway-secrets
+              key: JWKS_PUBLIC_KEY
+              optional: false
+        - name: LOBE_API_BASE_URL
+          value: http://lobechat.powerlifting.svc.cluster.local:3210
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8787
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8788
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 25m
+            memory: 32Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 10001
+          runAsNonRoot: true
+          runAsUser: 10001
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir: {}
+        name: tmp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lobehub-gateway
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  ports:
+  - name: agent
+    port: 8787
+    protocol: TCP
+    targetPort: 8787
+  - name: device
+    port: 8788
+    protocol: TCP
+    targetPort: 8788
+  selector:
+    app: lobehub-gateway
+  type: ClusterIP

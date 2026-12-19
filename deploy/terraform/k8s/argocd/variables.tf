@@ -73,6 +73,7 @@ variable "app_inputs" {
     external_service_entries_enabled = bool
     litellm_openai_default_enabled   = bool
     lobechat_models_json             = optional(string, "[]")
+    lobechat_model_list              = optional(string, "")
     lobechat_mcp_aliases_json        = optional(string, "[]")
     waypoint_callers                 = set(string)
     ingress                          = set(string)

@@ -2,7 +2,7 @@ locals {
   external_egress_patches = { for app, docs in local.external_egress_docs : app => concat(
     [for d in docs : {
       target = { kind = d.kind, name = d.metadata.name }
-      patch = !var.app_inputs.external_service_entries_enabled && !try(d.metadata.annotations["nolift.io/external-egress"] == "rustfs", false) ? yamlencode({
+      patch = !var.app_inputs.external_service_entries_enabled ? yamlencode({
         apiVersion = d.apiVersion
         kind       = d.kind
         metadata   = { name = d.metadata.name }
@@ -15,15 +15,12 @@ locals {
             replace(
               replace(
                 replace(
-                  replace(
-                    replace(h, "${local.marker}auth_domain", local.private_values.auth_domain),
-                    "${local.marker}dataset_bucket", local.private_values.dataset_bucket
-                  ),
-                  "${local.marker}reference_bucket", local.private_values.reference_bucket
+                  replace(h, "${local.marker}auth_domain", local.private_values.auth_domain),
+                  "${local.marker}dataset_bucket", local.private_values.dataset_bucket
                 ),
-                "${local.marker}region", local.private_values.region
+                "${local.marker}reference_bucket", local.private_values.reference_bucket
               ),
-              "${local.marker}objects_domain", local.private_values.objects_domain
+              "${local.marker}region", local.private_values.region
             )
           ]
           }]) : (
@@ -40,6 +37,6 @@ locals {
           )
         )
       )
-    } if(!var.app_inputs.external_service_entries_enabled && !try(d.metadata.annotations["nolift.io/external-egress"] == "rustfs", false)) || d.kind == "ServiceEntry" || d.metadata.name == "aws-sts-external-callers" || (d.metadata.name == "openai-api-external-callers" && var.app_inputs.litellm_openai_default_enabled)]
+    } if !var.app_inputs.external_service_entries_enabled || d.kind == "ServiceEntry" || d.metadata.name == "aws-sts-external-callers" || (d.metadata.name == "openai-api-external-callers" && var.app_inputs.litellm_openai_default_enabled)]
   ) }
 }

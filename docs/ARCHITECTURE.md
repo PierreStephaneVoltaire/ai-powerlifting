@@ -975,19 +975,25 @@ select a separate inference provider.
 
 ## LobeHub operator chat and execution devices
 
-The operator-facing Engineering Assistant is LobeHub
-(`lobehub/lobe-chat-database`) in the `powerlifting` namespace under Istio
-Ambient, reached at `chat.nolift.training` over HTTPS. Authentik provides
-admin-gated OIDC sign-in, restricted to the operators allowed to use the
-assistant. KEDA scales the deployment to zero when idle (0..1): a dedicated
-`InterceptorRoute` matches `X-NoLift-Route: lobechat`, activates the deployment
-and forwards the request through the KEDA HTTP interceptor, so the pod consumes
-no cluster memory while idle. Conversation state and memory share the existing
-pgvector-enabled `assistant-postgres` cluster in a dedicated `lobechat`
-database; no separate database, Redis or object store is added. Generated
-LobeHub secrets (OIDC client, database password, key vaults, next-auth) and the
-GitHub MCP token are stored in AWS SSM Parameter Store and pulled by Terraform
-into Kubernetes Secrets; no secret is created manually.
+The operator-facing Engineering Assistant is LobeHub (`lobehub/lobehub`) in the
+`powerlifting` namespace under Istio Ambient, reached at `chat.nolift.training`
+over HTTPS. Authentik provides admin-gated OIDC sign-in through Better Auth
+(`AUTH_SSO_PROVIDERS=authentik`, `AUTH_DISABLE_EMAIL_PASSWORD=1`), restricted to
+the operators allowed to use the assistant. KEDA scales LobeHub to zero when
+idle (0..1): a dedicated `InterceptorRoute` matches `X-NoLift-Route: lobechat`,
+activates the deployment and forwards the request through the KEDA HTTP
+interceptor, so the pod consumes no cluster memory while idle. Conversation
+state and memory share the pgvector-enabled `assistant-postgres` cluster in a
+dedicated `lobechat` database; Redis uses the existing `pl-valkey` with
+`REDIS_PREFIX=lobechat`, and product search uses `FTS_SEARCH_PROVIDER=pg_like`
+because the cluster does not provide `pg_search`. User uploads use the private
+RustFS `lobechat` bucket: the server writes through
+`S3_INTERNAL_ENDPOINT=http://rustfs.powerlifting.svc.cluster.local:9000` while
+presigned URLs keep `S3_ENDPOINT=https://objects.nolift.training`. Generated
+LobeHub secrets (OIDC client, database password, key vaults, Better Auth secret,
+RS256 JWKS key, gateway service token) and the GitHub MCP token are stored in
+AWS SSM Parameter Store and pulled by Terraform into Kubernetes Secrets; no
+secret is created manually.
 
 LobeHub calls LiteLLM through a dedicated `lobechat` virtual key. The key holds
 every configured LiteLLM model alias, the `pl-domain-mcp` group (the twelve
@@ -999,17 +1005,29 @@ mints their token read-only, scoped to `*:read` operations for the operator,
 and presents it on LiteLLM `/mcp` calls. No shell, filesystem or repo-edit MCP
 server is registered, so the chat interface cannot write code.
 
+Gateway Mode runs through an always-on single-replica `lobehub-gateway`
+(`ghcr.io/lobehub/lobehub-gateway`, agent gateway `:8787`, device gateway
+`:8788`) so in-flight agent runs and device WebSockets survive while LobeHub
+itself scales to zero. LobeHub signs internal JWTs with its private `JWKS_KEY`;
+the gateway receives only `JWKS_PUBLIC_KEY` and the shared
+`GATEWAY_SERVICE_TOKEN`, and calls LobeHub at
+`LOBE_API_BASE_URL=http://lobechat.powerlifting.svc.cluster.local:3210`.
+`https://gateway.<zone>` and `https://device-gateway.<zone>` reach the gateway
+through the Cloudflare Tunnel and Gateway API `edge` with WebSocket support.
+
 Coding runs through LobeHub's native Execution Devices and Connect External
-Agents rather than a custom dispatcher service. The LobeHub CLI (`lh`) runs as
-a systemd daemon on `nolift-k3s-server`, signed in through OIDC device flow and
-kept online as an Execution Device, so it is reachable from web and mobile away
-from home. External agents — OpenCode (primary, using LiteLLM's
-OpenAI-compatible `/v1` endpoint), with Claude Code and Codex optional — are
-connected to that device and authenticate with a separate `coding-harness`
-LiteLLM virtual key. That key grants every configured LiteLLM model alias and
-zero MCP servers, and is stored in SSM Parameter Store at
-`/powerlifting/litellm/coding_harness_api_key`, so coding-harness spend and
-rate limits stay separate from LobeHub chat.
+Agents rather than a custom dispatcher service. The LobeHub CLI (`lh`,
+`@lobehub/cli`) runs as a systemd user service (`lh-connect.service`) on
+`nolift-k3s-server`, signed in through OIDC device flow and connected with
+`lh connect --gateway https://device-gateway.<zone>`, so it stays online as an
+Execution Device reachable from web and mobile away from home. OpenCode is
+locked to LiteLLM: `utils/scripts/setup-lobehub-host-device.sh` fetches
+`/powerlifting/litellm/coding_harness_api_key` from SSM into a `0600` env file,
+generates `~/.config/opencode/opencode.json` with
+`enabled_providers: ["litellm"]` and the LiteLLM `/v1/models` catalog, and the
+service unsets direct provider keys. That key grants every configured LiteLLM
+model alias and zero MCP servers, so coding-harness spend and rate limits stay
+separate from LobeHub chat.
 
 Three agents are kept separate. The Engineering Assistant is a native LobeHub
 agent with no execution device and no sandbox: it triages bugs on `master`,
@@ -1024,13 +1042,14 @@ experiments with no repo context and no risk of polluting `ai-powerlifting`.
 ```mermaid
 flowchart LR
   Operator["Operator browser<br/>chat.nolift.training"] --> Edge["Gateway API edge<br/>KEDA InterceptorRoute"]
-  Edge --> Lobe["LobeHub (lobehub/lobe-chat-database)<br/>KEDA 0..1 · Ambient"]
+  Edge --> Lobe["LobeHub (lobehub/lobehub 2.3.10)<br/>KEDA 0..1 · Ambient"]
   Lobe <--> Auth["Authentik OIDC<br/>admin-gated"]
   Lobe <--> PG[("assistant-postgres<br/>lobechat + pgvector")]
   Lobe -->|"lobechat virtual key"| LLM["LiteLLM"]
   LLM --> Domain["pl-domain-mcp<br/>read-only ES256 JobToken"]
   LLM --> Ops["ops-mcp<br/>github only"]
-  Lobe <-->|"Native Execution Devices"| Device["lh CLI systemd daemon<br/>nolift-k3s-server"]
+  Lobe <-->|"AGENT_GATEWAY_URL<br/>DEVICE_GATEWAY_URL"| Gateway["lobehub-gateway<br/>agent :8787 · device :8788<br/>always on"]
+  Gateway <-->|"lh connect"| Device["lh CLI systemd user service<br/>nolift-k3s-server"]
   Device <--> Repo["Repo Coder<br/>OpenCode / Claude Code / Codex<br/>ai-powerlifting · ~/worktrees"]
   Device <--> Scratch["Scratchpad Coder<br/>OpenCode / Claude Code<br/>~/scratch"]
   Repo -->|"coding-harness virtual key"| LLM

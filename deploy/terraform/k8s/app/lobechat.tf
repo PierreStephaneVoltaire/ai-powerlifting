@@ -1,5 +1,5 @@
 data "aws_ssm_parameter" "lobechat" {
-  for_each        = toset(["sso_client_id", "sso_client_secret", "db_password", "key_vaults_secret", "next_auth_secret"])
+  for_each        = toset(["sso_client_id", "sso_client_secret", "db_password", "key_vaults_secret", "next_auth_secret", "jwks_key", "jwks_public_key", "gateway_service_token"])
   name            = "/powerlifting/lobechat/${each.key}"
   with_decryption = true
 }
@@ -13,11 +13,29 @@ resource "kubernetes_secret_v1" "lobechat" {
   type = "Opaque"
 
   data = {
-    KEY_VAULTS_SECRET     = data.aws_ssm_parameter.lobechat["key_vaults_secret"].value
-    NEXT_AUTH_SECRET      = data.aws_ssm_parameter.lobechat["next_auth_secret"].value
-    AUTH_AUTHENTIK_ID     = data.aws_ssm_parameter.lobechat["sso_client_id"].value
-    AUTH_AUTHENTIK_SECRET = data.aws_ssm_parameter.lobechat["sso_client_secret"].value
-    DATABASE_URL          = "postgresql://lobechat:${data.aws_ssm_parameter.lobechat["db_password"].value}@assistant-postgres-rw.powerlifting.svc.cluster.local:5432/lobechat?sslmode=no-verify"
+    KEY_VAULTS_SECRET            = data.aws_ssm_parameter.lobechat["key_vaults_secret"].value
+    AUTH_SECRET                  = data.aws_ssm_parameter.lobechat["next_auth_secret"].value
+    AUTH_AUTHENTIK_ID            = data.aws_ssm_parameter.lobechat["sso_client_id"].value
+    AUTH_AUTHENTIK_SECRET        = data.aws_ssm_parameter.lobechat["sso_client_secret"].value
+    JWKS_KEY                     = data.aws_ssm_parameter.lobechat["jwks_key"].value
+    JWKS_PUBLIC_KEY              = data.aws_ssm_parameter.lobechat["jwks_public_key"].value
+    AGENT_GATEWAY_SERVICE_TOKEN  = data.aws_ssm_parameter.lobechat["gateway_service_token"].value
+    DEVICE_GATEWAY_SERVICE_TOKEN = data.aws_ssm_parameter.lobechat["gateway_service_token"].value
+    DATABASE_URL                 = "postgresql://lobechat:${data.aws_ssm_parameter.lobechat["db_password"].value}@assistant-postgres-rw.powerlifting.svc.cluster.local:5432/lobechat?sslmode=no-verify"
+  }
+}
+
+resource "kubernetes_secret_v1" "lobehub_gateway" {
+  metadata {
+    name      = "lobehub-gateway-secrets"
+    namespace = var.namespace
+  }
+
+  type = "Opaque"
+
+  data = {
+    JWKS_PUBLIC_KEY       = data.aws_ssm_parameter.lobechat["jwks_public_key"].value
+    GATEWAY_SERVICE_TOKEN = data.aws_ssm_parameter.lobechat["gateway_service_token"].value
   }
 }
 
