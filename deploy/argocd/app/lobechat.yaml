@@ -48,6 +48,8 @@ spec:
           value: node
         - name: AUTH_SSO_PROVIDERS
           value: authentik
+        - name: AUTH_TRUSTED_SSO_PROVIDERS
+          value: authentik
         - name: AUTH_DISABLE_EMAIL_PASSWORD
           value: '1'
         - name: AUTH_AUTHENTIK_ISSUER
