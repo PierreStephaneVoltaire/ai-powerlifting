@@ -987,8 +987,7 @@ pgvector-enabled `assistant-postgres` cluster in a dedicated `lobechat`
 database; no separate database, Redis or object store is added. Generated
 LobeHub secrets (OIDC client, database password, key vaults, next-auth) and the
 GitHub MCP token are stored in AWS SSM Parameter Store and pulled by Terraform
-into Kubernetes Secrets; no secret is created manually. Upload storage is
-documented in [ADR 0028](adr/0028-lobehub-engineering-assistant-and-execution-devices.md).
+into Kubernetes Secrets; no secret is created manually.
 
 LobeHub calls LiteLLM through a dedicated `lobechat` virtual key. The key holds
 every configured LiteLLM model alias, the `pl-domain-mcp` group (the twelve
