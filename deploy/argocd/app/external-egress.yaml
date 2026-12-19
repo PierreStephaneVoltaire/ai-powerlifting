@@ -949,3 +949,88 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/litellm
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: mistral
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: mistral
+spec:
+  hosts:
+  - api.mistral.ai
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: mistral-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: mistral
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: mistral
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: aws-polly
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-polly
+spec:
+  hosts:
+  - polly.us-east-1.amazonaws.com
+  - polly.ca-central-1.amazonaws.com
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: aws-polly-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: aws-polly
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: aws-polly
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm

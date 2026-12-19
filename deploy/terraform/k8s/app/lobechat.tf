@@ -54,3 +54,21 @@ resource "kubernetes_secret_v1" "lobehub_gateway" {
   }
 }
 
+resource "random_password" "searxng_secret" {
+  length  = 64
+  special = false
+}
+
+resource "kubernetes_secret_v1" "searxng" {
+  metadata {
+    name      = "searxng-secrets"
+    namespace = var.namespace
+  }
+
+  type = "Opaque"
+
+  data = {
+    SEARXNG_SECRET = random_password.searxng_secret.result
+  }
+}
+

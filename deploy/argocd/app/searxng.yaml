@@ -105,12 +105,18 @@ spec:
             type: RuntimeDefault
         volumeMounts:
         - mountPath: /etc/searxng
+          name: etc-searxng
+        - mountPath: /etc/searxng/settings.yml
           name: config
+          subPath: settings.yml
+          readOnly: true
         - mountPath: /tmp
           name: tmp
         - mountPath: /var/cache/searxng
           name: cache
       volumes:
+      - emptyDir: {}
+        name: etc-searxng
       - name: config
         configMap:
           name: searxng-config

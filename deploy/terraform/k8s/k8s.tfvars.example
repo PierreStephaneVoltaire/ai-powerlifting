@@ -61,6 +61,10 @@ litellm_providers = {
   opencode_go = { type = "openai", base_url = "https://opencode.ai/zen/go/v1" }
   # Synthetic (openai-compatible)
   synthetic   = { type = "openai", base_url = "https://api.synthetic.new/openai/v1" }
+  openai      = { type = "openai" }
+  bedrock     = { type = "bedrock", aws_region_name = "us-east-1" }
+  aws_polly   = { type = "aws_polly", aws_region_name = "us-east-1" }
+  mistral     = { type = "mistral" }
 }
 litellm_models = {
   pl-analysis       = [{ provider = "openrouter", model = "google/gemini-4-neon" }]
@@ -117,6 +121,9 @@ litellm_models = {
   "openrouter/gpt-6-luna"          = [{ provider = "openrouter", model = "openai/gpt-6-luna", mode = "chat", forward_client_headers_to_llm_api = true }]
   "openrouter/glm-5.4"             = [{ provider = "openrouter", model = "z-ai/glm-5.4", mode = "chat", forward_client_headers_to_llm_api = true }]
   "openrouter/deepseek-v4.1-flash" = [{ provider = "openrouter", model = "deepseek/deepseek-v4.1-flash", mode = "chat", forward_client_headers_to_llm_api = true }]
+  nova-2-sonic = [{ provider = "bedrock", model = "amazon.nova-2-sonic-v1:0", mode = "realtime", aws_region_name = "us-east-1" }]
+  polly-generative = [{ provider = "aws_polly", model = "generative", mode = "audio_speech" }]
+  whisper-1 = [{ provider = "openai", model = "whisper-1", mode = "audio_transcription" }]
 }
 litellm_fallbacks = {
   pl-coordinator     = ["pl-analysis"]
