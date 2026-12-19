@@ -40,6 +40,6 @@ locals {
           )
         )
       )
-    } if !var.app_inputs.external_service_entries_enabled || d.kind == "ServiceEntry" || d.metadata.name == "aws-sts-external-callers" || d.metadata.name == "rustfs-browser-endpoint" || (d.metadata.name == "openai-api-external-callers" && var.app_inputs.litellm_openai_default_enabled)]
+    } if(!var.app_inputs.external_service_entries_enabled && !try(d.metadata.annotations["nolift.io/external-egress"] == "rustfs", false)) || d.kind == "ServiceEntry" || d.metadata.name == "aws-sts-external-callers" || (d.metadata.name == "openai-api-external-callers" && var.app_inputs.litellm_openai_default_enabled)]
   ) }
 }
