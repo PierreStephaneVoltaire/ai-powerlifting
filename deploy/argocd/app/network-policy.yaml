@@ -1828,6 +1828,12 @@ spec:
           app: pl-coach-discord
     - podSelector:
         matchLabels:
+          app: lobechat
+    - podSelector:
+        matchLabels:
+          app: lobehub-gateway
+    - podSelector:
+        matchLabels:
           app: rustfs
   - ports:
     - port: 15012
@@ -2098,6 +2104,15 @@ spec:
         matchLabels:
           app: lobehub-gateway
   - ports:
+    - port: 9000
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: rustfs
+  - ports:
     - port: 4000
       protocol: TCP
     - port: 15008
@@ -2219,6 +2234,9 @@ spec:
     ports:
     - port: 15008
       protocol: TCP
+  - from:
+    - ipBlock:
+        cidr: 169.254.7.127/32
   egress:
   - ports:
     - port: 15008

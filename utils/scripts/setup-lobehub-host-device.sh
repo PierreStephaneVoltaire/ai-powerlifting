@@ -179,6 +179,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=$ENV_FILE
+Environment=LOBEHUB_SERVER=https://$CHAT_DOMAIN
 Environment=PATH=$PATH_VALUE
 UnsetEnvironment=ANTHROPIC_API_KEY OPENAI_API_KEY GOOGLE_API_KEY GOOGLE_GENERATIVE_AI_API_KEY OPENROUTER_API_KEY AZURE_API_KEY GROQ_API_KEY MISTRAL_API_KEY DEEPSEEK_API_KEY XAI_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
 ExecStart=$LH_BIN connect --gateway https://$DEVICE_GATEWAY_DOMAIN
@@ -213,8 +214,10 @@ Next steps:
   2. systemctl --user restart lh-connect.service
 
 Verify:
-  opencode models
+  (set -a; source "$ENV_FILE"; set +a; opencode models)
   curl -sf https://$DEVICE_GATEWAY_DOMAIN/health
   systemctl --user status lh-connect.service
+
+Note: For interactive 'opencode' sessions outside lh-connect.service, source $ENV_FILE in your shell.
 EOF
 

@@ -1,8 +1,7 @@
 locals {
-  lobechat_model_prefixes = ["opencode/", "bedrock/", "synthetic/"]
   lobechat_model_list = join(",", concat(["-all"], [
     for alias in sort(keys(var.litellm_models)) : alias
-    if anytrue([for prefix in local.lobechat_model_prefixes : startswith(alias, prefix)]) && anytrue([for deployment in var.litellm_models[alias] : contains(["chat", "responses"], coalesce(try(deployment.mode, null), "responses"))])
+    if !startswith(alias, "pl-") && anytrue([for deployment in var.litellm_models[alias] : contains(["chat", "responses"], coalesce(try(deployment.mode, null), "responses"))])
   ]))
 }
 

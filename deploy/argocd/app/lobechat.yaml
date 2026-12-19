@@ -42,6 +42,10 @@ spec:
         env:
         - name: APP_URL
           value: nolift:private:chat_url
+        - name: INTERNAL_APP_URL
+          value: http://lobechat.powerlifting.svc.cluster.local:3210
+        - name: DATABASE_DRIVER
+          value: node
         - name: AUTH_SSO_PROVIDERS
           value: authentik
         - name: AUTH_DISABLE_EMAIL_PASSWORD
