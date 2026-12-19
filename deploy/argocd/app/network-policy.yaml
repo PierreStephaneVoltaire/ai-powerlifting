@@ -1980,6 +1980,8 @@ spec:
     ports:
     - protocol: UDP
       port: 53
+    - protocol: TCP
+      port: 53
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -2041,8 +2043,6 @@ spec:
       port: 443
     - protocol: TCP
       port: 80
-    - protocol: TCP
-      port: 53
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
