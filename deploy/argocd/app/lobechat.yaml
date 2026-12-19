@@ -33,7 +33,7 @@ spec:
       containers:
       - name: lobechat
         # trivy:ignore:KSV0125,KSV0020,KSV0021
-        image: lobehub/lobe-chat-database@sha256:20136c08da376da970ad659d58c553effa739cb7cde8b936eb1d30716649b893
+        image: lobehub/lobehub:2.3.10@sha256:9748a07664536fd3ea57c93b7d6440050b988ce736eb9d8a0c089612379ea389
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
@@ -42,18 +42,36 @@ spec:
         env:
         - name: APP_URL
           value: nolift:private:chat_url
-        - name: NEXTAUTH_URL
-          value: nolift:private:chat_auth_url
-        - name: DATABASE_DRIVER
-          value: node
-        - name: NEXT_AUTH_SSO_PROVIDERS
+        - name: AUTH_SSO_PROVIDERS
           value: authentik
+        - name: AUTH_DISABLE_EMAIL_PASSWORD
+          value: '1'
         - name: AUTH_AUTHENTIK_ISSUER
           value: nolift:private:lobechat_auth_issuer
         - name: OPENAI_PROXY_URL
           value: http://litellm.powerlifting.svc.cluster.local:4000/v1
         - name: ENABLED_OPENAI
           value: '1'
+        - name: OPENAI_MODEL_LIST
+          value: nolift:private:lobechat_model_list
+        - name: ENABLED_OLLAMA
+          value: '0'
+        - name: FTS_SEARCH_PROVIDER
+          value: pg_like
+        - name: REDIS_URL
+          value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
+        - name: REDIS_PREFIX
+          value: lobechat
+        - name: ENABLE_AGENT_GATEWAY
+          value: '1'
+        - name: AGENT_GATEWAY_URL
+          value: nolift:private:agent_gateway_url
+        - name: AGENT_GATEWAY_INTERNAL_URL
+          value: http://lobehub-gateway.powerlifting.svc.cluster.local:8787
+        - name: DEVICE_GATEWAY_URL
+          value: http://lobehub-gateway.powerlifting.svc.cluster.local:8788
+        - name: DEVICE_GATEWAY_PUBLIC_URL
+          value: nolift:private:device_gateway_url
         - name: S3_ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:
@@ -72,6 +90,8 @@ spec:
           value: us-east-1
         - name: S3_ENDPOINT
           value: nolift:private:objects_url
+        - name: S3_INTERNAL_ENDPOINT
+          value: http://rustfs.powerlifting.svc.cluster.local:9000
         - name: S3_PUBLIC_DOMAIN
           value: nolift:private:objects_url
         - name: S3_ENABLE_PATH_STYLE
@@ -86,11 +106,11 @@ spec:
               name: lobechat-secrets
               key: KEY_VAULTS_SECRET
               optional: false
-        - name: NEXT_AUTH_SECRET
+        - name: AUTH_SECRET
           valueFrom:
             secretKeyRef:
               name: lobechat-secrets
-              key: NEXT_AUTH_SECRET
+              key: AUTH_SECRET
               optional: false
         - name: AUTH_AUTHENTIK_ID
           valueFrom:
@@ -103,6 +123,30 @@ spec:
             secretKeyRef:
               name: lobechat-secrets
               key: AUTH_AUTHENTIK_SECRET
+              optional: false
+        - name: JWKS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: JWKS_KEY
+              optional: false
+        - name: JWKS_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: JWKS_PUBLIC_KEY
+              optional: false
+        - name: AGENT_GATEWAY_SERVICE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: AGENT_GATEWAY_SERVICE_TOKEN
+              optional: false
+        - name: DEVICE_GATEWAY_SERVICE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: lobechat-secrets
+              key: DEVICE_GATEWAY_SERVICE_TOKEN
               optional: false
         - name: DATABASE_URL
           valueFrom:

@@ -73,3 +73,19 @@ variable "objects_hostname" {
 variable "objects_origin_url" {
   type = string
 }
+
+variable "gateway_hostname" {
+  type = string
+}
+
+variable "gateway_origin_url" {
+  type = string
+}
+
+variable "device_gateway_hostname" {
+  type = string
+}
+
+variable "device_gateway_origin_url" {
+  type = string
+}

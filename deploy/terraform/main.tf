@@ -63,25 +63,29 @@ module "powerlifting_master_sync" {
 module "tunnel" {
   source = "./modules/tunnel"
 
-  account_id           = var.cloudflare_account_id
-  name                 = "powerlifting"
-  zone                 = var.app_zone
-  hostname             = var.app_domain
-  origin_url           = var.tunnel_origin_url
-  zone_plan            = var.cloudflare_zone_plan
-  auth_hostname        = var.auth_domain
-  auth_origin_url      = var.tunnel_origin_url
-  llm_hostname         = var.llm_domain
-  llm_origin_url       = var.tunnel_origin_url
-  argocd_hostname      = var.argocd_domain
-  argocd_origin_url    = var.tunnel_origin_url
-  secrets_hostname     = var.secrets_domain
-  secrets_origin_url   = var.tunnel_origin_url
-  chat_hostname        = "chat.${var.app_zone}"
-  chat_origin_url      = var.tunnel_origin_url
-  objects_hostname     = "objects.${var.app_zone}"
-  objects_origin_url   = var.tunnel_origin_url
-  token_parameter_name = "/powerlifting/k8s/tunnel-token"
+  account_id                = var.cloudflare_account_id
+  name                      = "powerlifting"
+  zone                      = var.app_zone
+  hostname                  = var.app_domain
+  origin_url                = var.tunnel_origin_url
+  zone_plan                 = var.cloudflare_zone_plan
+  auth_hostname             = var.auth_domain
+  auth_origin_url           = var.tunnel_origin_url
+  llm_hostname              = var.llm_domain
+  llm_origin_url            = var.tunnel_origin_url
+  argocd_hostname           = var.argocd_domain
+  argocd_origin_url         = var.tunnel_origin_url
+  secrets_hostname          = var.secrets_domain
+  secrets_origin_url        = var.tunnel_origin_url
+  chat_hostname             = "chat.${var.app_zone}"
+  chat_origin_url           = var.tunnel_origin_url
+  objects_hostname          = "objects.${var.app_zone}"
+  objects_origin_url        = var.tunnel_origin_url
+  gateway_hostname          = "gateway.${var.app_zone}"
+  gateway_origin_url        = var.tunnel_origin_url
+  device_gateway_hostname   = "device-gateway.${var.app_zone}"
+  device_gateway_origin_url = var.tunnel_origin_url
+  token_parameter_name      = "/powerlifting/k8s/tunnel-token"
 }
 
 module "k3s_workers" {

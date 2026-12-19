@@ -3,9 +3,11 @@ data "aws_ssm_parameter" "csp_media_base_url" {
 }
 
 locals {
-  chat_domain    = replace(var.llm_domain, "/^[^.]+\\./", "chat.")
-  objects_domain = replace(var.llm_domain, "/^[^.]+\\./", "objects.")
-  hosts          = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, chat = local.chat_domain, objects = local.objects_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
+  chat_domain           = replace(var.llm_domain, "/^[^.]+\\./", "chat.")
+  objects_domain        = replace(var.llm_domain, "/^[^.]+\\./", "objects.")
+  gateway_domain        = replace(var.llm_domain, "/^[^.]+\\./", "gateway.")
+  device_gateway_domain = replace(var.llm_domain, "/^[^.]+\\./", "device-gateway.")
+  hosts                 = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, chat = local.chat_domain, objects = local.objects_domain, "device-gateway" = local.device_gateway_domain, gateway = local.gateway_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
   private_values = {
     app_domain                = var.app_domain
     auth_domain               = var.auth_domain
@@ -16,8 +18,13 @@ locals {
     chat_auth_url             = "https://${local.chat_domain}/api/auth"
     objects_domain            = local.objects_domain
     objects_url               = "https://${local.objects_domain}"
+    gateway_domain            = local.gateway_domain
+    agent_gateway_url         = "https://${local.gateway_domain}"
+    device_gateway_domain     = local.device_gateway_domain
+    device_gateway_url        = "https://${local.device_gateway_domain}"
     lobechat_auth_issuer      = "https://${var.auth_domain}/application/o/lobechat/"
     lobechat_models_json      = var.app_inputs.lobechat_models_json
+    lobechat_model_list       = var.app_inputs.lobechat_model_list
     lobechat_mcp_aliases_json = var.app_inputs.lobechat_mcp_aliases_json
     region                    = var.region
     ecr_registry              = local.ecr

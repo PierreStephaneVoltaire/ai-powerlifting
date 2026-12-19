@@ -93,3 +93,37 @@ resource "aws_ssm_parameter" "lobechat_next_auth_secret" {
   type  = "SecureString"
   value = random_bytes.lobechat_next_auth_secret.base64
 }
+
+resource "random_password" "lobechat_gateway_service_token" {
+  length  = 48
+  special = false
+}
+
+resource "tls_private_key" "lobechat_jwks" {
+  algorithm = "RSA"
+  rsa_bits  = 2048
+}
+
+data "external" "lobechat_jwks" {
+  program    = ["python3", "${path.module}/../../../../utils/scripts/rsa-pem-to-jwks.py"]
+  query      = { private_key_pem = tls_private_key.lobechat_jwks.private_key_pem }
+  depends_on = [tls_private_key.lobechat_jwks]
+}
+
+resource "aws_ssm_parameter" "lobechat_jwks_key" {
+  name  = "/powerlifting/lobechat/jwks_key"
+  type  = "SecureString"
+  value = data.external.lobechat_jwks.result["jwks_key"]
+}
+
+resource "aws_ssm_parameter" "lobechat_jwks_public_key" {
+  name  = "/powerlifting/lobechat/jwks_public_key"
+  type  = "SecureString"
+  value = data.external.lobechat_jwks.result["jwks_public_key"]
+}
+
+resource "aws_ssm_parameter" "lobechat_gateway_service_token" {
+  name  = "/powerlifting/lobechat/gateway_service_token"
+  type  = "SecureString"
+  value = random_password.lobechat_gateway_service_token.result
+}

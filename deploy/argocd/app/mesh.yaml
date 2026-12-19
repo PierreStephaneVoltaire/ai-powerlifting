@@ -149,6 +149,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/lobehub-gateway
         - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
     to:
     - operation:
@@ -175,6 +176,49 @@ spec:
   selector:
     matchLabels:
       app: lobechat
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobehub-gateway-allowed-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/lobechat
+    to:
+    - operation:
+        ports:
+        - '8787'
+        - '8788'
+  targetRefs:
+  - group: ''
+    kind: Service
+    name: lobehub-gateway
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobehub-gateway-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: lobehub-gateway
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -1263,6 +1307,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/litellm
+        - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/oauth2-proxy
         - cluster.local/ns/powerlifting/sa/pl-analytics

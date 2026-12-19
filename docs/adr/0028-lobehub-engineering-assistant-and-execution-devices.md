@@ -1,6 +1,6 @@
 # ADR 0028 — Self-Hosted LobeHub Operator Chat, Full LiteLLM Model & MCP Access, Authentik SSO & Native Execution Devices
 
-**Status** Proposed · **Date** 2026-12-17
+**Status** Accepted · **Date** 2026-12-17
 
 ## Context
 
@@ -21,13 +21,14 @@ flowchart LR
     USER["Operator (Phone / Desktop)\nHTTPS chat.nolift.training\nWeb Speech STT / EdgeSpeech TTS"]
     EDGE["Gateway API (edge)\nHTTPRoute chat + KEDA Interceptor"]
     AUTH["Authentik OIDC\nOperator / Admin Policy Binding"]
-    LOBE["LobeHub (lobehub/lobe-chat-database)\nKEDA 0..1 · Ambient Mesh"]
+    LOBE["LobeHub (lobehub/lobehub 2.3.10)\nKEDA 0..1 · Ambient Mesh"]
+    GW["lobehub-gateway (0.5.3)\nagent :8787 · device :8788\nalways on"]
     PG["assistant-postgres (CNPG)\nDeclarative Database: lobechat + pgvector"]
     S3["RustFS (private S3)\nlocal PVC · lobechat bucket"]
     LLM["LiteLLM Proxy (:4000)\nAll models + pl-domain-mcp + ops-mcp"]
     DMCP["12 pl-domain-mcp Services\nRead-only ES256 JobToken auth"]
     GH["GitHub MCP (ops-mcp)\napi.githubcopilot.com/mcp/"]
-    DEV["Host Execution Device (nolift-k3s-server)\nlh CLI systemd daemon\nOpenCode / Claude Code / Codex"]
+    DEV["Host Execution Device (nolift-k3s-server)\nlh CLI systemd user service\nOpenCode locked to LiteLLM"]
 
     USER --> EDGE --> LOBE
     LOBE <--> AUTH
@@ -36,16 +37,17 @@ flowchart LR
     LOBE -->|"lobechat virtual key"| LLM
     LLM --> DMCP
     LLM --> GH
-    LOBE <-->|"Native Execution Devices"| DEV
+    LOBE <-->|"AGENT_GATEWAY_URL\nDEVICE_GATEWAY_URL"| GW
+    GW <-->|"lh connect"| DEV
     DEV -->|"coding-harness virtual key"| LLM
 ```
 
 ### 1. Lean LobeHub Deployment on k3s (Reuse DB + KEDA Scale-to-Zero)
 
-- **Workload:** Deploy `lobehub/lobe-chat-database` in namespace `powerlifting` (`replicas: 1` active) under Istio Ambient (`istio.io/dataplane-mode: ambient`, `istio.io/use-waypoint: nolift-waypoint`). The image is pinned by digest to v1.143.3 (`lobehub/lobe-chat-database@sha256:20136c08…b893`) so a cold-start pull cannot silently swap the NextAuth SSO contract. `APP_URL` is the bare `https://chat.<zone>` while `NEXTAUTH_URL` is `https://chat.<zone>/api/auth`, and `DATABASE_DRIVER=node` selects the Node `pg` driver against the CNPG cluster. v1.143.3 ships no `/api/health` route (only `/api/auth` + `/api/webhooks`), so readiness/liveness/startup probes are TCP checks on port 3210 and the startup probe (5 × 60 s) waits out first-boot schema migrations before liveness starts.
-- **Database and object-storage reuse:** Add a `lobechat` managed role and declarative CNPG `Database` (`postgresql.cnpg.io/v1`, `name: lobechat`, `owner: lobechat`, `extensions: [{ name: vector, ensure: present }]`) to existing `assistant-postgres` (`deploy/argocd/app/databases.yaml`), reusing `pgvector`. Run one RustFS 1.1.0 replica with a 10 GiB PVC and a private `lobechat` bucket for user uploads; it replaces the previous custom patched image plus AWS S3 web-identity access. Do not add Redis, Langfuse, or SearXNG.
-- **File uploads:** Use a private RustFS S3-compatible `lobechat` bucket backed by a 10 GiB PVC. Terraform generates the RustFS credentials into the `rustfs-credentials` Kubernetes Secret; no AWS workload identity is granted to LobeChat for file storage.
-- **Scale-to-Zero:** Front LobeHub with a dedicated KEDA HTTP `InterceptorRoute` (header-matched via `X-NoLift-Route: lobechat`) and `ScaledObject` (`idleReplicaCount: 0`, `minReplicaCount: 1`, `maxReplicaCount: 1`) in `deploy/argocd/app/lobechat.yaml` so it consumes **0 MiB RAM** when idle without coupling to `nolift-idle-gate`.
+- **Workload:** Deploy `lobehub/lobehub` (2.x server-DB image) in namespace `powerlifting` under Istio Ambient (`istio.io/dataplane-mode: ambient`, `istio.io/use-waypoint: nolift-waypoint`), pinned by digest to `lobehub/lobehub:2.3.10@sha256:9748a076…ea389`. `lobehub/lobe-chat-database` v1.143.3 lacks Execution Devices, `lh connect`, the Device Gateway and `S3_INTERNAL_ENDPOINT`. `APP_URL` is the bare `https://chat.<zone>`; NextAuth is replaced by Better Auth (`AUTH_SECRET`, `AUTH_SSO_PROVIDERS=authentik`, `AUTH_DISABLE_EMAIL_PASSWORD=1`, `AUTH_AUTHENTIK_ID/SECRET/ISSUER`) and NextAuth variables are removed. The CNPG cluster has no `pg_search` extension, so `FTS_SEARCH_PROVIDER=pg_like`; Redis uses the existing `pl-valkey` (`REDIS_URL`, `REDIS_PREFIX=lobechat`). The image runs schema migrations at startup and has no `/api/health` route, so probes stay TCP on port 3210.
+- **Database and object-storage reuse:** Add a `lobechat` managed role and declarative CNPG `Database` (`postgresql.cnpg.io/v1`, `name: lobechat`, `owner: lobechat`, `extensions: [{ name: vector, ensure: present }]`) to existing `assistant-postgres` (`deploy/argocd/app/databases.yaml`), reusing `pgvector`. Run one RustFS 1.1.0 replica with a 10 GiB PVC and a private `lobechat` bucket for user uploads. Do not add Langfuse or SearXNG.
+- **File uploads:** Use a private RustFS S3-compatible `lobechat` bucket backed by a 10 GiB PVC. Terraform generates the RustFS credentials into the `rustfs-credentials` Kubernetes Secret; no AWS workload identity is granted to LobeChat for file storage. The server uses `S3_INTERNAL_ENDPOINT=http://rustfs.powerlifting.svc.cluster.local:9000` for its own S3 requests while `S3_ENDPOINT=https://objects.<zone>` signs browser presigned URLs, so the pod no longer needs the `rustfs-browser-endpoint` external egress.
+- **Scale-to-Zero:** Front LobeHub with a dedicated KEDA HTTP `InterceptorRoute` (header-matched via `X-NoLift-Route: lobechat`) and `ScaledObject` (`idleReplicaCount: 0`, `minReplicaCount: 1`, `maxReplicaCount: 1`) in `deploy/argocd/app/lobechat.yaml` so it consumes **0 MiB RAM** when idle without coupling to `nolift-idle-gate`. The always-on `lobehub-gateway` described in section 4 holds in-flight runs and device WebSockets while LobeHub scales down.
 - **NetworkPolicy & Mesh:** Add `lobechat-isolation` to `deploy/argocd/app/network-policy.yaml` allowing egress to `nolift-waypoint` (`15008`), `assistant-postgres` (`5432`), `litellm` (`4000`), `authentik-server` (`80`), and `kube-dns` (`53`). RustFS receives S3 requests only through the waypoint; Istio `AuthorizationPolicy` restricts its callers to LobeChat, the bucket bootstrap Job, and edge for browser uploads, plus the waypoint. External Authentik egress remains allowed for OIDC sign-in.
 - **RustFS uploads:** LobeChat v1.143.3 has `S3_ENDPOINT`, but no `S3_INTERNAL_ENDPOINT`; `S3_ENDPOINT` is used by the server to generate presigned URLs which are sent directly to the browser. Route `objects.<zone>` over HTTPS through the existing Cloudflare Tunnel and edge Gateway, with the same endpoint reachable inside the cluster. LobeChat uses path style and `S3_SET_ACL=0`; set `LLM_VISION_IMAGE_USE_BASE64=1` so private object URLs are not sent to external vision providers. A sync-hook bootstrap Job creates the `lobechat` bucket and applies CORS for the chat origin, while leaving the bucket private. The RustFS console is disabled; only LobeChat, the bootstrap Job, and edge Gateway are allowed to reach S3 port 9000 through the waypoint.
 
@@ -70,8 +72,9 @@ flowchart LR
 
 ### 4. Native Execution Devices + External Coding Harness on `nolift-k3s-server`
 
-- **Device Pairing (Zero Custom Dispatcher):** Install the **LobeHub CLI (`lh`)** on Ubuntu `nolift-k3s-server` and sign in via OIDC device flow against `https://chat.nolift.training`. Run `lh` under systemd on the host so `nolift-k3s-server` stays registered as an online **Execution Device** reachable from web/mobile while away from home.
-- **Coding Harness (LiteLLM-backed):** Run **OpenCode** (primary — native OpenAI-compatible LiteLLM `/v1` support across any model) and optionally **Claude Code** or **Codex** on `nolift-k3s-server` authenticated with the `coding-harness` LiteLLM virtual key, connected via **Create Agent → Connect External Agents** in LobeHub. They automatically read `AGENTS.md`, `.agents/skills/`, `.claude/`, and `.codex/`.
+- **Gateway Service:** Deploy `ghcr.io/lobehub/lobehub-gateway:0.5.3@sha256:bcc856e0…e4c08` as a single always-on replica (no KEDA) exposing `:8787` (Agent Gateway) and `:8788` (Device Gateway). LobeHub gets `ENABLE_AGENT_GATEWAY=1`, `AGENT_GATEWAY_URL=https://gateway.<zone>`, `AGENT_GATEWAY_INTERNAL_URL=http://lobehub-gateway.powerlifting.svc.cluster.local:8787`, `AGENT_GATEWAY_SERVICE_TOKEN`, `DEVICE_GATEWAY_URL=http://lobehub-gateway.powerlifting.svc.cluster.local:8788`, `DEVICE_GATEWAY_PUBLIC_URL=https://device-gateway.<zone>` and the private `JWKS_KEY`; the gateway gets only `SERVICE_TOKEN` and `JWKS_PUBLIC_KEY`, with `LOBE_API_BASE_URL=http://lobechat.powerlifting.svc.cluster.local:3210`. Both hosts are published through the Cloudflare Tunnel and Gateway API `edge` with WebSocket upgrade/timeout snippets.
+- **Device Pairing (Zero Custom Dispatcher):** Install the **LobeHub CLI (`lh`)** on Ubuntu `nolift-k3s-server` and sign in via OIDC device flow against `https://chat.<zone>`. `utils/scripts/setup-lobehub-host-device.sh` writes the SSM-sourced `coding-harness` key to a `0600` env file, generates the LiteLLM-only OpenCode config, and enables the `lh-connect.service` user systemd unit running `lh connect --gateway https://device-gateway.<zone>` so `nolift-k3s-server` stays registered as an online **Execution Device** reachable from web/mobile while away from home.
+- **Coding Harness (LiteLLM-backed):** Run **OpenCode** (primary — native OpenAI-compatible LiteLLM `/v1` support across any model) on `nolift-k3s-server`, strictly locked to LiteLLM with `enabled_providers: ["litellm"]`, the `/v1/models` catalog, and the `coding-harness` LiteLLM virtual key (no master key, direct provider keys unset in the service). It automatically reads `AGENTS.md`, `.agents/skills/`, `.claude/`, and `.codex/`, and subagents use `litellm/opencode/*` model ids.
 - **Agent Separation (Hard No-Coding Boundary + No Repo Pollution):**
 
 | LobeHub Agent | Backing Runtime | Execution Device / Folder | Purpose |

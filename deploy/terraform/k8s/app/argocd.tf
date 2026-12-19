@@ -1,3 +1,11 @@
+locals {
+  lobechat_model_prefixes = ["opencode/", "bedrock/", "synthetic/"]
+  lobechat_model_list = join(",", concat(["-all"], [
+    for alias in sort(keys(var.litellm_models)) : alias
+    if anytrue([for prefix in local.lobechat_model_prefixes : startswith(alias, prefix)]) && anytrue([for deployment in var.litellm_models[alias] : contains(["chat", "responses"], coalesce(try(deployment.mode, null), "responses"))])
+  ]))
+}
+
 output "manifest_inputs" {
   sensitive = true
   value = {
@@ -5,6 +13,7 @@ output "manifest_inputs" {
     mcp_aliases                      = join(",", sort(keys(local.litellm_mcp_registry)))
     mcp_aliases_json                 = jsonencode(sort(keys(local.litellm_mcp_registry)))
     lobechat_models_json             = jsonencode(sort(keys(var.litellm_models)))
+    lobechat_model_list              = local.lobechat_model_list
     lobechat_mcp_aliases_json        = jsonencode(sort(keys(local.litellm_mcp_servers)))
     litellm_checksum                 = sha256(kubernetes_config_map_v1.litellm.data["config.yaml"])
     litellm_skills_checksum          = sha256(jsonencode(local.litellm_skills))

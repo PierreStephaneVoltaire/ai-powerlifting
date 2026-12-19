@@ -1360,6 +1360,15 @@ spec:
   - from:
     - podSelector:
         matchLabels:
+          app: lobechat
+    ports:
+    - port: 6379
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+  - from:
+    - podSelector:
+        matchLabels:
           app: pl-rankings
     ports:
     - port: 15008
@@ -2069,6 +2078,26 @@ spec:
         matchLabels:
           cnpg.io/cluster: assistant-postgres
   - ports:
+    - port: 6379
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: pl-valkey
+  - ports:
+    - port: 8787
+      protocol: TCP
+    - port: 8788
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: lobehub-gateway
+  - ports:
     - port: 4000
       protocol: TCP
     - port: 15008
@@ -2128,6 +2157,15 @@ spec:
     - port: 15008
       protocol: TCP
   - from:
+    - podSelector:
+        matchLabels:
+          app: lobehub-gateway
+    ports:
+    - port: 3210
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+  - from:
     - ipBlock:
         cidr: 169.254.7.127/32
   podSelector:
@@ -2136,6 +2174,80 @@ spec:
   policyTypes:
   - Ingress
   - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lobehub-gateway-isolation
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  podSelector:
+    matchLabels:
+      app: lobehub-gateway
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          gateway.networking.k8s.io/gateway-name: edge
+    ports:
+    - port: 8787
+      protocol: TCP
+    - port: 8788
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+  - from:
+    - podSelector:
+        matchLabels:
+          app: lobechat
+    ports:
+    - port: 8787
+      protocol: TCP
+    - port: 8788
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+  - from:
+    - podSelector:
+        matchLabels:
+          gateway.networking.k8s.io/gateway-name: nolift-waypoint
+    ports:
+    - port: 15008
+      protocol: TCP
+  egress:
+  - ports:
+    - port: 15008
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          gateway.networking.k8s.io/gateway-name: nolift-waypoint
+  - ports:
+    - port: 3210
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: lobechat
+  - ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
