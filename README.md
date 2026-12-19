@@ -52,7 +52,8 @@ yes, it's intentionally over-engineered for one lifter.
 ## Features
 
 - **Dashboard** — current program state, maxes, upcoming meets, ranking
-  percentiles, and full history exports (Excel, Markdown, PDF).
+  percentiles, full history exports (Excel, Markdown, PDF), and custom
+  template exports (XLSX, CSV, Markdown, text, and Google Sheets).
 - **Sessions** — Month / Agenda / Compact calendar, planned vs logged sets,
   per-set statuses and miss reasons, RPE, wellness, pain log, rest timer, and
   video attachments.
@@ -130,7 +131,7 @@ Where AI shows up:
 
 - **Model routing** — logical aliases (`pl-coordinator`, `pl-strong`, `pl-light`, etc.) with weighted routing and automatic fallbacks across ChatGPT, OpenRouter, and OpenAI-compatible providers.
 - **Centralized control** — SSM-backed provider keys, MCP tool registration, and Authentik SSO for the admin UI.
-- **Prompt caching** — exact cache in **Valkey** plus semantic lookup in **Qdrant** for domain AI calls.
+- **Reference knowledge base** — daily `reference-ingest` job embeds powerlifting reference docs from S3 into **AWS S3 Vectors** (`powerlifting-reference`) for assistant retrieval, alongside self-hosted **SearXNG** for web search.
 
 ### Keeping it honest
 
@@ -162,8 +163,10 @@ Valid JSON still doesn't mean good advice, so I keep a few hard rules:
 
 ## Kubernetes platform
 
-- **OIDC & workload identity** — k3s ServiceAccount JWTs federated with AWS IAM
-  (no static keys), plus **Authentik** + **OAuth2 Proxy** for user/admin SSO.
+- **OIDC, workload identity & secrets** — k3s ServiceAccount JWTs federated with AWS IAM
+  (no static keys), **Authentik** + **OAuth2 Proxy** for user/admin SSO (plus
+  OIDC PKCE for native mobile), and **OpenBao + Vault Secrets Operator** for
+  dynamic cluster secrets.
 - **Scheduling & Spot workers** — bare-metal **k3s** paired with tainted private
   **EC2 Spot** workers over **Tailscale**, scheduled Auto Scaling, and graceful
   interruption draining.
@@ -172,8 +175,8 @@ Valid JSON still doesn't mean good advice, so I keep a few hard rules:
 - **Service mesh & edge** — **Istio Ambient** (sidecarless STRICT mTLS + L7
   waypoint authorization), Kubernetes `NetworkPolicy`, **Cloudflare Tunnel**,
   and **NGINX Gateway Fabric**.
-- **Monitoring & logging** — **Prometheus**, **Loki**, **Promtail**,
-  `kube-state-metrics`, and **Grafana**.
+- **Monitoring, logging & tracing** — **Prometheus**, **Loki**, **Promtail**,
+  **OpenTelemetry Collector**, **Tempo**, `kube-state-metrics`, and **Grafana**.
 - **GitOps & delivery** — **Packer** images to ECR, **Argo CD** + **Image
   Updater**, and modular **Terraform** stacks via an in-cluster runner.
 
@@ -185,6 +188,7 @@ Valid JSON still doesn't mean good advice, so I keep a few hard rules:
 flowchart LR
   subgraph Clients["Clients"]
     UI["React PWA + SSR<br/>Vite · Mantine · Node"]
+    Mobile["Mobile App<br/>Expo · React Native"]
     Discord["Discord"]
   end
 
@@ -199,19 +203,19 @@ flowchart LR
     Valkey[("Valkey<br/>sessions + cache")]
     Services["19 Domain Services<br/>Rust · Go · Python<br/>HTTP + MCP"]
     Assistant["pl-assistant<br/>Go · Dapr · pgvector"]
-    LLM["LiteLLM + Qdrant<br/>model aliases + prompt cache"]
-    Obs["Prometheus · Loki · Grafana"]
+    LLM["LiteLLM<br/>model aliases + MCP gateway"]
+    Obs["Prometheus · Loki · Tempo · Grafana"]
   end
 
   subgraph AWS["AWS"]
     DDB[("DynamoDB")]
-    S3[("S3 + CloudFront")]
+    S3[("S3 + S3 Vectors + CloudFront")]
     Lambdas["AWS Lambdas<br/>Rust · Go · Python"]
     Spark["EMR Serverless<br/>Apache Spark"]
   end
 
-  UI --> CF
-  NGX --> FE & Auth
+  UI & Mobile --> CF
+  NGX --> FE & Auth & BE
   Auth --> BE --> Valkey
   BE --> Services & Assistant
   Discord <--> Assistant
@@ -223,30 +227,32 @@ flowchart LR
 
 What tech I'm using and where it fits:
 
-- **Frontend** — React 19, TypeScript, Vite, Mantine, Zustand, PWA offline
-  caching, plus a lightweight Node server for server-rendered public pages and
-  dynamic sitemaps.
+- **Web & Mobile** — React 19, TypeScript, Vite, Mantine, Zustand, PWA offline
+  caching, and a lightweight Node server for server-rendered public pages and
+  dynamic sitemaps, plus an **Expo / React Native** mobile app authenticating
+  via Authentik OIDC PKCE.
 - **API & Microservices** — Express gateway over 19 domain services split by
   concern: **Rust** for compute-heavy services (`analytics`, `rankings`,
-  `imports`), **Go** for exports, AI report orchestration, lift profiles, and
-  core domain services, and **Python** for the remaining domain handlers. Every
-  service exposes typed HTTP and MCP operations over an **Istio Ambient** mTLS
-  mesh.
-- **Auth & Caching** — **Authentik** (with Discord OIDC) and **OAuth2 Proxy**
-  for login, **Valkey** for sessions and deterministic/report caching, and
-  **Qdrant** + Valkey for exact/semantic domain prompt caching.
+  `imports`), **Go** for 15 domain, export, and AI-orchestration services, and
+  **Python** for `videos` (plus the Discord gateway bot). Every domain service
+  exposes typed HTTP and MCP operations over an **Istio Ambient** mTLS mesh.
+- **Auth, Secrets & Caching** — **Authentik** (with Discord as an identity
+  source) and **OAuth2 Proxy** for browser login, **OpenBao + Vault Secrets
+  Operator** for dynamic secrets, and **Valkey** for sessions, deterministic
+  analytics caching, and AI report pointers.
 - **AI & Durable Workflows** — `pl-assistant` in **Go** on **Dapr Workflows**
   backed by **CNPG Postgres + pgvector**, calling models and MCP tools through
   **LiteLLM**.
 - **Data & AWS** — **DynamoDB** for training records and saved Custom Analytics
-  Frames, **S3 + CloudFront** for videos/reports/datasets, **AWS Lambdas**
-  (Rust for custom formula previews,
-  Python/FFmpeg for video thumbnails and directory sync), and **EMR Serverless
-  (Apache Spark)** for batch backtests.
+  Frames, **S3 + CloudFront** for videos/reports/datasets, **S3 Vectors** for
+  the assistant's reference knowledge base, **AWS Lambdas** (Rust for custom
+  formula previews, Go for glossary catalog sync, Python/FFmpeg for video
+  thumbnails and directory sync), and **EMR Serverless (Apache Spark)** for
+  batch backtests.
 - **Infra & Delivery** — **Packer** for all container images, **Terraform**
   (AWS, Cloudflare, and cluster stacks), **Argo CD + Image Updater** on a
   bare-metal **k3s** node with optional private **EC2 Spot** workers over
-  Tailscale, and **Prometheus / Loki / Grafana** for monitoring.
+  Tailscale, and **Prometheus / Loki / Tempo / Grafana** for observability.
 
 For request flows, data model, caching, auth, and deployment details, see
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -259,8 +265,7 @@ For request flows, data model, caching, auth, and deployment details, see
    - Round out the remaining athlete training and meet-prep workflows.
    - Pull in more training, competition, and reference data through automated
      analytics pipelines.
-   - Expand custom metrics, backtesting, and custom structured exports (upload
-     your own templates and formatting rules for coach check-ins or spreadsheets).
+   - Expand custom metrics, backtesting, and template-driven exports.
 2. **Coach & handler collaboration**
    - Two-way discovery and management: coaches and handlers can find, onboard,
      and manage athletes, and athletes can find a coach or handler and share
@@ -275,6 +280,7 @@ ai-powerlifting/
 ├── src/
 │   ├── backend/              Express API gateway
 │   ├── frontend/             React 19 + Vite PWA and public SSR server
+│   ├── mobile/               Expo React Native mobile app
 │   ├── services/             Typed HTTP/MCP domain services (Rust, Go, Python)
 │   ├── lambda/               AWS Lambdas (Rust, Go, Python)
 │   ├── pipeline/             Apache Spark batch jobs

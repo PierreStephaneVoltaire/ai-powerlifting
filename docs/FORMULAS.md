@@ -6,7 +6,7 @@ original version**, and the **pros and cons** of the chosen approach.
 
 The canonical formula prose in the app lives in
 `src/frontend/src/constants/formulaDescriptions.ts`. Where that prose and this doc
-disagree, the code (and [`REFERENCE.md`](./REFERENCE.md)) wins.
+disagree, the code wins.
 
 A guiding principle across all of these: **training logs are noisy**, and the
 portal is **athlete-specific** rather than textbook-generic. Most customizations
@@ -36,6 +36,7 @@ exist to be robust to bad data or to avoid a one-size-fits-all assumption.
 18. [DOTS score](#18-dots-score)
 19. [IPF GL score](#19-ipf-gl-score)
 20. [Compliance](#20-compliance)
+21. [Strength-fatigue decoupling](#21-strength-fatigue-decoupling)
 
 ---
 
@@ -346,8 +347,8 @@ FI = 0.10*fail + 0.12*spike + 0.15*rpe + 0.34*reservoir
 Each lift uses its manual `recovery_half_life_days` when set and its learned
 half-life when available. The lift's load decays at that rate in each dimension.
 Other load uses the dimension defaults. The lift profile labels manual overrides
-and renders the uncertainty interval for learned estimates. ADR 0016 owns the
-empirical estimation job that supplies those estimates.
+and renders the uncertainty interval for learned estimates supplied by the
+offline empirical estimation job.
 
 ### Thresholds
 
@@ -386,13 +387,15 @@ Used by: INOL card, AI paths.
 ### Equation
 
 ```text
-INOL = sets * reps / (100 * sqrt((1 - intensity_ratio)^2 + 0.02^2))
-stimulus_adjusted_INOL = INOL * stimulus_coefficient
+raw_set_INOL = reps / (100 * sqrt((1 - min(intensity_ratio, 0.995))^2 + 0.02^2))
+raw_weekly_INOL = sum(raw_set_INOL * sets)
+stimulus_adjusted_INOL = raw_weekly_INOL * stimulus_coefficient
 ```
 
-- `stimulus_coefficient` comes from the `LiftProfile` of the same lift. It must
-  be within 0.5 - 2.0; otherwise it is ignored and the coefficient is 1.0 with
-  source `default`. There is no clamp inside the range.
+- `stimulus_coefficient` comes from the `LiftProfile` of the same lift. Positive
+  finite profile values are clamped to `0.50–2.00` (with lift-profile mechanics
+  estimation centered at `1.00` in `0.80–1.30`); when unset or non-positive, the
+  coefficient defaults to `1.0` with source `default`.
 - The lift of an exercise comes from the glossary `lift_transfer` (a transfer of
   at least 0.9 counts toward that lift; canonical SBD names are 1.0).
 - Output per lift: `raw`, `adjusted`, `coefficient`, `coefficient_source`.
@@ -401,10 +404,9 @@ stimulus_adjusted_INOL = INOL * stimulus_coefficient
 
 ### Thresholds
 
-Only raw INOL is multiplied by the mechanical stimulus coefficient, bounded to
-`0.80–1.30` and centered at `1.00`. Thresholds are not multiplied by this
-coefficient. Recovery frequency and rep-range points do not contribute to the
-mechanics coefficient.
+Only raw INOL is multiplied by the mechanical stimulus coefficient. Thresholds
+are not multiplied by this coefficient. Recovery frequency and rep-range points
+do not contribute to the mechanics coefficient.
 
 | Label | Low | High |
 |-------|-----|------|
@@ -459,8 +461,11 @@ context rather than an injury-risk prediction.
 ### Equation
 
 ```text
-ACWR = EWMA_7d(load) / EWMA_28d(load)         (per dimension)
-composite = sum(w_d * ACWR_d) / sum(w_d)     (only dimensions with a ratio)
+EWMA_acute_d,t   = 0.25 * load_d,t + 0.75 * EWMA_acute_d,t-1
+EWMA_chronic_d,t = (2/29) * load_d,t + (27/29) * EWMA_chronic_d,t-1
+ACWR_d           = EWMA_acute_d,t / EWMA_chronic_d,t
+composite        = sum(w_d * ACWR_d) / sum(w_d)   (only dimensions with a ratio)
+w                = axial 0.30, neural 0.30, peripheral 0.25, systemic 0.15
 ```
 
 - Computed from the athlete's full session history (all blocks); the selected
@@ -476,9 +481,10 @@ composite = sum(w_d * ACWR_d) / sum(w_d)     (only dimensions with a ratio)
 
 | Zone | ACWR |
 |------|------|
-| Under-training | below 0.80 |
-| Sweet spot | 0.80 - 1.30 |
-| Overreaching | above 1.30 |
+| Detraining trend | below 0.80 |
+| Steady load | 0.80 - 1.30 |
+| Rapid increase | 1.30 - 1.50 |
+| Load spike | above 1.50 |
 
 ### What's different
 
@@ -603,13 +609,19 @@ Used by: peaking section.
 ### Equation
 
 ```text
-load = 100 * sum(w_d * dimension_d / daily_baseline_d)   (normalized daily load)
-CTL  = EWMA(load, 42-day time constant)
-ATL  = EWMA(load, 7-day time constant)
-TSB  = CTL - ATL
-Monotony = mean(daily load) / std(daily load)            (per calendar week)
-Strain   = Monotony * sum(load)
-TaperQuality = score from load reduction, monotony drop, TSB rise
+load_t = 100 * (0.30*F_axial/B_axial + 0.30*F_neural/B_neural
+              + 0.25*F_peripheral/B_peripheral + 0.15*F_systemic/B_systemic)
+CTL_t  = (2/43) * load_t + (1 - 2/43) * CTL_t-1
+ATL_t  = (2/8)  * load_t + (1 - 2/8)  * ATL_t-1
+TSB_t  = CTL_t - ATL_t
+CTL_0  = ATL_0 = mean(load first 14 days)
+
+Monotony         = mean(daily_load) / max(SD(daily_load), 0.10*mean(daily_load), load_floor)
+Monotony_display = min(Monotony, 7.0)
+Strain           = weekly_load * Monotony_display
+StrainIndex      = Strain / rolling_4wk_median(Strain)
+
+TQS = 0.30 * V_reduction + 0.25 * I_maintained + 0.25 * F_trend + 0.20 * T_SB
 ```
 
 - CTL, ATL, TSB and the monotony strain baseline are seeded from the full
@@ -635,7 +647,7 @@ TaperQuality = score from load reduction, monotony drop, TSB rise
 | Label | Score |
 |-------|-------|
 | Poor | below 40 |
-| Serviceable | 40 - 59 |
+| Acceptable | 40 - 59 |
 | Good | 60 - 79 |
 | Excellent | at least 80 |
 
@@ -738,8 +750,9 @@ For horizon <= 4 weeks:
   projected = E_now with an explicit uncertainty band
 
 For horizon > 4 weeks:
-  C_max = geometric_projection(E_now, delta_w, lambda_effective, n)
+  C_max = [E_now + delta_w * lambda_effective * (1 - lambda_effective^n) / (1 - lambda_effective)] * P
   lambda_effective = min(lambda(DOTS) * lambda_multiplier, 0.995)
+  ceiling_pct = min(20%, 10% + 0.5% * max(0, weeks_to_comp - 8))
   clamped to [E_now, E_now * (1 + ceiling_pct)]
   n = weeks_remaining - taper_weeks - planned_deloads
   P applies only to tapered meet projections
@@ -935,6 +948,45 @@ Executed sets = `completed` or `failed`.
 - A programmed deload that you followed will look like 100% session compliance
   but low set/volume compliance (by design, but can confuse a casual reader).
 - No partial credit for a shortened session.
+
+---
+
+## 21. Strength-fatigue decoupling
+
+Used by: fatigue/readiness trends and alerts.
+
+### Equation
+
+```text
+e1RM_pct_slope = mean_over_lifts(Theil-Sen(e1RM_lift, 6wk) / median(e1RM_lift) * 100)
+FI_slope       = Theil-Sen(FI, 6wk) * 100
+Decoupling     = z(e1RM_pct_slope) - z(FI_slope)
+```
+
+- Requires at least **6 weekly training windows**.
+- Evaluates squat, bench, and deadlift separately using weekly best completed
+  e1RM, then averages their percentage slopes before z-standardizing across
+  qualifying 6-week windows.
+
+### Thresholds
+
+| State | Condition | Meaning |
+|-------|-----------|---------|
+| Fatigue dominant | `Decoupling < 0` | Strength is not outpacing fatigue |
+| Sustained negative | `Decoupling < 0` for 3 consecutive windows | Fatigue outpacing strength gains |
+
+### What's different
+
+Standard training logs inspect strength trend and fatigue trend in separate
+charts. This puts both 6-week Theil-Sen slopes on the same z-score scale so a
+flat or falling strength slope during rising fatigue triggers a clear signal.
+
+### Pros / cons
+
+- Pro: catches unproductive overreaching early, even when raw e1RM hasn't
+  crashed yet.
+- Con: requires 6+ weeks of continuous data before the z-standardized comparison
+  stabilizes.
 
 ---
 
