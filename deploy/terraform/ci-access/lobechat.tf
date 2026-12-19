@@ -1,6 +1,5 @@
-resource "aws_iam_role_policy" "lobechat_ssm" {
+resource "aws_iam_policy" "lobechat_ssm" {
   name = "powerlifting-lobechat-ssm"
-  role = var.ci_role_name
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -13,4 +12,9 @@ resource "aws_iam_role_policy" "lobechat_ssm" {
       ]
     }]
   })
+}
+
+resource "aws_iam_role_policy_attachment" "lobechat_ssm" {
+  role       = var.ci_role_name
+  policy_arn = aws_iam_policy.lobechat_ssm.arn
 }
