@@ -205,6 +205,30 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
+  name: lobehub-gateway-edge-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/lobechat
+    to:
+    - operation:
+        ports:
+        - '8787'
+        - '8788'
+  selector:
+    matchLabels:
+      app: lobehub-gateway
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
   name: lobehub-gateway-waypoint-only
   namespace: powerlifting
   annotations:
