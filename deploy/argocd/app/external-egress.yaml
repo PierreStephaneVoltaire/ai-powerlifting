@@ -23,6 +23,48 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
+  name: rustfs-browser-endpoint-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: rustfs
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: rustfs-browser-endpoint
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/lobechat
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: rustfs-browser-endpoint
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: rustfs
+spec:
+  hosts:
+  - nolift:private:objects_domain
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
   name: authentik-external-callers
   namespace: powerlifting
   annotations:

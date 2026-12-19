@@ -300,6 +300,53 @@ spec:
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
+  name: rustfs
+  namespace: powerlifting
+  annotations:
+    nolift.io/hostname: objects
+spec:
+  hostnames:
+  - objects.invalid
+  parentRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: edge
+  rules:
+  - backendRefs:
+    - group: ''
+      kind: Service
+      name: rustfs
+      port: 9000
+      weight: 1
+    filters:
+    - extensionRef:
+        group: gateway.nginx.org
+        kind: SnippetsFilter
+        name: rustfs-upload-headers
+      type: ExtensionRef
+    matches:
+    - path:
+        type: PathPrefix
+        value: /
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: rustfs-upload-headers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  snippets:
+  - context: http.server.location
+    value: |
+      client_max_body_size 500M;
+      proxy_read_timeout 300s;
+      proxy_send_timeout 300s;
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
   name: chat
   namespace: powerlifting
   annotations:

@@ -1,0 +1,249 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rustfs
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rustfs
+  template:
+    metadata:
+      labels:
+        app: rustfs
+        istio.io/dataplane-mode: ambient
+    spec:
+      serviceAccountName: rustfs
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: rustfs
+        image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: s3
+          containerPort: 9000
+          protocol: TCP
+        env:
+        - name: RUSTFS_ADDRESS
+          value: 0.0.0.0:9000
+        - name: RUSTFS_VOLUMES
+          value: /data
+        - name: RUSTFS_REGION
+          value: us-east-1
+        - name: RUSTFS_CONSOLE_ENABLE
+          value: 'false'
+        - name: RUSTFS_HEALTH_ENDPOINT_ENABLE
+          value: 'true'
+        - name: RUSTFS_CORS_ALLOWED_ORIGINS
+          value: nolift:private:chat_url
+        - name: RUSTFS_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: rustfs-credentials
+              key: RUSTFS_ACCESS_KEY
+              optional: false
+        - name: RUSTFS_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: rustfs-credentials
+              key: RUSTFS_SECRET_KEY
+              optional: false
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 9000
+            scheme: HTTP
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 9000
+            scheme: HTTP
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 10001
+          runAsNonRoot: true
+          runAsUser: 10001
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        - name: tmp
+          mountPath: /tmp
+        - name: logs
+          mountPath: /logs
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: rustfs-data
+      - name: tmp
+        emptyDir: {}
+      - name: logs
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rustfs
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  type: ClusterIP
+  selector:
+    app: rustfs
+  ports:
+  - name: s3
+    port: 9000
+    protocol: TCP
+    targetPort: 9000
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rustfs
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rustfs-bucket-bootstrap
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-bucket-bootstrap
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: rustfs-bucket-bootstrap
+        istio.io/dataplane-mode: ambient
+    spec:
+      serviceAccountName: rustfs-bucket-bootstrap
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: bucket-bootstrap
+        image: public.ecr.aws/aws-cli/aws-cli:2.33.0@sha256:c43a4fc95ca09f53ff6bd56016f4dc91fb9b5f3b457a8934f997fc399ccc079e
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/sh
+        - -ec
+        - |
+          aws_config=/tmp/aws-config
+          printf '[default]\nregion = us-east-1\ns3 =\n    addressing_style = path\n' > "$aws_config"
+          endpoint="http://rustfs.powerlifting.svc.cluster.local:9000"
+          for attempt in $(seq 1 60); do
+            if aws --endpoint-url "$endpoint" s3api list-buckets >/dev/null 2>&1; then
+              break
+            fi
+            sleep 5
+          done
+          aws --endpoint-url "$endpoint" s3api list-buckets >/dev/null
+          if ! aws --endpoint-url "$endpoint" s3api head-bucket --bucket lobechat >/dev/null 2>&1; then
+            aws --endpoint-url "$endpoint" s3api create-bucket --bucket lobechat
+          fi
+          cors_config=/tmp/lobechat-cors.json
+          printf '{"CORSRules":[{"AllowedOrigins":["%s"],"AllowedMethods":["GET","PUT","POST","HEAD","DELETE"],"AllowedHeaders":["*"],"ExposeHeaders":["ETag"],"MaxAgeSeconds":3600}]}' "$LOBECHAT_ORIGIN" > "$cors_config"
+          aws --endpoint-url "$endpoint" s3api put-bucket-cors --bucket lobechat --cors-configuration "file://$cors_config"
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: rustfs-credentials
+              key: RUSTFS_ACCESS_KEY
+              optional: false
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: rustfs-credentials
+              key: RUSTFS_SECRET_KEY
+              optional: false
+        - name: AWS_DEFAULT_REGION
+          value: us-east-1
+        - name: AWS_CONFIG_FILE
+          value: /tmp/aws-config
+        - name: LOBECHAT_ORIGIN
+          value: nolift:private:chat_url
+        - name: AWS_EC2_METADATA_DISABLED
+          value: 'true'
+        - name: HOME
+          value: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 256Mi
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
