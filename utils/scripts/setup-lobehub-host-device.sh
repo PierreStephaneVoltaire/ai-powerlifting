@@ -8,6 +8,7 @@ AWS_REGION="${AWS_REGION:-ca-central-1}"
 SSM_PARAMETER="${SSM_PARAMETER:-/powerlifting/litellm/coding_harness_api_key}"
 OPENCODE_MODEL_ALIAS="${OPENCODE_MODEL_ALIAS:-synthetic/glm-5.3-flash}"
 OPENCODE_SMALL_MODEL_ALIAS="${OPENCODE_SMALL_MODEL_ALIAS:-$OPENCODE_MODEL_ALIAS}"
+WORK_DIR="${WORK_DIR:-$HOME/Documents}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 NOLIFT_DIR="$CONFIG_HOME/nolift"
 OPENCODE_DIR="$CONFIG_HOME/opencode"
@@ -168,7 +169,7 @@ if (current === next) {
 NODE
 
 
-mkdir -p "$UNIT_DIR"
+mkdir -p "$UNIT_DIR" "$WORK_DIR"
 PATH_VALUE="$LH_DIR:$OPENCODE_BIN_DIR:$NODE_DIR:/usr/local/bin:/usr/bin:/bin"
 UNIT_CONTENT="$(cat <<UNIT
 [Unit]
@@ -178,6 +179,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+WorkingDirectory=$WORK_DIR
 EnvironmentFile=$ENV_FILE
 Environment=LOBEHUB_SERVER=https://$CHAT_DOMAIN
 Environment=PATH=$PATH_VALUE
@@ -220,4 +222,3 @@ Verify:
 
 Note: For interactive 'opencode' sessions outside lh-connect.service, source $ENV_FILE in your shell.
 EOF
-
