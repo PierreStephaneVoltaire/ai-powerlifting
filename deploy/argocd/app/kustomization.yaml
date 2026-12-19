@@ -25,6 +25,7 @@ resources:
 - lobechat.yaml
 - mesh.yaml
 - oauth2-proxy.yaml
+- rustfs.yaml
 - performance.yaml
 - powerlifting-app-backend.yaml
 - powerlifting-app-frontend.yaml

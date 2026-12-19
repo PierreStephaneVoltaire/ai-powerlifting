@@ -79,6 +79,8 @@ module "tunnel" {
   secrets_origin_url   = var.tunnel_origin_url
   chat_hostname        = "chat.${var.app_zone}"
   chat_origin_url      = var.tunnel_origin_url
+  objects_hostname     = "objects.${var.app_zone}"
+  objects_origin_url   = var.tunnel_origin_url
   token_parameter_name = "/powerlifting/k8s/tunnel-token"
 }
 

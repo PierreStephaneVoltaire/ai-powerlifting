@@ -68,6 +68,14 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
     }
 
     ingress_rule {
+      hostname = var.objects_hostname
+      service  = var.objects_origin_url
+      origin_request {
+        http_host_header = var.objects_hostname
+      }
+    }
+
+    ingress_rule {
       service = "http_status:404"
     }
   }
@@ -116,6 +124,14 @@ resource "cloudflare_record" "secrets" {
 resource "cloudflare_record" "chat" {
   zone_id = cloudflare_zone.this.id
   name    = trimsuffix(var.chat_hostname, ".${var.zone}")
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
+  proxied = true
+}
+
+resource "cloudflare_record" "objects" {
+  zone_id = cloudflare_zone.this.id
+  name    = trimsuffix(var.objects_hostname, ".${var.zone}")
   type    = "CNAME"
   content = "${cloudflare_zero_trust_tunnel_cloudflared.this.id}.cfargotunnel.com"
   proxied = true

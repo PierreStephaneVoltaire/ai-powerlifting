@@ -3,8 +3,9 @@ data "aws_ssm_parameter" "csp_media_base_url" {
 }
 
 locals {
-  chat_domain = replace(var.llm_domain, "/^[^.]+\\./", "chat.")
-  hosts       = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, chat = local.chat_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
+  chat_domain    = replace(var.llm_domain, "/^[^.]+\\./", "chat.")
+  objects_domain = replace(var.llm_domain, "/^[^.]+\\./", "objects.")
+  hosts          = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, chat = local.chat_domain, objects = local.objects_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
   private_values = {
     app_domain                = var.app_domain
     auth_domain               = var.auth_domain
@@ -13,6 +14,8 @@ locals {
     chat_domain               = local.chat_domain
     chat_url                  = "https://${local.chat_domain}"
     chat_auth_url             = "https://${local.chat_domain}/api/auth"
+    objects_domain            = local.objects_domain
+    objects_url               = "https://${local.objects_domain}"
     lobechat_auth_issuer      = "https://${var.auth_domain}/application/o/lobechat/"
     lobechat_models_json      = var.app_inputs.lobechat_models_json
     lobechat_mcp_aliases_json = var.app_inputs.lobechat_mcp_aliases_json

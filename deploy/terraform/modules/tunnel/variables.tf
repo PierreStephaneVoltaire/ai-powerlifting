@@ -65,3 +65,11 @@ variable "chat_hostname" {
 variable "chat_origin_url" {
   type = string
 }
+
+variable "objects_hostname" {
+  type = string
+}
+
+variable "objects_origin_url" {
+  type = string
+}

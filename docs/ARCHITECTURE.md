@@ -984,16 +984,32 @@ assistant. KEDA scales the deployment to zero when idle (0..1): a dedicated
 and forwards the request through the KEDA HTTP interceptor, so the pod consumes
 no cluster memory while idle. Conversation state and memory share the existing
 pgvector-enabled `assistant-postgres` cluster in a dedicated `lobechat`
-database; no separate database, Redis or object-storage service is added. File
-uploads use the existing private `powerlifting-session-videos` S3 bucket under
-`lobechat/files/`. The LobeChat image is built from the pinned upstream digest
-with a guarded patch that uses the AWS SDK default credential chain. Its pod
-assumes the dedicated `nolift-lobechat` role through its projected Kubernetes
-service-account token; that role can read, write and delete only objects under
-the LobeChat prefix. No S3 access key is stored or injected. Generated
+database; no separate database or Redis is added for chat state. User uploads
+use the dedicated RustFS S3 service described below. Generated
 LobeHub secrets (OIDC client, database password, key vaults, next-auth) and the
 GitHub MCP token are stored in AWS SSM Parameter Store and pulled by Terraform
 into Kubernetes Secrets; no secret is created manually.
+
+LobeChat file uploads use a single-replica in-cluster RustFS 1.1.0 S3-compatible
+service with a 10 GiB `rustfs-data` PVC on the configured local-path storage
+class. Terraform generates unique access credentials into the `rustfs-credentials`
+Kubernetes Secret shared by RustFS and LobeChat. The `lobechat` bucket stays
+private; a sync-hook Job creates it idempotently and applies a bucket CORS rule
+for `https://chat.nolift.training`. S3 traffic uses path-style addressing at
+`https://objects.nolift.training`, routed through the existing Cloudflare Tunnel
+and edge Gateway so LobeChat can sign requests and browsers can upload directly.
+LobeChat v1.143.3 has no `S3_INTERNAL_ENDPOINT`, so the same public HTTPS endpoint
+must resolve and be reachable from both the browser and cluster. Vision uploads
+use base64 when passed to external LLMs. The RustFS console is disabled and only
+LobeChat, the one-shot bucket bootstrap, and the edge Gateway may access port
+9000 through the waypoint policy.
+
+This replaces PR #125's custom patched LobeChat image and AWS web-identity S3
+access: the stock pinned upstream image uses its documented S3 settings without
+patching runtime chunks, and no LobeChat-specific IAM role or ECR image is needed.
+RustFS data persists on a single node-local PVC, not replicated AWS S3. Node or
+disk loss can lose uploaded files; backups are currently an operator
+responsibility and are not automated by this deployment.
 
 LobeHub calls LiteLLM through a dedicated `lobechat` virtual key. The key holds
 every configured LiteLLM model alias, the `pl-domain-mcp` group (the twelve
