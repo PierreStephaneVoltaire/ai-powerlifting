@@ -5,7 +5,6 @@ on:
     branches:
       - 'feature/**'
       - master
-      - mobile-app-buildout
     paths:
       - 'src/mobile/**'
       - 'src/dependencies/types/**'
@@ -95,8 +94,14 @@ jobs:
     needs: checks
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+      (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/feature/')) &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner)
     runs-on: ubuntu-latest
+    outputs:
+      signing_ready: ${{ steps.signing.outputs.signing_ready }}
+      commit_sha: ${{ steps.publish_meta.outputs.commit_sha }}
     env:
       MOBILE_RELEASE_STORE_PASSWORD: ${{ secrets.MOBILE_RELEASE_STORE_PASSWORD }}
       MOBILE_RELEASE_KEY_ALIAS: ${{ secrets.MOBILE_RELEASE_KEY_ALIAS }}
@@ -215,7 +220,8 @@ jobs:
           printf '%s\n' "$BADGING" | grep -F "versionCode" >/dev/null || { echo '::error::APK missing versionCode'; exit 1; }
 
       - name: Publish artifact
-        if: steps.signing.outputs.signing_ready == 'true'
+        id: publish_meta
+        if: steps.signing.outputs.signing_ready == 'true' && github.ref == 'refs/heads/master'
         working-directory: src/mobile
         run: |
           set -euo pipefail
@@ -224,19 +230,22 @@ jobs:
             echo '::error::no release APK produced'
             exit 1
           fi
-          NAME="nolift-preview-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M).apk"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          FULL_SHA="$(git rev-parse HEAD)"
+          NAME="nolift-preview-${SHORT_SHA}-$(date -u +%Y%m%d%H%M).apk"
           cp "$APK" "$RUNNER_TEMP/$NAME"
           (cd "$RUNNER_TEMP" && sha256sum "$NAME" > "$NAME.sha256")
-          git rev-parse HEAD > "$RUNNER_TEMP/SOURCE_REVISION"
+          echo "$FULL_SHA" > "$RUNNER_TEMP/SOURCE_REVISION"
+          echo "commit_sha=$FULL_SHA" >> "$GITHUB_OUTPUT"
           {
             echo '### Mobile preview APK'
             echo "- artifact: $NAME"
-            echo "- revision: $(git rev-parse HEAD)"
+            echo "- revision: $FULL_SHA"
             echo "- built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > "$RUNNER_TEMP/summary.md"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: steps.signing.outputs.signing_ready == 'true'
+        if: steps.signing.outputs.signing_ready == 'true' && github.ref == 'refs/heads/master'
         with:
           name: nolift-preview-apk
           path: |
@@ -250,7 +259,7 @@ jobs:
   emulator-smoke:
     name: Emulator smoke (dispatch)
     needs: apk
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -311,3 +320,38 @@ jobs:
 
           adb shell dumpsys activity activities | grep -q "$MOBILE_APPLICATION_ID" || { echo '::error::public route did not come to foreground'; exit 1; }
           echo 'emulator smoke passed: app launched and the public route reached the foreground'
+
+  release:
+    name: Publish APK release asset
+    needs: apk
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      needs.apk.outputs.signing_ready == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: mobile-release-${{ needs.apk.outputs.commit_sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: utils/scripts
+
+      - uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        with:
+          name: nolift-preview-apk
+          path: artifact
+
+      - name: Publish APK to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ARTIFACT_DIR: artifact
+          ASSET_GLOB: nolift-preview-*.apk
+          RELEASE_ASSET_PREFIX: nolift-android
+          RELEASE_ASSET_EXT: apk
+        run: bash utils/scripts/publish-mobile-release.sh
