@@ -3,6 +3,7 @@ name: Mobile iOS
 on:
   push:
     branches:
+      - 'feature/**'
       - master
     paths:
       - 'src/mobile/**'
@@ -34,8 +35,9 @@ jobs:
   ios-preview:
     name: iOS preview IPA (${{ inputs.signing_mode || 'unsigned' }})
     if: >-
-      github.ref == 'refs/heads/master' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/feature/')))
     runs-on: macos-latest
     outputs:
       commit_sha: ${{ steps.publish_meta.outputs.commit_sha }}
@@ -273,6 +275,7 @@ jobs:
 
       - name: Publish artifact
         id: publish_meta
+        if: github.ref == 'refs/heads/master'
         run: |
           set -euo pipefail
           IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
@@ -292,6 +295,7 @@ jobs:
           } > "$RUNNER_TEMP/summary.md"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/master'
         with:
           name: nolift-preview-ios
           path: |

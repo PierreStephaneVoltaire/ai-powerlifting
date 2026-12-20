@@ -335,12 +335,22 @@ class MobileWorkflowContractTests(unittest.TestCase):
             self.assertEqual(len(upload_steps), 1)
             self.assertEqual(upload_steps[0]["with"]["name"], artifact_name)
             self.assertEqual(upload_steps[0]["with"]["if-no-files-found"], "error")
+            self.assertIn("github.ref == 'refs/heads/master'", upload_steps[0]["if"])
+            if build_job == "apk":
+                self.assertIn("steps.signing.outputs.signing_ready == 'true'", upload_steps[0]["if"])
+
+            publish_meta_steps = [s for s in build_steps if s.get("id") == "publish_meta"]
+            self.assertEqual(len(publish_meta_steps), 1)
+            self.assertIn("github.ref == 'refs/heads/master'", publish_meta_steps[0]["if"])
+            if build_job == "apk":
+                self.assertIn("steps.signing.outputs.signing_ready == 'true'", publish_meta_steps[0]["if"])
 
             on_section = wf.get("on", wf.get(True))
-            self.assertEqual(on_section["push"]["branches"], ["master"])
+            self.assertEqual(on_section["push"]["branches"], ["feature/**", "master"])
 
             build_condition = jobs[build_job]["if"]
             self.assertIn("github.ref == 'refs/heads/master'", build_condition)
+            self.assertIn("startsWith(github.ref, 'refs/heads/feature/')", build_condition)
             self.assertIn("github.event_name == 'workflow_dispatch'", build_condition)
             self.assertIn("github.event_name == 'push'", build_condition)
             if build_job == "apk":
@@ -350,6 +360,17 @@ class MobileWorkflowContractTests(unittest.TestCase):
                 self.assertNotIn("github.actor == github.repository_owner", build_condition)
                 self.assertNotIn("github.triggering_actor == github.repository_owner", build_condition)
             self.assertNotIn("pull_request", build_condition)
+
+            for job_name, job in jobs.items():
+                download_steps = [
+                    s for s in job.get("steps", []) if str(s.get("uses", "")).startswith("actions/download-artifact@")
+                ]
+                if download_steps:
+                    self.assertIn(
+                        "github.ref == 'refs/heads/master'",
+                        job.get("if", ""),
+                        f"{path.name} job {job_name} downloads artifact without master ref gate",
+                    )
 
             rel = jobs["release"]
             self.assertEqual(rel["needs"], build_job)

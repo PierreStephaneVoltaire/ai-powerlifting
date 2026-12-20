@@ -3,6 +3,7 @@ name: Mobile APK
 on:
   push:
     branches:
+      - 'feature/**'
       - master
     paths:
       - 'src/mobile/**'
@@ -92,9 +93,11 @@ jobs:
     name: Signed preview APK
     needs: checks
     if: >-
-      github.ref == 'refs/heads/master' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/feature/')) &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner)
     runs-on: ubuntu-latest
     outputs:
       signing_ready: ${{ steps.signing.outputs.signing_ready }}
@@ -218,7 +221,7 @@ jobs:
 
       - name: Publish artifact
         id: publish_meta
-        if: steps.signing.outputs.signing_ready == 'true'
+        if: steps.signing.outputs.signing_ready == 'true' && github.ref == 'refs/heads/master'
         working-directory: src/mobile
         run: |
           set -euo pipefail
@@ -242,7 +245,7 @@ jobs:
           } > "$RUNNER_TEMP/summary.md"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: steps.signing.outputs.signing_ready == 'true'
+        if: steps.signing.outputs.signing_ready == 'true' && github.ref == 'refs/heads/master'
         with:
           name: nolift-preview-apk
           path: |
