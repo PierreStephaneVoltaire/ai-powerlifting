@@ -122,6 +122,7 @@ metadata:
   namespace: powerlifting
   labels:
     istio.io/use-waypoint: nolift-waypoint
+    istio.io/ingress-use-waypoint: 'true'
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 spec:
