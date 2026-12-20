@@ -179,12 +179,14 @@ func run(cfg config.Config, log *slog.Logger) error {
 	if cfg.MCPAuthentikJWKSURL != "" && cfg.MCPAuthentikIssuer != "" {
 		facade, err := mcpfacade.New(mcpfacade.Config{
 			OperationsDir:      cfg.MCPOperationsDir,
+			PermissionsPath:    cfg.MCPPermissionsPath,
 			ServiceURLTemplate: cfg.ServiceURLTemplate,
 			ProfileURL:         cfg.ProfileURL,
 			WakeURL:            cfg.WakeURL,
 			AuthentikIssuer:    cfg.MCPAuthentikIssuer,
 			AuthentikJWKSURL:   cfg.MCPAuthentikJWKSURL,
 			AuthentikAudience:  cfg.MCPAuthentikAudience,
+			ResourceURL:        cfg.MCPResourceURL,
 		}, resolver, log)
 		if err != nil {
 			return err

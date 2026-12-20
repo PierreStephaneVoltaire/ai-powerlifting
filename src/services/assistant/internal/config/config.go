@@ -51,9 +51,11 @@ type Config struct {
 	CallerAssertionPublicKeys string
 	ServiceURLTemplate        string
 	MCPOperationsDir          string
+	MCPPermissionsPath        string
 	MCPAuthentikIssuer        string
 	MCPAuthentikJWKSURL       string
 	MCPAuthentikAudience      string
+	MCPResourceURL            string
 	WakeURL                   string
 }
 
@@ -135,9 +137,11 @@ func Load() Config {
 		CallerAssertionPublicKeys: env("PL_CALLER_ASSERTION_PUBLIC_KEYS", ""),
 		ServiceURLTemplate:        env("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}.powerlifting.svc.cluster.local:8000"),
 		MCPOperationsDir:          env("PL_MCP_OPERATIONS_DIR", "/operations"),
+		MCPPermissionsPath:        env("PL_MCP_PERMISSIONS_PATH", "/permissions.json"),
 		MCPAuthentikIssuer:        env("PL_MCP_AUTHENTIK_ISSUER", ""),
 		MCPAuthentikJWKSURL:       env("PL_MCP_AUTHENTIK_JWKS_URL", ""),
 		MCPAuthentikAudience:      env("PL_MCP_AUTHENTIK_AUDIENCE", "nolift-mcp"),
+		MCPResourceURL:            env("PL_MCP_RESOURCE_URL", ""),
 		WakeURL:                   env("POWERLIFTING_WAKE_URL", ""),
 		SubagentModels: map[string]string{
 			"template-phase": env("PL_MODEL_SUBAGENT_TEMPLATE_PHASE", coordinator),

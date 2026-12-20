@@ -27,6 +27,7 @@ import (
 
 type Config struct {
 	OperationsDir      string
+	PermissionsPath    string
 	ServiceURLTemplate string
 	ProfileURL         string
 	WakeURL            string
@@ -50,27 +51,68 @@ type Server struct {
 	log      *slog.Logger
 	ops      map[string]Operation
 	opNames  []string
+	excluded map[string]bool
 	jwksMu   sync.RWMutex
 	jwks     *jose.JSONWebKeySet
 	jwksExp  time.Time
 }
 
 func New(cfg Config, accessClient *access.Client, log *slog.Logger) (*Server, error) {
-	ops, names, err := loadOperations(cfg.OperationsDir)
+	if cfg.PermissionsPath == "" {
+		cfg.PermissionsPath = "/permissions.json"
+	}
+	excluded, err := loadExcludedOperations(cfg.PermissionsPath)
 	if err != nil {
 		return nil, err
+	}
+	allOps, allNames, err := loadOperations(cfg.OperationsDir)
+	if err != nil {
+		return nil, err
+	}
+	ops := make(map[string]Operation, len(allOps))
+	names := make([]string, 0, len(allNames))
+	for _, name := range allNames {
+		if excluded[name] {
+			continue
+		}
+		ops[name] = allOps[name]
+		names = append(names, name)
 	}
 	if cfg.ServiceURLTemplate == "" {
 		cfg.ServiceURLTemplate = "http://pl-{domain}.powerlifting.svc.cluster.local:8000"
 	}
 	return &Server{
-		cfg:     cfg,
-		access:  accessClient,
-		http:    &http.Client{Timeout: 60 * time.Second},
-		log:     log,
-		ops:     ops,
-		opNames: names,
+		cfg:      cfg,
+		access:   accessClient,
+		http:     &http.Client{Timeout: 60 * time.Second},
+		log:      log,
+		ops:      ops,
+		opNames:  names,
+		excluded: excluded,
 	}, nil
+}
+
+func loadExcludedOperations(path string) (map[string]bool, error) {
+	excluded := map[string]bool{
+		"identity_resolve": true,
+		"access_context":   true,
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read permissions file %q: %w", path, err)
+	}
+	var perms map[string]struct {
+		InternalOnly bool `json:"internal_only"`
+	}
+	if err := json.Unmarshal(raw, &perms); err != nil {
+		return nil, fmt.Errorf("parse permissions file %q: %w", path, err)
+	}
+	for name, rule := range perms {
+		if rule.InternalOnly {
+			excluded[name] = true
+		}
+	}
+	return excluded, nil
 }
 
 var discordSubjectPattern = regexp.MustCompile(`^\d{1,32}$`)
@@ -199,6 +241,9 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	case "tools/list":
 		tools := make([]map[string]any, 0, len(s.opNames))
 		for _, name := range s.opNames {
+			if s.excluded[name] {
+				continue
+			}
 			op := s.ops[name]
 			schema := op.InputSchema
 			if schema == nil {
@@ -222,6 +267,7 @@ func (s *Server) handleToolCall(w http.ResponseWriter, r *http.Request, req rpcR
 	claims, err := s.verifyBearer(r.Context(), r.Header.Get("Authorization"))
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
 		writeRPCError(w, req.ID, -32001, err.Error())
 		return
@@ -232,6 +278,10 @@ func (s *Server) handleToolCall(w http.ResponseWriter, r *http.Request, req rpcR
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
 		writeRPCError(w, req.ID, -32602, "invalid tools/call params")
+		return
+	}
+	if s.excluded[params.Name] {
+		writeRPCError(w, req.ID, -32602, "operation not exposed via MCP: "+params.Name)
 		return
 	}
 	op, ok := s.ops[params.Name]
@@ -248,12 +298,18 @@ func (s *Server) handleToolCall(w http.ResponseWriter, r *http.Request, req rpcR
 		writeRPCError(w, req.ID, -32002, "identity resolution failed: "+err.Error())
 		return
 	}
-	if _, err := s.access.ResolveOperation(r.Context(), personPK, athletePK, op.Name, params.Arguments); err != nil {
+	targetAthletePK := athletePK
+	if raw, ok := params.Arguments["athlete_pk"].(string); ok && strings.TrimSpace(raw) != "" {
+		targetAthletePK = strings.TrimSpace(raw)
+	} else if hdr := strings.TrimSpace(r.Header.Get("X-Athlete-Pk")); hdr != "" {
+		targetAthletePK = hdr
+	}
+	if _, err := s.access.ResolveOperation(r.Context(), personPK, targetAthletePK, op.Name, params.Arguments); err != nil {
 		writeRPCError(w, req.ID, -32003, "access denied: "+err.Error())
 		return
 	}
 
-	resultRaw, err := s.dispatchOperation(r.Context(), op, personPK, athletePK, params.Arguments)
+	resultRaw, err := s.dispatchOperation(r.Context(), op, personPK, targetAthletePK, params.Arguments)
 	if err != nil {
 		writeRPCError(w, req.ID, -32004, err.Error())
 		return
@@ -290,38 +346,60 @@ func (s *Server) verifyBearer(ctx context.Context, authHeader string) (jwt.MapCl
 	return claims, nil
 }
 
+func (s *Server) refreshJWKS(ctx context.Context) (*jose.JSONWebKeySet, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.cfg.AuthentikJWKSURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("jwks status %d", resp.StatusCode)
+	}
+	var fresh jose.JSONWebKeySet
+	if err := json.NewDecoder(resp.Body).Decode(&fresh); err != nil {
+		return nil, err
+	}
+	s.jwksMu.Lock()
+	s.jwks = &fresh
+	s.jwksExp = time.Now().Add(10 * time.Minute)
+	s.jwksMu.Unlock()
+	return &fresh, nil
+}
+
 func (s *Server) lookupKey(ctx context.Context, kid string) (crypto.PublicKey, error) {
 	s.jwksMu.RLock()
 	set := s.jwks
 	valid := set != nil && time.Now().Before(s.jwksExp)
 	s.jwksMu.RUnlock()
+
+	refreshed := false
 	if !valid {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.cfg.AuthentikJWKSURL, nil)
+		var err error
+		set, err = s.refreshJWKS(ctx)
 		if err != nil {
 			return nil, err
 		}
-		resp, err := s.http.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("jwks status %d", resp.StatusCode)
-		}
-		var fresh jose.JSONWebKeySet
-		if err := json.NewDecoder(resp.Body).Decode(&fresh); err != nil {
-			return nil, err
-		}
-		s.jwksMu.Lock()
-		s.jwks = &fresh
-		s.jwksExp = time.Now().Add(10 * time.Minute)
-		set = s.jwks
-		s.jwksMu.Unlock()
+		refreshed = true
 	}
 	if kid != "" {
 		if keys := set.Key(kid); len(keys) > 0 {
 			return keys[0].Key, nil
 		}
+		if !refreshed {
+			var err error
+			set, err = s.refreshJWKS(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if keys := set.Key(kid); len(keys) > 0 {
+				return keys[0].Key, nil
+			}
+		}
+		return nil, fmt.Errorf("JWKS key %q not found", kid)
 	}
 	if len(set.Keys) > 0 {
 		return set.Keys[0].Key, nil

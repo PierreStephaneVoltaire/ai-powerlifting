@@ -21,8 +21,10 @@ import (
 )
 
 const (
-	testIssuer   = "https://auth.example.test/application/o/nolift-mcp/"
-	testAudience = "nolift-mcp"
+	testIssuer      = "https://auth.example.test/application/o/nolift-mcp/"
+	testAudience    = "nolift-mcp"
+	testResourceURL = "https://llm.example.test/mcp"
+	testPermsPath   = "../../../runtime/permissions.json"
 )
 
 func newTestSigner(t *testing.T) (*rsa.PrivateKey, *httptest.Server) {
@@ -102,9 +104,11 @@ func TestToolsListUnauthenticatedAndProtectedResource(t *testing.T) {
 	_, jwks := newTestSigner(t)
 	srv, err := New(Config{
 		OperationsDir:     "../../../operations",
+		PermissionsPath:   testPermsPath,
 		AuthentikIssuer:   testIssuer,
 		AuthentikJWKSURL:  jwks.URL,
 		AuthentikAudience: testAudience,
+		ResourceURL:       testResourceURL,
 	}, access.New("http://unused"), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -116,6 +120,13 @@ func TestToolsListUnauthenticatedAndProtectedResource(t *testing.T) {
 	handler.ServeHTTP(wkRec, wkReq)
 	if wkRec.Code != http.StatusOK {
 		t.Fatalf("well-known status=%d body=%s", wkRec.Code, wkRec.Body.String())
+	}
+	var wkResp map[string]any
+	if err := json.Unmarshal(wkRec.Body.Bytes(), &wkResp); err != nil {
+		t.Fatalf("decode well-known: %v", err)
+	}
+	if wkResp["resource"] != testResourceURL {
+		t.Fatalf("expected resource=%q, got %v", testResourceURL, wkResp["resource"])
 	}
 
 	rec := callRPC(t, handler, "", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -130,8 +141,22 @@ func TestToolsListUnauthenticatedAndProtectedResource(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode tools/list: %v", err)
 	}
-	if len(resp.Result.Tools) != 182 {
-		t.Fatalf("expected 182 tools, got %d", len(resp.Result.Tools))
+	if len(resp.Result.Tools) != 176 {
+		t.Fatalf("expected 176 tools after excluding internal operations, got %d", len(resp.Result.Tools))
+	}
+	excludedNames := map[string]bool{
+		"identity_resolve":             true,
+		"access_context":               true,
+		"program_apply_session_import": true,
+		"template_delete":              true,
+		"video_upload_confirm":         true,
+		"video_upload_presign":         true,
+	}
+	for _, tool := range resp.Result.Tools {
+		name, _ := tool["name"].(string)
+		if excludedNames[name] {
+			t.Fatalf("excluded operation %q must not appear in tools/list", name)
+		}
 	}
 }
 
@@ -139,6 +164,7 @@ func TestToolsCallRejectsInvalidTokens(t *testing.T) {
 	key, jwks := newTestSigner(t)
 	srv, err := New(Config{
 		OperationsDir:     "../../../operations",
+		PermissionsPath:   testPermsPath,
 		AuthentikIssuer:   testIssuer,
 		AuthentikJWKSURL:  jwks.URL,
 		AuthentikAudience: testAudience,
@@ -163,13 +189,16 @@ func TestToolsCallRejectsInvalidTokens(t *testing.T) {
 				"jsonrpc": "2.0",
 				"id":      2,
 				"method":  "tools/call",
-				"params":  map[string]any{"name": "session_list_summary", "arguments": map[string]any{}},
+				"params":  map[string]any{"name": "session_list", "arguments": map[string]any{}},
 			})
 			if rec.Code != http.StatusUnauthorized {
 				t.Fatalf("expected 401, got %d body=%s", rec.Code, rec.Body.String())
 			}
 			if !strings.Contains(rec.Header().Get("WWW-Authenticate"), "Bearer") {
 				t.Fatalf("missing WWW-Authenticate header")
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Fatalf("expected Content-Type application/json, got %q", ct)
 			}
 		})
 	}
@@ -205,6 +234,7 @@ func TestToolsCallAccessContextDenied(t *testing.T) {
 
 	srv, err := New(Config{
 		OperationsDir:      "../../../operations",
+		PermissionsPath:    testPermsPath,
 		ServiceURLTemplate: profile.URL,
 		ProfileURL:         profile.URL,
 		AuthentikIssuer:    testIssuer,
@@ -278,6 +308,7 @@ func TestDispatchConvertsDomainAndRetriesOnWake503(t *testing.T) {
 
 	srv, err := New(Config{
 		OperationsDir:      "../../../operations",
+		PermissionsPath:    testPermsPath,
 		ServiceURLTemplate: domainSrv.URL,
 		ProfileURL:         domainSrv.URL,
 		WakeURL:            wake.URL,
@@ -358,3 +389,225 @@ func TestDispatchReplacesUnderscoreInDomainTemplate(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestToolsCallRejectsExcludedOperations(t *testing.T) {
+	key, jwks := newTestSigner(t)
+	var profileCalls atomic.Int32
+	profile := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		profileCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer profile.Close()
+
+	srv, err := New(Config{
+		OperationsDir:      "../../../operations",
+		PermissionsPath:    testPermsPath,
+		ServiceURLTemplate: profile.URL,
+		ProfileURL:         profile.URL,
+		AuthentikIssuer:    testIssuer,
+		AuthentikJWKSURL:   jwks.URL,
+		AuthentikAudience:  testAudience,
+	}, access.New(profile.URL), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	handler := srv.Mount(http.NotFoundHandler())
+	tok := "Bearer " + signTestToken(t, key, testIssuer, testAudience, time.Now().Add(time.Hour), nil)
+
+	for _, name := range []string{"identity_resolve", "access_context", "program_apply_session_import", "template_delete", "video_upload_confirm", "video_upload_presign"} {
+		t.Run(name, func(t *testing.T) {
+			rec := callRPC(t, handler, tok, map[string]any{
+				"jsonrpc": "2.0",
+				"id":      10,
+				"method":  "tools/call",
+				"params":  map[string]any{"name": name, "arguments": map[string]any{}},
+			})
+			if !strings.Contains(rec.Body.String(), "operation not exposed via MCP") {
+				t.Fatalf("expected excluded operation error for %s, got %s", name, rec.Body.String())
+			}
+		})
+	}
+	if profileCalls.Load() != 0 {
+		t.Fatalf("expected no profile/domain calls for excluded ops, got %d", profileCalls.Load())
+	}
+}
+
+func TestToolsCallDelegatedAthleteTargeting(t *testing.T) {
+	key, jwks := newTestSigner(t)
+	var accessAthlete, dispatchAthlete, accessPerson, dispatchPerson string
+	srvHTTP := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/operations/identity_resolve":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"settings": map[string]any{"pk": "coach_person", "mapped_pk": "coach_athlete"},
+			})
+		case "/operations/access_context":
+			accessPerson = r.Header.Get("X-Person-Pk")
+			accessAthlete = r.Header.Get("X-Athlete-Pk")
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"permissions": []string{"sessions:read"}})
+		default:
+			dispatchPerson = r.Header.Get("X-Person-Pk")
+			dispatchAthlete = r.Header.Get("X-Athlete-Pk")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer srvHTTP.Close()
+
+	srv, err := New(Config{
+		OperationsDir:      "../../../operations",
+		PermissionsPath:    testPermsPath,
+		ServiceURLTemplate: srvHTTP.URL,
+		ProfileURL:         srvHTTP.URL,
+		AuthentikIssuer:    testIssuer,
+		AuthentikJWKSURL:   jwks.URL,
+		AuthentikAudience:  testAudience,
+	}, access.New(srvHTTP.URL), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	handler := srv.Mount(http.NotFoundHandler())
+	tok := "Bearer " + signTestToken(t, key, testIssuer, testAudience, time.Now().Add(time.Hour), nil)
+
+	rec := callRPC(t, handler, tok, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      11,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "session_list",
+			"arguments": map[string]any{"athlete_pk": "target_athlete_arg"},
+		},
+	})
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"error"`) {
+		t.Fatalf("arg override failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if accessPerson != "coach_person" || dispatchPerson != "coach_person" {
+		t.Fatalf("unexpected person headers: access=%q dispatch=%q", accessPerson, dispatchPerson)
+	}
+	if accessAthlete != "target_athlete_arg" || dispatchAthlete != "target_athlete_arg" {
+		t.Fatalf("expected arg athlete override, got access=%q dispatch=%q", accessAthlete, dispatchAthlete)
+	}
+
+	raw, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      12,
+		"method":  "tools/call",
+		"params":  map[string]any{"name": "session_list", "arguments": map[string]any{}},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", tok)
+	req.Header.Set("X-Athlete-Pk", "target_athlete_hdr")
+	hdrRec := httptest.NewRecorder()
+	handler.ServeHTTP(hdrRec, req)
+	if hdrRec.Code != http.StatusOK || strings.Contains(hdrRec.Body.String(), `"error"`) {
+		t.Fatalf("header override failed: status=%d body=%s", hdrRec.Code, hdrRec.Body.String())
+	}
+	if accessAthlete != "target_athlete_hdr" || dispatchAthlete != "target_athlete_hdr" {
+		t.Fatalf("expected header athlete override, got access=%q dispatch=%q", accessAthlete, dispatchAthlete)
+	}
+}
+
+func TestJWKSKeyRotationRefreshesOnKidMiss(t *testing.T) {
+	key1, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate key1: %v", err)
+	}
+	key2, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate key2: %v", err)
+	}
+	var rotated atomic.Bool
+	var jwksHits atomic.Int32
+	jwksSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jwksHits.Add(1)
+		jwk := jose.JSONWebKey{Key: &key1.PublicKey, KeyID: "kid-1", Algorithm: string(jose.RS256), Use: "sig"}
+		if rotated.Load() {
+			jwk = jose.JSONWebKey{Key: &key2.PublicKey, KeyID: "kid-2", Algorithm: string(jose.RS256), Use: "sig"}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{jwk}})
+	}))
+	defer jwksSrv.Close()
+
+	domainSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/operations/identity_resolve":
+			_ = json.NewEncoder(w).Encode(map[string]any{"settings": map[string]any{"pk": "p1", "mapped_pk": "a1"}})
+		case "/operations/access_context":
+			_ = json.NewEncoder(w).Encode(map[string]any{"permissions": []string{"sessions:read"}})
+		default:
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer domainSrv.Close()
+
+	srv, err := New(Config{
+		OperationsDir:      "../../../operations",
+		PermissionsPath:    testPermsPath,
+		ServiceURLTemplate: domainSrv.URL,
+		ProfileURL:         domainSrv.URL,
+		AuthentikIssuer:    testIssuer,
+		AuthentikJWKSURL:   jwksSrv.URL,
+		AuthentikAudience:  testAudience,
+	}, access.New(domainSrv.URL), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	handler := srv.Mount(http.NotFoundHandler())
+
+	signWithKID := func(k *rsa.PrivateKey, kid string) string {
+		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+			"iss": testIssuer,
+			"aud": testAudience,
+			"sub": "authentik-sub-rotate",
+			"exp": time.Now().Add(time.Hour).Unix(),
+		})
+		tok.Header["kid"] = kid
+		raw, err := tok.SignedString(k)
+		if err != nil {
+			t.Fatalf("sign token: %v", err)
+		}
+		return "Bearer " + raw
+	}
+
+	rec1 := callRPC(t, handler, signWithKID(key1, "kid-1"), map[string]any{
+		"jsonrpc": "2.0",
+		"id":      20,
+		"method":  "tools/call",
+		"params":  map[string]any{"name": "session_list", "arguments": map[string]any{}},
+	})
+	if rec1.Code != http.StatusOK || strings.Contains(rec1.Body.String(), `"error"`) {
+		t.Fatalf("initial kid-1 call failed: %d %s", rec1.Code, rec1.Body.String())
+	}
+
+	rotated.Store(true)
+	rec2 := callRPC(t, handler, signWithKID(key2, "kid-2"), map[string]any{
+		"jsonrpc": "2.0",
+		"id":      21,
+		"method":  "tools/call",
+		"params":  map[string]any{"name": "session_list", "arguments": map[string]any{}},
+	})
+	if rec2.Code != http.StatusOK || strings.Contains(rec2.Body.String(), `"error"`) {
+		t.Fatalf("rotated kid-2 call failed: %d %s", rec2.Code, rec2.Body.String())
+	}
+	if jwksHits.Load() != 2 {
+		t.Fatalf("expected 2 JWKS fetches (initial + rotation refresh), got %d", jwksHits.Load())
+	}
+
+	rec3 := callRPC(t, handler, signWithKID(key2, "kid-missing"), map[string]any{
+		"jsonrpc": "2.0",
+		"id":      22,
+		"method":  "tools/call",
+		"params":  map[string]any{"name": "session_list", "arguments": map[string]any{}},
+	})
+	if rec3.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for missing kid, got %d %s", rec3.Code, rec3.Body.String())
+	}
+	if jwksHits.Load() != 3 {
+		t.Fatalf("expected 1 extra JWKS refresh on unknown kid, got total=%d", jwksHits.Load())
+	}
+}
