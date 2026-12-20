@@ -7,10 +7,3 @@ locals {
     requestedScopes = ["openid", "profile", "email", "groups"]
   })
 }
-
-removed {
-  from = kubectl_manifest.argocd_backend
-  lifecycle {
-    destroy = false
-  }
-}
