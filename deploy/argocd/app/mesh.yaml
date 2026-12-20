@@ -45,28 +45,6 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
-  name: edge-powerlifting-edge-only
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/cloudflared
-    to:
-    - operation:
-        ports:
-        - '80'
-  selector:
-    matchLabels:
-      gateway.networking.k8s.io/gateway-name: edge
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
   name: litellm-allowed-callers
   namespace: powerlifting
   annotations:
