@@ -115,6 +115,11 @@ resource "aws_iam_policy" "workload_boundary" {
       },
       {
         Effect   = "Allow"
+        Action   = ["bedrock:InvokeModel*", "polly:SynthesizeSpeech"]
+        Resource = "*"
+      },
+      {
+        Effect   = "Allow"
         Action   = "sts:GetCallerIdentity"
         Resource = "*"
       },
