@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- database.yaml
+- litellm-keys.yaml
+- litellm.yaml
+- mesh.yaml
+- network-policy.yaml
+- openbao-auth.yaml
+- service-account.yaml

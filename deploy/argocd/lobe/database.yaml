@@ -1,0 +1,17 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: lobechat
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  name: lobechat
+  owner: lobechat
+  cluster:
+    name: assistant-postgres
+  databaseReclaimPolicy: retain
+  extensions:
+  - name: vector
+    ensure: present
