@@ -35,16 +35,21 @@ interface FreshEntry {
   partition: string
 }
 
-const inFlight = new Map<string, Promise<unknown>>()
+interface InFlightEntry {
+  promise: Promise<unknown>
+  domains: string[]
+  partition: string
+}
+
+const inFlight = new Map<string, InFlightEntry>()
 const freshCache = new Map<string, FreshEntry>()
 
 function clearFreshByPartition(partition: string): void {
   for (const [key, entry] of freshCache) {
     if (entry.partition === partition) freshCache.delete(key)
   }
-  const prefix = partition + '\0'
-  for (const key of inFlight.keys()) {
-    if (key.startsWith(prefix)) inFlight.delete(key)
+  for (const [key, entry] of inFlight) {
+    if (entry.partition === partition) inFlight.delete(key)
   }
 }
 
@@ -52,6 +57,10 @@ function clearFreshByDomain(partition: string, domain: string): void {
   for (const [key, entry] of freshCache) {
     if (entry.partition === partition && entry.domains.includes(domain)) {
       freshCache.delete(key)
+    }
+  }
+  for (const [key, entry] of inFlight) {
+    if (entry.partition === partition && entry.domains.includes(domain)) {
       inFlight.delete(key)
     }
   }
@@ -251,7 +260,7 @@ export async function cachedGet(
 
   const existing = inFlight.get(key)
   if (existing) {
-    const data = await existing
+    const data = await existing.promise
     if (partition !== requestPartition()) throw new axios.CanceledError('The Person or Athlete context changed')
     return data
   }
@@ -265,7 +274,7 @@ export async function cachedGet(
     try {
       const res = await axiosInstance.get(url)
       if (partition !== requestPartition()) throw new axios.CanceledError('The Person or Athlete context changed')
-      if (inFlight.get(key) === promise) {
+      if (inFlight.get(key)?.promise === promise) {
         freshCache.set(key, { data: res.data, domains: [...domains], expiresAt: Date.now() + FRESH_TTL_MS, partition })
         await setCached(url, res.data, domains)
       }
@@ -276,10 +285,10 @@ export async function cachedGet(
       }
       throw error
     } finally {
-      if (inFlight.get(key) === promise) inFlight.delete(key)
+      if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
     }
   })()
 
-  inFlight.set(key, promise)
+  inFlight.set(key, { promise, domains: [...domains], partition })
   return promise
 }

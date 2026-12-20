@@ -96,3 +96,30 @@ test('clearCache clears all fresh cache entries', async () => {
   assert.equal(calls, 2)
   assert.deepEqual(after, { version: 2 })
 })
+
+test('invalidateDomain during an in-flight GET prevents stale response from populating freshCache', async () => {
+  let calls = 0
+  let releaseFirst!: () => void
+  const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve })
+  const client = {
+    get: async () => {
+      calls += 1
+      const version = calls
+      if (version === 1) await firstGate
+      return { data: { version } }
+    },
+  }
+
+  const firstPromise = cachedGet(client, '/programs/current', ['program:current'])
+  await Promise.resolve()
+  await invalidateDomain('program:current')
+  releaseFirst()
+
+  const firstResult = await firstPromise
+  assert.deepEqual(firstResult, { version: 1 })
+  assert.equal(calls, 1)
+
+  const secondResult = await cachedGet(client, '/programs/current', ['program:current'])
+  assert.deepEqual(secondResult, { version: 2 })
+  assert.equal(calls, 2)
+})

@@ -11,6 +11,64 @@ const REQUEST_TIMEOUT_MS = 30_000
 const AI_DOMAINS = new Set(['analytics-ai', 'glossary', 'imports', 'lift-profiles', 'templates'])
 const AI_REQUEST_TIMEOUT_MS = 180_000
 const JOB_POLL_TIMEOUT_MS = 15 * 60_000
+const TRANSIENT_RETRY_LIMIT = 2
+const TRANSIENT_RETRY_BASE_MS = 150
+const TRANSIENT_503_PATTERN = /upstream connect error|disconnect\/reset before headers/i
+const IDEMPOTENT_READ_OPERATIONS = new Set([
+  'analytics.blocks_get',
+  'analytics.blocks_list',
+  'analytics.sections_get',
+  'block_notes_get',
+  'custom_export_fields',
+  'custom_export_get',
+  'custom_export_list',
+  'exercise_get_glossary',
+  'federation_master_list',
+  'federation_user_library_get',
+  'get_analysis_markdown',
+  'goals_list',
+  'grant_check',
+  'grant_list',
+  'health_get_current_maxes',
+  'health_get_diet_notes',
+  'health_get_sessions_range',
+  'health_get_supplements',
+  'health_list_competitions',
+  'health_setup_status',
+  'identity_resolve',
+  'import_get_pending',
+  'import_list',
+  'import_list_pending',
+  'max_history_get',
+  'max_target_get',
+  'onboarding_status',
+  'profile_get',
+  'profile_get_current',
+  'profile_media_resolve',
+  'profile_search',
+  'program_get',
+  'relationship_history',
+  'relationship_list',
+  'session_exercise_history',
+  'session_get',
+  'session_list',
+  'session_list_full',
+  'settings_get',
+  'settings_publication_get',
+  'tag_catalog_get',
+  'template_get',
+  'template_list',
+  'video_library_get',
+  'video_media_resolve',
+  'weight_log_get',
+])
+
+function isTransientConnectError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') return false
+  const code = (error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code
+  return code === 'ECONNRESET' || code === 'ECONNREFUSED' || code === 'UND_ERR_SOCKET' || /fetch failed/i.test(error.message)
+}
 const operations = new Map<string, Operation>()
 for (const domain of ['program', 'sessions', 'competition', 'federation', 'glossary', 'goals', 'calculations', 'performance', 'weight-log', 'templates', 'imports', 'profile', 'lift-profiles', 'analytics', 'analytics-ai', 'analytics-export', 'videos', 'export', 'rankings']) {
   const records = JSON.parse(readFileSync(resolve(__dirname, '../../../services/operations', `${domain}.json`), 'utf8')) as Operation[]
@@ -48,38 +106,59 @@ export async function callOperationAs(name: string, payload: Record<string, unkn
   const operation = operations.get(name)
   if (!operation) throw new Error(`Unknown powerlifting operation: ${name}`)
   const timeoutMs = AI_DOMAINS.has(operation.domain) ? AI_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS
-  const response = await fetch(`${serviceUrl(operation.domain)}/operations/${encodeURIComponent(operation.name)}`, {
-    method: 'POST',
-    headers: { ...serviceHeaders(scope), ...(scope.ifJobId ? { 'X-IF-Turn-Id': scope.ifJobId, 'X-PL-Nested-Operation': 'true' } : {}) },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(timeoutMs),
-  })
-  if (!response.ok) {
-    const rawText = await response.text().catch(() => '')
-    let body: Record<string, unknown> = {}
+  const canRetry = IDEMPOTENT_READ_OPERATIONS.has(operation.name)
+  const maxAttempts = canRetry ? TRANSIENT_RETRY_LIMIT + 1 : 1
+  const url = `${serviceUrl(operation.domain)}/operations/${encodeURIComponent(operation.name)}`
+  const headers = { ...serviceHeaders(scope), ...(scope.ifJobId ? { 'X-IF-Turn-Id': scope.ifJobId, 'X-PL-Nested-Operation': 'true' } : {}) }
+  const bodyText = JSON.stringify(payload)
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let response: Response
     try {
-      const parsed = rawText ? JSON.parse(rawText) : {}
-      if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>
-    } catch {}
-    const detail = body.detail
-    const detailObj = detail && typeof detail === 'object' ? detail as { code?: string; message?: string; current_revision?: number; current_record?: unknown } : {}
-    const message =
-      (typeof detailObj.message === 'string' && detailObj.message) ||
-      (typeof detail === 'string' && detail) ||
-      (typeof body.error === 'string' && body.error) ||
-      (typeof body.message === 'string' && body.message) ||
-      rawText ||
-      `Operation ${name} failed (${response.status})`
-    const error = new AppError(message, response.status, detailObj.code, {
-      operation: name,
-      domain: operation.domain,
-      upstreamStatus: response.status,
-      upstreamBody: Object.keys(body).length > 0 ? body : rawText || undefined,
-    })
-    Object.assign(error, { current_revision: detailObj.current_revision, current_record: detailObj.current_record })
-    throw error
+      response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: bodyText,
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch (error) {
+      if (attempt < maxAttempts - 1 && isTransientConnectError(error)) {
+        await new Promise((done) => setTimeout(done, TRANSIENT_RETRY_BASE_MS * (attempt + 1)))
+        continue
+      }
+      throw error
+    }
+    if (!response.ok) {
+      const rawText = await response.text().catch(() => '')
+      if (response.status === 503 && attempt < maxAttempts - 1 && TRANSIENT_503_PATTERN.test(rawText)) {
+        await new Promise((done) => setTimeout(done, TRANSIENT_RETRY_BASE_MS * (attempt + 1)))
+        continue
+      }
+      let body: Record<string, unknown> = {}
+      try {
+        const parsed = rawText ? JSON.parse(rawText) : {}
+        if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>
+      } catch {}
+      const detail = body.detail
+      const detailObj = detail && typeof detail === 'object' ? detail as { code?: string; message?: string; current_revision?: number; current_record?: unknown } : {}
+      const message =
+        (typeof detailObj.message === 'string' && detailObj.message) ||
+        (typeof detail === 'string' && detail) ||
+        (typeof body.error === 'string' && body.error) ||
+        (typeof body.message === 'string' && body.message) ||
+        rawText ||
+        `Operation ${name} failed (${response.status})`
+      const error = new AppError(message, response.status, detailObj.code, {
+        operation: name,
+        domain: operation.domain,
+        upstreamStatus: response.status,
+        upstreamBody: Object.keys(body).length > 0 ? body : rawText || undefined,
+      })
+      Object.assign(error, { current_revision: detailObj.current_revision, current_record: detailObj.current_record })
+      throw error
+    }
+    return response.json()
   }
-  return response.json()
 }
 
 export async function callOperation(name: string, payload: Record<string, unknown>, waitForResult = true): Promise<any> {
