@@ -13,7 +13,6 @@ spec:
         principals:
         - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/rustfs-bucket-bootstrap
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
@@ -87,7 +86,6 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
@@ -128,7 +126,6 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobehub-gateway
         - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
@@ -171,7 +168,6 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobechat
     to:
@@ -197,7 +193,6 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobechat
     to:
@@ -240,7 +235,6 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/powerlifting-app-frontend
     to:
@@ -1509,7 +1503,6 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
@@ -1532,7 +1525,6 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/edge-powerlifting
         - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/nolift-idle-gate
     to:
