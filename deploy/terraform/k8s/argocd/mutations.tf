@@ -44,6 +44,7 @@ locals {
     litellm_checksum          = var.app_inputs.litellm_checksum
     litellm_skills_checksum   = var.app_inputs.litellm_skills_checksum
     litellm_keys_checksum     = var.app_inputs.litellm_keys_checksum
+    litellm_secret_checksum   = var.app_inputs.litellm_secret_checksum
     lobechat_checksum         = var.app_inputs.lobechat_checksum
     tunnel_checksum           = var.network_inputs.tunnel_checksum
     litellm_image             = var.litellm_image
