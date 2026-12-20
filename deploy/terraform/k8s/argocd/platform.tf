@@ -1,16 +1,5 @@
 locals {
   platform_helm_apps = {
-    gateway = {
-      namespace          = var.namespace
-      repo_url           = "ghcr.io/nginx/charts"
-      chart              = "nginx-gateway-fabric"
-      version            = "2.6.3"
-      release_name       = "gateway"
-      prune              = true
-      values_file        = "values.yaml"
-      values_override    = { nginxGateway = { watchNamespaces = [var.namespace, "argocd", "keda", "openbao"] } }
-      ignore_differences = []
-    }
     dapr = {
       namespace       = "dapr-system"
       repo_url        = "https://dapr.github.io/helm-charts/"

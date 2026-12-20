@@ -89,7 +89,7 @@ class ArgoCdBoundaryTests(unittest.TestCase):
         block = re.search(r"platform_helm_apps\s*=\s*\{(.*?)\n  \}", platform_tf, re.DOTALL)
         self.assertIsNotNone(block)
         apps = re.findall(r"^\s{4}([a-z0-9-]+)\s*=\s*\{", block.group(1), re.MULTILINE)
-        self.assertEqual(set(apps), {"gateway", "dapr", "keda", "keda-http", "openbao", "vault-secrets-operator"})
+        self.assertEqual(set(apps), {"dapr", "keda", "keda-http", "openbao", "vault-secrets-operator"})
         for app in apps:
             values_file = ROOT / "deploy/argocd/platform" / app / "values.yaml"
             self.assertTrue(values_file.is_file(), f"Missing {values_file}")
