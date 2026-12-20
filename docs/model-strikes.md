@@ -17,6 +17,8 @@ Brief log of Cline executor strikes (3 strikes per task per 5-hour window) and p
 | 2026-12-16 18:05 | synthetic | synthetic/glm-5.3-flash | custom-exports mobile screen | 1/3 | placed screen directly under (app)/ instead of (app)/(more)/ causing status-bar overlap and stray bottom tab |
 | 2026-12-17 10:18 | openrouter-free | openrouter/nemotron-3-ultra-free | custom-exports Wave 1 | 1/3 | incomplete video hydration (bundle.Videos/video_id never populated), wrong Drive multipart/related upload, skipped custom_export_test.go tests, extra S3 bucket PutObject |
 | 2026-12-17 18:19 | synthetic | synthetic/deepseek-v4.1-flash-1017 | repo restructure docs | 1/3 | unrequested deletion of 3-line ffmpeg-layer comment in video_thumbnail_lambda module |
+| 2026-12-20 02:06 | openrouter-free | openrouter/nemotron-3-ultra-free | LiteLLM Secret rollout | 1/3 | upstream Nvidia function degraded; invocation rejected before implementation |
+| 2026-12-20 02:14 | openrouter-free | openrouter/nemotron-3.5-super-vl-free | LiteLLM Secret rollout | 2/3 | reverted orchestrator-owned strike log despite explicit instruction |
 
 ## Provider Quota Limits
 
@@ -24,3 +26,4 @@ Brief log of Cline executor strikes (3 strikes per task per 5-hour window) and p
 |---|---|---|
 | 2026-12-17 16:13 | openrouter-free | stalled on parallel Wave 1 calls (openrouter/nemotron-3-ultra-free); escalated to synthetic + opencode |
 | 2026-12-17 18:19 | synthetic | 429 'Too many concurrent requests' during 11 parallel doc-path rewrites; retried sequentially on same provider |
+| 2026-12-20 02:10 | openrouter-free | openrouter/muse-ember-1.1-free returned 404 unavailable for free; escalated to openrouter/nemotron-3.5-super-vl-free |
