@@ -33,6 +33,9 @@ env:
 jobs:
   ios-preview:
     name: iOS preview IPA (${{ inputs.signing_mode || 'unsigned' }})
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: macos-latest
     outputs:
       commit_sha: ${{ steps.publish_meta.outputs.commit_sha }}
@@ -303,8 +306,9 @@ jobs:
     name: Publish IPA release asset
     needs: ios-preview
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
     permissions:
       contents: write

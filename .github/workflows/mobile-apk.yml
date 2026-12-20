@@ -3,9 +3,7 @@ name: Mobile APK
 on:
   push:
     branches:
-      - 'feature/**'
       - master
-      - mobile-app-buildout
     paths:
       - 'src/mobile/**'
       - 'src/dependencies/types/**'
@@ -94,8 +92,9 @@ jobs:
     name: Signed preview APK
     needs: checks
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
     outputs:
       signing_ready: ${{ steps.signing.outputs.signing_ready }}
@@ -257,7 +256,7 @@ jobs:
   emulator-smoke:
     name: Emulator smoke (dispatch)
     needs: apk
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -323,6 +322,7 @@ jobs:
     name: Publish APK release asset
     needs: apk
     if: >-
+      github.ref == 'refs/heads/master' &&
       needs.apk.outputs.signing_ready == 'true' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))

@@ -336,6 +336,21 @@ class MobileWorkflowContractTests(unittest.TestCase):
             self.assertEqual(upload_steps[0]["with"]["name"], artifact_name)
             self.assertEqual(upload_steps[0]["with"]["if-no-files-found"], "error")
 
+            on_section = wf.get("on", wf.get(True))
+            self.assertEqual(on_section["push"]["branches"], ["master"])
+
+            build_condition = jobs[build_job]["if"]
+            self.assertIn("github.ref == 'refs/heads/master'", build_condition)
+            self.assertIn("github.event_name == 'workflow_dispatch'", build_condition)
+            self.assertIn("github.event_name == 'push'", build_condition)
+            if build_job == "apk":
+                self.assertIn("github.actor == github.repository_owner", build_condition)
+                self.assertIn("github.triggering_actor == github.repository_owner", build_condition)
+            else:
+                self.assertNotIn("github.actor == github.repository_owner", build_condition)
+                self.assertNotIn("github.triggering_actor == github.repository_owner", build_condition)
+            self.assertNotIn("pull_request", build_condition)
+
             rel = jobs["release"]
             self.assertEqual(rel["needs"], build_job)
             self.assertEqual(
@@ -344,6 +359,7 @@ class MobileWorkflowContractTests(unittest.TestCase):
             )
             self.assertFalse(rel["concurrency"]["cancel-in-progress"])
             condition = rel["if"]
+            self.assertIn("github.ref == 'refs/heads/master'", condition)
             self.assertIn("github.event_name == 'workflow_dispatch'", condition)
             self.assertIn("github.event_name == 'push'", condition)
             self.assertIn("github.actor == github.repository_owner", condition)
@@ -369,6 +385,25 @@ class MobileWorkflowContractTests(unittest.TestCase):
     def test_android_release_requires_signing_ready(self) -> None:
         wf = self._load(APK_WORKFLOW)
         self.assertIn("needs.apk.outputs.signing_ready == 'true'", wf["jobs"]["release"]["if"])
+
+    def test_android_pr_checks_preserved_without_artifact_or_emulator_on_other_branches(self) -> None:
+        wf = self._load(APK_WORKFLOW)
+        on_section = wf.get("on", wf.get(True))
+        self.assertIn("pull_request", on_section)
+        checks = wf["jobs"]["checks"]
+        self.assertNotIn("if", checks)
+        upload_steps = [
+            s for s in checks["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(upload_steps, [])
+        smoke_condition = wf["jobs"]["emulator-smoke"]["if"]
+        self.assertIn("github.event_name == 'workflow_dispatch'", smoke_condition)
+        self.assertIn("github.ref == 'refs/heads/master'", smoke_condition)
+
+    def test_ios_workflow_has_no_pull_request_artifact_trigger(self) -> None:
+        wf = self._load(IOS_WORKFLOW)
+        on_section = wf.get("on", wf.get(True))
+        self.assertNotIn("pull_request", on_section)
 
 
 if __name__ == "__main__":
