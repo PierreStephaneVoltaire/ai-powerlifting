@@ -20,17 +20,3 @@ resource "kubernetes_secret_v1" "assistant_postgres" {
   }
   type = "kubernetes.io/basic-auth"
 }
-
-removed {
-  from = kubernetes_secret_v1.assistant_postgres_connection
-  lifecycle {
-    destroy = false
-  }
-}
-
-removed {
-  from = aws_ssm_parameter.assistant_db_password
-  lifecycle {
-    destroy = false
-  }
-}

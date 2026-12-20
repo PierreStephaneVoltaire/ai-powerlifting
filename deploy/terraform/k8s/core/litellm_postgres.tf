@@ -19,10 +19,3 @@ resource "kubernetes_secret_v1" "litellm_postgres" {
   }
   type = "kubernetes.io/basic-auth"
 }
-
-removed {
-  from = aws_ssm_parameter.litellm_db_password
-  lifecycle {
-    destroy = false
-  }
-}
