@@ -34,6 +34,9 @@ jobs:
   ios-preview:
     name: iOS preview IPA (${{ inputs.signing_mode || 'unsigned' }})
     runs-on: macos-latest
+    outputs:
+      commit_sha: ${{ steps.publish_meta.outputs.commit_sha }}
+      signing_mode: ${{ steps.publish_meta.outputs.signing_mode }}
     env:
       SIGNING_MODE: ${{ inputs.signing_mode || 'unsigned' }}
       APPLE_DIST_CERT_P12_B64: ${{ secrets.APPLE_DIST_CERT_P12_B64 }}
@@ -266,17 +269,22 @@ jobs:
           fi
 
       - name: Publish artifact
+        id: publish_meta
         run: |
           set -euo pipefail
           IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
-          NAME="nolift-preview-ios-${SIGNING_MODE}-$(git rev-parse --short HEAD)-$(date -u +%Y%m%d%H%M).ipa"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          FULL_SHA="$(git rev-parse HEAD)"
+          NAME="nolift-preview-ios-${SIGNING_MODE}-${SHORT_SHA}-$(date -u +%Y%m%d%H%M).ipa"
           cp "$IPA" "$RUNNER_TEMP/$NAME"
           (cd "$RUNNER_TEMP" && shasum -a 256 "$NAME" > "$NAME.sha256")
-          git rev-parse HEAD > "$RUNNER_TEMP/SOURCE_REVISION"
+          echo "$FULL_SHA" > "$RUNNER_TEMP/SOURCE_REVISION"
+          echo "commit_sha=$FULL_SHA" >> "$GITHUB_OUTPUT"
+          echo "signing_mode=$SIGNING_MODE" >> "$GITHUB_OUTPUT"
           {
             echo "### Mobile preview IPA (${SIGNING_MODE})"
             echo "- artifact: $NAME"
-            echo "- revision: $(git rev-parse HEAD)"
+            echo "- revision: $FULL_SHA"
             echo "- built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > "$RUNNER_TEMP/summary.md"
 
@@ -290,3 +298,36 @@ jobs:
             ${{ runner.temp }}/summary.md
           retention-days: 14
           if-no-files-found: error
+
+  release:
+    name: Publish IPA release asset
+    needs: ios-preview
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: mobile-release-${{ needs.ios-preview.outputs.commit_sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: utils/scripts
+
+      - uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        with:
+          name: nolift-preview-ios
+          path: artifact
+
+      - name: Publish IPA to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ARTIFACT_DIR: artifact
+          ASSET_GLOB: nolift-preview-ios-*.ipa
+          RELEASE_ASSET_PREFIX: nolift-ios-${{ needs.ios-preview.outputs.signing_mode }}
+          RELEASE_ASSET_EXT: ipa
+        run: bash utils/scripts/publish-mobile-release.sh
