@@ -1,0 +1,192 @@
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: rustfs-allowed-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/lobechat
+        - cluster.local/ns/powerlifting/sa/rustfs-bucket-bootstrap
+        - cluster.local/ns/powerlifting/sa/edge-istio
+    to:
+    - operation:
+        ports:
+        - '9000'
+  targetRefs:
+  - group: ''
+    kind: Service
+    name: rustfs
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: rustfs-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: rustfs
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobechat-edge-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-istio
+        - cluster.local/ns/powerlifting/sa/lobehub-gateway
+        - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
+    to:
+    - operation:
+        ports:
+        - '3210'
+  selector:
+    matchLabels:
+      app: lobechat
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobechat-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: lobechat
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobehub-gateway-allowed-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-istio
+        - cluster.local/ns/powerlifting/sa/lobechat
+    to:
+    - operation:
+        ports:
+        - '8787'
+        - '8788'
+  targetRefs:
+  - group: ''
+    kind: Service
+    name: lobehub-gateway
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobehub-gateway-edge-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/edge-istio
+        - cluster.local/ns/powerlifting/sa/lobechat
+    to:
+    - operation:
+        ports:
+        - '8787'
+        - '8788'
+  selector:
+    matchLabels:
+      app: lobehub-gateway
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: lobehub-gateway-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: lobehub-gateway
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: searxng-allowed-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/lobechat
+    to:
+    - operation:
+        ports:
+        - '8080'
+  targetRefs:
+  - group: ''
+    kind: Service
+    name: searxng
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: searxng-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: searxng

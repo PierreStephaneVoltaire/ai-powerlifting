@@ -2,7 +2,10 @@ locals {
   isolation = {
     app     = { ingress = setunion(var.app_inputs.ingress, var.core_inputs.database_ingress), egress = setunion(var.app_inputs.egress, var.core_inputs.database_egress) }
     coach   = { ingress = var.coach_inputs.ingress, egress = var.coach_inputs.egress }
+    litellm = { ingress = setunion(var.app_inputs.ingress, var.core_inputs.database_ingress), egress = setunion(var.app_inputs.egress, var.core_inputs.database_egress) }
+    lobe    = { ingress = setunion(var.app_inputs.ingress, var.core_inputs.database_ingress), egress = setunion(var.app_inputs.egress, var.core_inputs.database_egress) }
     network = { ingress = [], egress = [] }
+    shared  = { ingress = var.app_inputs.ingress, egress = var.app_inputs.egress }
   }
   api_egress = [for cidr in var.kubernetes_api_cidrs : {
     to    = [{ ipBlock = { cidr = cidr } }]
@@ -21,7 +24,7 @@ locals {
             ) },
             contains(local.isolation[app].ingress, d.metadata.annotations["nolift.io/isolation"]) ? { ingress = d.spec.ingress } : {},
             contains(local.isolation[app].egress, d.metadata.annotations["nolift.io/isolation"]) ? { egress = concat(
-              [for rule in d.spec.egress : rule if app != "app" || !can(rule.to[0].podSelector.matchLabels["gateway.networking.k8s.io/gateway-name"]) || contains(var.app_inputs.waypoint_callers, d.metadata.annotations["nolift.io/isolation"])],
+              [for rule in d.spec.egress : rule if !contains(["app", "litellm", "lobe", "shared"], app) || !can(rule.to[0].podSelector.matchLabels["gateway.networking.k8s.io/gateway-name"]) || contains(var.app_inputs.waypoint_callers, d.metadata.annotations["nolift.io/isolation"])],
               contains(["pl-assistant", "ecr-token-refresher", "assistant-postgres", "litellm-postgres"], d.metadata.annotations["nolift.io/isolation"]) ? local.api_egress : []
           ) } : {})
         }

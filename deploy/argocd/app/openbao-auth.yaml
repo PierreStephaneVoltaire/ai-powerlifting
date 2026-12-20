@@ -27,21 +27,6 @@ spec:
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultAuth
 metadata:
-  name: litellm
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  method: kubernetes
-  mount: kubernetes
-  vaultConnectionRef: openbao
-  kubernetes:
-    role: litellm
-    serviceAccount: litellm
----
-apiVersion: secrets.hashicorp.com/v1beta1
-kind: VaultAuth
-metadata:
   name: authentik
   namespace: powerlifting
   annotations:
