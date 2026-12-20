@@ -41,6 +41,7 @@ resources:
 - videos.yaml
 - weight-log.yaml
 - network-policy.yaml
+- pod-disruption-budgets.yaml
 replacements:
 - source:
     kind: Deployment

@@ -52,7 +52,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-analytics
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -88,7 +88,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-analytics-ai
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -124,7 +124,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-analytics-export
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -160,7 +160,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-assistant
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -196,7 +196,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-calculations
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -232,7 +232,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-competition
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -268,7 +268,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-export
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -304,7 +304,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-federation
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -340,7 +340,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-glossary
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -376,7 +376,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-goals
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -412,7 +412,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-imports
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -448,7 +448,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-lift-profiles
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -484,7 +484,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-performance
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -520,7 +520,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-profile
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -556,7 +556,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-program
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -592,7 +592,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-rankings
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -628,7 +628,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-sessions
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -664,7 +664,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-templates
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -700,7 +700,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-videos
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -736,7 +736,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: pl-weight-log
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
@@ -772,7 +772,7 @@ metadata:
 spec:
   scaleTargetRef:
     name: nolift-idle-gate
-  pollingInterval: 5
+  pollingInterval: 30
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0

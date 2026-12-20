@@ -411,7 +411,7 @@ resource "kubectl_manifest" "platform_project" {
     kind       = "AppProject"
     metadata   = { name = "nolift-platform", namespace = "argocd" }
     spec = {
-      sourceRepos = ["*"]
+      sourceRepos = distinct(concat([local.repo], [for app in values(local.platform_helm_apps) : app.repo_url]))
       destinations = distinct([
         { server = "https://kubernetes.default.svc", namespace = var.namespace },
         { server = "https://kubernetes.default.svc", namespace = "dapr-system" },

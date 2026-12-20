@@ -107,10 +107,13 @@ spec:
         args:
         - --config.file=/etc/prometheus/prometheus.yml
         - --storage.tsdb.path=/prometheus
-        - --storage.tsdb.retention.time=15d
+        - --storage.tsdb.retention.time=$(METRICS_RETENTION_DAYS)d
         - --web.console.libraries=/etc/prometheus/console_libraries
         - --web.console.templates=/etc/prometheus/consoles
         - --web.enable-lifecycle
+        env:
+        - name: METRICS_RETENTION_DAYS
+          value: '15'
         ports:
         - containerPort: 9090
           name: http

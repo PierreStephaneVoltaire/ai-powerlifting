@@ -1,8 +1,9 @@
 #!/bin/sh
 set -eu
 
-kubectl -n cattle-system wait --for=create plan/nolift-home-tailnet --timeout=5m
-kubectl -n cattle-system wait --for=condition=Complete plan/nolift-home-tailnet --timeout=10m
+if kubectl -n cattle-system get plan/nolift-home-tailnet >/dev/null 2>&1; then
+  kubectl -n cattle-system wait --for=condition=Complete plan/nolift-home-tailnet --timeout=10m
+fi
 
 control_plane=$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o json)
 if ! printf '%s\n' "$control_plane" |
