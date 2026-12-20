@@ -1,12 +1,17 @@
-apiVersion: gateway.nginx.org/v1alpha2
-kind: NginxProxy
+apiVersion: v1
+kind: ConfigMap
 metadata:
-  name: edge-mesh-proxy
+  name: edge-istio-config
   namespace: powerlifting
   annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  ipFamily: dual
+    argocd.argoproj.io/sync-wave: '-2'
+data:
+  service: |
+    spec:
+      type: ClusterIP
+      selector:
+        gateway.networking.k8s.io/gateway-name: edge
+        gateway.networking.k8s.io/gateway-class-name: istio
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
@@ -16,14 +21,12 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 spec:
-  gatewayClassName: powerlifting
+  gatewayClassName: istio
   infrastructure:
-    labels:
-      istio.io/dataplane-mode: ambient
     parametersRef:
-      group: gateway.nginx.org
-      kind: NginxProxy
-      name: edge-mesh-proxy
+      group: ''
+      kind: ConfigMap
+      name: edge-istio-config
   listeners:
   - name: http
     port: 80

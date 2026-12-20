@@ -168,15 +168,25 @@ locals {
     }
   ] }
 
-  edge_csp_patches = { for app, docs in local.docs : app => [
-    for doc in docs : {
-      target = { kind = "SnippetsFilter", name = doc.metadata.name }
-      patch = yamlencode([{ op = "replace", path = "/spec/snippets/0/value", value = replace(
-        replace(doc.spec.snippets[0].value, "${local.marker}auth_domain", local.private_values.auth_domain),
-        "${local.marker}csp_media_origin", local.private_values.csp_media_origin
-      ) }])
-    } if doc.kind == "SnippetsFilter" && doc.metadata.name == "edge-headers"
-  ] }
+  edge_csp_patches = { for app, docs in local.docs : app => flatten([
+    for doc in docs : [
+      for rule_idx, rule in doc.spec.rules : [
+        for filter_idx, f in try(rule.filters, []) : [
+          for hdr_idx, hdr in try(f.responseHeaderModifier.set, []) : {
+            target = { kind = "HTTPRoute", name = doc.metadata.name }
+            patch = yamlencode([{
+              op   = "replace"
+              path = "/spec/rules/${rule_idx}/filters/${filter_idx}/responseHeaderModifier/set/${hdr_idx}/value"
+              value = replace(
+                replace(hdr.value, "${local.marker}auth_domain", local.private_values.auth_domain),
+                "${local.marker}csp_media_origin", local.private_values.csp_media_origin
+              )
+            }])
+          } if hdr.name == "Content-Security-Policy-Report-Only"
+        ] if f.type == "ResponseHeaderModifier"
+      ]
+    ] if doc.kind == "HTTPRoute" && doc.metadata.name == "powerlifting-app"
+  ]) }
 
   mutations = { for app in local.apps : app => concat(
     local.workload_patches[app],

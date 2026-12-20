@@ -14,6 +14,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/rustfs-bucket-bootstrap
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
         ports:
@@ -40,28 +41,6 @@ spec:
   selector:
     matchLabels:
       app: rustfs
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: edge-powerlifting-edge-only
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/cloudflared
-    to:
-    - operation:
-        ports:
-        - '80'
-  selector:
-    matchLabels:
-      gateway.networking.k8s.io/gateway-name: edge
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -109,6 +88,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
         ports:
@@ -149,6 +129,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobehub-gateway
         - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
     to:
@@ -191,6 +172,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobechat
     to:
     - operation:
@@ -216,6 +198,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobechat
     to:
     - operation:
@@ -258,6 +241,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/powerlifting-app-frontend
     to:
     - operation:
@@ -1526,6 +1510,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
         ports:
@@ -1548,6 +1533,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/nolift-idle-gate
     to:
     - operation:

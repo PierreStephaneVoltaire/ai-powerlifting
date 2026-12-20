@@ -52,11 +52,23 @@ spec:
       port: 4000
       weight: 1
     filters:
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: llm-headers
-      type: ExtensionRef
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - name: X-Content-Type-Options
+          value: nosniff
+        - name: Strict-Transport-Security
+          value: max-age=31536000; includeSubDomains
+    timeouts:
+      request: 900s
     matches:
     - path:
         type: PathPrefix
@@ -84,11 +96,30 @@ spec:
       port: 4180
       weight: 1
     filters:
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: edge-headers
-      type: ExtensionRef
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - Authorization
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - name: X-Frame-Options
+          value: SAMEORIGIN
+        - name: X-Content-Type-Options
+          value: nosniff
+        - name: Referrer-Policy
+          value: strict-origin-when-cross-origin
+        - name: Strict-Transport-Security
+          value: max-age=31536000; includeSubDomains
+        - name: Content-Security-Policy-Report-Only
+          value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https://nolift:private:auth_domain; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com nolift:private:csp_media_origin; media-src 'self' blob: nolift:private:csp_media_origin; connect-src 'self' nolift:private:csp_media_origin; worker-src 'self' blob:"
+    timeouts:
+      request: 300s
     matches:
     - path:
         type: PathPrefix
@@ -105,11 +136,27 @@ spec:
         path:
           type: ReplacePrefixMatch
           replacePrefixMatch: /api
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: native-api-headers
-      type: ExtensionRef
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - name: X-Frame-Options
+          value: SAMEORIGIN
+        - name: X-Content-Type-Options
+          value: nosniff
+        - name: Referrer-Policy
+          value: strict-origin-when-cross-origin
+        - name: Strict-Transport-Security
+          value: max-age=31536000; includeSubDomains
+    timeouts:
+      request: 300s
     matches:
     - path:
         type: PathPrefix
@@ -121,11 +168,30 @@ spec:
       port: 4180
       weight: 1
     filters:
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: edge-headers
-      type: ExtensionRef
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - Authorization
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - name: X-Frame-Options
+          value: SAMEORIGIN
+        - name: X-Content-Type-Options
+          value: nosniff
+        - name: Referrer-Policy
+          value: strict-origin-when-cross-origin
+        - name: Strict-Transport-Security
+          value: max-age=31536000; includeSubDomains
+        - name: Content-Security-Policy-Report-Only
+          value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https://nolift:private:auth_domain; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com nolift:private:csp_media_origin; media-src 'self' blob: nolift:private:csp_media_origin; connect-src 'self' nolift:private:csp_media_origin; worker-src 'self' blob:"
+    timeouts:
+      request: 300s
     matches:
     - path:
         type: PathPrefix
@@ -138,82 +204,34 @@ spec:
       port: 8080
       weight: 1
     filters:
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: edge-headers
-      type: ExtensionRef
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - Authorization
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - name: X-Frame-Options
+          value: SAMEORIGIN
+        - name: X-Content-Type-Options
+          value: nosniff
+        - name: Referrer-Policy
+          value: strict-origin-when-cross-origin
+        - name: Strict-Transport-Security
+          value: max-age=31536000; includeSubDomains
+        - name: Content-Security-Policy-Report-Only
+          value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https://nolift:private:auth_domain; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com nolift:private:csp_media_origin; media-src 'self' blob: nolift:private:csp_media_origin; connect-src 'self' nolift:private:csp_media_origin; worker-src 'self' blob:"
+    timeouts:
+      request: 300s
     matches:
     - path:
         type: PathPrefix
         value: /
----
-apiVersion: gateway.nginx.org/v1alpha1
-kind: SnippetsFilter
-metadata:
-  name: edge-headers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  snippets:
-  - context: http.server.location
-    value: |
-      proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header Authorization "";
-      proxy_set_header X-PL-Source-Principal "";
-      proxy_set_header X-Internal-Api-Token "";
-      proxy_read_timeout 300s;
-      client_max_body_size 500M;
-      add_header X-Frame-Options "SAMEORIGIN" always;
-      add_header X-Content-Type-Options "nosniff" always;
-      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-      add_header Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https://nolift:private:auth_domain; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com nolift:private:csp_media_origin; media-src 'self' blob: nolift:private:csp_media_origin; connect-src 'self' nolift:private:csp_media_origin; worker-src 'self' blob:" always;
----
-apiVersion: gateway.nginx.org/v1alpha1
-kind: SnippetsFilter
-metadata:
-  name: native-api-headers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  snippets:
-  - context: http.server.location
-    value: |
-      proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-PL-Source-Principal "";
-      proxy_set_header X-Internal-Api-Token "";
-      proxy_read_timeout 300s;
-      client_max_body_size 500M;
-      add_header X-Frame-Options "SAMEORIGIN" always;
-      add_header X-Content-Type-Options "nosniff" always;
-      add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
----
-apiVersion: gateway.nginx.org/v1alpha1
-kind: SnippetsFilter
-metadata:
-  name: llm-headers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  snippets:
-  - context: http.server.location
-    value: |
-      proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-PL-Source-Principal "";
-      proxy_set_header X-Internal-Api-Token "";
-      proxy_read_timeout 900s;
-      proxy_buffering off;
-      proxy_buffer_size 64k;
-      proxy_buffers 8 64k;
-      proxy_busy_buffers_size 128k;
-      client_max_body_size 50M;
-      add_header X-Content-Type-Options "nosniff" always;
-      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -276,27 +294,6 @@ spec:
         type: PathPrefix
         value: /
 ---
-apiVersion: gateway.nginx.org/v1alpha1
-kind: SnippetsFilter
-metadata:
-  name: chat-headers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  snippets:
-  - context: http.server.location
-    value: |
-      proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-PL-Source-Principal "";
-      proxy_set_header X-Internal-Api-Token "";
-      proxy_read_timeout 600s;
-      proxy_buffering off;
-      client_max_body_size 50M;
-      add_header X-Frame-Options "SAMEORIGIN" always;
-      add_header X-Content-Type-Options "nosniff" always;
-      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
----
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -318,31 +315,12 @@ spec:
       name: rustfs
       port: 9000
       weight: 1
-    filters:
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: rustfs-upload-headers
-      type: ExtensionRef
+    timeouts:
+      request: 300s
     matches:
     - path:
         type: PathPrefix
         value: /
----
-apiVersion: gateway.nginx.org/v1alpha1
-kind: SnippetsFilter
-metadata:
-  name: rustfs-upload-headers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  snippets:
-  - context: http.server.location
-    value: |
-      client_max_body_size 500M;
-      proxy_read_timeout 300s;
-      proxy_send_timeout 300s;
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -367,38 +345,31 @@ spec:
       port: 8080
       weight: 1
     filters:
-    - requestHeaderModifier:
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
         set:
         - name: X-NoLift-Route
           value: lobechat
-      type: RequestHeaderModifier
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: chat-headers
-      type: ExtensionRef
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    - type: ResponseHeaderModifier
+      responseHeaderModifier:
+        set:
+        - name: X-Frame-Options
+          value: SAMEORIGIN
+        - name: X-Content-Type-Options
+          value: nosniff
+        - name: Strict-Transport-Security
+          value: max-age=31536000; includeSubDomains
+    timeouts:
+      request: 600s
     matches:
     - path:
         type: PathPrefix
         value: /
----
-apiVersion: gateway.nginx.org/v1alpha1
-kind: SnippetsFilter
-metadata:
-  name: gateway-websocket-headers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-spec:
-  snippets:
-  - context: http.server.location
-    value: |
-      proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-PL-Source-Principal "";
-      proxy_set_header X-Internal-Api-Token "";
-      proxy_read_timeout 3600s;
-      proxy_send_timeout 3600s;
-      proxy_buffering off;
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -422,11 +393,16 @@ spec:
       port: 8787
       weight: 1
     filters:
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: gateway-websocket-headers
-      type: ExtensionRef
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    timeouts:
+      request: 3600s
     matches:
     - path:
         type: PathPrefix
@@ -454,13 +430,17 @@ spec:
       port: 8788
       weight: 1
     filters:
-    - extensionRef:
-        group: gateway.nginx.org
-        kind: SnippetsFilter
-        name: gateway-websocket-headers
-      type: ExtensionRef
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Proto
+          value: https
+        remove:
+        - X-PL-Source-Principal
+        - X-Internal-Api-Token
+    timeouts:
+      request: 3600s
     matches:
     - path:
         type: PathPrefix
         value: /
-
