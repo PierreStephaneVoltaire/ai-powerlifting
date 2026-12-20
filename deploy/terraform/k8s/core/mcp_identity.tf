@@ -1,14 +1,14 @@
 resource "authentik_provider_oauth2" "mcp" {
-  name                  = "nolift-mcp"
-  client_id             = "nolift-mcp"
-  client_type           = "public"
-  authorization_flow    = data.authentik_flow.default_authorization.id
-  invalidation_flow     = data.authentik_flow.default_invalidation.id
-  signing_key           = data.authentik_certificate_key_pair.default.id
-  sub_mode              = "hashed_user_id"
-  access_token_validity = "minutes=60"
+  name                   = "nolift-mcp"
+  client_id              = "nolift-mcp"
+  client_type            = "public"
+  authorization_flow     = data.authentik_flow.default_authorization.id
+  invalidation_flow      = data.authentik_flow.default_invalidation.id
+  signing_key            = data.authentik_certificate_key_pair.default.id
+  sub_mode               = "hashed_user_id"
+  access_token_validity  = "minutes=60"
   refresh_token_validity = "days=7"
-  grant_types           = ["authorization_code", "refresh_token"]
+  grant_types            = ["authorization_code", "refresh_token"]
   property_mappings = [
     data.authentik_property_mapping_provider_scope.openid.id,
     data.authentik_property_mapping_provider_scope.email.id,
@@ -38,6 +38,18 @@ resource "authentik_application" "mcp" {
   protocol_provider  = authentik_provider_oauth2.mcp.id
   meta_description   = "Unified MCP facade OAuth2/JWT tokens for LobeHub and external agents"
   policy_engine_mode = "any"
+}
+
+resource "authentik_policy_binding" "mcp_admins" {
+  target = authentik_application.mcp.uuid
+  policy = authentik_policy_expression.litellm_users.id
+  order  = 0
+}
+
+resource "authentik_policy_binding" "mcp_pro" {
+  target = authentik_application.mcp.uuid
+  group  = authentik_group.pro.id
+  order  = 1
 }
 
 resource "aws_ssm_parameter" "mcp_client_id" {
