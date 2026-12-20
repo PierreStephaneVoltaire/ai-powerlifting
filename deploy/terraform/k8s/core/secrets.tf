@@ -85,6 +85,7 @@ resource "authentik_provider_oauth2" "openbao" {
     data.authentik_property_mapping_provider_scope.openid.id,
     data.authentik_property_mapping_provider_scope.email.id,
     data.authentik_property_mapping_provider_scope.profile.id,
+    authentik_property_mapping_provider_scope.powerlifting_groups.id,
   ]
   allowed_redirect_uris = [
     {
@@ -102,6 +103,12 @@ resource "authentik_application" "openbao" {
   meta_launch_url    = "https://${var.secrets_domain}/ui"
   meta_description   = "OpenBao secrets management UI"
   policy_engine_mode = "any"
+}
+
+resource "authentik_policy_binding" "openbao_admins" {
+  target = authentik_application.openbao.uuid
+  group  = authentik_group.argocd_admins.id
+  order  = 0
 }
 
 resource "aws_ssm_parameter" "openbao_sso_client_id" {

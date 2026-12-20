@@ -78,7 +78,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: otel-collector
-        image: cgr.dev/chainguard/opentelemetry-collector-contrib:latest
+        image: cgr.dev/chainguard/opentelemetry-collector-contrib@sha256:dce03e3de9b03f97f852209a458a4190517f25dd46fdf1fc87e4eb996e135c0c
         args:
         - --config=/etc/otelcol/config.yaml
         securityContext:

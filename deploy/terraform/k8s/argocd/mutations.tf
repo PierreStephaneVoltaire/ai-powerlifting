@@ -139,7 +139,24 @@ locals {
 
   monitoring_retention_patches = [{
     target = { kind = "Deployment", name = "prometheus" }
-    patch  = yamlencode([{ op = "replace", path = "/spec/template/spec/containers/0/args/2", value = "--storage.tsdb.retention.time=${var.core_inputs.metrics_retention_days}d" }])
+    patch = yamlencode({
+      apiVersion = "apps/v1"
+      kind       = "Deployment"
+      metadata   = { name = "prometheus" }
+      spec = {
+        template = {
+          spec = {
+            containers = [{
+              name = "prometheus"
+              env = [{
+                name  = "METRICS_RETENTION_DAYS"
+                value = tostring(var.core_inputs.metrics_retention_days)
+              }]
+            }]
+          }
+        }
+      }
+    })
   }]
 
   monitoring_mutations = concat(local.monitoring_annotation_patches, local.monitoring_retention_patches)
