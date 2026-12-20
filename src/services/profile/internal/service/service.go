@@ -41,6 +41,7 @@ type Deps struct {
 	DB        *store.DB
 	Env       clock.Env
 	Versions  store.Versions
+	Cache     Cache
 	Discord   AvatarSource
 	Analytics Analytics
 	Avatars   AvatarStore
@@ -150,6 +151,7 @@ func (s *Service) Call(ctx context.Context, name string, arguments map[string]an
 	if slices.Contains(analysisInputWrites, name) {
 		s.deps.Versions.Bump(ctx, auth.AnalysisAthlete(granted.Map()))
 	}
+	s.invalidateOnWrite(ctx, name, caller, granted, result)
 	if caller.Nested || caller.ActiveJob() == "" {
 		return result, nil
 	}
@@ -169,14 +171,6 @@ func (s *Service) finish(ctx context.Context, name string, result any) (any, err
 			}
 			object["tags"] = selected.Maps()
 		}
-	}
-	if name == "identity_resolve" {
-		settings, _ := object["settings"].(map[string]any)
-		selected, err := s.tags.Selected(ctx, settings["tags"], nil)
-		if err != nil {
-			return nil, err
-		}
-		settings["tags"] = selected.Maps()
 	}
 	return object, nil
 }

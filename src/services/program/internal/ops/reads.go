@@ -3,6 +3,8 @@ package ops
 import (
 	"sort"
 
+	"golang.org/x/sync/errgroup"
+
 	"powerlifting/program/internal/pyval"
 	"powerlifting/program/internal/scope"
 	"powerlifting/program/internal/store"
@@ -17,17 +19,29 @@ func entriesToList(entries []map[string]any) []any {
 }
 
 func programGet(d *Deps, r *Request) (any, error) {
-	loaded, err := d.Programs.Load(r.Ctx, r.Athlete, false)
-	if err != nil {
-		return nil, mapError(err)
-	}
-	programSK, err := d.Programs.CurrentSK(r.Ctx, r.Athlete)
-	if err != nil {
-		return nil, mapError(err)
-	}
 	block, start, end := r.String("block"), r.String("window_start"), r.String("window_end")
-	entries, err := d.Related.CompetitionEntries(r.Ctx, r.Athlete, start, end)
-	if err != nil {
+	var (
+		loaded    *store.Loaded
+		programSK string
+		entries   []map[string]any
+	)
+	g, gctx := errgroup.WithContext(r.Ctx)
+	g.Go(func() error {
+		var err error
+		loaded, err = d.Programs.Load(gctx, r.Athlete, false)
+		return mapError(err)
+	})
+	g.Go(func() error {
+		var err error
+		programSK, err = d.Programs.CurrentSK(gctx, r.Athlete)
+		return mapError(err)
+	})
+	g.Go(func() error {
+		var err error
+		entries, err = d.Related.CompetitionEntries(gctx, r.Athlete, start, end)
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 	program := make(map[string]any, len(loaded.Program)+1)

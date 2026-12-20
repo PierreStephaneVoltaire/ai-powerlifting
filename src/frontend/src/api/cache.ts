@@ -26,6 +26,50 @@ const DB_NAME = 'pl-api-cache'
 const DB_VERSION = 2
 const STORE_RESPONSES = 'responses'
 const STORE_META = '_meta'
+const FRESH_TTL_MS = 10_000
+
+interface FreshEntry {
+  data: unknown
+  domains: string[]
+  expiresAt: number
+  partition: string
+}
+
+interface InFlightEntry {
+  promise: Promise<unknown>
+  domains: string[]
+  partition: string
+}
+
+const inFlight = new Map<string, InFlightEntry>()
+const freshCache = new Map<string, FreshEntry>()
+
+function clearFreshByPartition(partition: string): void {
+  for (const [key, entry] of freshCache) {
+    if (entry.partition === partition) freshCache.delete(key)
+  }
+  for (const [key, entry] of inFlight) {
+    if (entry.partition === partition) inFlight.delete(key)
+  }
+}
+
+function clearFreshByDomain(partition: string, domain: string): void {
+  for (const [key, entry] of freshCache) {
+    if (entry.partition === partition && entry.domains.includes(domain)) {
+      freshCache.delete(key)
+    }
+  }
+  for (const [key, entry] of inFlight) {
+    if (entry.partition === partition && entry.domains.includes(domain)) {
+      inFlight.delete(key)
+    }
+  }
+}
+
+function clearAllFresh(): void {
+  freshCache.clear()
+  inFlight.clear()
+}
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
@@ -51,6 +95,7 @@ function getDB(): Promise<IDBPDatabase> {
 
 
 export async function clearContextCache(partition = requestPartition()): Promise<void> {
+  clearFreshByPartition(partition)
   const db = await getDB()
   const tx = db.transaction(STORE_RESPONSES, 'readwrite')
   let cursor = await tx.store.index('byPartition').openCursor(partition)
@@ -89,6 +134,7 @@ export async function clearDelegatedCachedRecords(partition = requestPartition()
 }
 
 export async function clearCache(): Promise<void> {
+  clearAllFresh()
   try {
     const db = await getDB()
     await db.clear(STORE_RESPONSES)
@@ -116,7 +162,9 @@ async function setCached(url: string, data: unknown, domains: string[]): Promise
 
 
 export async function invalidateDomain(domain: string): Promise<void> {
-  const key = requestPartition() + '\0' + domain
+  const partition = requestPartition()
+  clearFreshByDomain(partition, domain)
+  const key = partition + '\0' + domain
   try {
     const db = await getDB()
     const tx = db.transaction(STORE_RESPONSES, 'readwrite')
@@ -142,6 +190,9 @@ export async function patchSessionInCachedProgram(
   patcher: (session: any) => any,
   sessionId?: string,
 ): Promise<void> {
+  const cacheKey = requestPartition() + '\0' + programUrl
+  freshCache.delete(cacheKey)
+  inFlight.delete(cacheKey)
   try {
     const db = await getDB()
     const entry = (await db.get(STORE_RESPONSES, requestPartition() + '\0' + programUrl)) as CacheEntry | undefined
@@ -161,6 +212,9 @@ export async function patchSessionInCachedProgram(
 }
 
 export async function addSessionToCachedProgram(programUrl: string, session: any): Promise<void> {
+  const cacheKey = requestPartition() + '\0' + programUrl
+  freshCache.delete(cacheKey)
+  inFlight.delete(cacheKey)
   try {
     const db = await getDB()
     const entry = (await db.get(STORE_RESPONSES, requestPartition() + '\0' + programUrl)) as CacheEntry | undefined
@@ -176,6 +230,9 @@ export async function addSessionToCachedProgram(programUrl: string, session: any
 export async function removeSessionFromCachedProgram(
   programUrl: string, date: string, index: number, sessionId?: string,
 ): Promise<void> {
+  const cacheKey = requestPartition() + '\0' + programUrl
+  freshCache.delete(cacheKey)
+  inFlight.delete(cacheKey)
   try {
     const db = await getDB()
     const entry = (await db.get(STORE_RESPONSES, requestPartition() + '\0' + programUrl)) as CacheEntry | undefined
@@ -196,18 +253,42 @@ export async function cachedGet(
   domains: string[],
 ): Promise<any> {
   const partition = requestPartition()
-  const cached = await getCached(url)
-  if (partition !== requestPartition()) throw new axios.CanceledError('The Person or Athlete context changed')
-  if (!navigator.onLine && cached !== undefined) return cached
-  try {
-    const res = await axiosInstance.get(url)
+  const key = partition + '\0' + url
+  const fresh = freshCache.get(key)
+  if (fresh && fresh.expiresAt > Date.now()) return fresh.data
+  if (fresh) freshCache.delete(key)
+
+  const existing = inFlight.get(key)
+  if (existing) {
+    const data = await existing.promise
     if (partition !== requestPartition()) throw new axios.CanceledError('The Person or Athlete context changed')
-    await setCached(url, res.data, domains)
-    return res.data
-  } catch (error) {
-    if (partition === requestPartition() && (!axios.isAxiosError(error) || !error.response)) {
-      if (cached !== undefined) return cached
-    }
-    throw error
+    return data
   }
+
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine
+  let promise!: Promise<unknown>
+  promise = (async () => {
+    const cached = await getCached(url)
+    if (partition !== requestPartition()) throw new axios.CanceledError('The Person or Athlete context changed')
+    if (!online && cached !== undefined) return cached
+    try {
+      const res = await axiosInstance.get(url)
+      if (partition !== requestPartition()) throw new axios.CanceledError('The Person or Athlete context changed')
+      if (inFlight.get(key)?.promise === promise) {
+        freshCache.set(key, { data: res.data, domains: [...domains], expiresAt: Date.now() + FRESH_TTL_MS, partition })
+        await setCached(url, res.data, domains)
+      }
+      return res.data
+    } catch (error) {
+      if (partition === requestPartition() && (!axios.isAxiosError(error) || !error.response)) {
+        if (cached !== undefined) return cached
+      }
+      throw error
+    } finally {
+      if (inFlight.get(key)?.promise === promise) inFlight.delete(key)
+    }
+  })()
+
+  inFlight.set(key, { promise, domains: [...domains], partition })
+  return promise
 }
