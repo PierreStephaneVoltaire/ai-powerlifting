@@ -18,6 +18,16 @@ locals {
     var.litellm_mcp_servers,
   )
 
+  litellm_facade_mcp_servers = {
+    nolift = {
+      url           = "http://pl-assistant.${var.namespace}.svc.cluster.local:8000/mcp"
+      transport     = "http"
+      auth_type     = "none"
+      extra_headers = ["authorization"]
+      access_groups = ["nolift-mcp"]
+    }
+  }
+
   litellm_ops_mcp_servers = {
     github = {
       url           = "https://api.githubcopilot.com/mcp/"
@@ -46,6 +56,7 @@ locals {
         access_groups = ["pl-domain-mcp"]
       }
     },
+    local.litellm_facade_mcp_servers,
     local.litellm_ops_mcp_servers,
   )
 
@@ -71,10 +82,10 @@ locals {
       }
       lobechat = {
         models              = sort(keys(var.litellm_models))
-        mcp_servers         = sort(keys(local.litellm_mcp_servers))
+        mcp_servers         = sort(concat(keys(local.litellm_facade_mcp_servers), keys(local.litellm_ops_mcp_servers)))
         agents              = []
         agent_access_groups = []
-        access_groups       = ["nolift-lobechat", "pl-domain-mcp", "ops-mcp"]
+        access_groups       = ["nolift-lobechat", "nolift-mcp", "ops-mcp"]
       }
       coding-harness = {
         models              = sort(keys(var.litellm_models))

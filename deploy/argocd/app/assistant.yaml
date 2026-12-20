@@ -111,6 +111,16 @@ spec:
           value: nolift:private:dataset_bucket
         - name: PL_SERVICE_URL_TEMPLATE
           value: http://pl-{domain}.powerlifting.svc.cluster.local:8000
+        - name: PL_MCP_OPERATIONS_DIR
+          value: /operations
+        - name: PL_MCP_AUTHENTIK_ISSUER
+          value: nolift:private:mcp_authentik_issuer
+        - name: PL_MCP_AUTHENTIK_JWKS_URL
+          value: http://authentik-server.powerlifting.svc.cluster.local/application/o/nolift-mcp/jwks/
+        - name: PL_MCP_AUTHENTIK_AUDIENCE
+          value: nolift-mcp
+        - name: POWERLIFTING_WAKE_URL
+          value: http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/__wake
         - name: PL_JOB_TOKEN_PRIVATE_KEY
           valueFrom:
             secretKeyRef:

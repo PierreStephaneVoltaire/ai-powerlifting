@@ -13,7 +13,7 @@ output "manifest_inputs" {
     mcp_aliases_json                 = jsonencode(sort(keys(local.litellm_mcp_registry)))
     lobechat_models_json             = jsonencode(sort(keys(var.litellm_models)))
     lobechat_model_list              = local.lobechat_model_list
-    lobechat_mcp_aliases_json        = jsonencode(sort(keys(local.litellm_mcp_servers)))
+    lobechat_mcp_aliases_json        = jsonencode(local.litellm_virtual_key_consumers.lobechat.mcp_servers)
     litellm_checksum                 = sha256(kubernetes_config_map_v1.litellm.data["config.yaml"])
     litellm_skills_checksum          = sha256(jsonencode(local.litellm_skills))
     litellm_keys_checksum            = local.litellm_virtual_key_registration

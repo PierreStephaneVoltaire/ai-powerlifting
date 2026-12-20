@@ -303,6 +303,24 @@ spec:
         matchLabels:
           app: dapr-sentry
   - ports:
+    - port: 9000
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/component: server
+          app.kubernetes.io/name: authentik
+  - ports:
+    - port: 8080
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: keda
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: interceptor
+  - ports:
     - port: 53
       protocol: UDP
     - port: 53

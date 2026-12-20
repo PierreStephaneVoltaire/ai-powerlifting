@@ -23,6 +23,7 @@ locals {
     device_gateway_domain     = local.device_gateway_domain
     device_gateway_url        = "https://${local.device_gateway_domain}"
     lobechat_auth_issuer      = "https://${var.auth_domain}/application/o/lobechat/"
+    mcp_authentik_issuer      = "https://${var.auth_domain}/application/o/nolift-mcp/"
     lobechat_models_json      = var.app_inputs.lobechat_models_json
     lobechat_model_list       = var.app_inputs.lobechat_model_list
     lobechat_mcp_aliases_json = var.app_inputs.lobechat_mcp_aliases_json

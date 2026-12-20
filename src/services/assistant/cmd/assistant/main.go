@@ -26,6 +26,7 @@ import (
 	"powerlifting/assistant/internal/config"
 	"powerlifting/assistant/internal/httpapi"
 	"powerlifting/assistant/internal/llm"
+	"powerlifting/assistant/internal/mcpfacade"
 	"powerlifting/assistant/internal/s3vectors"
 	"powerlifting/assistant/internal/store"
 	"powerlifting/assistant/internal/token"
@@ -174,6 +175,22 @@ func run(cfg config.Config, log *slog.Logger) error {
 			DomainModel: cfg.ADKDomainModel,
 		})
 		log.Info("a2a domain agents mounted", "domains", strings.Join(cfg.ADKDomains, ","))
+	}
+	if cfg.MCPAuthentikJWKSURL != "" && cfg.MCPAuthentikIssuer != "" {
+		facade, err := mcpfacade.New(mcpfacade.Config{
+			OperationsDir:      cfg.MCPOperationsDir,
+			ServiceURLTemplate: cfg.ServiceURLTemplate,
+			ProfileURL:         cfg.ProfileURL,
+			WakeURL:            cfg.WakeURL,
+			AuthentikIssuer:    cfg.MCPAuthentikIssuer,
+			AuthentikJWKSURL:   cfg.MCPAuthentikJWKSURL,
+			AuthentikAudience:  cfg.MCPAuthentikAudience,
+		}, resolver, log)
+		if err != nil {
+			return err
+		}
+		root = facade.Mount(root)
+		log.Info("mcp facade mounted", "operations_dir", cfg.MCPOperationsDir, "issuer", cfg.MCPAuthentikIssuer)
 	}
 	server := &http.Server{Addr: cfg.HTTPAddr, Handler: plotel.WrapHandler(root, "pl-assistant", log), ReadHeaderTimeout: 10 * time.Second}
 	failures := make(chan error, 1)

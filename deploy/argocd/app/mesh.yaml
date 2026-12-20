@@ -125,6 +125,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
+        - cluster.local/ns/powerlifting/sa/pl-assistant
         - cluster.local/ns/powerlifting/sa/pl-analytics-ai
     to:
     - operation:
@@ -189,6 +190,17 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-coach-discord
     to:
     - operation:
+        ports:
+        - '8000'
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
+    to:
+    - operation:
+        paths:
+        - /mcp
+        - /.well-known/oauth-protected-resource
         ports:
         - '8000'
   - from:
