@@ -19,18 +19,19 @@ scrape_configs:
     static_configs:
       - targets: ['otel-collector.${kubernetes_namespace_v1.monitoring.metadata[0].name}.svc.cluster.local:8889']
 
-  - job_name: 'nginx-gateway'
+  - job_name: 'istio-edge-gateway'
+    metrics_path: /stats/prometheus
     kubernetes_sd_configs:
       - role: pod
         namespaces:
           names:
             - ${var.namespace}
     relabel_configs:
-      - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
-        regex: nginx-gateway-fabric
+      - source_labels: [__meta_kubernetes_pod_label_gateway_networking_k8s_io_gateway_name]
+        regex: edge
         action: keep
       - source_labels: [__meta_kubernetes_pod_container_port_number]
-        regex: '9113'
+        regex: '15020'
         action: keep
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace

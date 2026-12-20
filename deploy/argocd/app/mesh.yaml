@@ -14,6 +14,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/rustfs-bucket-bootstrap
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
         ports:
@@ -109,6 +110,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
         ports:
@@ -149,6 +151,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobehub-gateway
         - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
     to:
@@ -191,6 +194,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobechat
     to:
     - operation:
@@ -216,6 +220,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobechat
     to:
     - operation:
@@ -258,6 +263,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/powerlifting-app-frontend
     to:
     - operation:
@@ -1526,6 +1532,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
         ports:
@@ -1548,6 +1555,7 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/nolift-idle-gate
     to:
     - operation:

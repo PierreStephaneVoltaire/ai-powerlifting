@@ -29,6 +29,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/oauth2-proxy
         - cluster.local/ns/powerlifting/sa/pl-coach-discord
         - cluster.local/ns/powerlifting/sa/edge-powerlifting
+        - cluster.local/ns/powerlifting/sa/edge-istio
     to:
     - operation:
         ports:
