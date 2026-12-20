@@ -4,22 +4,39 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"powerlifting/profile/internal/apperr"
+	"powerlifting/profile/internal/auth"
+	"powerlifting/profile/internal/access"
 	"powerlifting/profile/internal/people"
 	"powerlifting/profile/internal/store"
 	"powerlifting/profile/internal/value"
 )
 
 const (
-	discordCDN    = "https://cdn.discordapp.com/avatars/"
-	discordIssuer = "https://discord.com"
+	discordCDN            = "https://cdn.discordapp.com/avatars/"
+	discordIssuer         = "https://discord.com"
+	identityCacheTTL      = 60 * time.Second
+	discordAvatarCacheTTL = 15 * time.Minute
+	identityCachePrefix   = "pl:identity:"
+	identityIndexPrefix   = "pl:identity-keys:"
+	discordAvatarPrefix   = "pl:discord-avatar:"
 )
+
+type cachedIdentity struct {
+	Result          map[string]any `json:"result"`
+	AIAccessPresent bool           `json:"ai_access_present"`
+	AIAccess        bool           `json:"ai_access"`
+	AIAccessExpires int            `json:"ai_access_expires"`
+	DiscordSubjects []string       `json:"discord_subjects"`
+}
 
 var discordSubject = regexp.MustCompile(`^\d{1,32}$`)
 
@@ -30,6 +47,63 @@ func identityKey(issuer, sub string) string {
 
 func (s *Service) registerIdentity() {
 	s.handlers["identity_resolve"] = s.identityResolve
+}
+
+func identityCacheKey(issuer, sub string) string {
+	return identityCachePrefix + identityKey(issuer, sub)
+}
+
+func identityIndexKey(pk string) string {
+	return identityIndexPrefix + pk
+}
+
+func (s *Service) invalidateIdentity(ctx context.Context, pks ...string) {
+	if s.deps.Cache == nil {
+		return
+	}
+	seen := map[string]bool{}
+	for _, pk := range pks {
+		if pk == "" || seen[pk] {
+			continue
+		}
+		seen[pk] = true
+		s.deps.Cache.ForgetIndex(ctx, identityIndexKey(pk))
+	}
+}
+
+func (s *Service) invalidateOnWrite(ctx context.Context, name string, caller auth.Caller, granted *access.Context, result any) {
+	if s.deps.Cache == nil {
+		return
+	}
+	switch name {
+	case "settings_update_nickname", "settings_update_profile", "settings_update_age_class",
+		"settings_update_ranking_location", "settings_update_role", "settings_update_onboarding_profile",
+		"settings_update_athlete_basics", "settings_update_avatar", "settings_publication_update",
+		"settings_tag_add", "settings_tag_propose", "settings_tag_remove", "settings_tag_approve",
+		"relationship_respond", "relationship_revoke":
+		pks := []string{caller.Person, caller.Athlete, granted.SettingsPK, granted.OwnAthletePK}
+		if obj, ok := result.(map[string]any); ok {
+			pks = append(pks, value.Str(obj["pk"]), value.Str(obj["athlete_person_pk"]), value.Str(obj["grantee_person_pk"]), value.Str(obj["athlete_mapped_pk"]), value.Str(obj["grantee_mapped_pk"]))
+		}
+		s.invalidateIdentity(ctx, pks...)
+	}
+}
+
+func (s *Service) cachedDiscordAvatar(ctx context.Context, subject string) string {
+	if subject == "" || s.deps.Discord == nil {
+		return ""
+	}
+	key := discordAvatarPrefix + subject
+	if s.deps.Cache != nil {
+		if raw, ok := s.deps.Cache.Get(ctx, key); ok {
+			return string(raw)
+		}
+	}
+	avatar := s.deps.Discord.Avatar(ctx, subject)
+	if s.deps.Cache != nil {
+		s.deps.Cache.Set(ctx, key, []byte(avatar), discordAvatarCacheTTL)
+	}
+	return avatar
 }
 
 func (s *Service) discordAvatar(ctx context.Context, args map[string]any) string {
@@ -50,7 +124,14 @@ func (s *Service) discordAvatar(ctx context.Context, args map[string]any) string
 	if len(subjects) == 0 || s.deps.Discord == nil {
 		return ""
 	}
-	return s.deps.Discord.Avatar(ctx, subjects[0])
+	return s.cachedDiscordAvatar(ctx, subjects[0])
+}
+
+func (s *Service) avatarForPerson(ctx context.Context, args map[string]any, person value.Item) string {
+	if person != nil && (uploaded(person) || value.Truthy(person["avatar_url"])) {
+		return ""
+	}
+	return s.discordAvatar(ctx, args)
 }
 
 func uploaded(person value.Item) bool {
@@ -115,6 +196,67 @@ func stringList(raw any) []string {
 	return out
 }
 
+func sameSubjects(cached, incoming []string) bool {
+	if len(incoming) == 0 {
+		return true
+	}
+	for _, subject := range incoming {
+		if !slices.Contains(cached, subject) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) loadCachedIdentity(ctx context.Context, cacheKey, provider string, args map[string]any, discordSubjects []string) (map[string]any, bool) {
+	if s.deps.Cache == nil {
+		return nil, false
+	}
+	raw, ok := s.deps.Cache.Get(ctx, cacheKey)
+	if !ok {
+		return nil, false
+	}
+	var entry cachedIdentity
+	if err := json.Unmarshal(raw, &entry); err != nil || entry.Result == nil {
+		return nil, false
+	}
+	if allowed, present := args["ai_access"].(bool); present && provider == "authentik" {
+		expires := value.IntOf(args["ai_access_expires"], 0)
+		if !entry.AIAccessPresent || entry.AIAccess != allowed || entry.AIAccessExpires != expires {
+			return nil, false
+		}
+	}
+	if !sameSubjects(entry.DiscordSubjects, discordSubjects) {
+		return nil, false
+	}
+	return entry.Result, true
+}
+
+func (s *Service) storeCachedIdentity(ctx context.Context, cacheKey, pk, provider string, args map[string]any, discordSubjects []string, resolved map[string]any) {
+	if s.deps.Cache == nil || pk == "" {
+		return
+	}
+	allowed, present := args["ai_access"].(bool)
+	cachedResult := make(map[string]any, len(resolved))
+	for k, v := range resolved {
+		cachedResult[k] = v
+	}
+	cachedResult["created"] = false
+	entry := cachedIdentity{
+		Result:          cachedResult,
+		AIAccessPresent: present && provider == "authentik",
+		AIAccess:        allowed,
+		AIAccessExpires: value.IntOf(args["ai_access_expires"], 0),
+		DiscordSubjects: slices.Clone(discordSubjects),
+	}
+	raw, err := json.Marshal(entry)
+	if err != nil {
+		return
+	}
+	s.deps.Cache.Set(ctx, cacheKey, raw, identityCacheTTL)
+	s.deps.Cache.Remember(ctx, identityIndexKey(pk), cacheKey, identityCacheTTL)
+}
+
 func (s *Service) identityResolve(ctx context.Context, req *Request) (any, error) {
 	args := req.Args
 	provider, _ := args["provider"].(string)
@@ -124,53 +266,68 @@ func (s *Service) identityResolve(ctx context.Context, req *Request) (any, error
 		return nil, apperr.Validation("Verified issuer, provider, and subject are required")
 	}
 	discordSubjects := stringList(args["discord_subjects"])
-	resolved, err := s.resolveIdentity(ctx, args, provider, issuer, sub, discordSubjects)
+	cacheKey := identityCacheKey(issuer, sub)
+	if cached, ok := s.loadCachedIdentity(ctx, cacheKey, provider, args, discordSubjects); ok {
+		return cached, nil
+	}
+	resolved, person, err := s.resolveIdentity(ctx, args, provider, issuer, sub, discordSubjects)
 	if err != nil {
 		return nil, err
 	}
 	pk := value.Str(resolved["settings"].(map[string]any)["pk"])
 	if allowed, present := args["ai_access"].(bool); present && provider == "authentik" {
-		person, err := s.people.Get(ctx, pk)
-		if err != nil {
-			return nil, err
+		if person == nil {
+			person, err = s.people.Get(ctx, pk)
+			if err != nil {
+				return nil, err
+			}
 		}
 		expires := value.IntOf(args["ai_access_expires"], 0)
 		if person["ai_access"] != allowed || value.IntOf(person["ai_access_expires"], 0) != expires {
 			if err := s.people.Update(ctx, pk, store.Update{Expression: "SET ai_access = :access, ai_access_expires = :expires", Condition: "attribute_exists(pk)", Values: map[string]any{":access": allowed, ":expires": expires}}); err != nil {
 				return nil, err
 			}
+			s.invalidateIdentity(ctx, pk)
 		}
 	}
 	if err := s.linkDiscordSubjects(ctx, pk, discordSubjects); err != nil {
 		return nil, err
 	}
+	settings, _ := resolved["settings"].(map[string]any)
+	selected, err := s.tags.Selected(ctx, settings["tags"], nil)
+	if err != nil {
+		return nil, err
+	}
+	settings["tags"] = selected.Maps()
+	resolved["settings"] = settings
+	s.storeCachedIdentity(ctx, cacheKey, pk, provider, args, discordSubjects, resolved)
 	return resolved, nil
 }
 
-func (s *Service) resolveIdentity(ctx context.Context, args map[string]any, provider, issuer, sub string, discordSubjects []string) (map[string]any, error) {
+func (s *Service) resolveIdentity(ctx context.Context, args map[string]any, provider, issuer, sub string, discordSubjects []string) (map[string]any, value.Item, error) {
 	users := s.deps.DB.Tables.User
 	key := identityKey(issuer, sub)
-	avatar := s.discordAvatar(ctx, args)
 	pointer, err := s.deps.DB.Get(ctx, users, store.PK(key))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if pointer != nil {
 		person, err := s.people.Get(ctx, value.Str(pointer["mapped_pk"]))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if person != nil {
+			avatar := s.avatarForPerson(ctx, args, person)
 			synced, err := s.syncAvatar(ctx, person, avatar)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return map[string]any{"settings": s.identitySettings(synced), "created": false}, nil
+			return map[string]any{"settings": s.identitySettings(synced), "created": false}, synced, nil
 		}
 	}
 	linked, err := s.linkedPerson(ctx, issuer, sub, discordSubjects)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pointerItem := func(mapped string) value.Item {
 		return value.Item{"pk": key, "mapped_pk": mapped, "identity_issuer": issuer, "identity_provider": provider, "identity_sub": sub}
@@ -189,30 +346,32 @@ func (s *Service) resolveIdentity(ctx context.Context, args map[string]any, prov
 		})
 		if err != nil {
 			if !errors.Is(err, store.ErrTransactionCanceled) {
-				return nil, err
+				return nil, nil, err
 			}
 			winner, err := s.deps.DB.Get(ctx, users, store.PK(key))
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if winner == nil || value.Str(winner["mapped_pk"]) != person {
-				return nil, apperr.Validation("Provider subject linkage changed; retry authentication")
+				return nil, nil, apperr.Validation("Provider subject linkage changed; retry authentication")
 			}
 		}
 		fresh, err := s.people.Get(ctx, person)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		avatar := s.avatarForPerson(ctx, args, fresh)
 		synced, err := s.syncAvatar(ctx, fresh, avatar)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return map[string]any{"settings": s.identitySettings(synced), "created": false}, nil
+		return map[string]any{"settings": s.identitySettings(synced), "created": false}, synced, nil
 	}
 
 	now := s.deps.Env.Stamp()
 	displayName := people.Truncate(people.Strip(value.Str(value.Or(args["display_name"], ""))), 80)
 	username := "person_" + s.deps.Env.ID()[:24]
+	avatar := s.discordAvatar(ctx, args)
 	given, _ := args["avatar_url"].(string)
 	var avatarURL, avatarSource any
 	if avatar != "" {
@@ -244,20 +403,20 @@ func (s *Service) resolveIdentity(ctx context.Context, args map[string]any, prov
 		{Kind: store.WritePut, Table: users, Item: pointerItem(username), Condition: "attribute_not_exists(pk)"},
 	})
 	if err == nil {
-		return map[string]any{"settings": s.identitySettings(person), "created": true}, nil
+		return map[string]any{"settings": s.identitySettings(person), "created": true}, person, nil
 	}
 	if !errors.Is(err, store.ErrTransactionCanceled) {
-		return nil, err
+		return nil, nil, err
 	}
 	raced, err := s.deps.DB.Get(ctx, users, store.PK(key))
 	if err != nil || raced == nil {
-		return nil, apperr.Internal("identity pointer missing after conflict")
+		return nil, nil, apperr.Internal("identity pointer missing after conflict")
 	}
 	winner, err := s.people.Get(ctx, value.Str(raced["mapped_pk"]))
 	if err != nil || winner == nil {
-		return nil, apperr.Internal("identity person missing after conflict")
+		return nil, nil, apperr.Internal("identity person missing after conflict")
 	}
-	return map[string]any{"settings": s.identitySettings(winner), "created": false}, nil
+	return map[string]any{"settings": s.identitySettings(winner), "created": false}, winner, nil
 }
 
 func (s *Service) linkedSubjects(ctx context.Context, person string, subjects []string) (map[string]bool, error) {
@@ -318,6 +477,14 @@ func (s *Service) linkDiscordSubjects(ctx context.Context, person string, subjec
 	}
 	err = s.deps.DB.Transact(ctx, writes)
 	if err == nil {
+		s.invalidateIdentity(ctx, person)
+		if s.deps.Cache != nil {
+			keys := make([]string, 0, len(pending))
+			for _, subject := range pending {
+				keys = append(keys, identityCacheKey(discordIssuer, subject))
+			}
+			s.deps.Cache.Del(ctx, keys...)
+		}
 		return nil
 	}
 	if !errors.Is(err, store.ErrTransactionCanceled) {

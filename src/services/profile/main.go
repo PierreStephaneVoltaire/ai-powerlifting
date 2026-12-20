@@ -69,11 +69,13 @@ func run(cfg config.Config, log *slog.Logger) error {
 		Health: cfg.HealthTable, Sessions: cfg.SessionsTable, Competitions: cfg.Competitions, Videos: cfg.VideosTable,
 		SentIndex: cfg.SentIndex, InboxIndex: cfg.InboxIndex, RosterIndex: cfg.RosterIndex,
 	}}
+	valkey := store.Valkey{Client: cache, Log: log}
 	svc, err := service.New(service.Deps{
 		Registry:  registry,
 		DB:        db,
 		Env:       clock.System(),
-		Versions:  store.Valkey{Client: cache, Log: log},
+		Versions:  valkey,
+		Cache:     valkey,
 		Discord:   external.NewDiscord(cfg.DiscordToken, log),
 		Analytics: external.NewAnalytics(cfg.AnalyticsURL, log),
 		Avatars:   &external.Avatars{Client: s3.NewFromConfig(awsCfg), Bucket: cfg.VideosBucket},
