@@ -46,6 +46,9 @@ func (c *Checker) internalCallerAllowed(operation string, claims Claims) bool {
 	if c.Backend != nil && c.Backend(claims.Source) {
 		return true
 	}
+	if operation == "identity_resolve" && c.ServiceAccount != nil && c.ServiceAccount(claims.Source) == "pl-assistant" {
+		return true
+	}
 	if !claims.Delegated || c.ServiceAccount == nil {
 		return false
 	}

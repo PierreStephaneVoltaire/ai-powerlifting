@@ -49,6 +49,14 @@ type Config struct {
 	ADKDomains                []string
 	ADKDomainModel            string
 	CallerAssertionPublicKeys string
+	ServiceURLTemplate        string
+	MCPOperationsDir          string
+	MCPPermissionsPath        string
+	MCPAuthentikIssuer        string
+	MCPAuthentikJWKSURL       string
+	MCPAuthentikAudience      string
+	MCPResourceURL            string
+	WakeURL                   string
 }
 
 func env(name, fallback string) string {
@@ -127,6 +135,14 @@ func Load() Config {
 		ADKDomains:                list("PL_ADK_DOMAINS", ""),
 		ADKDomainModel:            env("PL_ADK_DOMAIN_MODEL", coordinator),
 		CallerAssertionPublicKeys: env("PL_CALLER_ASSERTION_PUBLIC_KEYS", ""),
+		ServiceURLTemplate:        env("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}.powerlifting.svc.cluster.local:8000"),
+		MCPOperationsDir:          env("PL_MCP_OPERATIONS_DIR", "/operations"),
+		MCPPermissionsPath:        env("PL_MCP_PERMISSIONS_PATH", "/permissions.json"),
+		MCPAuthentikIssuer:        env("PL_MCP_AUTHENTIK_ISSUER", ""),
+		MCPAuthentikJWKSURL:       env("PL_MCP_AUTHENTIK_JWKS_URL", ""),
+		MCPAuthentikAudience:      env("PL_MCP_AUTHENTIK_AUDIENCE", "nolift-mcp"),
+		MCPResourceURL:            env("PL_MCP_RESOURCE_URL", ""),
+		WakeURL:                   env("POWERLIFTING_WAKE_URL", ""),
 		SubagentModels: map[string]string{
 			"template-phase": env("PL_MODEL_SUBAGENT_TEMPLATE_PHASE", coordinator),
 			"session-design": env("PL_MODEL_SUBAGENT_SESSION_DESIGN", coordinator),

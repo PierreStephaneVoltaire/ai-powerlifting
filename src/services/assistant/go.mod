@@ -40,7 +40,6 @@ require (
 	github.com/dapr/kit v0.18.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
@@ -101,6 +100,7 @@ require (
 
 require (
 	github.com/a2aproject/a2a-go/v2 v2.9.0
+	github.com/go-jose/go-jose/v4 v4.1.6
 	google.golang.org/adk/v2 v2.9.2
 	google.golang.org/genai v1.82.0
 	powerlifting/otel v0.0.0
