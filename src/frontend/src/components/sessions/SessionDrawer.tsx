@@ -37,6 +37,7 @@ import {
   buildLoggedExerciseFromPlanned,
   matchPlannedExercisesToLogged,
   sameDaySessionIndex,
+  selectVisibleUnmatchedPlanned,
   syncUnloggedExercisesWithPlan,
 } from '@/utils/planAlternatives'
 import VideoGrid from './VideoGrid'
@@ -178,6 +179,7 @@ export default function SessionDrawer({
   const [hasChanges, setHasChanges] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isSwappingPlan, setIsSwappingPlan] = useState(false)
+  const [hasSwappedPlan, setHasSwappedPlan] = useState(false)
   const [activeDayLabel, setActiveDayLabel] = useState<string | undefined>(undefined)
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [showVideoUpload, setShowVideoUpload] = useState(false)
@@ -302,6 +304,7 @@ export default function SessionDrawer({
           })),
         } : clone)
         setActiveDayLabel(undefined)
+        setHasSwappedPlan(false)
         setOriginalDate(session.date)
         savedDateRef.current = session.date
         changeVersionRef.current = restored ? 1 : 0
@@ -772,6 +775,7 @@ export default function SessionDrawer({
     setIsSwappingPlan(true)
     try {
       await updateSessionPlan(lookupDate, sessionArrayIndex, sameDayIndex, payload)
+      setHasSwappedPlan(true)
       setBaseline((prev) =>
         prev ? { ...prev, planned_exercises: payload.planned_exercises } : prev,
       )
@@ -805,6 +809,7 @@ export default function SessionDrawer({
     setIsSwappingPlan(true)
     try {
       await updateSessionPlan(lookupDate, sessionArrayIndex, sameDayIndex, payload)
+      setHasSwappedPlan(true)
       setActiveDayLabel(nextActiveLabel)
       setBaseline((prev) =>
         prev
@@ -1026,7 +1031,7 @@ export default function SessionDrawer({
           </Group>
 
           <UnmatchedPlannedList
-            items={plannedMatch.unmatched}
+            items={selectVisibleUnmatchedPlanned(localSession, plannedMatch, hasSwappedPlan)}
             unit={unit as 'kg' | 'lb'}
             readOnly={readOnly}
             swapping={isSwappingPlan}

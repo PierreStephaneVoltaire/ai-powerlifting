@@ -23,6 +23,24 @@ function formatTemplateLoad(ex: TemplateExerciseAlternative): string {
 
 function ExercisePreviewRow({ exercise }: { exercise: TemplateExercise }) {
   const substitutions = exercise.alternatives ?? []
+  const trimmedCoachNotes = exercise.coach_notes?.trim() || ''
+  const trimmedNotes = exercise.notes?.trim() || ''
+  const hasFeatures = Boolean(trimmedCoachNotes) || substitutions.length > 0
+
+  if (!hasFeatures) {
+    return (
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+          <Text size="sm" truncate>{exercise.name}</Text>
+          <Text size="xs" c="dimmed">
+            {formatTemplateLoad(exercise)}
+          </Text>
+        </Stack>
+        {exercise.load_type && <LoadTypeBadge source={exercise.load_type} />}
+      </Group>
+    )
+  }
+
   return (
     <Stack gap={4}>
       <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
@@ -31,14 +49,14 @@ function ExercisePreviewRow({ exercise }: { exercise: TemplateExercise }) {
           <Text size="xs" c="dimmed" className="if-num">
             {formatTemplateLoad(exercise)}
           </Text>
-          {exercise.coach_notes?.trim() && (
+          {trimmedCoachNotes && (
             <Text size="xs" style={{ color: 'var(--status-info-text)', overflowWrap: 'anywhere' }}>
-              Coach: {exercise.coach_notes.trim()}
+              Coach: {trimmedCoachNotes}
             </Text>
           )}
-          {exercise.notes?.trim() && (
+          {trimmedNotes && (
             <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-              Note: {exercise.notes.trim()}
+              Note: {trimmedNotes}
             </Text>
           )}
         </Stack>
@@ -87,29 +105,33 @@ function ExercisePreviewRow({ exercise }: { exercise: TemplateExercise }) {
 
 function SessionCard({ session }: { session: TemplateSession }) {
   const dayAlternatives = session.alternatives ?? []
+  const hasDayAlternatives = dayAlternatives.length > 0
   const [selectedOption, setSelectedOption] = useState<string>('primary')
   const activeAlternative = selectedOption === 'primary'
     ? null
     : dayAlternatives.find((alt) => alt.id === selectedOption) ?? null
   const activeExercises = activeAlternative ? activeAlternative.exercises : session.exercises
   const activeCoachNotes = activeAlternative ? activeAlternative.coach_notes : session.coach_notes
+  const trimmedCoachNotes = activeCoachNotes?.trim() || ''
 
   return (
     <Paper withBorder p="md" radius="md" data-testid={`template-detail-session-${session.id}`}>
       <Stack gap="xs">
-        <Group justify="space-between" wrap="wrap" gap="xs">
+        <Group justify="space-between">
           <Text fw={500}>Day {session.day_of_week || '?'}</Text>
-          <Group gap={4} wrap="wrap">
-            {session.label && <Badge variant="light">{session.label}</Badge>}
-            {dayAlternatives.length > 0 && (
+          {hasDayAlternatives ? (
+            <Group gap={4} wrap="wrap">
+              {session.label && <Badge variant="light">{session.label}</Badge>}
               <Badge size="xs" variant="light" color="violet">
                 +{dayAlternatives.length} alt day{dayAlternatives.length !== 1 ? 's' : ''}
               </Badge>
-            )}
-          </Group>
+            </Group>
+          ) : (
+            session.label && <Badge variant="light">{session.label}</Badge>
+          )}
         </Group>
 
-        {dayAlternatives.length > 0 && (
+        {hasDayAlternatives && (
           <Group gap={4} wrap="wrap" data-testid={`template-detail-day-options-${session.id}`}>
             <Button
               size="compact-xs"
@@ -133,7 +155,7 @@ function SessionCard({ session }: { session: TemplateSession }) {
           </Group>
         )}
 
-        {activeCoachNotes?.trim() && (
+        {trimmedCoachNotes && (
           <Box
             p="6px 8px"
             style={{
@@ -150,18 +172,16 @@ function SessionCard({ session }: { session: TemplateSession }) {
                   Coach Focus
                 </Text>
                 <Text size="xs" style={{ color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>
-                  {activeCoachNotes.trim()}
+                  {trimmedCoachNotes}
                 </Text>
               </Stack>
             </Group>
           </Box>
         )}
 
-        <Stack gap="xs">
-          {activeExercises.map((ex, exIdx) => (
-            <ExercisePreviewRow key={`${selectedOption}-${exIdx}`} exercise={ex} />
-          ))}
-        </Stack>
+        {activeExercises.map((ex, exIdx) => (
+          <ExercisePreviewRow key={`${selectedOption}-${exIdx}`} exercise={ex} />
+        ))}
       </Stack>
     </Paper>
   )

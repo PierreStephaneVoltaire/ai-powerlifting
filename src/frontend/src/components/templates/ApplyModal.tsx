@@ -8,6 +8,7 @@ import { useProgramStore } from '../../store/programStore'
 import { useSettingsStore } from '../../store/settingsStore'
 import { WEEK_START_DAYS, weekStartForBlock } from '../../utils/weekStart'
 import { formatPlannedExercise } from '../../utils/plannedPrescription'
+import { hasNonEmptyText, previewSessionHasFeatures } from '../../utils/planAlternatives'
 import { toDisplayUnit } from '../../utils/units'
 import type { PlannedExercise, SessionAlternative, WeekStartDay } from '@powerlifting/types'
 
@@ -53,14 +54,16 @@ function ApplyPreviewSessionCard({ session, unit }: { session: PreviewSession; u
             <Text size="sm" fw={500} className="if-num">{session.date}</Text>
             <Text size="xs" c="dimmed">{session.day}</Text>
           </Group>
-          <Group gap={4}>
-            {session.week && <Badge size="xs" variant="light">{session.week}</Badge>}
-            {alternatives.length > 0 && (
-              <Badge size="xs" variant="light" color="violet">
-                +{alternatives.length} alt day{alternatives.length !== 1 ? 's' : ''}
-              </Badge>
-            )}
-          </Group>
+          {(session.week || alternatives.length > 0) && (
+            <Group gap={4}>
+              {session.week && <Badge size="xs" variant="light">{session.week}</Badge>}
+              {alternatives.length > 0 && (
+                <Badge size="xs" variant="light" color="violet">
+                  +{alternatives.length} alt day{alternatives.length !== 1 ? 's' : ''}
+                </Badge>
+              )}
+            </Group>
+          )}
         </Group>
 
         {alternatives.length > 0 && (
@@ -115,6 +118,11 @@ function ApplyPreviewSessionCard({ session, unit }: { session: PreviewSession; u
               {ex.coach_notes?.trim() && (
                 <Text size="xs" style={{ color: 'var(--status-info-text)' }}>
                   Coach: {ex.coach_notes.trim()}
+                </Text>
+              )}
+              {ex.notes?.trim() && (
+                <Text size="xs" c="dimmed">
+                  Note: {ex.notes.trim()}
                 </Text>
               )}
               {(ex.alternatives?.length ?? 0) > 0 && (
@@ -174,7 +182,12 @@ export const ApplyModal: React.FC<Props> = ({ opened, onClose, sk, onApply }) =>
         week_start_day: weekStartDay,
       })
       const payload = { ...res, confirmKey: idempotencyKey.current }
-      if ((res.missing_maxes && res.missing_maxes.length > 0) || !res.preview_sessions?.length) {
+      const hasPreviewFeatures = (res.preview_sessions ?? []).some(previewSessionHasFeatures)
+      if (
+        (res.missing_maxes && res.missing_maxes.length > 0) ||
+        !res.preview_sessions?.length ||
+        !hasPreviewFeatures
+      ) {
         await onApply(payload)
       } else {
         setPreview(payload)
@@ -199,6 +212,23 @@ export const ApplyModal: React.FC<Props> = ({ opened, onClose, sk, onApply }) =>
     }
   }
 
+  const previewSessions = preview?.preview_sessions ?? []
+  const previewHasCoachNotes = previewSessions.some(
+    (s) =>
+      hasNonEmptyText(s.coach_notes) ||
+      (s.planned_exercises ?? []).some((ex) => hasNonEmptyText(ex.coach_notes)),
+  )
+  const previewHasAlternatives = previewSessions.some(
+    (s) =>
+      (s.alternatives?.length ?? 0) > 0 ||
+      (s.planned_exercises ?? []).some((ex) => (ex.alternatives?.length ?? 0) > 0),
+  )
+  const previewHighlights = [
+    'prescriptions',
+    ...(previewHasCoachNotes ? ['coach focus'] : []),
+    ...(previewHasAlternatives ? ['alternatives'] : []),
+  ]
+
   return (
     <Modal
       opened={opened}
@@ -212,7 +242,7 @@ export const ApplyModal: React.FC<Props> = ({ opened, onClose, sk, onApply }) =>
         {preview ? (
           <>
             <Text size="xs" c="dimmed">
-              Concrete prescriptions, pinned coach focus, and exercise/day alternatives resolved for your upcoming sessions.
+              Resolved {previewHighlights.join(', ')} for your upcoming sessions.
             </Text>
             <Stack gap="sm" mah={440} style={{ overflowY: 'auto' }}>
               {(preview.preview_sessions ?? []).map((session, idx) => (

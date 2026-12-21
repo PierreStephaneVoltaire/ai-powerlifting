@@ -8,7 +8,6 @@ import {
   Divider,
   Group,
   Modal,
-  SimpleGrid,
   Stack,
   Text,
   Textarea,
@@ -26,6 +25,7 @@ import {
   blankTemplateExercise,
   blankTemplateExerciseAlternative,
   cloneTemplateSession,
+  hasNonEmptyText,
   prepareTemplateSessionForSave,
 } from '@/utils/planAlternatives'
 import { TemplateExerciseFields } from './TemplateExerciseFields'
@@ -103,6 +103,20 @@ function ExerciseListEditor({
     <Stack gap="sm">
       {exercises.map((ex, i) => {
         const substitutions = ex.alternatives ?? []
+        const addSubTrigger =
+          substitutions.length === 0 ? (
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              leftSection={<Plus size={12} />}
+              onClick={() => addSubstitution(i)}
+              disabled={disabled}
+              data-testid={`${testIdPrefix}-ex-${i}-add-sub`}
+            >
+              Substitution
+            </Button>
+          ) : undefined
+
         return (
           <Stack
             key={i}
@@ -125,38 +139,37 @@ function ExerciseListEditor({
               canMoveDown={i < exercises.length - 1}
               disabled={disabled}
               testIdPrefix={`${testIdPrefix}-ex-${i}`}
+              extraTrigger={addSubTrigger}
             />
 
-            <Box
-              pt="xs"
-              mt={4}
-              style={{ borderTop: '1px dashed var(--mantine-color-default-border)' }}
-            >
-              <Group justify="space-between" align="center" mb={substitutions.length > 0 ? 'xs' : 0}>
-                <Group gap="xs">
-                  <ArrowLeftRight size={14} />
-                  <Text size="xs" fw={500} c="dimmed">
-                    Exercise Substitutions
-                  </Text>
-                  {substitutions.length > 0 && (
+            {substitutions.length > 0 && (
+              <Box
+                pt="xs"
+                mt={4}
+                style={{ borderTop: '1px dashed var(--mantine-color-default-border)' }}
+              >
+                <Group justify="space-between" align="center" mb="xs">
+                  <Group gap="xs">
+                    <ArrowLeftRight size={14} />
+                    <Text size="xs" fw={500} c="dimmed">
+                      Substitutions
+                    </Text>
                     <Badge size="xs" variant="light" color="blue">
                       {substitutions.length}
                     </Badge>
-                  )}
+                  </Group>
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    leftSection={<Plus size={12} />}
+                    onClick={() => addSubstitution(i)}
+                    disabled={disabled}
+                    data-testid={`${testIdPrefix}-ex-${i}-add-sub`}
+                  >
+                    Add Substitution
+                  </Button>
                 </Group>
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  leftSection={<Plus size={12} />}
-                  onClick={() => addSubstitution(i)}
-                  disabled={disabled}
-                  data-testid={`${testIdPrefix}-ex-${i}-add-sub`}
-                >
-                  Add Substitution
-                </Button>
-              </Group>
 
-              {substitutions.length > 0 && (
                 <Stack gap="xs">
                   {substitutions.map((sub, subIdx) => (
                     <Box
@@ -182,16 +195,14 @@ function ExerciseListEditor({
                     </Box>
                   ))}
                 </Stack>
-              )}
-            </Box>
+              </Box>
+            )}
           </Stack>
         )
       })}
 
       <Button
         variant="light"
-        size="xs"
-        leftSection={<Plus size={14} />}
         onClick={() => onChange([...exercises, blankTemplateExercise()])}
         disabled={disabled}
         data-testid={`${testIdPrefix}-add-exercise`}
@@ -202,14 +213,117 @@ function ExerciseListEditor({
   )
 }
 
+interface DayAlternativeCardProps {
+  alt: TemplateSessionAlternative
+  altIndex: number
+  glossary: GlossaryExercise[]
+  glossaryNames: string[]
+  onUpdate: (patch: Partial<TemplateSessionAlternative>) => void
+  onRemove: () => void
+  disabled?: boolean
+}
+
+function DayAlternativeCard({
+  alt,
+  altIndex,
+  glossary,
+  glossaryNames,
+  onUpdate,
+  onRemove,
+  disabled,
+}: DayAlternativeCardProps) {
+  const [coachNotesOpen, setCoachNotesOpen] = useState(() => hasNonEmptyText(alt.coach_notes))
+
+  useEffect(() => {
+    if (hasNonEmptyText(alt.coach_notes)) setCoachNotesOpen(true)
+  }, [alt.coach_notes])
+
+  const showCoachNotes = coachNotesOpen || hasNonEmptyText(alt.coach_notes)
+
+  return (
+    <Stack
+      gap="sm"
+      p="sm"
+      style={{
+        background: 'var(--color-background-secondary)',
+        border: '1px solid var(--mantine-color-default-border)',
+        borderRadius: 8,
+      }}
+      data-testid={`template-day-alt-${altIndex}`}
+    >
+      <Group gap="xs" align="flex-end" wrap="nowrap">
+        <TextInput
+          label="Alternative Label"
+          value={alt.label}
+          onChange={(e) => onUpdate({ label: e.currentTarget.value })}
+          style={{ flex: 1, minWidth: 0 }}
+          disabled={disabled}
+          data-testid={`template-day-alt-${altIndex}-label`}
+        />
+        <ActionIcon
+          variant="subtle"
+          color="red"
+          onClick={onRemove}
+          title="Remove day alternative"
+          aria-label="Remove day alternative"
+          disabled={disabled}
+          style={{ marginBottom: 4 }}
+          data-testid={`template-day-alt-${altIndex}-remove`}
+        >
+          <Trash2 size={16} />
+        </ActionIcon>
+      </Group>
+
+      {showCoachNotes ? (
+        <Textarea
+          label="Coach Notes"
+          value={alt.coach_notes ?? ''}
+          onChange={(e) => onUpdate({ coach_notes: e.currentTarget.value })}
+          autosize
+          minRows={1}
+          maxRows={3}
+          disabled={disabled}
+          data-testid={`template-day-alt-${altIndex}-coach-notes`}
+        />
+      ) : (
+        <Group gap="xs">
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            leftSection={<Plus size={12} />}
+            onClick={() => setCoachNotesOpen(true)}
+            disabled={disabled}
+            data-testid={`template-day-alt-${altIndex}-add-coach-notes`}
+          >
+            Coach note
+          </Button>
+        </Group>
+      )}
+
+      <ExerciseListEditor
+        exercises={alt.exercises}
+        glossary={glossary}
+        glossaryNames={glossaryNames}
+        onChange={(exercises) => onUpdate({ exercises })}
+        disabled={disabled}
+        testIdPrefix={`template-day-alt-${altIndex}`}
+      />
+    </Stack>
+  )
+}
+
 export function TemplateSessionModal({ session, glossary, onSave, onClose, disabled }: Props) {
   const [editing, setEditing] = useState<TemplateSession | null>(null)
+  const [sessionCoachNotesOpen, setSessionCoachNotesOpen] = useState(false)
 
   useEffect(() => {
     if (session) {
-      setEditing(cloneTemplateSession(session))
+      const cloned = cloneTemplateSession(session)
+      setEditing(cloned)
+      setSessionCoachNotesOpen(hasNonEmptyText(cloned.coach_notes))
     } else {
       setEditing(null)
+      setSessionCoachNotesOpen(false)
     }
   }, [session])
 
@@ -217,6 +331,7 @@ export function TemplateSessionModal({ session, glossary, onSave, onClose, disab
 
   const glossaryNames = Array.from(new Set(glossary.map((g) => g.name)))
   const dayAlternatives = editing.alternatives ?? []
+  const showSessionCoachNotes = sessionCoachNotesOpen || hasNonEmptyText(editing.coach_notes)
 
   function addDayAlternative() {
     setEditing((current) => {
@@ -284,7 +399,7 @@ export function TemplateSessionModal({ session, glossary, onSave, onClose, disab
           disabled={disabled}
           data-testid="template-session-label"
         />
-        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
+        <Group gap="xs" grow>
           <TextInput
             type="number"
             label="Week Number"
@@ -314,23 +429,23 @@ export function TemplateSessionModal({ session, glossary, onSave, onClose, disab
             }}
             disabled={disabled}
           />
-        </SimpleGrid>
+        </Group>
 
-        <Textarea
-          label="Coach Notes"
-          description="Execution cues and session focus pinned for the athlete separately from session notes"
-          placeholder="e.g. Keep main lifts crisp; pause every first rep..."
-          value={editing.coach_notes ?? ''}
-          onChange={(e) => {
-            const raw = e.currentTarget.value
-            setEditing((s) => (s ? { ...s, coach_notes: raw } : s))
-          }}
-          autosize
-          minRows={2}
-          maxRows={4}
-          disabled={disabled}
-          data-testid="template-session-coach-notes"
-        />
+        {showSessionCoachNotes && (
+          <Textarea
+            label="Coach Notes"
+            value={editing.coach_notes ?? ''}
+            onChange={(e) => {
+              const raw = e.currentTarget.value
+              setEditing((s) => (s ? { ...s, coach_notes: raw } : s))
+            }}
+            autosize
+            minRows={2}
+            maxRows={4}
+            disabled={disabled}
+            data-testid="template-session-coach-notes"
+          />
+        )}
 
         <Divider />
 
@@ -345,96 +460,73 @@ export function TemplateSessionModal({ session, glossary, onSave, onClose, disab
           testIdPrefix="template-primary"
         />
 
-        <Divider />
-
-        <Group justify="space-between" align="center">
-          <Group gap="xs">
-            <Text fw={500}>Same-Day Workout Alternatives</Text>
-            {dayAlternatives.length > 0 && (
-              <Badge size="sm" variant="light" color="blue">
-                {dayAlternatives.length}
-              </Badge>
+        {(!showSessionCoachNotes || dayAlternatives.length === 0) && (
+          <Group gap="xs" wrap="wrap">
+            {!showSessionCoachNotes && (
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                leftSection={<Plus size={12} />}
+                onClick={() => setSessionCoachNotesOpen(true)}
+                disabled={disabled}
+                data-testid="template-session-add-coach-notes"
+              >
+                Coach note
+              </Button>
+            )}
+            {dayAlternatives.length === 0 && (
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                leftSection={<Plus size={12} />}
+                onClick={addDayAlternative}
+                disabled={disabled}
+                data-testid="template-add-day-alt"
+              >
+                Day alternative
+              </Button>
             )}
           </Group>
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<Plus size={14} />}
-            onClick={addDayAlternative}
-            disabled={disabled}
-            data-testid="template-add-day-alt"
-          >
-            Add Day Alternative
-          </Button>
-        </Group>
+        )}
 
-        {dayAlternatives.length === 0 ? (
-          <Text size="xs" c="dimmed">
-            Optional full-day backup workouts (e.g. travel day, time-crunched, no rack) the athlete can swap to inline.
-          </Text>
-        ) : (
-          <Stack gap="md">
-            {dayAlternatives.map((alt, altIndex) => (
-              <Stack
-                key={alt.id || altIndex}
-                gap="sm"
-                p="sm"
-                style={{
-                  background: 'var(--color-background-secondary)',
-                  border: '1px solid var(--mantine-color-default-border)',
-                  borderRadius: 8,
-                }}
-                data-testid={`template-day-alt-${altIndex}`}
+        {dayAlternatives.length > 0 && (
+          <>
+            <Divider />
+
+            <Group justify="space-between" align="center">
+              <Group gap="xs">
+                <Text fw={500}>Same-Day Workout Alternatives</Text>
+                <Badge size="sm" variant="light" color="blue">
+                  {dayAlternatives.length}
+                </Badge>
+              </Group>
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<Plus size={14} />}
+                onClick={addDayAlternative}
+                disabled={disabled}
+                data-testid="template-add-day-alt"
               >
-                <Group gap="xs" align="flex-end" wrap="nowrap">
-                  <TextInput
-                    label="Alternative Label"
-                    placeholder="e.g. Travel day"
-                    value={alt.label}
-                    onChange={(e) => updateDayAlternative(altIndex, { label: e.currentTarget.value })}
-                    style={{ flex: 1, minWidth: 0 }}
-                    disabled={disabled}
-                    data-testid={`template-day-alt-${altIndex}-label`}
-                  />
-                  <ActionIcon
-                    variant="subtle"
-                    color="red"
-                    onClick={() => removeDayAlternative(altIndex)}
-                    title="Remove day alternative"
-                    aria-label="Remove day alternative"
-                    disabled={disabled}
-                    style={{ marginBottom: 4 }}
-                    data-testid={`template-day-alt-${altIndex}-remove`}
-                  >
-                    <Trash2 size={16} />
-                  </ActionIcon>
-                </Group>
+                Add Day Alternative
+              </Button>
+            </Group>
 
-                <Textarea
-                  label="Coach Notes"
-                  placeholder="Execution focus for this alternative workout..."
-                  value={alt.coach_notes ?? ''}
-                  onChange={(e) =>
-                    updateDayAlternative(altIndex, { coach_notes: e.currentTarget.value })
-                  }
-                  autosize
-                  minRows={1}
-                  maxRows={3}
-                  disabled={disabled}
-                  data-testid={`template-day-alt-${altIndex}-coach-notes`}
-                />
-
-                <ExerciseListEditor
-                  exercises={alt.exercises}
+            <Stack gap="md">
+              {dayAlternatives.map((alt, altIndex) => (
+                <DayAlternativeCard
+                  key={alt.id || altIndex}
+                  alt={alt}
+                  altIndex={altIndex}
                   glossary={glossary}
                   glossaryNames={glossaryNames}
-                  onChange={(exercises) => updateDayAlternative(altIndex, { exercises })}
+                  onUpdate={(patch) => updateDayAlternative(altIndex, patch)}
+                  onRemove={() => removeDayAlternative(altIndex)}
                   disabled={disabled}
-                  testIdPrefix={`template-day-alt-${altIndex}`}
                 />
-              </Stack>
-            ))}
-          </Stack>
+              ))}
+            </Stack>
+          </>
         )}
 
         <Group justify="flex-end" gap="xs">

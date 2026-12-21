@@ -41,6 +41,8 @@ declare module '@powerlifting/types' {
     set_plan?: PlannedSet[]
     kg: number | null
     load_source?: LoadSource
+    load_type?: LoadType
+    load_value?: number | null
     rpe_target?: number | null
     notes?: string
     coach_notes?: string
@@ -68,6 +70,8 @@ declare module '@powerlifting/types' {
   }
 
   export interface PlannedExercise {
+    load_type?: LoadType
+    load_value?: number | null
     coach_notes?: string
     alternatives?: PlannedExerciseAlternative[]
   }

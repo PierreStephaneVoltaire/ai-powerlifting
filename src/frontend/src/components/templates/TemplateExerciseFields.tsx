@@ -1,11 +1,12 @@
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import {
   ActionIcon,
   Autocomplete,
+  Button,
   Group,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
   Text,
   Textarea,
@@ -13,6 +14,7 @@ import {
 } from '@mantine/core'
 import type { GlossaryExercise, TemplateExerciseAlternative } from '@powerlifting/types'
 import DraftNumberInput from '@/components/sessions/DraftNumberInput'
+import { hasNonEmptyText } from '@/utils/planAlternatives'
 import { changePrescription, prescriptionMode, type PrescriptionMode } from '@/utils/prescriptionUnit'
 
 const LOAD_TYPE_OPTIONS = [
@@ -34,6 +36,7 @@ interface Props {
   disabled?: boolean
   nameLabel?: string
   testIdPrefix?: string
+  extraTrigger?: ReactNode
 }
 
 export function TemplateExerciseFields({
@@ -48,9 +51,17 @@ export function TemplateExerciseFields({
   disabled,
   nameLabel = 'Exercise',
   testIdPrefix,
+  extraTrigger,
 }: Props) {
   const mode = prescriptionMode(exercise)
   const isTimed = mode === 'minutes' || mode === 'seconds'
+  const [coachNotesOpen, setCoachNotesOpen] = useState(() => hasNonEmptyText(exercise.coach_notes))
+
+  useEffect(() => {
+    if (hasNonEmptyText(exercise.coach_notes)) setCoachNotesOpen(true)
+  }, [exercise.coach_notes])
+
+  const showCoachNotes = coachNotesOpen || hasNonEmptyText(exercise.coach_notes)
 
   function handleNameChange(value: string) {
     const match = glossary.find((entry) => entry.name === value)
@@ -76,7 +87,7 @@ export function TemplateExerciseFields({
                 variant="subtle"
                 onClick={() => onMove(-1)}
                 disabled={!canMoveUp || disabled}
-                title="Move up"
+                title="Move exercise up"
                 aria-label="Move exercise up"
               >
                 <ArrowUp size={16} />
@@ -85,7 +96,7 @@ export function TemplateExerciseFields({
                 variant="subtle"
                 onClick={() => onMove(1)}
                 disabled={!canMoveDown || disabled}
-                title="Move down"
+                title="Move exercise down"
                 aria-label="Move exercise down"
               >
                 <ArrowDown size={16} />
@@ -96,7 +107,7 @@ export function TemplateExerciseFields({
             variant="subtle"
             color="red"
             onClick={onRemove}
-            title="Remove"
+            title="Remove exercise"
             aria-label={`Remove ${nameLabel.toLowerCase()}`}
             disabled={disabled}
             data-testid={testIdPrefix ? `${testIdPrefix}-remove` : undefined}
@@ -106,8 +117,17 @@ export function TemplateExerciseFields({
         </Group>
       </Group>
 
-      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-        <Stack gap={4}>
+      <Group gap="xs" wrap="wrap" align="flex-end">
+        <TextInput
+          type="number"
+          label="Sets"
+          value={exercise.sets}
+          onChange={(e) => onChange({ sets: Number(e.currentTarget.value) || 1 })}
+          style={{ flex: '0 1 72px', minWidth: 64 }}
+          disabled={disabled}
+          data-testid={testIdPrefix ? `${testIdPrefix}-sets` : undefined}
+        />
+        <Stack gap={4} style={{ flex: '1 1 255px', minWidth: 248 }}>
           <Text size="sm" fw={500}>Prescription</Text>
           <SegmentedControl
             value={mode}
@@ -131,17 +151,6 @@ export function TemplateExerciseFields({
             disabled={disabled}
             size="xs"
             fullWidth
-          />
-        </Stack>
-
-        <SimpleGrid cols={2} spacing="xs">
-          <TextInput
-            type="number"
-            label="Sets"
-            value={exercise.sets}
-            onChange={(e) => onChange({ sets: Number(e.currentTarget.value) || 1 })}
-            disabled={disabled}
-            data-testid={testIdPrefix ? `${testIdPrefix}-sets` : undefined}
           />
           {mode !== 'amrap' ? (
             <DraftNumberInput
@@ -167,14 +176,9 @@ export function TemplateExerciseFields({
               data-testid={testIdPrefix ? `${testIdPrefix}-reps` : undefined}
             />
           ) : (
-            <Stack gap={4} justify="flex-end">
-              <Text size="xs" c="dimmed" pb={8}>As many reps as possible</Text>
-            </Stack>
+            <Text size="sm">As many reps as possible</Text>
           )}
-        </SimpleGrid>
-      </SimpleGrid>
-
-      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
+        </Stack>
         <Select
           label="Load Type"
           value={exercise.load_type}
@@ -194,6 +198,7 @@ export function TemplateExerciseFields({
           }}
           data={isTimed ? [...LOAD_TYPE_OPTIONS, { value: 'duration', label: 'Duration' }] : LOAD_TYPE_OPTIONS}
           allowDeselect={false}
+          style={{ flex: '0 1 100px', minWidth: 88 }}
           disabled={disabled}
           data-testid={testIdPrefix ? `${testIdPrefix}-load-type` : undefined}
         />
@@ -212,6 +217,7 @@ export function TemplateExerciseFields({
               })
             }}
             step={0.5}
+            style={{ flex: '0 1 92px', minWidth: 80 }}
             disabled={disabled}
             data-testid={testIdPrefix ? `${testIdPrefix}-rpe` : undefined}
           />
@@ -226,16 +232,24 @@ export function TemplateExerciseFields({
                 load_value: e.currentTarget.value === '' ? null : Number(e.currentTarget.value),
               })
             }
+            style={{ flex: '0 1 92px', minWidth: 80 }}
             disabled={disabled}
             data-testid={testIdPrefix ? `${testIdPrefix}-load-value` : undefined}
           />
         )}
-      </SimpleGrid>
+      </Group>
 
-      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+      <TextInput
+        label="Notes"
+        value={exercise.notes ?? ''}
+        onChange={(e) => onChange({ notes: e.currentTarget.value })}
+        disabled={disabled}
+        data-testid={testIdPrefix ? `${testIdPrefix}-notes` : undefined}
+      />
+
+      {showCoachNotes && (
         <Textarea
           label="Coach Notes"
-          placeholder="Execution cue or focus..."
           value={exercise.coach_notes ?? ''}
           onChange={(e) => onChange({ coach_notes: e.currentTarget.value })}
           autosize
@@ -244,18 +258,25 @@ export function TemplateExerciseFields({
           disabled={disabled}
           data-testid={testIdPrefix ? `${testIdPrefix}-coach-notes` : undefined}
         />
-        <Textarea
-          label="Notes"
-          placeholder="Athlete / general notes..."
-          value={exercise.notes ?? ''}
-          onChange={(e) => onChange({ notes: e.currentTarget.value })}
-          autosize
-          minRows={1}
-          maxRows={3}
-          disabled={disabled}
-          data-testid={testIdPrefix ? `${testIdPrefix}-notes` : undefined}
-        />
-      </SimpleGrid>
+      )}
+
+      {(!showCoachNotes || extraTrigger) && (
+        <Group gap="xs" wrap="wrap">
+          {!showCoachNotes && (
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              leftSection={<Plus size={12} />}
+              onClick={() => setCoachNotesOpen(true)}
+              disabled={disabled}
+              data-testid={testIdPrefix ? `${testIdPrefix}-add-coach-notes` : undefined}
+            >
+              Coach note
+            </Button>
+          )}
+          {extraTrigger}
+        </Group>
+      )}
     </Stack>
   )
 }
