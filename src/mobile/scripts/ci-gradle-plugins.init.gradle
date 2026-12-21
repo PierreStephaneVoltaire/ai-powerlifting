@@ -1,0 +1,14 @@
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        exclusiveContent {
+            forRepository {
+                gradlePluginPortal()
+            }
+            filter {
+                includeGroup("org.gradle.toolchains")
+                includeGroup("org.gradle.toolchains.foojay-resolver-convention")
+            }
+        }
+        gradlePluginPortal()
+    }
+}
