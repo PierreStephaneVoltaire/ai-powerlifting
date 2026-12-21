@@ -14,12 +14,12 @@ Canonical tier mapping used across `.claude/agents/`, `.gemini/agents/`, `.codex
 ## Cross-Tool Layout
 
 `.agents/` is the single tracked source of truth. `.agents/agents/*.md` holds the
-32 canonical agent definitions (Claude frontmatter format), and
-`.agents/sync-harnesses.mjs` generates every harness directory from them. The
-generated paths and symlinks below are gitignored — run
-`node .agents/sync-harnesses.mjs` to (re)build them, or let Git do it
-automatically: the repo ships `.githooks/` (post-checkout + post-merge) and you
-enable them once with `git config core.hooksPath .githooks`:
+5 canonical specialist agent definitions (Claude frontmatter format; `IF` is the
+orchestrator in LobeHub), and `.agents/sync-harnesses.mjs` generates every
+harness directory from them. The generated paths and symlinks below are
+gitignored — run `node .agents/sync-harnesses.mjs` to (re)build them, or let Git
+do it automatically: the repo ships `.githooks/` (post-checkout + post-merge) and
+you enable them once with `git config core.hooksPath .githooks`:
 
 - **Tracked source of truth:** `.agents/agents/*.md`, `.agents/skills/`, `.agents/hooks/block-pr-merge.sh`, `.agents/hooks.json` (Antigravity)
 - **Claude Code:** `.claude/agents -> ../.agents/agents`, `.claude/skills -> ../.agents/skills`, `.claude/settings.json` (generated; hook -> `.agents/hooks/block-pr-merge.sh`)
@@ -28,12 +28,17 @@ enable them once with `git config core.hooksPath .githooks`:
 - **Cline:** `.cline/skills -> ../.agents/skills`, `.cline/hooks/PreToolUse.sh` + `.clinerules/hooks/PreToolUse` -> `.agents/hooks/block-pr-merge.sh`
 - **OpenCode:** `.opencode/agents/` (generated)
 
-## Installed Subagents (32 from `VoltAgent/awesome-claude-code-subagents`)
+## Installed Subagents (5 consolidated specialists + `IF` orchestrator in LobeHub)
 
-- **Tier 1 (Heavy / Flagship):** `architect-reviewer`, `cloud-architect`, `fitness-app-architect`, `microservices-architect`, `production-debugger`, `security-auditor`, `surgeon-reviewer`
-- **Tier 2 (Balanced / Specialist):** `agent-organizer`, `auth-integration-engineer`, `backend-developer`, `data-scientist`, `devops-engineer`, `docker-expert`, `docs-drift-editor`, `golang-pro`, `kubernetes-specialist`, `mcp-developer`, `mobile-developer`, `performance-engineer`, `postgres-pro`, `prompt-engineer`, `python-pro`, `qa-expert`, `react-specialist`, `research-analyst`, `rust-engineer`, `terraform-engineer`, `typescript-pro`, `ui-designer`
-- **Tier 2 (Visual / UI Testing):** `ui-ux-tester`
-- **Tier 3 (Fast / Economy):** `accessibility-tester`, `build-engineer`
+- **Tier 1 (Heavy / Flagship):** `fitness-app-architect`, `surgeon-reviewer`, `ui-harness-runner`
+- **Tier 2 (Balanced / Specialist):** `backend-engineer`, `infra-engineer`
+
+## Domain Skills Converted from Legacy Agents (25)
+
+- **`backend-engineer`:** `auth-integration-engineer`, `golang-pro`, `mcp-developer`, `microservices-architect`, `performance-engineer`, `postgres-pro`, `production-debugger`, `python-pro`, `rust-engineer`, `typescript-pro`
+- **`ui-harness-runner`:** `accessibility-tester`, `mobile-developer`, `react-specialist`, `ui-designer`, `ui-ux-tester`
+- **`infra-engineer`:** `build-engineer`, `cloud-architect`, `docker-expert`, `kubernetes-specialist` (merged), `nolift-terraform-executor`, `terraform-engineer`
+- **`surgeon-reviewer`:** `architect-reviewer`, `docs-drift-editor`, `qa-expert`, `security-auditor`
 
 ## Installed Skills (6 from `anthropics/skills`)
 
