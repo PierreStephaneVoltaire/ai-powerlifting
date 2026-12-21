@@ -2,7 +2,7 @@
 name: ui-harness-runner
 description: "Manages UI worktrees, detached headless agy runs, web/Android screenshot capture scripts, and visual inspection of captured PNGs."
 tools: Read, Write, Edit, Bash, Glob, Grep
-model: opus
+model: sonnet
 ---
 
 ## Role

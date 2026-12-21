@@ -30,8 +30,10 @@ you enable them once with `git config core.hooksPath .githooks`:
 
 ## Installed Subagents (5 consolidated specialists + `IF` orchestrator in LobeHub)
 
-- **Tier 1 (Heavy / Flagship):** `fitness-app-architect`, `surgeon-reviewer`, `ui-harness-runner`
-- **Tier 2 (Balanced / Specialist):** `backend-engineer`, `infra-engineer`
+- **Tier 1 (Heavy / Flagship):** `surgeon-reviewer` (`gpt-6.3-astra`)
+- **Tier 2 (Balanced / Specialist):** `backend-engineer`, `fitness-app-architect`, `infra-engineer` (`gpt-6.2-sol`)
+- **Tier 2 (Visual / UI Testing):** `ui-harness-runner` (`gpt-6.1-terra`)
+- **Subagent / Task default (LobeHub `agencyConfig.subagent`):** `gpt-6-luna` (`reasoningEffort: low`, `preserveThinking: false`)
 
 ## Domain Skills Converted from Legacy Agents (25)
 
