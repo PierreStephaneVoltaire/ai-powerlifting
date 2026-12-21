@@ -269,7 +269,7 @@ powerlifting-app/
 │   ├── <domain>/             One package per Python domain: operation handlers, domain helpers, tests/
 │   ├── runtime/              Shared Python runtime, stores, scoping, prompts, permissions.json, tests/
 │   ├── analytics/ rankings/ analytics-ai/ analytics-export/   Native services
-│   ├── coach/ coach_discord/ Coach services
+│   ├── coach/                Coach services
 │   ├── operations/           Typed HTTP/MCP operation manifests
 ├── src/lambda/
 │   ├── master-sync/          Master data sync AWS Lambda
@@ -278,7 +278,7 @@ powerlifting-app/
 │   ├── powerlifting-math/
 │   └── powerlifting-stats/
 ├── deploy/
-│   ├── argocd/              Argo CD stacks: app, coach, monitoring, network, nodes, platform
+│   ├── argocd/              Argo CD stacks: app, monitoring, network, nodes, platform
 │   ├── docker/              Container build context
 │   └── terraform/           Main stack, applied by CI (see AGENTS.md)
 │       ├── main.tf          Module wiring: ECR, media buckets, CloudFront, DynamoDB, dataset, Lambdas, tunnel
@@ -286,8 +286,7 @@ powerlifting-app/
 │       │                    powerlifting_dataset, powerlifting_master_sync, video_thumbnail_lambda, tunnel
 │       ├── backend.tf       S3 state backend
 │       ├── providers.tf, versions.tf, variables.tf, outputs.tf
-│       ├── k8s/             Kubernetes stacks: core, perms (local), network, app (in-cluster runner)
-│       └── coach/           Coach and Discord bot workloads (local)
+│       └── k8s/             Kubernetes stacks: core, perms (local), network, app (in-cluster runner)
 ├── utils/
 │   ├── imgs/                Screenshot baselines (web, mobile)
 │   └── scripts/             Auth-session, screenshot, live-test, CI matrix and k3s helper scripts

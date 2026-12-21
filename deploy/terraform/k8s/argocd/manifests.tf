@@ -2,7 +2,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   deploy_root = "${path.module}/../../../argocd"
-  apps        = toset(["app", "coach", "litellm", "lobe", "network", "shared"])
+  apps        = toset(["app", "litellm", "lobe", "network", "shared"])
   repo        = "https://github.com/PierreStephaneVoltaire/ai-powerlifting.git"
   ecr         = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.region}.amazonaws.com"
   ecr_pattern = "^if-[a-z0-9-]+$"

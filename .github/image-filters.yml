@@ -109,13 +109,6 @@ powerlifting-glossary:
   - 'src/services/glossary/**'
   - 'src/services/otel/**'
   - 'deploy/docker/powerlifting-glossary.pkr.hcl'
-powerlifting-coach-discord:
-  - 'src/services/__init__.py'
-  - 'src/services/coach_discord/**'
-  - 'src/services/runtime/__init__.py'
-  - 'src/services/runtime/mesh.py'
-  - 'src/services/runtime/otel.py'
-  - 'deploy/docker/powerlifting-coach-discord.pkr.hcl'
 powerlifting-assistant:
   - 'src/services/assistant/**'
   - 'src/services/otel/**'
@@ -153,7 +146,6 @@ kubernetes:
   - '.github/image-filters.yml'
   - 'utils/scripts/ci_matrix.py'
   - 'deploy/terraform/k8s/**'
-  - 'deploy/terraform/coach/**'
   - 'deploy/terraform/security/**'
   - 'utils/scripts/migrate_identity_pointers.py'
   - 'utils/scripts/verify_workload_identity.py'

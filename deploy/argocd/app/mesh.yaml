@@ -187,7 +187,6 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
-        - cluster.local/ns/powerlifting/sa/pl-coach-discord
     to:
     - operation:
         ports:

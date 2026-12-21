@@ -82,7 +82,7 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+        - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/pl-profile
 ---
 apiVersion: networking.istio.io/v1
@@ -125,8 +125,50 @@ spec:
   - from:
     - source:
         principals:
-        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+        - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/pl-profile
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: discord-gateway
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: discord-gateway
+spec:
+  hosts:
+  - gateway.discord.gg
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+  - number: 443
+    name: tls
+    protocol: TLS
+  exportTo:
+  - '.'
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: discord-gateway-external-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+    nolift.io/external-egress: discord-gateway
+spec:
+  targetRefs:
+  - group: networking.istio.io
+    kind: ServiceEntry
+    name: discord-gateway
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/lobechat
 ---
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry
@@ -293,8 +335,7 @@ spec:
   rules:
   - from:
     - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/pl-coach-discord
+        principals: []
 ---
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry
@@ -337,7 +378,6 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/pl-analytics
-        - cluster.local/ns/powerlifting/sa/pl-coach-discord
         - cluster.local/ns/powerlifting/sa/pl-competition
         - cluster.local/ns/powerlifting/sa/pl-export
         - cluster.local/ns/powerlifting/sa/pl-federation
@@ -352,48 +392,6 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-templates
         - cluster.local/ns/powerlifting/sa/pl-videos
         - cluster.local/ns/powerlifting/sa/pl-weight-log
----
-apiVersion: networking.istio.io/v1
-kind: ServiceEntry
-metadata:
-  name: aws-ssm
-  namespace: powerlifting
-  labels:
-    istio.io/use-waypoint: nolift-waypoint
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-    nolift.io/external-egress: aws-ssm
-spec:
-  hosts:
-  - ssm.nolift:private:region.amazonaws.com
-  location: MESH_EXTERNAL
-  resolution: DNS
-  ports:
-  - number: 443
-    name: tls
-    protocol: TLS
-  exportTo:
-  - '.'
----
-apiVersion: security.istio.io/v1
-kind: AuthorizationPolicy
-metadata:
-  name: aws-ssm-external-callers
-  namespace: powerlifting
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-    nolift.io/external-egress: aws-ssm
-spec:
-  targetRefs:
-  - group: networking.istio.io
-    kind: ServiceEntry
-    name: aws-ssm
-  action: ALLOW
-  rules:
-  - from:
-    - source:
-        principals:
-        - cluster.local/ns/powerlifting/sa/pl-coach-discord
 ---
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry

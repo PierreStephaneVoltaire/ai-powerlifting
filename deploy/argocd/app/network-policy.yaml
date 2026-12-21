@@ -1657,9 +1657,6 @@ spec:
           app: pl-weight-log
     - podSelector:
         matchLabels:
-          app: pl-coach-discord
-    - podSelector:
-        matchLabels:
           app: lobechat
     - podSelector:
         matchLabels:

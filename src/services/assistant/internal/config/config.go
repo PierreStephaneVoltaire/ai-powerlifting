@@ -98,7 +98,7 @@ func Load() Config {
 		HTTPAddr:              env("HTTP_ADDR", ":8000"),
 		LogLevel:              env("LOG_LEVEL", "info"),
 		ProfileURL:            strings.TrimRight(env("PL_PROFILE_URL", "http://pl-profile:8000"), "/"),
-		AllowedCallers:        list("ALLOWED_CALLER_ACCOUNTS", "powerlifting-app-backend,pl-coach-discord"),
+		AllowedCallers:        list("ALLOWED_CALLER_ACCOUNTS", "powerlifting-app-backend"),
 		DaprGRPCEndpoint:      daprEndpoint(),
 		LiteLLMBaseURL:        strings.TrimRight(env("LITELLM_BASE_URL", "http://litellm:4000"), "/"),
 		LiteLLMAPIKey:         env("LITELLM_API_KEY", ""),

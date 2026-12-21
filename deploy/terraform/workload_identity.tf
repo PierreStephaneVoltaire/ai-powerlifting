@@ -33,7 +33,6 @@ locals {
     "pl-lift-profiles" = ["if-health", "if-supplements"]
     "pl-templates"     = ["if-health-templates", "if-health", "if-supplements", var.glossary_table_name]
     "pl-videos"        = ["if-health", "if-sessions", "workout-Videos", "if-powerlifting-notifications"]
-    "pl-coach-discord" = ["if-user", "if-webhooks"]
   }
   workload_identity_s3 = {
     "powerlifting-app-backend" = ["powerlifting-session-videos"]
@@ -64,7 +63,6 @@ locals {
     "pl-lift-profiles" = ["GetItem", "PutItem", "UpdateItem", "Query", "Scan", "ConditionCheckItem"]
     "pl-templates"     = ["GetItem", "PutItem", "UpdateItem", "DeleteItem", "Query", "Scan", "ConditionCheckItem"]
     "pl-videos"        = ["GetItem", "PutItem", "UpdateItem", "Query", "DeleteItem", "BatchWriteItem"]
-    "pl-coach-discord" = ["GetItem", "PutItem", "UpdateItem", "Query"]
   }
   workload_identity_s3_actions = {
     "powerlifting-app-backend" = ["PutObject", "AbortMultipartUpload", "ListMultipartUploadParts"]
@@ -241,16 +239,6 @@ resource "aws_iam_role_policy" "workload_identity" {
       each.key == "pl-export" ? [{
         Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::powerlifting-session-videos/videos/*"
       }] : [],
-      flatten([for enabled in(each.key == "pl-coach-discord" ? [true] : []) : [{
-        Effect   = "Allow"
-        Action   = ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"]
-        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:parameter/nolift/discord/webhooks/*"
-        }, {
-        Effect    = "Allow"
-        Action    = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey*", "kms:DescribeKey"]
-        Resource  = "arn:aws:kms:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:key/*"
-        Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } }
-      }]]),
       each.key == "pl-assistant" ? [{
         Effect   = "Allow", Action = ["s3vectors:QueryVectors"]
         Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"

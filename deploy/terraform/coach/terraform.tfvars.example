@@ -1,9 +1,0 @@
-region                 = ""
-namespace              = ""
-image_pull_secret      = ""
-
-discord_operator_id    = ""
-operator_person        = ""
-discord_persons        = {}
-network_policy_ingress_workloads = []
-network_policy_egress_workloads  = []

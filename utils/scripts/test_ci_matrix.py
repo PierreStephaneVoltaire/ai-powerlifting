@@ -144,7 +144,7 @@ class CiMatrixTests(unittest.TestCase):
 
     def test_runtime_mesh_builds_python_services_only(self) -> None:
         changed = matched_filters(self.filters, ["src/services/runtime/mesh.py"])
-        self.assertEqual(changed, {"powerlifting-services", "powerlifting-coach-discord"})
+        self.assertEqual(changed, {"powerlifting-services"})
 
     def test_analytics_ai_proto_builds_analytics_and_analytics_ai(self) -> None:
         changed = matched_filters(self.filters, ["src/services/analytics-ai/proto/reports.proto"])

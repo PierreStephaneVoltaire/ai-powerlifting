@@ -44,7 +44,6 @@ NON_CORE_STACKS = [
     ROOT / "deploy/terraform/k8s/network",
     ROOT / "deploy/terraform/k8s/app",
     ROOT / "deploy/terraform/k8s/nodes",
-    ROOT / "deploy/terraform/coach",
 ]
 
 ALLOWED_CORE_HELM_RELEASES = {

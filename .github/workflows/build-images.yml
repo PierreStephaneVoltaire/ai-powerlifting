@@ -524,13 +524,6 @@ jobs:
             rm -f "$RUNNER_TEMP/litellm.tfvars"
           fi
 
-      - env:
-          COACH_TFVARS: ${{ secrets.COACH_TFVARS }}
-        run: |
-          umask 077
-          test -n "$COACH_TFVARS" || { echo "COACH_TFVARS Actions secret is required to deploy the Coach images" >&2; exit 1; }
-          printf '%s' "$COACH_TFVARS" > "$RUNNER_TEMP/coach.tfvars"
-
       - name: Configure kubectl for the in-cluster runner
         run: |
           cat > "$RUNNER_TEMP/kubeconfig" <<'EOF'
@@ -586,15 +579,10 @@ jobs:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: |
           set -euo pipefail
-          for stack in core perms network mesh app coach; do
+          for stack in core perms network mesh app; do
             directory="deploy/terraform/k8s/$stack"
             key="powerlifting-app/k8s/$stack.tfstate"
             variables="$RUNNER_TEMP/k8s.tfvars"
-            if [[ $stack == coach ]]; then
-              directory=deploy/terraform/coach
-              key=powerlifting-app/coach/terraform.tfstate
-              variables="$RUNNER_TEMP/coach.tfvars"
-            fi
             var_files=(-var-file="$variables")
             if [[ $stack == app && -s "$RUNNER_TEMP/litellm.tfvars" ]]; then
               var_files+=(-var-file="$RUNNER_TEMP/litellm.tfvars")
@@ -615,10 +603,9 @@ jobs:
 
           TF_VAR_core_inputs=$(terraform -chdir=deploy/terraform/k8s/core output -json manifest_inputs)
           TF_VAR_app_inputs=$(terraform -chdir=deploy/terraform/k8s/app output -json manifest_inputs)
-          TF_VAR_coach_inputs=$(terraform -chdir=deploy/terraform/coach output -json manifest_inputs)
           TF_VAR_network_inputs=$(terraform -chdir=deploy/terraform/k8s/network output -json manifest_inputs)
           TF_VAR_argocd_client_secret=$(terraform -chdir=deploy/terraform/k8s/core output -raw argocd_client_secret)
-          export TF_VAR_core_inputs TF_VAR_app_inputs TF_VAR_coach_inputs TF_VAR_network_inputs TF_VAR_argocd_client_secret
+          export TF_VAR_core_inputs TF_VAR_app_inputs TF_VAR_network_inputs TF_VAR_argocd_client_secret
 
           updater=deployment/argocd-image-updater-controller
           resume_image_updater() {

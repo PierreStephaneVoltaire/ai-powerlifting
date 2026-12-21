@@ -37,7 +37,6 @@ IMAGE_TARGETS: tuple[ImageTarget, ...] = (
     ImageTarget("powerlifting-competition", "powerlifting-competition", "go", "src/services/competition"),
     ImageTarget("powerlifting-profile", "powerlifting-profile", "go", "src/services/profile"),
     ImageTarget("powerlifting-glossary", "powerlifting-glossary", "go", "src/services/glossary"),
-    ImageTarget("powerlifting-coach-discord", "powerlifting-coach-discord", "python", "src/services/coach_discord"),
     ImageTarget("powerlifting-assistant", "powerlifting-assistant", "go", "src/services/assistant"),
 )
 
