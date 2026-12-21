@@ -1,7 +1,6 @@
 locals {
   isolation = {
     app     = { ingress = setunion(var.app_inputs.ingress, var.core_inputs.database_ingress), egress = setunion(var.app_inputs.egress, var.core_inputs.database_egress) }
-    coach   = { ingress = var.coach_inputs.ingress, egress = var.coach_inputs.egress }
     litellm = { ingress = setunion(var.app_inputs.ingress, var.core_inputs.database_ingress), egress = setunion(var.app_inputs.egress, var.core_inputs.database_egress) }
     lobe    = { ingress = setunion(var.app_inputs.ingress, var.core_inputs.database_ingress), egress = setunion(var.app_inputs.egress, var.core_inputs.database_egress) }
     network = { ingress = [], egress = [] }

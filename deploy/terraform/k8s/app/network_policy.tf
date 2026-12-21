@@ -31,6 +31,6 @@ locals {
     [for principal in local.mesh_principals : trimprefix(principal, "cluster.local/ns/${var.namespace}/sa/")],
     local.required_external_callers,
     flatten([for entry in values(var.external_service_entries) : tolist(entry.callers)]),
-    ["pl-assistant", "pl-coach", "pl-coach-discord"],
+    ["pl-assistant", "pl-coach"],
   ))
 }

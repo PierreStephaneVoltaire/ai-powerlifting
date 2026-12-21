@@ -47,9 +47,6 @@ class ScalingConfigurationTests(unittest.TestCase):
         oauth = next(item for item in documents(APP / "oauth2-proxy.yaml") if item["kind"] == "Deployment")
         args = oauth["spec"]["template"]["spec"]["containers"][0]["args"]
         self.assertIn("--upstream=http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/", args)
-        discord = next(item for item in documents(ROOT / "deploy/argocd/coach/discord.yaml") if item["kind"] == "Deployment")
-        env = {item["name"]: item.get("value") for item in discord["spec"]["template"]["spec"]["containers"][0]["env"]}
-        self.assertEqual(env["POWERLIFTING_WAKE_URL"], "http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/__wake")
 
     def test_idle_gate_matches_edge_proxy_timeouts_and_body_size(self):
         gate = documents(APP / "idle-gate.yaml")

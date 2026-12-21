@@ -27,7 +27,7 @@ locals {
           d.metadata.name == "aws-sts-external-callers" ? yamlencode([{
             op    = "replace"
             path  = "/spec/rules/0/from/0/source/principals"
-            value = [for caller in sort(tolist(setunion(local.aws_accounts, toset(["pl-coach-discord"])))) : "cluster.local/ns/${var.namespace}/sa/${caller}"]
+            value = [for caller in sort(tolist(local.aws_accounts)) : "cluster.local/ns/${var.namespace}/sa/${caller}"]
             }]) : (
             d.metadata.name == "openai-api-external-callers" && var.app_inputs.litellm_openai_default_enabled ? yamlencode([{
               op    = "replace"

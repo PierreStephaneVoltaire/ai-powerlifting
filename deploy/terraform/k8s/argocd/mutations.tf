@@ -33,9 +33,6 @@ locals {
     dataset_bucket            = var.dataset_bucket
     reference_bucket          = "powerlifting-reference-documents-${data.aws_caller_identity.current.account_id}-${var.region}"
     reference_vector_bucket   = "powerlifting-reference-vectors-${data.aws_caller_identity.current.account_id}-${var.region}"
-    discord_operator_id       = var.coach_inputs.discord_operator_id
-    operator_person           = var.coach_inputs.operator_person
-    discord_persons           = var.coach_inputs.discord_persons
     job_token_public_key      = var.app_inputs.job_token_public_key
     mcp_aliases               = var.app_inputs.mcp_aliases
     mcp_aliases_json          = var.app_inputs.mcp_aliases_json
@@ -100,9 +97,8 @@ locals {
               w.aws ? { labels = { "nolift.io/aws-workload" = null } } : {},
               length(w.annotations) > 0 ? { annotations = { for k, v in w.annotations : k => local.private_values[v] } } : {}
             )
-            spec = merge(
-              w.coach ? { imagePullSecrets = [{ "$patch" = "replace" }, { name = var.coach_inputs.image_pull_secret }] } : {},
-              { containers = [for c in w.containers : merge(
+            spec = {
+              containers = [for c in w.containers : merge(
                 { name = c.name },
                 can(regex(local.ecr_pattern, c.image)) ? { image = "${local.ecr}/${c.image}:latest" } : {},
                 startswith(c.image, local.marker) ? { image = local.private_values[trimprefix(c.image, local.marker)] } : {},
@@ -113,12 +109,12 @@ locals {
                     w.aws && c.aws_mount ? (contains(keys(module.workload_aws[w.sa].env), name) ? { value = module.workload_aws[w.sa].env[name] } : {}) : {}
                   )]
                 } : {}
-              )] }
-            )
+              )]
+            }
           }
         }
       })
-    } if w.aws || w.coach || length(w.annotations) > 0 || anytrue([for c in w.containers : can(regex(local.ecr_pattern, c.image)) || startswith(c.image, local.marker) || length(c.private_env) > 0])
+    } if w.aws || length(w.annotations) > 0 || anytrue([for c in w.containers : can(regex(local.ecr_pattern, c.image)) || startswith(c.image, local.marker) || length(c.private_env) > 0])
   ] }
 
   monitoring_annotation_patches = [

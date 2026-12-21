@@ -82,17 +82,6 @@ variable "app_inputs" {
     egress                           = set(string)
   })
 }
-variable "coach_inputs" {
-  sensitive = true
-  type = object({
-    image_pull_secret   = string
-    discord_operator_id = string
-    operator_person     = string
-    discord_persons     = string
-    ingress             = set(string)
-    egress              = set(string)
-  })
-}
 variable "network_inputs" {
   type = object({ tunnel_checksum = string })
 }

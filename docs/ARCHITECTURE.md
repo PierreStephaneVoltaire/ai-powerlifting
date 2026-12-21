@@ -28,7 +28,6 @@ flowchart LR
   Gateway --> Assistant["pl-assistant"]
   Service <-->|"inference continuations"| Assistant
   Assistant -->|"MCP tools via LiteLLM"| Service
-  Bot["pl-coach-discord"] --> Assistant
   Assistant --> AssistantDB[("assistant-postgres")]
   Service --> Store[("DynamoDB and S3")]
   Gateway --> Profile["Profile permission evaluator"]
@@ -75,7 +74,6 @@ flowchart TB
     Postgres[("CNPG Postgres<br/>Authentik data")]
     Assistant["pl-assistant<br/>Dapr workflows"]
     AssistantDB[("assistant-postgres<br/>CNPG + pgvector")]
-    Bot["pl-coach-discord<br/>gateway bot"]
     LiteLLM["litellm<br/>model aliases"]
   end
 
@@ -92,7 +90,6 @@ flowchart TB
   AuthWorker --> Postgres
   Proxy -->|"login sessions"| Valkey
   BE -->|"application cache"| Valkey
-  DiscordApp <-->|"websocket"| Bot
   BE -->|"chat and jobs"| Assistant
   Bot -->|"chat"| Assistant
   Assistant --> AssistantDB
@@ -873,9 +870,7 @@ tools reach.
 ```mermaid
 flowchart TB
   User["User session<br/>oauth2-proxy + Authentik"] --> BE["Express backend"]
-  Discord["Discord sender"] --> Bot["pl-coach-discord"]
   BE -->|"mesh headers:<br/>person, athlete, SPIFFE source principal"| API["pl-assistant HTTP<br/>caller must be an allowed ServiceAccount"]
-  Bot -->|"mesh headers"| API
   API --> Access["Profile access_context<br/>no permissions = deny, error = fail closed"]
   Access --> Scope["Scope = operations the live<br/>permissions allow"]
   Scope --> Mint["Per-call ES256 job token<br/>person, athlete, conversation, workflow, scope<br/>aud pl-domain-mcp, 5 min exp, jti"]
