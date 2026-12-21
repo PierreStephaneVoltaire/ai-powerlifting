@@ -12,7 +12,7 @@
         },
         "session": {
           "type": "object",
-          "description": "Full session object with date, day, week_number, exercises, session_notes."
+          "description": "Full session object with date, day, week_number, exercises, session_notes, coach_notes, planned_exercises, and optional alternate sessions. Alternate sessions have id, label, coach_notes, and planned_exercises. Planned exercises support coach_notes and optional substitute alternatives."
         }
       },
       "required": [
@@ -217,7 +217,7 @@
         },
         "patch": {
           "type": "object",
-          "description": "Dict with session fields to update. Allowed keys: completed, session_rpe, body_weight_kg, exercises, session_notes, day, week_number."
+          "description": "Session fields to update. To swap a plan, supply the full planned_exercises array and, if changing them, coach_notes or alternatives. Omit session_notes and logged exercises to leave them unchanged. Replaced plan values are not automatically added to alternatives."
         }
       },
       "required": [

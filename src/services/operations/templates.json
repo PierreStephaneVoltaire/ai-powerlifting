@@ -2,7 +2,7 @@
   {
     "name": "template_apply",
     "domain": "templates",
-    "description": "Preview applying a template to the athlete program.",
+    "description": "Preview applying a template to the athlete program. Only primary exercises of primary sessions can require maxes. Preview sessions include coach_notes and optional alternatives; alternate sessions carry id, label, coach_notes, and planned_exercises. Planned exercises can carry coach_notes and optional substitute alternatives.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -351,7 +351,7 @@
   {
     "name": "template_create_from_payload",
     "domain": "templates",
-    "description": "Create a reusable template from a complete payload.",
+    "description": "Create a reusable template from a complete payload. Template sessions support coach_notes and alternatives containing id, label, coach_notes, and exercises. Each exercise supports coach_notes and alternatives containing substitute exercise prescriptions. Coach notes are independent of athlete notes.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -755,7 +755,7 @@
   {
     "name": "template_update",
     "domain": "templates",
-    "description": "Update supplied editable fields of an owned template. Omitted fields, ownership and publication state are preserved.",
+    "description": "Update supplied editable fields of an owned template. Omitted fields, ownership and publication state are preserved. Sessions and exercises use the same coach_notes and alternatives shape as template_create_from_payload.",
     "input_schema": {
       "type": "object",
       "properties": {

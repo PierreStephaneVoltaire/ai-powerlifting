@@ -21,6 +21,8 @@ func number(v any) float64 {
 		return x
 	case int:
 		return float64(x)
+	case int64:
+		return float64(x)
 	case json.Number:
 		n, _ := x.Float64()
 		return n
@@ -31,6 +33,9 @@ func number(v any) float64 {
 	return 0
 }
 func maps(v any) []map[string]any {
+	if list, ok := v.([]map[string]any); ok {
+		return list
+	}
 	list, _ := v.([]any)
 	result := make([]map[string]any, 0, len(list))
 	for _, item := range list {
@@ -56,11 +61,32 @@ func weekdayIndex(day string) int {
 	}
 	return 0
 }
-func Missing(template map[string]any, maxes map[string]any, glossary []map[string]any) []string {
-	byID := map[string]map[string]any{}
+type loadInputs struct {
+	maxes map[string]any
+	byID  map[string]map[string]any
+}
+
+func indexLoads(maxes map[string]any, glossary []map[string]any) loadInputs {
+	byID := make(map[string]map[string]any, len(glossary))
 	for _, entry := range glossary {
 		byID[text(entry["id"])] = entry
 	}
+	return loadInputs{maxes: maxes, byID: byID}
+}
+
+func (loads loadInputs) estimate(id string) float64 {
+	if id == "" {
+		return 0
+	}
+	if value, ok := loads.maxes[id]; ok {
+		return number(value)
+	}
+	estimate, _ := loads.byID[id]["e1rm_estimate"].(map[string]any)
+	return number(estimate["value_kg"])
+}
+
+func Missing(template map[string]any, maxes map[string]any, glossary []map[string]any) []string {
+	loads := indexLoads(maxes, glossary)
 	required := map[string]bool{}
 	for _, session := range maps(template["sessions"]) {
 		for _, ex := range maps(session["exercises"]) {
@@ -77,8 +103,7 @@ func Missing(template map[string]any, maxes map[string]any, glossary []map[strin
 			}
 			continue
 		}
-		estimate, ok := byID[id]["e1rm_estimate"].(map[string]any)
-		if !ok || len(estimate) == 0 {
+		if loads.estimate(id) == 0 {
 			missing = append(missing, id)
 		}
 	}
@@ -86,10 +111,7 @@ func Missing(template map[string]any, maxes map[string]any, glossary []map[strin
 	return missing
 }
 func Concretize(template map[string]any, maxes map[string]any, glossary []map[string]any, start time.Time, startDay string) ([]map[string]any, error) {
-	byID := map[string]map[string]any{}
-	for _, entry := range glossary {
-		byID[text(entry["id"])] = entry
-	}
+	loads := indexLoads(maxes, glossary)
 	startDay = weekDay(startDay)
 	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
 	startIndex := weekdayIndex(startDay)
@@ -123,75 +145,128 @@ func Concretize(template map[string]any, maxes map[string]any, glossary []map[st
 		if date.Before(start) {
 			continue
 		}
-		planned := []map[string]any{}
-		for _, original := range maps(session["exercises"]) {
-			ex, err := payload.Clone(original)
-			if err != nil {
-				return nil, err
-			}
-			if err = payload.NormalizePrescription(ex); err != nil {
-				return nil, err
-			}
-			gid := text(ex["glossary_id"])
-			loadType := text(ex["load_type"])
-			if loadType == "" {
-				loadType = "unresolvable"
-			}
-			source := loadType
-			load := number(ex["load_value"])
-			var kg any
-			rpe := ex["rpe_target"]
-			if rpe == nil && loadType == "rpe" {
-				rpe = ex["load_value"]
-			}
-			maxValue, hasMax := maxes[gid]
-			e1rm := number(maxValue)
-			if !hasMax {
-				if entry := byID[gid]; entry != nil {
-					if estimate, ok := entry["e1rm_estimate"].(map[string]any); ok {
-						e1rm = number(estimate["value_kg"])
-					}
-				}
-			}
-			switch loadType {
-			case "percentage":
-				if load != 0 {
-					if e1rm != 0 {
-						kg = math.RoundToEven(e1rm*load/2.5) * 2.5
-					} else {
-						source = "unresolvable"
-					}
-				}
-			case "absolute":
-				kg = ex["load_value"]
-			case "rpe":
-				if ex["rep_mode"] != "amrap" && ex["rep_unit"] != "minutes" && ex["rep_unit"] != "seconds" {
-					reps, target := number(ex["reps"]), number(rpe)
-					if reps > 0 && target > 0 && e1rm != 0 {
-						pct := 1 / (1 + (reps+math.Max(0, 10-target))/30)
-						kg = math.RoundToEven(e1rm*pct/2.5) * 2.5
-						source = "rpe_estimate"
-					}
-				}
-			}
-			notes := ex["notes"]
-			if notes == nil {
-				notes = ""
-			}
-			plannedEx := map[string]any{"name": ex["name"], "glossary_id": ex["glossary_id"], "sets": ex["sets"], "reps": ex["reps"], "kg": kg, "rpe_target": rpe, "load_source": source, "notes": notes}
-			if ex["rep_mode"] == "amrap" {
-				plannedEx["rep_mode"] = "amrap"
-			}
-			if ex["rep_unit"] != nil {
-				plannedEx["rep_unit"] = ex["rep_unit"]
-			}
-			planned = append(planned, plannedEx)
+		planned, err := loads.concretizeWorkout(session, false)
+		if err != nil {
+			return nil, fmt.Errorf("session on %s: %w", date.Format("2006-01-02"), err)
 		}
 		label := session["label"]
 		if label == nil {
 			label = fmt.Sprintf("W%d", week)
 		}
-		result = append(result, map[string]any{"date": date.Format("2006-01-02"), "day": date.Weekday().String(), "week": label, "week_number": week, "status": "planned", "completed": false, "planned_exercises": planned, "exercises": []any{}, "session_notes": ""})
+		scheduled := map[string]any{
+			"date": date.Format("2006-01-02"), "day": date.Weekday().String(), "week": label,
+			"week_number": week, "status": "planned", "completed": false,
+			"planned_exercises": planned, "exercises": []any{}, "session_notes": "",
+			"coach_notes": text(session["coach_notes"]),
+		}
+		if alternatives := maps(session["alternatives"]); len(alternatives) > 0 {
+			workouts := make([]map[string]any, 0, len(alternatives))
+			for _, alternative := range alternatives {
+				exercises, err := loads.concretizeWorkout(alternative, true)
+				if err != nil {
+					return nil, fmt.Errorf("alternative workout %q: %w", alternative["label"], err)
+				}
+				workouts = append(workouts, map[string]any{
+					"id": alternative["id"], "label": alternative["label"],
+					"coach_notes": text(alternative["coach_notes"]), "planned_exercises": exercises,
+				})
+			}
+			scheduled["alternatives"] = workouts
+		}
+		result = append(result, scheduled)
 	}
 	return result, nil
+}
+
+func (loads loadInputs) concretizeWorkout(workout map[string]any, optional bool) ([]map[string]any, error) {
+	exercises := maps(workout["exercises"])
+	planned := make([]map[string]any, 0, len(exercises))
+	for _, original := range exercises {
+		exercise, err := loads.concretizeExercise(original, optional)
+		if err != nil {
+			return nil, fmt.Errorf("exercise %q: %w", original["name"], err)
+		}
+		if alternatives := maps(original["alternatives"]); len(alternatives) > 0 {
+			substitutes := make([]map[string]any, 0, len(alternatives))
+			for _, alternative := range alternatives {
+				substitute, err := loads.concretizeExercise(alternative, true)
+				if err != nil {
+					return nil, fmt.Errorf("exercise alternative %q: %w", alternative["name"], err)
+				}
+				substitutes = append(substitutes, substitute)
+			}
+			exercise["alternatives"] = substitutes
+		}
+		planned = append(planned, exercise)
+	}
+	return planned, nil
+}
+
+func (loads loadInputs) concretizeExercise(original map[string]any, optional bool) (map[string]any, error) {
+	ex, err := payload.Clone(original)
+	if err != nil {
+		return nil, err
+	}
+	if err := payload.NormalizePrescription(ex); err != nil {
+		return nil, err
+	}
+	loadType := text(ex["load_type"])
+	if loadType == "" {
+		loadType = "unresolvable"
+	}
+	source := loadType
+	load := number(ex["load_value"])
+	var kg any
+	rpe := ex["rpe_target"]
+	if rpe == nil && loadType == "rpe" {
+		rpe = ex["load_value"]
+	}
+	e1rm := loads.estimate(text(ex["glossary_id"]))
+	if optional && (e1rm <= 0 || math.IsNaN(e1rm) || math.IsInf(e1rm, 0)) {
+		e1rm = 0
+	}
+	switch loadType {
+	case "percentage":
+		switch {
+		case load != 0 && e1rm != 0:
+			kg = math.RoundToEven(e1rm*load/2.5) * 2.5
+		case optional || load != 0:
+			source = "unresolvable"
+		}
+	case "absolute":
+		kg = ex["load_value"]
+		if optional && kg == nil {
+			source = "unresolvable"
+		}
+	case "rpe":
+		nonWeight := ex["rep_mode"] == "amrap" || ex["rep_unit"] == "minutes" || ex["rep_unit"] == "seconds"
+		if !nonWeight {
+			reps, target := number(ex["reps"]), number(rpe)
+			if reps > 0 && target > 0 && e1rm != 0 {
+				pct := 1 / (1 + (reps+math.Max(0, 10-target))/30)
+				kg = math.RoundToEven(e1rm*pct/2.5) * 2.5
+				source = "rpe_estimate"
+			} else if optional {
+				source = "unresolvable"
+			}
+		}
+	}
+	notes := ex["notes"]
+	if notes == nil {
+		notes = ""
+	}
+	planned := map[string]any{
+		"name": ex["name"], "glossary_id": ex["glossary_id"], "sets": ex["sets"], "reps": ex["reps"],
+		"kg": kg, "rpe_target": rpe, "load_source": source, "notes": notes, "coach_notes": text(ex["coach_notes"]),
+	}
+	if optional {
+		planned["load_type"], planned["load_value"] = loadType, ex["load_value"]
+	}
+	if ex["rep_mode"] == "amrap" {
+		planned["rep_mode"] = "amrap"
+	}
+	if ex["rep_unit"] != nil {
+		planned["rep_unit"] = ex["rep_unit"]
+	}
+	return planned, nil
 }
