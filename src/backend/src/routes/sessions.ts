@@ -266,7 +266,7 @@ sessionsRouter.get('/current/:date/:index', async (req, res, next) => {
 // POST /api/sessions/current - Create a new session
 sessionsRouter.post('/current', invalidateAfter((req) => [`program:current`, `sessions:current`]), async (req, res, next) => {
   try {
-    const session = req.body as Partial<Session>
+    const session = req.body as Partial<Session> & { coach_notes?: unknown; alternatives?: unknown }
     const target = sessionTarget(req.body)
 
     if (!session.date) {
@@ -274,6 +274,14 @@ sessionsRouter.post('/current', invalidateAfter((req) => [`program:current`, `se
         data: null,
         error: 'Session date is required',
       })
+    }
+
+    const { coach_notes, alternatives } = session
+    if (coach_notes !== undefined && typeof coach_notes !== 'string') {
+      return res.status(400).json({ data: null, error: 'coach_notes must be a string when provided' })
+    }
+    if (alternatives !== undefined && !Array.isArray(alternatives)) {
+      return res.status(400).json({ data: null, error: 'alternatives must be an array when provided' })
     }
 
     // Create a complete session with defaults
@@ -292,6 +300,8 @@ sessionsRouter.post('/current', invalidateAfter((req) => [`program:current`, `se
       session_rpe: session.session_rpe || null,
       body_weight_kg: session.body_weight_kg || null,
       wellness: session.wellness ?? undefined,
+      ...(coach_notes !== undefined ? { coach_notes } : {}),
+      ...(alternatives !== undefined ? { alternatives } : {}),
     }
 
     const result = await sessionController.createSession(req.mapped_pk!, newSession, target)

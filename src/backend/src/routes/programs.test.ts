@@ -9,8 +9,9 @@ import { requireWriteAuth, resolvePk } from '../middleware/auth'
 import { errorHandler } from '../middleware/errorHandler'
 import { normalizeSettings } from '../services/userSettings'
 import { programsRouter } from './programs'
+import { sessionsRouter } from './sessions'
 
-test('session-plan forwards session and exercise swaps without touching the athlete log', async (t) => {
+test('session-plan forwards swaps without touching the athlete log and session creation forwards coach notes and alternatives', async (t) => {
   const cacheClient = {
     on: () => {},
     connect: async () => cacheClient,
@@ -48,6 +49,7 @@ test('session-plan forwards session and exercise swaps without touching the athl
   })
   app.use(resolvePk, requireWriteAuth, autoScopeForRoute())
   app.use('/api/programs', programsRouter)
+  app.use('/api/sessions', sessionsRouter)
   app.use(errorHandler)
 
   const server = app.listen(0, '127.0.0.1')
@@ -82,6 +84,46 @@ test('session-plan forwards session and exercise swaps without touching the athl
       { path: '/operations/session_patch', method: 'POST', body: { date, index: 1, session_id: 'session-1', patch: fullSessionSwap } },
       { path: '/operations/session_patch', method: 'POST', body: { date, index: 1, patch: exerciseSwap } },
     ])
+
+    const createSession = (fields: Record<string, unknown>) => originalFetch(`http://127.0.0.1:${port}/api/sessions/current`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Selected-Athlete-Pk': 'selected-athlete' },
+      body: JSON.stringify({ date, ...fields }),
+    })
+    const plan = { ...fullSessionSwap, ...exerciseSwap }
+    const firstCreateCall = calls.length
+    for (const fields of [plan, {}]) {
+      const response = await createSession(fields)
+      assert.equal(response.status, 200)
+      assert.deepEqual(await response.json(), { data: { success: true }, error: null })
+    }
+    const createdSessions = calls.slice(firstCreateCall)
+    assert.equal(createdSessions.length, 2)
+    for (const { path, method } of createdSessions) {
+      assert.equal(path, '/operations/session_create')
+      assert.equal(method, 'POST')
+    }
+    const [populated, ordinary] = createdSessions.map(({ body }) => {
+      assert.ok(body && typeof body === 'object' && 'session' in body)
+      const { session } = body
+      assert.ok(session && typeof session === 'object')
+      return session
+    })
+    assert.ok('coach_notes' in populated && 'alternatives' in populated && 'planned_exercises' in populated)
+    assert.equal(populated.coach_notes, plan.coach_notes)
+    assert.deepEqual(populated.alternatives, plan.alternatives)
+    assert.deepEqual(populated.planned_exercises, plan.planned_exercises)
+    assert.ok(!('coach_notes' in ordinary) && !('alternatives' in ordinary))
+
+    for (const [fields, error] of [
+      [{ coach_notes: false }, 'coach_notes must be a string when provided'],
+      [{ alternatives: {} }, 'alternatives must be an array when provided'],
+    ] as const) {
+      const response = await createSession(fields)
+      assert.equal(response.status, 400)
+      assert.deepEqual(await response.json(), { data: null, error })
+    }
+    assert.equal(calls.length, firstCreateCall + 2)
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
