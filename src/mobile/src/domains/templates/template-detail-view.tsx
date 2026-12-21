@@ -1,7 +1,7 @@
-import type { AiTemplateEvaluation, Template } from '@powerlifting/types'
+import type { AiTemplateEvaluation } from '@powerlifting/types'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { router } from 'expo-router'
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { ApiError } from '@/api/http'
@@ -12,10 +12,35 @@ import {
   publishTemplate,
   unpublishTemplate,
 } from './templates-api'
-import { ActionButton, Badge, Banner, EmptyBlock, ErrorBlock, LoadingBlock, MetaRow, SCREEN_RADIUS, SectionHeading, cardStyle, durationMeta } from './templates-ui'
+import {
+  ActionButton,
+  Badge,
+  Banner,
+  CoachCueBanner,
+  EmptyBlock,
+  ErrorBlock,
+  LoadingBlock,
+  MetaRow,
+  SCREEN_RADIUS,
+  SectionHeading,
+  cardStyle,
+  durationMeta,
+} from './templates-ui'
 import { ApplyTemplateSheet } from './template-apply-sheet'
 import { TemplateMuscleWorkload } from './template-muscle-workload'
-import { templateDayIndex, templateLoadSummary, templatePrescription } from './templates-model'
+import {
+  coachNoteText,
+  countTemplateDayAlternatives,
+  countTemplateSubstitutions,
+  templateDayIndex,
+  templateLoadSummary,
+  templatePrescription,
+  type TemplateExerciseAlternative,
+  type TemplateExerciseWithPlan,
+  type TemplateSessionWithPlan,
+  type TemplateWithPlan,
+} from './templates-model'
+
 function formatMetaDate(value: string | undefined): string {
   if (!value) return ''
   const date = new Date(value)
@@ -23,13 +48,222 @@ function formatMetaDate(value: string | undefined): string {
   return date.toLocaleDateString()
 }
 
-function evaluationContext(template: Template | null): string {
+function evaluationContext(template: TemplateWithPlan | null): string {
   return template?.meta.ai_evaluation_context ?? template?.meta.program_context ?? ''
+}
+
+function templateLoadDetail(exercise: TemplateExerciseAlternative): string {
+  const prescription = templatePrescription(exercise)
+  const load = templateLoadSummary(exercise)
+  return load ? `${prescription} · ${load}` : prescription
+}
+
+function TemplateDetailExerciseItem({
+  exercise,
+  testID,
+}: {
+  exercise: TemplateExerciseWithPlan
+  testID: string
+}) {
+  const colors = useThemeColors()
+  const coachCue = coachNoteText(exercise.coach_notes)
+  const athleteNote = (exercise.notes ?? '').trim()
+  const substitutes = exercise.alternatives ?? []
+  return (
+    <View style={styles.exerciseBlock} testID={testID}>
+      <View style={styles.exerciseRow}>
+        <View style={styles.exerciseMain}>
+          <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={2}>
+            {exercise.name}
+          </Text>
+          <Text style={[styles.exerciseMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+            {templateLoadDetail(exercise)}
+          </Text>
+        </View>
+        <View style={styles.exerciseBadges}>
+          {substitutes.length > 0 ? (
+            <Badge
+              label={
+                substitutes.length === 1
+                  ? t('templates.substitutionBadge', { count: 1 })
+                  : t('templates.substitutionsBadge', { count: substitutes.length })
+              }
+              tone="accent"
+            />
+          ) : null}
+          <Badge label={exercise.load_type} tone="neutral" />
+        </View>
+      </View>
+      <CoachCueBanner note={coachCue} compact testID={`${testID}-coach-cue`} />
+      {athleteNote ? (
+        <Text style={[styles.athleteNote, { color: colors.textMuted }]} testID={`${testID}-note`}>
+          {athleteNote}
+        </Text>
+      ) : null}
+      {substitutes.length > 0 ? (
+        <View
+          style={[styles.substitutesList, { borderLeftColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
+          testID={`${testID}-subs`}
+        >
+          <Text style={[styles.substitutesTitle, { color: colors.textSecondary }]}>
+            {t('templates.substitutionsHeading')}
+          </Text>
+          {substitutes.map((substitute, index) => {
+            const subCue = coachNoteText(substitute.coach_notes)
+            const subNote = (substitute.notes ?? '').trim()
+            return (
+              <View key={`${testID}-sub-${index}`} style={styles.substituteRow} testID={`${testID}-sub-${index}`}>
+                <View style={styles.exerciseRow}>
+                  <View style={styles.exerciseMain}>
+                    <Text style={[styles.substituteName, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {substitute.name}
+                    </Text>
+                    <Text style={[styles.exerciseMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                      {templateLoadDetail(substitute)}
+                    </Text>
+                  </View>
+                  <Badge label={substitute.load_type} tone="neutral" />
+                </View>
+                <CoachCueBanner note={subCue} compact testID={`${testID}-sub-${index}-coach-cue`} />
+                {subNote ? (
+                  <Text style={[styles.athleteNote, { color: colors.textMuted }]}>{subNote}</Text>
+                ) : null}
+              </View>
+            )
+          })}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function TemplateDetailSessionCard({
+  session,
+  testID,
+}: {
+  session: TemplateSessionWithPlan
+  testID: string
+}) {
+  const colors = useThemeColors()
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null)
+  const dayAlternatives = session.alternatives ?? []
+  const selectedAlternative = dayAlternatives.find(item => item.id === selectedWorkoutId) ?? null
+  const activeExercises = selectedAlternative ? selectedAlternative.exercises : session.exercises
+  const activeCoachNotes = selectedAlternative ? selectedAlternative.coach_notes : session.coach_notes
+  const subCount = countTemplateSubstitutions(session)
+  const dayAltCount = countTemplateDayAlternatives(session)
+
+  return (
+    <View style={[cardStyle(colors), styles.sessionCard]} testID={testID}>
+      <View style={styles.sessionHeaderRow}>
+        <Text style={[styles.sessionTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+          {`${session.day_of_week}${session.label ? ` · ${session.label}` : ''}`}
+        </Text>
+        <View style={styles.badgeRow}>
+          {subCount > 0 ? (
+            <Badge
+              label={
+                subCount === 1
+                  ? t('templates.substitutionBadge', { count: 1 })
+                  : t('templates.substitutionsBadge', { count: subCount })
+              }
+              tone="accent"
+            />
+          ) : null}
+          {dayAltCount > 0 ? (
+            <Badge
+              label={
+                dayAltCount === 1
+                  ? t('templates.dayAlternativeBadge', { count: 1 })
+                  : t('templates.dayAlternativesBadge', { count: dayAltCount })
+              }
+              tone="warning"
+            />
+          ) : null}
+        </View>
+      </View>
+
+      {dayAlternatives.length > 0 ? (
+        <View style={styles.workoutTabs} testID={`${testID}-day-alternatives`}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: selectedAlternative === null }}
+            testID={`${testID}-workout-primary`}
+            onPress={() => setSelectedWorkoutId(null)}
+            style={({ pressed }) => [
+              styles.workoutPill,
+              {
+                backgroundColor: selectedAlternative === null ? colors.accent : colors.bgElevated,
+                borderColor: colors.borderSubtle,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                color: selectedAlternative === null ? colors.onAccent : colors.textSecondary,
+                fontSize: 12,
+                fontWeight: '600',
+              }}
+              numberOfLines={1}
+            >
+              {t('templates.primaryWorkoutBadge')}
+            </Text>
+          </Pressable>
+          {dayAlternatives.map(alternative => {
+            const active = selectedAlternative?.id === alternative.id
+            return (
+              <Pressable
+                key={alternative.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                testID={`${testID}-workout-${alternative.id}`}
+                onPress={() => setSelectedWorkoutId(alternative.id)}
+                style={({ pressed }) => [
+                  styles.workoutPill,
+                  {
+                    backgroundColor: active ? colors.accent : colors.bgElevated,
+                    borderColor: colors.borderSubtle,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: active ? colors.onAccent : colors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: '600',
+                  }}
+                  numberOfLines={1}
+                >
+                  {alternative.label}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : null}
+
+      <CoachCueBanner
+        note={activeCoachNotes}
+        label={t('templates.sessionCoachNotesLabel')}
+        testID={`${testID}-coach-cue`}
+      />
+
+      {activeExercises.map((exercise, exerciseIndex) => (
+        <TemplateDetailExerciseItem
+          key={`${session.id}-${selectedAlternative?.id ?? 'primary'}-${exerciseIndex}`}
+          exercise={exercise}
+          testID={`${testID}-ex-${exerciseIndex}`}
+        />
+      ))}
+    </View>
+  )
 }
 
 export function TemplateDetailView({ sk }: { sk?: string }) {
   const colors = useThemeColors()
-  const [template, setTemplate] = useState<Template | null>(null)
+  const [template, setTemplate] = useState<TemplateWithPlan | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
@@ -244,28 +478,11 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
                       {t('templates.weekLabel', { week })}
                     </Text>
                     {weekSessions.map((session, sessionIndex) => (
-                      <View
+                      <TemplateDetailSessionCard
                         key={session.id || `${week}-${sessionIndex}`}
-                        style={[cardStyle(colors), styles.sessionCard]}
+                        session={session}
                         testID={`template-detail-session-${week}-${sessionIndex}`}
-                      >
-                        <Text style={[styles.sessionTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                          {`${session.day_of_week}${session.label ? ` · ${session.label}` : ''}`}
-                        </Text>
-                        {session.exercises.map((exercise, exerciseIndex) => (
-                          <View key={`${session.id}-${exerciseIndex}`} style={styles.exerciseRow}>
-                            <View style={styles.exerciseMain}>
-                              <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={1}>
-                                {exercise.name}
-                              </Text>
-                              <Text style={[styles.exerciseMeta, { color: colors.textSecondary }]} numberOfLines={1}>
-                                {templateLoadDetail(exercise)}
-                              </Text>
-                            </View>
-                            <Badge label={exercise.load_type} tone="neutral" />
-                          </View>
-                        ))}
-                      </View>
+                      />
                     ))}
                   </View>
                 )
@@ -328,7 +545,6 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
               <MetaRow label={t('templates.derivedFromLabel')} value={template.meta.derived_from_template_sk} />
             ) : null}
           </View>
-
         </View>
       </ScrollView>
 
@@ -340,12 +556,6 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
       />
     </View>
   )
-}
-
-function templateLoadDetail(exercise: Template['sessions'][number]['exercises'][number]): string {
-  const prescription = templatePrescription(exercise)
-  const load = templateLoadSummary(exercise)
-  return load ? `${prescription} · ${load}` : prescription
 }
 
 function EvaluationPanel({
@@ -367,7 +577,6 @@ function EvaluationPanel({
       <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-detail-evaluation">
         <SectionHeading title={t('templates.evaluationHeading')} />
         <Text style={[styles.description, { color: colors.textSecondary }]}>{t('templates.noEvaluation')}</Text>
-        {error ? <Banner message={error} testID="template-evaluation-error" /> : null}
         <ActionButton
           label={t('templates.generateEvaluation')}
           testID="template-evaluate"
@@ -495,11 +704,34 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sessionCard: {
-    gap: 6,
+    gap: 8,
+  },
+  sessionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   sessionTitle: {
+    flex: 1,
     fontSize: 15,
     fontWeight: '600',
+  },
+  workoutTabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  workoutPill: {
+    minHeight: 32,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exerciseBlock: {
+    gap: 6,
   },
   exerciseRow: {
     flexDirection: 'row',
@@ -511,13 +743,42 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  exerciseBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   exerciseName: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   exerciseMeta: {
     fontSize: 12,
     lineHeight: 17,
+  },
+  athleteNote: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  substitutesList: {
+    borderLeftWidth: 2,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  substitutesTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  substituteRow: {
+    gap: 4,
+  },
+  substituteName: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   phaseRow: {
     gap: 2,

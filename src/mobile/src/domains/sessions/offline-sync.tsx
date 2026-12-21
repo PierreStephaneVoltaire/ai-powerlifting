@@ -7,12 +7,14 @@ import {
   acquireMutation,
   listMutations,
   partitionKey,
+  removeDraft,
   removeDraftIfValue,
   resumeMutations,
   sessionDraftKey,
   synchronizePendingMutations,
   type PendingMutation,
 } from './offline-store'
+import { extractSessionMutationDate } from './session-plan'
 
 const SYNC_INTERVAL_MS = 30_000
 
@@ -37,18 +39,22 @@ function recordSessionId(data: Record<string, unknown> | undefined): string {
 }
 
 function sameSessionMutation(left: PendingMutation, date: string, sessionId: string): boolean {
-  const candidate = /^\/sessions\/([^/]+)\//.exec(left.url)
-  if (!candidate || candidate[1] !== date) return false
+  const candidate = extractSessionMutationDate(left.url)
+  if (!candidate || candidate !== date) return false
   return recordSessionId(recordSessionData(left)) === sessionId
 }
 
 async function settleSuccessfulSession(record: PendingMutation): Promise<void> {
-  const urlMatch = /^\/sessions\/([^/]+)\//.exec(record.url)
+  const date = extractSessionMutationDate(record.url)
   const data = recordSessionData(record)
   const sessionId = recordSessionId(data)
-  if (!urlMatch || !data || !sessionId) return
+  if (!date || !data || !sessionId) return
   const remaining = await listMutations(record.partition)
-  if (remaining.some((item) => sameSessionMutation(item, urlMatch[1], sessionId))) return
+  if (remaining.some((item) => sameSessionMutation(item, date, sessionId))) return
+  if (record.url.endsWith('/session-plan')) {
+    await removeDraft(sessionDraftKey(sessionId), record.partition).catch(() => {})
+    return
+  }
   const { session_id: _sessionId, ...session } = data
   await removeDraftIfValue(sessionDraftKey(sessionId), session, record.partition).catch(() => {})
 }

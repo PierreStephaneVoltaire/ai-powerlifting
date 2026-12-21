@@ -1,17 +1,29 @@
-import type { Template } from '@powerlifting/types'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
+import * as Crypto from 'expo-crypto'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { ApiError } from '@/api/http'
 import { fetchTemplate, updateTemplate } from './templates-api'
-import { ActionButton, Banner, ErrorBlock, LoadingBlock, NumericField, SCREEN_RADIUS, SectionHeading, cardStyle } from './templates-ui'
+import {
+  ActionButton,
+  Banner,
+  ErrorBlock,
+  LoadingBlock,
+  NumericField,
+  SCREEN_RADIUS,
+  SectionHeading,
+  TextField,
+  cardStyle,
+} from './templates-ui'
+import { normalizeTemplateForSave, type TemplateWithPlan } from './templates-model'
 import { TemplatePhasesEditor } from './template-phases-editor'
 import { TemplateSessionsEditor } from './template-sessions-editor'
+
 export function TemplateEditView({ sk }: { sk?: string }) {
   const colors = useThemeColors()
-  const [template, setTemplate] = useState<Template | null>(null)
+  const [template, setTemplate] = useState<TemplateWithPlan | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [hasChanges, setHasChanges] = useState(false)
@@ -54,7 +66,7 @@ export function TemplateEditView({ sk }: { sk?: string }) {
     }
   }, [sk])
 
-  const patch = (update: (current: Template) => Template) => {
+  const patch = (update: (current: TemplateWithPlan) => TemplateWithPlan) => {
     setTemplate(current => (current ? update(current) : current))
     setHasChanges(true)
   }
@@ -68,7 +80,8 @@ export function TemplateEditView({ sk }: { sk?: string }) {
     setSaving(true)
     setError(null)
     try {
-      await updateTemplate(sk, template)
+      const normalized = normalizeTemplateForSave(template, () => `alt-${Crypto.randomUUID()}`)
+      await updateTemplate(sk, normalized)
       if (activeRef.current) router.replace({ pathname: '/designer/templates/[sk]', params: { sk } })
     } catch (err) {
       if (activeRef.current) {
@@ -123,14 +136,14 @@ export function TemplateEditView({ sk }: { sk?: string }) {
 
           <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-edit-meta">
             <SectionHeading title={t('templates.metaHeading')} />
-            <NumericField
+            <TextField
               label={t('templates.nameLabel')}
               value={template.meta.name}
               onChange={value => patch(current => ({ ...current, meta: { ...current.meta, name: value } }))}
               testID="template-edit-name"
               disabled={readOnly}
             />
-            <NumericField
+            <TextField
               label={t('templates.descriptionLabel')}
               value={template.meta.description ?? ''}
               onChange={value => patch(current => ({ ...current, meta: { ...current.meta, description: value } }))}
@@ -138,7 +151,7 @@ export function TemplateEditView({ sk }: { sk?: string }) {
               multiline
               disabled={readOnly}
             />
-            <NumericField
+            <TextField
               label={t('templates.programContextLabel')}
               value={template.meta.program_context ?? ''}
               onChange={value => patch(current => ({ ...current, meta: { ...current.meta, program_context: value } }))}

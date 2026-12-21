@@ -165,6 +165,90 @@ export function FieldLabel({ label }: { label: string }) {
   )
 }
 
+export function TextField({
+  label,
+  value,
+  onChange,
+  testID,
+  placeholder,
+  disabled = false,
+  multiline = false,
+  numberOfLines = 3,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  testID?: string
+  placeholder?: string
+  disabled?: boolean
+  multiline?: boolean
+  numberOfLines?: number
+}) {
+  const colors = useThemeColors()
+  return (
+    <View style={styles.field}>
+      <FieldLabel label={label} />
+      <TextInput
+        testID={testID}
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textMuted}
+        editable={!disabled}
+        multiline={multiline}
+        numberOfLines={multiline ? numberOfLines : 1}
+        style={[
+          styles.input,
+          multiline && styles.inputMultiline,
+          {
+            backgroundColor: colors.bgElevated,
+            borderColor: colors.borderSubtle,
+            color: colors.textPrimary,
+            opacity: disabled ? 0.55 : 1,
+          },
+        ]}
+      />
+    </View>
+  )
+}
+
+export function CoachCueBanner({
+  note,
+  label,
+  testID,
+  compact = false,
+}: {
+  note: string | undefined | null
+  label?: string
+  testID?: string
+  compact?: boolean
+}) {
+  const colors = useThemeColors()
+  const trimmed = typeof note === 'string' ? note.trim() : ''
+  if (!trimmed) return null
+  return (
+    <View
+      testID={testID}
+      style={[
+        styles.coachCue,
+        compact && styles.coachCueCompact,
+        {
+          backgroundColor: colors.accentBlueDim,
+          borderLeftColor: colors.accent,
+          borderColor: colors.borderSubtle,
+        },
+      ]}
+    >
+      <Text style={[styles.coachCueLabel, { color: colors.accent }]} numberOfLines={1}>
+        {label ?? t('templates.coachCueBadge')}
+      </Text>
+      <Text style={[styles.coachCueText, { color: colors.textPrimary }]} numberOfLines={compact ? 2 : undefined}>
+        {trimmed}
+      </Text>
+    </View>
+  )
+}
+
 export function NumericField({
   label,
   value,
@@ -323,6 +407,27 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   infoLine: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  coachCue: {
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  coachCueCompact: {
+    paddingVertical: 6,
+  },
+  coachCueLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  coachCueText: {
     fontSize: 13,
     lineHeight: 18,
   },

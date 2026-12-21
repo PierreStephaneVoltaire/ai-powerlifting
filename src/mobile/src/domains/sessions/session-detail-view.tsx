@@ -1,4 +1,4 @@
-import type { Exercise, ExerciseSetData, FailedSetReason, GlossaryExercise, Session, SessionWellness, SetStatus } from '@powerlifting/types'
+import type { Exercise, ExerciseSetData, FailedSetReason, GlossaryExercise, SessionWellness, SetStatus } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter, Stack } from 'expo-router'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
@@ -31,9 +31,24 @@ import {
   replaceSession,
   sessionDateIndex,
   sessionIndexForRoute,
+  updateSessionPlan,
   validateRpeValues,
   withSetStatusFields,
 } from './api'
+import {
+  buildDaySwapPlan,
+  buildExerciseSwapPlan,
+  hasLoggedExerciseWork,
+  initialActiveDayMeta,
+  matchPlannedExercises,
+  plannedExerciseToLoggedExercise,
+  sanitizeSessionPlanPatch,
+  sessionPlanEndpointPath,
+  type ActiveDayOptionMeta,
+  type SessionPlanPatch,
+  type SessionWithPlan,
+} from './session-plan'
+import { SessionActivePlanSection, SessionCoachCueCard } from './session-plan-panel'
 import { phaseColor } from './phases'
 import { RestTimerConfigurator } from './rest-timer-bar'
 import { useRestTimer } from './rest-timer'
@@ -168,8 +183,16 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const sessionParam = firstString(params.session)
 
   const [status, setStatus] = useState<LoadStatus>('loading')
-  const [baseline, setBaseline] = useState<Session | null>(null)
-  const [localSession, setLocalSession] = useState<Session | null>(null)
+  const [baseline, setBaseline] = useState<SessionWithPlan | null>(null)
+  const [localSession, setLocalSession] = useState<SessionWithPlan | null>(null)
+  const [hadServerExercises, setHadServerExercises] = useState(false)
+  const [activeDayMeta, setActiveDayMeta] = useState<ActiveDayOptionMeta>({
+    id: 'primary',
+    label: t('sessions.primaryWorkout'),
+  })
+  const [swapping, setSwapping] = useState(false)
+  const [swapNotice, setSwapNotice] = useState<string | null>(null)
+  const [swapError, setSwapError] = useState<string | null>(null)
   const [sessionIndex, setSessionIndex] = useState(-1)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
@@ -208,21 +231,25 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
         setStatus('not-found')
         return
       }
-      const saved = program.sessions[index]
+      const saved = program.sessions[index] as SessionWithPlan
       const dateIndex = sessionDateIndex(program.sessions, saved)
-      const normalized = editableSession(saved)
+      const normalized = editableSession(saved) as SessionWithPlan
       setSessionIndex(dateIndex)
+      setHadServerExercises(saved.exercises.length > 0)
+      setActiveDayMeta(initialActiveDayMeta(saved, t('sessions.primaryWorkout')))
       setBaseline(normalized)
       setLocalSession(normalized)
       setDrafts({})
       setSaveError(null)
       setSavedAt(null)
+      setSwapNotice(null)
+      setSwapError(null)
       setStatus('ready')
       if (saved.id) {
         const partition = offlinePartition(personPk, selectedAthlete)
-        const draft = await readDraft<Session>(sessionDraftKey(saved.id), partition).catch(() => undefined)
+        const draft = await readDraft<SessionWithPlan>(sessionDraftKey(saved.id), partition).catch(() => undefined)
         if (draft?.value) {
-          setLocalSession(editableSession({ ...normalized, ...draft.value }))
+          setLocalSession(editableSession({ ...normalized, ...draft.value }) as SessionWithPlan)
         }
       }
     } catch {
@@ -514,13 +541,15 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
     setSaving(true)
     setSaveError(null)
     try {
-      const finalized = finalizeSessionForSave(localSession)
+      const finalized = finalizeSessionForSave(localSession) as SessionWithPlan
       const result = await replaceSession(baseline.date, sessionIndex, finalized)
-      setBaseline(result.session)
-      setLocalSession(editableSession(result.session))
+      const savedSession = result.session as SessionWithPlan
+      setHadServerExercises(savedSession.exercises.length > 0)
+      setBaseline(savedSession)
+      setLocalSession(editableSession(savedSession) as SessionWithPlan)
       setDrafts({})
       setSavedAt(new Date().toISOString())
-      if (result.session.date !== baseline.date) router.setParams({ date: result.session.date, session: result.session.id })
+      if (savedSession.date !== baseline.date) router.setParams({ date: savedSession.date, session: savedSession.id })
     } catch (error: unknown) {
       const offline = error instanceof TypeError || (error instanceof ApiError && error.status === 0)
       if (offline) {
@@ -547,6 +576,90 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       setSaving(false)
     }
   }, [localSession, baseline, saving, sessionIndex, personPk, selectedAthlete, router])
+
+  const persistPlanSwap = useCallback(async (
+    patch: SessionPlanPatch,
+    nextSession: SessionWithPlan,
+    nextDayMeta?: ActiveDayOptionMeta,
+  ) => {
+    if (!baseline || !localSession || swapping || readOnly) return
+    const preserveLogged = hasLoggedExerciseWork(localSession, hadServerExercises) || hasChanges
+    const nextPlanState = {
+      planned_exercises: nextSession.planned_exercises,
+      ...(patch.coach_notes !== undefined ? { coach_notes: nextSession.coach_notes } : {}),
+      ...(patch.alternatives !== undefined ? { alternatives: nextSession.alternatives } : {}),
+    }
+    const buildUpdatedSession = (base: SessionWithPlan): SessionWithPlan => {
+      if (preserveLogged) {
+        return { ...base, ...nextPlanState }
+      }
+      const hydrated = editableSession({ ...base, ...nextPlanState, exercises: [] }) as SessionWithPlan
+      return hydrated
+    }
+
+    setSwapping(true)
+    setSwapError(null)
+    setSwapNotice(null)
+    try {
+      await updateSessionPlan(baseline.date, sessionIndex, patch)
+      const updatedBaseline = buildUpdatedSession(baseline)
+      const updatedLocal = buildUpdatedSession(localSession)
+      setBaseline(updatedBaseline)
+      setLocalSession(updatedLocal)
+      if (!preserveLogged) setDrafts({})
+      if (nextDayMeta) setActiveDayMeta(nextDayMeta)
+      setSwapNotice(t('sessions.planSwapped'))
+    } catch (error: unknown) {
+      const offline = error instanceof TypeError || (error instanceof ApiError && error.status === 0)
+      const url = sessionPlanEndpointPath(baseline.date, sessionIndex)
+      const cleanPatch = sanitizeSessionPlanPatch(patch)
+      if (offline && isQueueableMutation('PUT', url, cleanPatch)) {
+        const partition = offlinePartition(personPk, selectedAthlete)
+        const updatedBaseline = buildUpdatedSession(baseline)
+        const updatedLocal = buildUpdatedSession(localSession)
+        if (localSession.id) {
+          await saveDraft(sessionDraftKey(localSession.id), updatedLocal, partition).catch(() => {})
+        }
+        await queueSessionMutation({ method: 'PUT', url, data: cleanPatch, partition }).catch(() => {})
+        setBaseline(updatedBaseline)
+        setLocalSession(updatedLocal)
+        if (!preserveLogged) setDrafts({})
+        if (nextDayMeta) setActiveDayMeta(nextDayMeta)
+        setSwapNotice(t('sessions.planSwappedOffline'))
+      } else {
+        setSwapError(error instanceof Error && error.message ? error.message : t('sessions.planSwapFailed'))
+      }
+    } finally {
+      setSwapping(false)
+    }
+  }, [baseline, hadServerExercises, hasChanges, localSession, personPk, readOnly, selectedAthlete, sessionIndex, swapping])
+
+  const handleExerciseSwap = useCallback((plannedIndex: number, alternativeIndex: number) => {
+    if (!localSession) return
+    const result = buildExerciseSwapPlan(localSession, plannedIndex, alternativeIndex)
+    if (!result) return
+    void persistPlanSwap(result.patch, result.nextSession)
+  }, [localSession, persistPlanSwap])
+
+  const handleDaySwap = useCallback((alternativeIndex: number) => {
+    if (!localSession) return
+    const result = buildDaySwapPlan(localSession, alternativeIndex, activeDayMeta)
+    if (!result) return
+    void persistPlanSwap(result.patch, result.nextSession, result.nextActiveDayMeta)
+  }, [activeDayMeta, localSession, persistPlanSwap])
+
+  const handleLogPlannedExercise = useCallback((plannedIndex: number) => {
+    setLocalSession(previous => {
+      if (!previous) return previous
+      const planned = previous.planned_exercises?.[plannedIndex]
+      if (!planned) return previous
+      const added = withSetStatusFields(
+        plannedExerciseToLoggedExercise(planned, `ex-${Date.now()}-${plannedIndex}`),
+        previous.completed,
+      )
+      return { ...previous, exercises: [...previous.exercises, added] }
+    })
+  }, [])
 
   const confirmDeleteSession = useCallback(() => {
     if (!baseline || deleting) return
@@ -631,6 +744,12 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const phase = localSession.phase
   const accent = phase ? phaseColor(phase, []) : '#94a3b8'
   const timerActive = restTimer.status !== 'idle'
+  const plannedExercises = localSession.planned_exercises ?? []
+  const dayAlternatives = localSession.alternatives ?? []
+  const { matchedPlannedByExerciseIndex, unmatchedPlannedIndices } = matchPlannedExercises(
+    localSession.exercises,
+    plannedExercises,
+  )
   const totalSets = localSession.exercises.reduce((sum, exercise) => sum + (exercise.sets ?? 0), 0)
   const activeExerciseIndex = localSession.exercises.findIndex(exercise =>
     normalizeSetStatuses(exercise, localSession.completed).some(status => status === 'pending'))
@@ -772,39 +891,81 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
           </View>
         </View>
 
+        <SessionCoachCueCard
+          coachNotes={localSession.coach_notes}
+          alternatives={dayAlternatives}
+          activeDayMeta={activeDayMeta}
+          disabled={readOnly}
+          swapping={swapping}
+          onSwapDay={handleDaySwap}
+        />
+
+        {swapError ? (
+          <SurfaceCard testID="session-swap-error" style={styles.card}>
+            <Text style={{ color: colors.destructive, fontSize: 13 }}>{swapError}</Text>
+          </SurfaceCard>
+        ) : null}
+
+        {swapNotice ? (
+          <SurfaceCard testID="session-swap-notice" style={styles.card}>
+            <Text style={{ color: colors.accent, fontSize: 13 }}>{swapNotice}</Text>
+          </SurfaceCard>
+        ) : null}
+
+        <SessionActivePlanSection
+          plannedExercises={plannedExercises}
+          unmatchedIndices={unmatchedPlannedIndices}
+          disabled={readOnly}
+          swapping={swapping}
+          onSwapExercise={handleExerciseSwap}
+          onLogPlannedExercise={handleLogPlannedExercise}
+        />
+
         {localSession.exercises.length === 0 ? (
           <SurfaceCard style={styles.card}>
             <Text style={{ color: colors.textSecondary, fontSize: 14 }}>{t('sessions.noExercises')}</Text>
           </SurfaceCard>
         ) : (
-          localSession.exercises.map((exercise, exerciseIndex) => (
-            <SessionExerciseCard
-              key={exercise.id ?? `${exercise.name}-${exerciseIndex}`}
-              exercise={exercise}
-              exerciseIndex={exerciseIndex}
-              disabled={readOnly}
-              sessionCompleted={localSession.completed}
-              active={exerciseIndex === activeExerciseIndex}
-              draftFor={draftFor}
-              onDraftChange={handleDraftChange}
-              onSetChange={updateSet}
-              onStatusChange={updateSetStatus}
-              onRequestReasons={handleRequestReasons}
-              onHistoryPress={() => setHistoryExerciseName(exercise.name)}
-              onAutoRegulatePress={!readOnly ? () => setAutoRegulationIndex(exerciseIndex) : undefined}
-              onToolkitPress={!readOnly ? () => { setToolkitExercise(exerciseIndex); setToolkitOpen(true) } : undefined}
-              onAssistantPress={!readOnly && !hasChanges && !saving ? () => setAssistantExercise(exerciseIndex) : undefined}
-              onNameChange={(index, name) => patchExercise(index, { name })}
-              exerciseNames={glossary.map(entry => entry.name)}
-              onSetsChange={handleSetsChange}
-              onRepModeChange={handleRepModeChange}
-              onNotesChange={(index, notes) => patchExercise(index, { notes })}
-              onMove={handleMoveExercise}
-              onRemove={handleRemoveExercise}
-              isFirst={exerciseIndex === 0}
-              isLast={exerciseIndex === localSession.exercises.length - 1}
-            />
-          ))
+          localSession.exercises.map((exercise, exerciseIndex) => {
+            const matchedPlannedIndex = matchedPlannedByExerciseIndex[exerciseIndex]
+            const matchedPlanned = matchedPlannedIndex != null ? plannedExercises[matchedPlannedIndex] : undefined
+            return (
+              <SessionExerciseCard
+                key={exercise.id ?? `${exercise.name}-${exerciseIndex}`}
+                exercise={exercise}
+                exerciseIndex={exerciseIndex}
+                disabled={readOnly}
+                sessionCompleted={localSession.completed}
+                active={exerciseIndex === activeExerciseIndex}
+                coachNotes={matchedPlanned?.coach_notes}
+                substitutes={matchedPlanned?.alternatives}
+                swapping={swapping}
+                onSwapSubstitute={
+                  matchedPlannedIndex != null && !readOnly
+                    ? subIndex => handleExerciseSwap(matchedPlannedIndex, subIndex)
+                    : undefined
+                }
+                draftFor={draftFor}
+                onDraftChange={handleDraftChange}
+                onSetChange={updateSet}
+                onStatusChange={updateSetStatus}
+                onRequestReasons={handleRequestReasons}
+                onHistoryPress={() => setHistoryExerciseName(exercise.name)}
+                onAutoRegulatePress={!readOnly ? () => setAutoRegulationIndex(exerciseIndex) : undefined}
+                onToolkitPress={!readOnly ? () => { setToolkitExercise(exerciseIndex); setToolkitOpen(true) } : undefined}
+                onAssistantPress={!readOnly && !hasChanges && !saving ? () => setAssistantExercise(exerciseIndex) : undefined}
+                onNameChange={(index, name) => patchExercise(index, { name })}
+                exerciseNames={glossary.map(entry => entry.name)}
+                onSetsChange={handleSetsChange}
+                onRepModeChange={handleRepModeChange}
+                onNotesChange={(index, notes) => patchExercise(index, { notes })}
+                onMove={handleMoveExercise}
+                onRemove={handleRemoveExercise}
+                isFirst={exerciseIndex === 0}
+                isLast={exerciseIndex === localSession.exercises.length - 1}
+              />
+            )
+          })
         )}
 
         {!readOnly ? (
