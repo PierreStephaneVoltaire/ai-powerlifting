@@ -40,6 +40,11 @@ import {
   type TemplateSessionWithPlan,
   type TemplateWithPlan,
 } from './templates-model'
+import {
+  hasTemplateAlternatives,
+  hasTemplateExerciseFeatures,
+  hasTemplateSessionFeatures,
+} from './template-plan-visibility'
 
 function formatMetaDate(value: string | undefined): string {
   if (!value) return ''
@@ -58,7 +63,7 @@ function templateLoadDetail(exercise: TemplateExerciseAlternative): string {
   return load ? `${prescription} · ${load}` : prescription
 }
 
-function TemplateDetailExerciseItem({
+export function TemplateDetailExerciseItem({
   exercise,
   testID,
 }: {
@@ -69,32 +74,47 @@ function TemplateDetailExerciseItem({
   const coachCue = coachNoteText(exercise.coach_notes)
   const athleteNote = (exercise.notes ?? '').trim()
   const substitutes = exercise.alternatives ?? []
-  return (
-    <View style={styles.exerciseBlock} testID={testID}>
-      <View style={styles.exerciseRow}>
-        <View style={styles.exerciseMain}>
-          <Text style={[styles.exerciseName, { color: colors.textPrimary }]} numberOfLines={2}>
-            {exercise.name}
-          </Text>
-          <Text style={[styles.exerciseMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
-            {templateLoadDetail(exercise)}
-          </Text>
-        </View>
+  const hasFeatureDetails = hasTemplateExerciseFeatures(exercise)
+  const rowContent = (
+    <View style={styles.exerciseRow} testID={hasFeatureDetails || athleteNote ? undefined : testID}>
+      <View style={styles.exerciseMain}>
+        <Text
+          style={[
+            hasFeatureDetails ? styles.exerciseName : styles.exerciseNamePlain,
+            { color: colors.textPrimary },
+          ]}
+          numberOfLines={hasFeatureDetails ? 2 : 1}
+        >
+          {exercise.name}
+        </Text>
+        <Text style={[styles.exerciseMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+          {templateLoadDetail(exercise)}
+        </Text>
+      </View>
+      {substitutes.length > 0 ? (
         <View style={styles.exerciseBadges}>
-          {substitutes.length > 0 ? (
-            <Badge
-              label={
-                substitutes.length === 1
-                  ? t('templates.substitutionBadge', { count: 1 })
-                  : t('templates.substitutionsBadge', { count: substitutes.length })
-              }
-              tone="accent"
-            />
-          ) : null}
+          <Badge
+            label={
+              substitutes.length === 1
+                ? t('templates.substitutionBadge', { count: 1 })
+                : t('templates.substitutionsBadge', { count: substitutes.length })
+            }
+            tone="accent"
+          />
           <Badge label={exercise.load_type} tone="neutral" />
         </View>
-      </View>
-      <CoachCueBanner note={coachCue} compact testID={`${testID}-coach-cue`} />
+      ) : (
+        <Badge label={exercise.load_type} tone="neutral" />
+      )}
+    </View>
+  )
+
+  if (!hasFeatureDetails && !athleteNote) return rowContent
+
+  return (
+    <View style={styles.exerciseBlock} testID={testID}>
+      {rowContent}
+      {coachCue ? <CoachCueBanner note={coachCue} compact testID={`${testID}-coach-cue`} /> : null}
       {athleteNote ? (
         <Text style={[styles.athleteNote, { color: colors.textMuted }]} testID={`${testID}-note`}>
           {athleteNote}
@@ -124,7 +144,7 @@ function TemplateDetailExerciseItem({
                   </View>
                   <Badge label={substitute.load_type} tone="neutral" />
                 </View>
-                <CoachCueBanner note={subCue} compact testID={`${testID}-sub-${index}-coach-cue`} />
+                {subCue ? <CoachCueBanner note={subCue} compact testID={`${testID}-sub-${index}-coach-cue`} /> : null}
                 {subNote ? (
                   <Text style={[styles.athleteNote, { color: colors.textMuted }]}>{subNote}</Text>
                 ) : null}
@@ -137,7 +157,7 @@ function TemplateDetailExerciseItem({
   )
 }
 
-function TemplateDetailSessionCard({
+export function TemplateDetailSessionCard({
   session,
   testID,
 }: {
@@ -150,38 +170,47 @@ function TemplateDetailSessionCard({
   const selectedAlternative = dayAlternatives.find(item => item.id === selectedWorkoutId) ?? null
   const activeExercises = selectedAlternative ? selectedAlternative.exercises : session.exercises
   const activeCoachNotes = selectedAlternative ? selectedAlternative.coach_notes : session.coach_notes
+  const activeCoachCue = coachNoteText(activeCoachNotes)
   const subCount = countTemplateSubstitutions(session)
   const dayAltCount = countTemplateDayAlternatives(session)
+  const hasBadges = subCount > 0 || dayAltCount > 0
+  const hasFeatures = hasTemplateSessionFeatures(session)
 
   return (
-    <View style={[cardStyle(colors), styles.sessionCard]} testID={testID}>
-      <View style={styles.sessionHeaderRow}>
-        <Text style={[styles.sessionTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+    <View style={[cardStyle(colors), hasFeatures ? styles.sessionCard : styles.sessionCardPlain]} testID={testID}>
+      {hasBadges ? (
+        <View style={styles.sessionHeaderRow}>
+          <Text style={[styles.sessionTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+            {`${session.day_of_week}${session.label ? ` · ${session.label}` : ''}`}
+          </Text>
+          <View style={styles.badgeRow}>
+            {subCount > 0 ? (
+              <Badge
+                label={
+                  subCount === 1
+                    ? t('templates.substitutionBadge', { count: 1 })
+                    : t('templates.substitutionsBadge', { count: subCount })
+                }
+                tone="accent"
+              />
+            ) : null}
+            {dayAltCount > 0 ? (
+              <Badge
+                label={
+                  dayAltCount === 1
+                    ? t('templates.dayAlternativeBadge', { count: 1 })
+                    : t('templates.dayAlternativesBadge', { count: dayAltCount })
+                }
+                tone="warning"
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <Text style={[styles.sessionTitlePlain, { color: colors.textPrimary }]} numberOfLines={1}>
           {`${session.day_of_week}${session.label ? ` · ${session.label}` : ''}`}
         </Text>
-        <View style={styles.badgeRow}>
-          {subCount > 0 ? (
-            <Badge
-              label={
-                subCount === 1
-                  ? t('templates.substitutionBadge', { count: 1 })
-                  : t('templates.substitutionsBadge', { count: subCount })
-              }
-              tone="accent"
-            />
-          ) : null}
-          {dayAltCount > 0 ? (
-            <Badge
-              label={
-                dayAltCount === 1
-                  ? t('templates.dayAlternativeBadge', { count: 1 })
-                  : t('templates.dayAlternativesBadge', { count: dayAltCount })
-              }
-              tone="warning"
-            />
-          ) : null}
-        </View>
-      </View>
+      )}
 
       {dayAlternatives.length > 0 ? (
         <View style={styles.workoutTabs} testID={`${testID}-day-alternatives`}>
@@ -244,11 +273,13 @@ function TemplateDetailSessionCard({
         </View>
       ) : null}
 
-      <CoachCueBanner
-        note={activeCoachNotes}
-        label={t('templates.sessionCoachNotesLabel')}
-        testID={`${testID}-coach-cue`}
-      />
+      {activeCoachCue ? (
+        <CoachCueBanner
+          note={activeCoachCue}
+          label={t('templates.sessionCoachNotesLabel')}
+          testID={`${testID}-coach-cue`}
+        />
+      ) : null}
 
       {activeExercises.map((exercise, exerciseIndex) => (
         <TemplateDetailExerciseItem
@@ -551,6 +582,7 @@ export function TemplateDetailView({ sk }: { sk?: string }) {
       <ApplyTemplateSheet
         open={applyOpen}
         sk={resolvedSk}
+        hasAlternatives={hasTemplateAlternatives(template.sessions)}
         onClose={() => setApplyOpen(false)}
         onApplied={handleApplied}
       />
@@ -706,6 +738,9 @@ const styles = StyleSheet.create({
   sessionCard: {
     gap: 8,
   },
+  sessionCardPlain: {
+    gap: 6,
+  },
   sessionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -714,6 +749,10 @@ const styles = StyleSheet.create({
   },
   sessionTitle: {
     flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  sessionTitlePlain: {
     fontSize: 15,
     fontWeight: '600',
   },
@@ -751,6 +790,10 @@ const styles = StyleSheet.create({
   exerciseName: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  exerciseNamePlain: {
+    fontSize: 14,
+    fontWeight: '500',
   },
   exerciseMeta: {
     fontSize: 12,

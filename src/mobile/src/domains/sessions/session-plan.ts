@@ -333,3 +333,131 @@ export function extractSessionMutationDate(url: string): string | null {
   if (planMatch) return decodeURIComponent(planMatch[1])
   return null
 }
+
+export interface SessionEditorState {
+  baseline: SessionWithPlan
+  localSession: SessionWithPlan
+  hadServerExercises: boolean
+  drafts: Record<string, string>
+}
+
+export interface PlanSwapTransactionDraft {
+  record: string
+  version: string
+  value: SessionWithPlan
+}
+
+export interface ExecutePlanSwapOptions {
+  date: string
+  sessionIndex: number
+  patch: SessionPlanPatch
+  getLatestState: () => SessionEditorState | null
+  updateState: (updater: (previous: SessionEditorState) => SessionEditorState) => void
+  hydrateSession: (session: SessionWithPlan) => SessionWithPlan
+  sendOnline: (date: string, sessionIndex: number, patch: SessionPlanPatch) => Promise<unknown>
+  isOfflineError: (error: unknown) => boolean
+  isQueueable: (method: string, url: string, data: unknown) => boolean
+  saveOfflineDraft: (sessionId: string, session: SessionWithPlan) => Promise<PlanSwapTransactionDraft | undefined>
+  queueOfflinePlan: (input: {
+    url: string
+    data: SessionPlanPatch
+    draft: PlanSwapTransactionDraft | null
+  }) => Promise<void>
+  isCurrent?: () => boolean
+}
+
+export type ExecutePlanSwapOutcome =
+  | { status: 'online' }
+  | { status: 'offline' }
+  | { status: 'stale' }
+  | { status: 'error'; error: unknown }
+
+export function applyPlanSwapToEditorState(
+  state: SessionEditorState,
+  patch: SessionPlanPatch,
+  hydrateSession: (session: SessionWithPlan) => SessionWithPlan,
+): SessionEditorState {
+  const clean = sanitizeSessionPlanPatch(patch)
+  const nextPlanState: Pick<SessionWithPlan, 'planned_exercises' | 'coach_notes' | 'alternatives'> = {
+    planned_exercises: clean.planned_exercises,
+    ...(clean.coach_notes !== undefined ? { coach_notes: clean.coach_notes } : {}),
+    ...(clean.alternatives !== undefined ? { alternatives: clean.alternatives } : {}),
+  }
+  const hasUnsavedEdits = JSON.stringify(state.baseline) !== JSON.stringify(state.localSession)
+  const hasDraftText = Object.keys(state.drafts).length > 0
+  const preserveLogged =
+    hasLoggedExerciseWork(state.localSession, state.hadServerExercises) || hasUnsavedEdits || hasDraftText
+
+  if (preserveLogged) {
+    return {
+      ...state,
+      baseline: { ...state.baseline, ...nextPlanState },
+      localSession: { ...state.localSession, ...nextPlanState },
+    }
+  }
+
+  const hydrated = hydrateSession({ ...state.baseline, ...nextPlanState, exercises: [] })
+  const clonedLocal = JSON.parse(JSON.stringify(hydrated)) as SessionWithPlan
+  return {
+    ...state,
+    baseline: hydrated,
+    localSession: clonedLocal,
+    drafts: {},
+  }
+}
+
+export async function executePlanSwapTransaction(
+  options: ExecutePlanSwapOptions,
+): Promise<ExecutePlanSwapOutcome> {
+  const cleanPatch = sanitizeSessionPlanPatch(options.patch)
+  const isCurrent = options.isCurrent ?? (() => true)
+
+  try {
+    await options.sendOnline(options.date, options.sessionIndex, cleanPatch)
+    if (!isCurrent()) return { status: 'stale' }
+    options.updateState(previous => applyPlanSwapToEditorState(previous, cleanPatch, options.hydrateSession))
+    return { status: 'online' }
+  } catch (error: unknown) {
+    if (!isCurrent()) return { status: 'stale' }
+    const url = sessionPlanEndpointPath(options.date, options.sessionIndex)
+    if (!options.isOfflineError(error) || !options.isQueueable('PUT', url, cleanPatch)) {
+      return { status: 'error', error }
+    }
+
+    let currentBeforeQueue = options.getLatestState()
+    if (!currentBeforeQueue) return { status: 'stale' }
+
+    const prepared = applyPlanSwapToEditorState(currentBeforeQueue, cleanPatch, options.hydrateSession)
+    let hasUnsavedEdits = JSON.stringify(prepared.baseline) !== JSON.stringify(prepared.localSession)
+    let savedDraft: PlanSwapTransactionDraft | undefined
+    if (currentBeforeQueue.localSession.id) {
+      savedDraft = await options.saveOfflineDraft(currentBeforeQueue.localSession.id, prepared.localSession).catch(() => undefined)
+    }
+    if (!isCurrent()) return { status: 'stale' }
+
+    const afterDraftSave = options.getLatestState()
+    if (afterDraftSave && afterDraftSave !== currentBeforeQueue) {
+      currentBeforeQueue = afterDraftSave
+      const updatedPrepared = applyPlanSwapToEditorState(afterDraftSave, cleanPatch, options.hydrateSession)
+      hasUnsavedEdits = JSON.stringify(updatedPrepared.baseline) !== JSON.stringify(updatedPrepared.localSession)
+      if (afterDraftSave.localSession.id) {
+        savedDraft = await options.saveOfflineDraft(afterDraftSave.localSession.id, updatedPrepared.localSession).catch(() => undefined)
+      }
+      if (!isCurrent()) return { status: 'stale' }
+    }
+
+    const draftToBind = savedDraft && !hasUnsavedEdits ? savedDraft : null
+    await options.queueOfflinePlan({ url, data: cleanPatch, draft: draftToBind })
+    if (!isCurrent()) return { status: 'stale' }
+
+    const afterQueue = options.getLatestState()
+    if (afterQueue && afterQueue !== currentBeforeQueue && afterQueue.localSession.id) {
+      const latestPrepared = applyPlanSwapToEditorState(afterQueue, cleanPatch, options.hydrateSession)
+      await options.saveOfflineDraft(afterQueue.localSession.id, latestPrepared.localSession).catch(() => undefined)
+    }
+    if (!isCurrent()) return { status: 'stale' }
+
+    options.updateState(previous => applyPlanSwapToEditorState(previous, cleanPatch, options.hydrateSession))
+    return { status: 'offline' }
+  }
+}

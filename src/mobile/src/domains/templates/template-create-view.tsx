@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { router } from 'expo-router'
 import * as Crypto from 'expo-crypto'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t } from '@/i18n/strings'
 import { useThemeColors } from '@/theme/colors'
 import { createBlankTemplate, fetchTemplate, updateTemplate } from './templates-api'
 import {
   ActionButton,
   Banner,
-  InfoLine,
   NumericField,
   SCREEN_RADIUS,
   SectionHeading,
@@ -38,9 +37,11 @@ export function TemplateCreateView() {
   const colors = useThemeColors()
   const [form, setForm] = useState<CreateForm>(INITIAL_FORM)
   const [sessions, setSessions] = useState<TemplateSessionWithPlan[]>([])
+  const [sessionsOpen, setSessionsOpen] = useState(false)
   const [nameError, setNameError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const showSessionsEditor = sessionsOpen || sessions.length > 0
 
   const update = (patch: Partial<CreateForm>) => {
     setForm(current => ({ ...current, ...patch }))
@@ -130,10 +131,43 @@ export function TemplateCreateView() {
             />
           </View>
 
-          <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-create-sessions">
-            <InfoLine>{t('templates.initialSessionsHint')}</InfoLine>
-            <TemplateSessionsEditor sessions={sessions} onChange={setSessions} disabled={saving} />
-          </View>
+          {showSessionsEditor ? (
+            <View style={[cardStyle(colors), { borderRadius: SCREEN_RADIUS }]} testID="template-create-sessions">
+              <TemplateSessionsEditor sessions={sessions} onChange={setSessions} disabled={saving} />
+              {sessions.length === 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  testID="template-create-sessions-hide"
+                  disabled={saving}
+                  onPress={() => setSessionsOpen(false)}
+                  style={({ pressed }) => [styles.collapseLink, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <Text style={[styles.collapseLinkText, { color: colors.textSecondary }]}>
+                    {t('templates.hideInitialSessions')}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              testID="template-create-sessions-toggle"
+              disabled={saving}
+              onPress={() => setSessionsOpen(true)}
+              style={({ pressed }) => [
+                styles.optionalTrigger,
+                {
+                  borderColor: colors.borderSubtle,
+                  backgroundColor: colors.bgSurface,
+                  opacity: saving ? 0.55 : pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.optionalTriggerText, { color: colors.accent }]}>
+                {t('templates.addInitialSessions')}
+              </Text>
+            </Pressable>
+          )}
 
           <View style={styles.actions}>
             <ActionButton
@@ -172,5 +206,25 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: 8,
+  },
+  optionalTrigger: {
+    alignSelf: 'flex-start',
+    minHeight: 34,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  optionalTriggerText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  collapseLink: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+  },
+  collapseLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 })

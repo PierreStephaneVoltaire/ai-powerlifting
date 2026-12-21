@@ -6,6 +6,7 @@ import { useThemeColors } from '@/theme/colors'
 import { ActionButton, Badge, FieldLabel, NumericField, TextField, cardStyle } from './templates-ui'
 import {
   clampRpe,
+  coachNoteText,
   parseNumberInput,
   templateExerciseRepMode,
   type TemplateExerciseAlternative,
@@ -74,6 +75,12 @@ export function TemplateExerciseEditor({
   const [numericDrafts, setNumericDrafts] = useState<Partial<Record<'sets' | 'reps' | 'load_value' | 'rpe_target', string>>>({})
   const repChoice = templateExerciseRepMode(exercise)
   const alternatives = exercise.alternatives ?? []
+  const [coachNoteOpen, setCoachNoteOpen] = useState(() => Boolean(coachNoteText(exercise.coach_notes)))
+  const [optionsOpen, setOptionsOpen] = useState(() => repChoice !== 'reps')
+  const showCoachNote = coachNoteOpen || Boolean(coachNoteText(exercise.coach_notes))
+  const showOptions = optionsOpen || repChoice !== 'reps'
+  const showSubstitutions = allowAlternatives && alternatives.length > 0
+  const hasCollapsedTriggers = !showCoachNote || (allowAlternatives && !showSubstitutions) || !showOptions
 
   const setsValue = numericDrafts.sets ?? String(exercise.sets ?? 1)
   const rawReps = repChoice === 'amrap' ? null : exercise.reps ?? exercise.duration_minutes ?? null
@@ -144,13 +151,6 @@ export function TemplateExerciseEditor({
         onChange={value => emit({ name: value })}
         testID={`${testIDPrefix}-name`}
       />
-      <TextField
-        label={t('templates.glossaryIdLabel')}
-        value={exercise.glossary_id ?? ''}
-        onChange={value => emit({ glossary_id: value.trim() ? value : undefined })}
-        placeholder={t('templates.glossaryIdPlaceholder')}
-        testID={`${testIDPrefix}-glossary-id`}
-      />
       <View style={styles.row}>
         <View style={styles.halfField}>
           <NumericField
@@ -169,41 +169,6 @@ export function TemplateExerciseEditor({
             placeholder={repChoice === 'amrap' ? 'AMRAP' : undefined}
             testID={`${testIDPrefix}-reps`}
           />
-        </View>
-      </View>
-      <View style={styles.chipGroup}>
-        <FieldLabel label={t('templates.repModeLabel')} />
-        <View style={styles.chips}>
-          {REP_MODES.map(mode => {
-            const active = repChoice === mode
-            return (
-              <Pressable
-                key={mode}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                testID={`${testIDPrefix}-repmode-${mode}`}
-                onPress={() => updateRepMode(mode)}
-                style={({ pressed }) => [
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.bgBase,
-                    borderColor: colors.borderSubtle,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: active ? colors.onAccent : colors.textSecondary,
-                    fontSize: 12,
-                    fontWeight: '600',
-                  }}
-                >
-                  {repModeLabel(mode)}
-                </Text>
-              </Pressable>
-            )
-          })}
         </View>
       </View>
       <View style={styles.row}>
@@ -257,15 +222,6 @@ export function TemplateExerciseEditor({
         })}
       </View>
       <TextField
-        label={t('templates.coachNotesLabel')}
-        value={exercise.coach_notes ?? ''}
-        onChange={value => emit({ coach_notes: value })}
-        placeholder={t('templates.coachNotesPlaceholder')}
-        testID={`${testIDPrefix}-coach-notes`}
-        multiline
-        numberOfLines={2}
-      />
-      <TextField
         label={t('templates.notesLabel')}
         value={exercise.notes ?? ''}
         onChange={value => emit({ notes: value })}
@@ -274,21 +230,81 @@ export function TemplateExerciseEditor({
         numberOfLines={2}
       />
 
-      {allowAlternatives ? (
-        <View style={[styles.substitutionsBlock, { borderColor: colors.borderSubtle }]}>
+      {showCoachNote ? (
+        <TextField
+          label={t('templates.coachNotesLabel')}
+          value={exercise.coach_notes ?? ''}
+          onChange={value => emit({ coach_notes: value })}
+          placeholder={t('templates.coachNotesPlaceholder')}
+          testID={`${testIDPrefix}-coach-notes`}
+          multiline
+          numberOfLines={2}
+        />
+      ) : null}
+
+      {showOptions ? (
+        <View style={styles.optionsBlock} testID={`${testIDPrefix}-options`}>
+          <View style={styles.chipGroup}>
+            <FieldLabel label={t('templates.repModeLabel')} />
+            <View style={styles.chips}>
+              {REP_MODES.map(mode => {
+                const active = repChoice === mode
+                return (
+                  <Pressable
+                    key={mode}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    testID={`${testIDPrefix}-repmode-${mode}`}
+                    onPress={() => updateRepMode(mode)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accent : colors.bgBase,
+                        borderColor: colors.borderSubtle,
+                        opacity: pressed ? 0.85 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: active ? colors.onAccent : colors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {repModeLabel(mode)}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
+          <TextField
+            label={t('templates.glossaryIdLabel')}
+            value={exercise.glossary_id ?? ''}
+            onChange={value => emit({ glossary_id: value.trim() ? value : undefined })}
+            placeholder={t('templates.glossaryIdPlaceholder')}
+            testID={`${testIDPrefix}-glossary-id`}
+          />
+        </View>
+      ) : null}
+
+      {showSubstitutions ? (
+        <View
+          style={[styles.substitutionsBlock, { borderColor: colors.borderSubtle }]}
+          testID={`${testIDPrefix}-substitutions`}
+        >
           <View style={styles.substitutionsHeader}>
             <View style={styles.substitutionsTitleRow}>
               <FieldLabel label={t('templates.substitutionsHeading')} />
-              {alternatives.length > 0 ? (
-                <Badge
-                  label={
-                    alternatives.length === 1
-                      ? t('templates.substitutionBadge', { count: 1 })
-                      : t('templates.substitutionsBadge', { count: alternatives.length })
-                  }
-                  tone="accent"
-                />
-              ) : null}
+              <Badge
+                label={
+                  alternatives.length === 1
+                    ? t('templates.substitutionBadge', { count: 1 })
+                    : t('templates.substitutionsBadge', { count: alternatives.length })
+                }
+                tone="accent"
+              />
             </View>
             <ActionButton
               label={t('templates.addSubstitution')}
@@ -298,7 +314,7 @@ export function TemplateExerciseEditor({
           </View>
           {alternatives.map((substitute, subIndex) => (
             <TemplateExerciseEditor
-              key={`${testIDPrefix}-sub-${subIndex}-${alternatives.length}`}
+              key={`${testIDPrefix}-sub-${subIndex}`}
               exercise={substitute}
               allowAlternatives={false}
               testIDPrefix={`${testIDPrefix}-sub-${subIndex}`}
@@ -310,6 +326,68 @@ export function TemplateExerciseEditor({
               }
             />
           ))}
+        </View>
+      ) : null}
+
+      {hasCollapsedTriggers ? (
+        <View style={styles.optionalTriggers} testID={`${testIDPrefix}-optional-triggers`}>
+          {!showCoachNote ? (
+            <Pressable
+              accessibilityRole="button"
+              testID={`${testIDPrefix}-add-coach-note`}
+              onPress={() => setCoachNoteOpen(true)}
+              style={({ pressed }) => [
+                styles.optionalChip,
+                {
+                  backgroundColor: colors.bgBase,
+                  borderColor: colors.borderSubtle,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.optionalChipText, { color: colors.accent }]}>
+                {t('templates.addCoachNote')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {allowAlternatives && !showSubstitutions ? (
+            <Pressable
+              accessibilityRole="button"
+              testID={`${testIDPrefix}-add-sub`}
+              onPress={() => updateAlternatives([createEmptyTemplateSubstitute()])}
+              style={({ pressed }) => [
+                styles.optionalChip,
+                {
+                  backgroundColor: colors.bgBase,
+                  borderColor: colors.borderSubtle,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.optionalChipText, { color: colors.accent }]}>
+                {t('templates.addSubstituteShort')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {!showOptions ? (
+            <Pressable
+              accessibilityRole="button"
+              testID={`${testIDPrefix}-add-options`}
+              onPress={() => setOptionsOpen(true)}
+              style={({ pressed }) => [
+                styles.optionalChip,
+                {
+                  backgroundColor: colors.bgBase,
+                  borderColor: colors.borderSubtle,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.optionalChipText, { color: colors.accent }]}>
+                {t('templates.addExerciseOptions')}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
@@ -347,6 +425,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  optionsBlock: {
+    gap: 8,
+  },
+  optionalTriggers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  optionalChip: {
+    minHeight: 30,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionalChipText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   substitutionsBlock: {
     borderTopWidth: StyleSheet.hairlineWidth,

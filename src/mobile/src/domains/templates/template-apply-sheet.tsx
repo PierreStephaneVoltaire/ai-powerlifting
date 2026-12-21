@@ -16,6 +16,11 @@ import {
   summarizeAppliedPreviewSessions,
   type AppliedPreviewSession,
 } from './templates-model'
+import {
+  buildApplyPreviewFeatureSummaryParts,
+  shouldShowApplyOptionalNote,
+  shouldShowApplyPreviewSessions,
+} from './template-plan-visibility'
 
 const TARGETS: readonly ApplyTemplateTarget[] = ['new_block', 'append', 'replace_incomplete']
 
@@ -30,10 +35,11 @@ function targetLabel(target: ApplyTemplateTarget): string {
   }
 }
 
-function AppliedSessionPreviewItem({ session, index }: { session: AppliedPreviewSession; index: number }) {
+export function AppliedSessionPreviewItem({ session, index }: { session: AppliedPreviewSession; index: number }) {
   const colors = useThemeColors()
   const unresolvedLabel = t('templates.previewUnresolvedLoad')
   const dayAlts = session.alternatives ?? []
+  const sessionCue = coachNoteText(session.coach_notes)
   return (
     <View
       style={[styles.previewSessionCard, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle }]}
@@ -54,51 +60,163 @@ function AppliedSessionPreviewItem({ session, index }: { session: AppliedPreview
           />
         ) : null}
       </View>
-      <CoachCueBanner note={session.coach_notes} compact />
-      {(session.planned_exercises ?? []).map((exercise, exIndex) => (
-        <View key={`${session.date}-${exIndex}`} style={styles.previewExercise}>
-          <Text style={[styles.previewExerciseName, { color: colors.textPrimary }]} numberOfLines={1}>
-            {`${exercise.name} · ${appliedExerciseSummary(exercise, unresolvedLabel)}`}
-          </Text>
-          {coachNoteText(exercise.coach_notes) ? (
-            <Text style={[styles.previewCueInline, { color: colors.accent }]} numberOfLines={1}>
-              {`${t('templates.coachCueBadge')}: ${coachNoteText(exercise.coach_notes)}`}
-            </Text>
-          ) : null}
-          {(exercise.alternatives ?? []).map((sub, subIndex) => (
-            <Text
-              key={`${session.date}-${exIndex}-sub-${subIndex}`}
-              style={[styles.previewSubLine, { color: colors.textSecondary }, tabularNums]}
-              numberOfLines={1}
-            >
-              {`↳ ${sub.name} · ${appliedExerciseSummary(sub, unresolvedLabel)}`}
-            </Text>
-          ))}
-        </View>
-      ))}
-      {dayAlts.map((alt, altIndex) => (
-        <View
-          key={alt.id || `${session.date}-alt-${altIndex}`}
-          style={[styles.previewDayAlt, { borderLeftColor: colors.statusSkipped }]}
-        >
-          <Text style={[styles.previewDayAltTitle, { color: colors.statusSkipped }]} numberOfLines={1}>
-            {alt.label}
-          </Text>
-          {coachNoteText(alt.coach_notes) ? (
-            <Text style={[styles.previewCueInline, { color: colors.accent }]} numberOfLines={1}>
-              {coachNoteText(alt.coach_notes)}
-            </Text>
-          ) : null}
-          {(alt.planned_exercises ?? []).slice(0, 3).map((exercise, exIndex) => (
-            <Text
-              key={`${alt.id}-${exIndex}`}
-              style={[styles.previewSubLine, { color: colors.textSecondary }, tabularNums]}
-              numberOfLines={1}
-            >
+      {sessionCue ? <CoachCueBanner note={sessionCue} compact /> : null}
+      {(session.planned_exercises ?? []).map((exercise, exIndex) => {
+        const exerciseCue = coachNoteText(exercise.coach_notes)
+        return (
+          <View key={`${session.date}-${exIndex}`} style={styles.previewExercise}>
+            <Text style={[styles.previewExerciseName, { color: colors.textPrimary }]} numberOfLines={1}>
               {`${exercise.name} · ${appliedExerciseSummary(exercise, unresolvedLabel)}`}
             </Text>
+            {exerciseCue ? (
+              <Text style={[styles.previewCueInline, { color: colors.accent }]} numberOfLines={1}>
+                {`${t('templates.coachCueBadge')}: ${exerciseCue}`}
+              </Text>
+            ) : null}
+            {(exercise.alternatives ?? []).map((sub, subIndex) => (
+              <Text
+                key={`${session.date}-${exIndex}-sub-${subIndex}`}
+                style={[styles.previewSubLine, { color: colors.textSecondary }, tabularNums]}
+                numberOfLines={1}
+              >
+                {`↳ ${sub.name} · ${appliedExerciseSummary(sub, unresolvedLabel)}`}
+              </Text>
+            ))}
+          </View>
+        )
+      })}
+      {dayAlts.map((alt, altIndex) => {
+        const altCue = coachNoteText(alt.coach_notes)
+        return (
+          <View
+            key={alt.id || `${session.date}-alt-${altIndex}`}
+            style={[styles.previewDayAlt, { borderLeftColor: colors.statusSkipped }]}
+          >
+            <Text style={[styles.previewDayAltTitle, { color: colors.statusSkipped }]} numberOfLines={1}>
+              {alt.label}
+            </Text>
+            {altCue ? (
+              <Text style={[styles.previewCueInline, { color: colors.accent }]} numberOfLines={1}>
+                {altCue}
+              </Text>
+            ) : null}
+            {(alt.planned_exercises ?? []).slice(0, 3).map((exercise, exIndex) => (
+              <Text
+                key={`${alt.id}-${exIndex}`}
+                style={[styles.previewSubLine, { color: colors.textSecondary }, tabularNums]}
+                numberOfLines={1}
+              >
+                {`${exercise.name} · ${appliedExerciseSummary(exercise, unresolvedLabel)}`}
+              </Text>
+            ))}
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+export function ApplyTemplatePreviewBody({
+  preview,
+  target,
+  weekStartDay,
+}: {
+  preview: ApplyTemplatePreview
+  target: ApplyTemplateTarget
+  weekStartDay: string
+}) {
+  const colors = useThemeColors()
+  const previewSessions = preview.preview_sessions ?? []
+  const showFeaturePreview = shouldShowApplyPreviewSessions(previewSessions)
+  const previewCounts = summarizeAppliedPreviewSessions(previewSessions)
+  const summaryParts = buildApplyPreviewFeatureSummaryParts(previewCounts, {
+    cueOne: t('templates.previewCueOne'),
+    cueMany: count => t('templates.previewCueMany', { count }),
+    subOne: t('templates.previewSubOne'),
+    subMany: count => t('templates.previewSubMany', { count }),
+    dayAltOne: t('templates.previewDayAltOne'),
+    dayAltMany: count => t('templates.previewDayAltMany', { count }),
+  })
+
+  return (
+    <View style={[cardStyle(colors), styles.previewCard]} testID="template-apply-preview">
+      <SectionHeading title={t('templates.applyPreviewTitle')} />
+      <Badge label={targetLabel(preview.target ?? target)} tone="accent" testID="template-apply-preview-target" />
+      {preview.start_date ? (
+        <Text style={[styles.previewMeta, { color: colors.textSecondary }, tabularNums]}>
+          {t('templates.previewStart', { date: preview.start_date })}
+        </Text>
+      ) : null}
+      <Text style={[styles.previewMeta, { color: colors.textSecondary }, tabularNums]}>
+        {t('templates.previewWeekStart', { day: preview.week_start_day ?? weekStartDay })}
+      </Text>
+      {preview.block_name ? (
+        <Text style={[styles.previewMeta, { color: colors.textSecondary }]} numberOfLines={1}>
+          {t('templates.previewBlock', { name: preview.block_name })}
+        </Text>
+      ) : null}
+      {showFeaturePreview ? (
+        <View style={styles.previewSessionsList} testID="template-apply-preview-sessions">
+          <Text style={[styles.previewSessionsHeading, { color: colors.textPrimary }, tabularNums]}>
+            {t('templates.previewSessionsHeading', { count: previewSessions.length })}
+          </Text>
+          {summaryParts.length > 0 ? (
+            <Text
+              style={[styles.previewMeta, { color: colors.accent }, tabularNums]}
+              testID="template-apply-preview-summary"
+            >
+              {summaryParts.join(' · ')}
+            </Text>
+          ) : null}
+          {previewSessions.slice(0, 3).map((session, index) => (
+            <AppliedSessionPreviewItem key={`${session.date}-${index}`} session={session} index={index} />
           ))}
+          {previewSessions.length > 3 ? (
+            <Text style={[styles.previewMeta, { color: colors.textMuted }]}>
+              {t('templates.previewMoreSessions', { count: previewSessions.length - 3 })}
+            </Text>
+          ) : null}
         </View>
+      ) : null}
+    </View>
+  )
+}
+
+export function ApplyTemplateMissingMaxesBody({
+  missingMaxes,
+  backfills,
+  busy,
+  showOptionalNote,
+  onChangeBackfill,
+}: {
+  missingMaxes: string[]
+  backfills: Record<string, string>
+  busy: boolean
+  showOptionalNote: boolean
+  onChangeBackfill: (name: string, value: string) => void
+}) {
+  const colors = useThemeColors()
+  return (
+    <View style={[cardStyle(colors), styles.previewCard]} testID="template-apply-missing-maxes">
+      <SectionHeading title={t('templates.missingMaxesTitle')} />
+      <Text style={[styles.previewMeta, { color: colors.textSecondary }]}>
+        {t('templates.missingMaxesBody')}
+      </Text>
+      {showOptionalNote ? (
+        <Text style={[styles.previewMeta, { color: colors.textMuted }]} testID="template-apply-optional-note">
+          {t('templates.previewOptionalNote')}
+        </Text>
+      ) : null}
+      {missingMaxes.map(name => (
+        <NumericField
+          key={name}
+          label={name}
+          value={backfills[name] ?? ''}
+          onChange={value => onChangeBackfill(name, value.replace(/[^\d.]/g, ''))}
+          testID={`template-apply-max-${name}`}
+          placeholder={t('templates.maxPlaceholder')}
+          disabled={busy}
+        />
       ))}
     </View>
   )
@@ -107,11 +225,13 @@ function AppliedSessionPreviewItem({ session, index }: { session: AppliedPreview
 export function ApplyTemplateSheet({
   open,
   sk,
+  hasAlternatives = false,
   onClose,
   onApplied,
 }: {
   open: boolean
   sk: string
+  hasAlternatives?: boolean
   onClose: () => void
   onApplied: () => void
 }) {
@@ -130,7 +250,7 @@ export function ApplyTemplateSheet({
   const needsMaxes = missingMaxes.length > 0
   const maxesComplete = needsMaxes && missingMaxes.every(name => Number(backfills[name]) > 0)
   const previewSessions = preview?.preview_sessions ?? []
-  const previewCounts = summarizeAppliedPreviewSessions(previewSessions)
+  const showOptionalNote = shouldShowApplyOptionalNote(hasAlternatives, previewSessions)
 
   const reset = () => {
     setTarget('new_block')
@@ -272,72 +392,17 @@ export function ApplyTemplateSheet({
           </View>
 
           {preview && !needsMaxes ? (
-            <View style={[cardStyle(colors), styles.previewCard]} testID="template-apply-preview">
-              <SectionHeading title={t('templates.applyPreviewTitle')} />
-              <Badge label={targetLabel(preview.target ?? target)} tone="accent" testID="template-apply-preview-target" />
-              {preview.start_date ? (
-                <Text style={[styles.previewMeta, { color: colors.textSecondary }, tabularNums]}>
-                  {t('templates.previewStart', { date: preview.start_date })}
-                </Text>
-              ) : null}
-              <Text style={[styles.previewMeta, { color: colors.textSecondary }, tabularNums]}>
-                {t('templates.previewWeekStart', { day: preview.week_start_day ?? weekStartDay })}
-              </Text>
-              {preview.block_name ? (
-                <Text style={[styles.previewMeta, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {t('templates.previewBlock', { name: preview.block_name })}
-                </Text>
-              ) : null}
-              {previewSessions.length > 0 ? (
-                <View style={styles.previewSessionsList}>
-                  <Text style={[styles.previewSessionsHeading, { color: colors.textPrimary }, tabularNums]}>
-                    {t('templates.previewSessionsHeading', { count: previewSessions.length })}
-                  </Text>
-                  {previewCounts.cues > 0 || previewCounts.substitutions > 0 || previewCounts.dayAlternatives > 0 ? (
-                    <Text style={[styles.previewMeta, { color: colors.accent }, tabularNums]}>
-                      {t('templates.previewPlanSummary', {
-                        cues: previewCounts.cues,
-                        subs: previewCounts.substitutions,
-                        days: previewCounts.dayAlternatives,
-                      })}
-                    </Text>
-                  ) : null}
-                  {previewSessions.slice(0, 3).map((session, index) => (
-                    <AppliedSessionPreviewItem key={`${session.date}-${index}`} session={session} index={index} />
-                  ))}
-                  {previewSessions.length > 3 ? (
-                    <Text style={[styles.previewMeta, { color: colors.textMuted }]}>
-                      {t('templates.previewMoreSessions', { count: previewSessions.length - 3 })}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
+            <ApplyTemplatePreviewBody preview={preview} target={target} weekStartDay={weekStartDay} />
           ) : null}
 
           {needsMaxes ? (
-            <View style={[cardStyle(colors), styles.previewCard]} testID="template-apply-missing-maxes">
-              <SectionHeading title={t('templates.missingMaxesTitle')} />
-              <Text style={[styles.previewMeta, { color: colors.textSecondary }]}>
-                {t('templates.missingMaxesBody')}
-              </Text>
-              <Text style={[styles.previewMeta, { color: colors.textMuted }]}>
-                {t('templates.previewOptionalNote')}
-              </Text>
-              {missingMaxes.map(name => (
-                <NumericField
-                  key={name}
-                  label={name}
-                  value={backfills[name] ?? ''}
-                  onChange={value =>
-                    setBackfills(current => ({ ...current, [name]: value.replace(/[^\d.]/g, '') }))
-                  }
-                  testID={`template-apply-max-${name}`}
-                  placeholder={t('templates.maxPlaceholder')}
-                  disabled={busy}
-                />
-              ))}
-            </View>
+            <ApplyTemplateMissingMaxesBody
+              missingMaxes={missingMaxes}
+              backfills={backfills}
+              busy={busy}
+              showOptionalNote={showOptionalNote}
+              onChangeBackfill={(name, value) => setBackfills(current => ({ ...current, [name]: value }))}
+            />
           ) : null}
 
           <View style={styles.actions}>

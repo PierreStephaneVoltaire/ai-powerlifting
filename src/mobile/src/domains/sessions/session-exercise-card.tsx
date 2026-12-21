@@ -10,6 +10,7 @@ import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
 import { normalizeFailedSetReasons, normalizeSetData, normalizeSetStatuses } from './api'
 import { formatPlannedPrescription, type PlannedExerciseAlternative } from './session-plan'
+import { trimmedCoachCue, visibleSubstitutes } from './session-plan-visibility'
 import { draftSetIndexes, hasStraightSets } from './set-data'
 import { failedSetReasonSummary, FAILED_SET_REASON_LABEL_KEYS, SET_STATUS_LABEL_KEYS, SET_STATUS_ORDER, displaySetStatus } from './set-status-model'
 
@@ -141,8 +142,8 @@ export function SessionExerciseCard({
     : discipline === 'deadlift' ? colors.liftDeadlift
     : colors.textMuted
   const repMode = currentRepMode(exercise)
-  const pinnedCue = (coachNotes ?? '').trim()
-  const subList = substitutes ?? []
+  const pinnedCue = trimmedCoachCue(coachNotes)
+  const subList = visibleSubstitutes(substitutes)
 
   const menuActions: MenuAction[] = []
   if (onAutoRegulatePress) menuActions.push({ id: 'auto-regulate', title: t('sessions.autoRegulationAction') })

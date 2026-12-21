@@ -10,6 +10,13 @@ import {
   type PlannedExerciseWithPlan,
   type SessionAlternative,
 } from './session-plan'
+import {
+  shouldShowActivePlanSection,
+  shouldShowActivePlanSwapHint,
+  shouldShowSessionHeaderCard,
+  trimmedCoachCue,
+  visibleSubstitutes,
+} from './session-plan-visibility'
 
 export function SessionCoachCueCard({
   coachNotes,
@@ -27,8 +34,8 @@ export function SessionCoachCueCard({
   onSwapDay: (alternativeIndex: number) => void
 }) {
   const colors = useThemeColors()
-  const trimmedCue = (coachNotes ?? '').trim()
-  if (!trimmedCue && alternatives.length === 0) return null
+  const trimmedCue = trimmedCoachCue(coachNotes)
+  if (!shouldShowSessionHeaderCard(coachNotes, alternatives)) return null
 
   return (
     <SurfaceCard testID="session-plan-header-card" style={styles.card}>
@@ -64,7 +71,7 @@ export function SessionCoachCueCard({
           </View>
           <View style={styles.dayAltList}>
             {alternatives.map((alternative, index) => {
-              const cue = (alternative.coach_notes ?? '').trim()
+              const cue = trimmedCoachCue(alternative.coach_notes)
               const count = alternative.planned_exercises?.length ?? 0
               const inactive = disabled || swapping
               return (
@@ -122,6 +129,7 @@ export function SessionCoachCueCard({
 export function SessionActivePlanSection({
   plannedExercises,
   unmatchedIndices,
+  dayAlternatives = [],
   disabled,
   swapping,
   onSwapExercise,
@@ -129,6 +137,7 @@ export function SessionActivePlanSection({
 }: {
   plannedExercises: PlannedExerciseWithPlan[]
   unmatchedIndices: number[]
+  dayAlternatives?: SessionAlternative[]
   disabled: boolean
   swapping: boolean
   onSwapExercise: (plannedIndex: number, alternativeIndex: number) => void
@@ -136,22 +145,25 @@ export function SessionActivePlanSection({
 }) {
   const colors = useThemeColors()
   const { unit } = useWeightUnit()
-  if (unmatchedIndices.length === 0) return null
+  if (!shouldShowActivePlanSection(plannedExercises, unmatchedIndices, dayAlternatives)) return null
+  const showSwapHint = shouldShowActivePlanSwapHint(plannedExercises, unmatchedIndices, dayAlternatives)
 
   return (
     <SurfaceCard testID="session-active-plan-card" style={styles.card}>
       <View style={styles.activePlanHeader}>
         <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>{t('sessions.activePlanHeading')}</Text>
-        <Text style={[styles.activePlanHint, { color: colors.textSecondary }]}>
-          {t('sessions.activePlanSyncHint')}
-        </Text>
+        {showSwapHint ? (
+          <Text style={[styles.activePlanHint, { color: colors.textSecondary }]}>
+            {t('sessions.activePlanSyncHint')}
+          </Text>
+        ) : null}
       </View>
 
       {unmatchedIndices.map(plannedIndex => {
         const planned = plannedExercises[plannedIndex]
         if (!planned) return null
-        const cue = (planned.coach_notes ?? '').trim()
-        const substitutes = planned.alternatives ?? []
+        const cue = trimmedCoachCue(planned.coach_notes)
+        const substitutes = visibleSubstitutes(planned.alternatives)
         return (
           <View
             key={`${planned.id ?? planned.name}-${plannedIndex}`}

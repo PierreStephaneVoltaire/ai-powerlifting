@@ -5,16 +5,15 @@ import { nativeFetch, useSession } from '@/domains/auth'
 import { useEntry } from '@/domains/entry'
 import {
   acquireMutation,
+  fallbackSessionDraftBinding,
+  isSameSessionMutation,
   listMutations,
   partitionKey,
-  removeDraft,
-  removeDraftIfValue,
   resumeMutations,
-  sessionDraftKey,
   synchronizePendingMutations,
+  type DraftBinding,
   type PendingMutation,
 } from './offline-store'
-import { extractSessionMutationDate } from './session-plan'
 
 const SYNC_INTERVAL_MS = 30_000
 
@@ -29,36 +28,6 @@ export function offlinePartition(personPk: string | null, selectedAthlete: strin
   return partitionKey(person, selectedAthlete ?? person)
 }
 
-function recordSessionData(record: PendingMutation): Record<string, unknown> | undefined {
-  return record.data && typeof record.data === 'object' ? record.data as Record<string, unknown> : undefined
-}
-
-function recordSessionId(data: Record<string, unknown> | undefined): string {
-  if (!data) return ''
-  return typeof data.id === 'string' ? data.id : typeof data.session_id === 'string' ? data.session_id : ''
-}
-
-function sameSessionMutation(left: PendingMutation, date: string, sessionId: string): boolean {
-  const candidate = extractSessionMutationDate(left.url)
-  if (!candidate || candidate !== date) return false
-  return recordSessionId(recordSessionData(left)) === sessionId
-}
-
-async function settleSuccessfulSession(record: PendingMutation): Promise<void> {
-  const date = extractSessionMutationDate(record.url)
-  const data = recordSessionData(record)
-  const sessionId = recordSessionId(data)
-  if (!date || !data || !sessionId) return
-  const remaining = await listMutations(record.partition)
-  if (remaining.some((item) => sameSessionMutation(item, date, sessionId))) return
-  if (record.url.endsWith('/session-plan')) {
-    await removeDraft(sessionDraftKey(sessionId), record.partition).catch(() => {})
-    return
-  }
-  const { session_id: _sessionId, ...session } = data
-  await removeDraftIfValue(sessionDraftKey(sessionId), session, record.partition).catch(() => {})
-}
-
 function sessionSender(): (record: PendingMutation) => Promise<{ status: number; data?: unknown }> {
   return async (record) => {
     const headers: Record<string, string> = {}
@@ -69,7 +38,6 @@ function sessionSender(): (record: PendingMutation) => Promise<{ status: number;
         headers,
         body: record.data !== undefined ? JSON.stringify(record.data) : undefined,
       })
-      await settleSuccessfulSession(record).catch(() => {})
       return { status: 200, data }
     } catch (cause: unknown) {
       if (cause instanceof ApiError) throw cause
@@ -84,8 +52,12 @@ export async function queueSessionMutation(input: {
   url: string
   data: unknown
   partition: string
+  draft?: DraftBinding | null
 }): Promise<void> {
-  await acquireMutation({ method: input.method, url: input.url, data: input.data }, input.partition)
+  await acquireMutation(
+    { method: input.method, url: input.url, data: input.data, draft: input.draft },
+    input.partition,
+  )
   notifyQueueChanged()
 }
 
@@ -100,7 +72,12 @@ export function useOfflineMutationSync(): { pending: number } {
     if (!personPk) return
     const identity = { person: personPk, athlete: selectedAthlete ?? personPk }
     await resumeMutations(partition)
-    await synchronizePendingMutations(sessionSender(), partition, () => identity)
+    await synchronizePendingMutations(sessionSender(), partition, () => identity, {
+      shouldDeferDraftCleanup: ({ remaining, completed }) =>
+        remaining.some((item) => isSameSessionMutation(item, completed)),
+      fallbackDraftBinding: fallbackSessionDraftBinding,
+      onQueueChanged: notifyQueueChanged,
+    })
   }, [personPk, partition, selectedAthlete])
 
   useFocusEffect(
