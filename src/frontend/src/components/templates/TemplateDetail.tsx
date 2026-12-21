@@ -9,6 +9,7 @@ import { TemplateMuscleWorkload } from './TemplateMuscleWorkload'
 import { ApplyModal } from './ApplyModal'
 import { MaxResolutionGate } from './MaxResolutionGate'
 import { confirmApplyTemplate, deleteTemplate, publishTemplate, unpublishTemplate } from '../../api/client'
+import { useProgramStore } from '../../store/programStore'
 import { useNavigate } from 'react-router'
 import { templateEditRoute } from '../../utils/templateRoutes'
 
@@ -47,6 +48,8 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
           target: res.target,
           operation_id: res.confirmKey
         })
+        await useProgramStore.getState().loadProgram().catch(() => {})
+        setApplyModalOpened(false)
         navigate('/designer/sessions')
       } finally {
         setLoading(false)
@@ -80,6 +83,7 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
         target: applyData.target,
         operation_id: applyData.confirmKey
       })
+      await useProgramStore.getState().loadProgram().catch(() => {})
       navigate('/designer/sessions')
     } catch (err) {
       console.error(err)
@@ -115,9 +119,9 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
           </Group>
         </Stack>
       </Modal>
-      <Group justify="space-between">
+      <Group justify="space-between" wrap="wrap" gap="md">
         <Stack gap={4}>
-          <Group gap="sm">
+          <Group gap="sm" wrap="wrap">
             <Title order={2}>{template.meta.name}</Title>
             {template.meta.published === false && <Badge color="yellow">Draft</Badge>}
             {template.meta.archived && <Badge color="gray">Archived</Badge>}
@@ -126,8 +130,8 @@ export const TemplateDetail: React.FC<Props> = ({ template, templateSk, onRefres
             {template.meta.estimated_weeks} Weeks • {template.meta.days_per_week} Days/Week
           </Text>
         </Stack>
-        
-        <Group>
+
+        <Group wrap="wrap" gap="xs">
           <Button
             variant="default"
             leftSection={template.meta.published === false ? <Eye size={16} /> : <EyeOff size={16} />}

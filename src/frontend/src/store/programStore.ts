@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Program, Session, Exercise, Phase, WeightEntry, SupplementPhase, DietNote, BlockNote, SessionVideo, LiftProfile, Sex, AthleteGoal, WeekStartDay } from '@powerlifting/types'
 import * as api from '@/api/client'
+import type { SessionPlanPayload } from '@/utils/planAlternatives'
 import { requestPartition } from '@/api/context'
 import { activeBlockId } from '@/utils/weekStart'
 import { currentBlockId, recordBlock } from '@/utils/blockScope'
@@ -41,6 +42,12 @@ interface ProgramState {
   ) => Promise<void>
   saveSession: (date: string, index: number, session?: Session) => Promise<Session>
   persistSession: (date: string, index: number, session: Session) => Promise<Session>
+  updateSessionPlan: (
+    date: string,
+    sessionArrayIndex: number,
+    sameDayIndex: number,
+    payload: SessionPlanPayload,
+  ) => Promise<void>
   updateMaxes: (maxes: {
     squat_kg: number
     bench_kg: number
@@ -254,6 +261,23 @@ export const useProgramStore = create<ProgramState>((set, get) => ({
       )
     }
     return updated
+  },
+
+  updateSessionPlan: async (date, sessionArrayIndex, sameDayIndex, payload) => {
+    await api.updateSessionPlan(date, sameDayIndex, payload)
+    set((state) => {
+      if (!state.program) return state
+      const sessions = [...state.program.sessions]
+      const current = sessions[sessionArrayIndex]
+      if (!current) return state
+      sessions[sessionArrayIndex] = {
+        ...current,
+        planned_exercises: payload.planned_exercises,
+        ...(payload.coach_notes !== undefined ? { coach_notes: payload.coach_notes } : {}),
+        ...(payload.alternatives !== undefined ? { alternatives: payload.alternatives } : {}),
+      }
+      return { program: { ...state.program, sessions, meta: { ...state.program.meta } } }
+    })
   },
 
   updateMaxes: async (maxes) => {

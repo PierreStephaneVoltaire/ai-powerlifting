@@ -28,7 +28,17 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import type { Session, Exercise, ExerciseSetData, SessionWellness, GlossaryExercise, SetStatus, FailedSetReason } from '@powerlifting/types'
+import type { Session, Exercise, ExerciseSetData, PlannedExercise, SessionWellness, GlossaryExercise, SetStatus, FailedSetReason } from '@powerlifting/types'
+import { SessionPlanBar, UnmatchedPlannedList } from './SessionPlanBar'
+import {
+  applySessionPlanToLocalSession,
+  buildDaySwapPayload,
+  buildExerciseSwapPayload,
+  buildLoggedExerciseFromPlanned,
+  matchPlannedExercisesToLogged,
+  sameDaySessionIndex,
+  syncUnloggedExercisesWithPlan,
+} from '@/utils/planAlternatives'
 import VideoGrid from './VideoGrid'
 import DraftNumberInput from './DraftNumberInput'
 import VideoUploadModal from './VideoUploadModal'
@@ -90,7 +100,7 @@ interface SessionDrawerProps {
 }
 
 function editableSession(session: Session): Session {
-  const clone = hydrateSessionExercisesFromPlanned(session)
+  const clone = syncUnloggedExercisesWithPlan(hydrateSessionExercisesFromPlanned(session))
   clone.exercises = clone.exercises.map((ex) => ({
     ...withSetStatusFields(ex.duration_minutes != null && !ex.rep_unit ? { ...ex, rep_unit: 'minutes', reps: ex.duration_minutes, duration_minutes: undefined } : ex, clone.completed),
     id: ex.id || `ex-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
@@ -110,6 +120,7 @@ export default function SessionDrawer({
   const { readOnly: authReadOnly } = useAuth('sessions')
   const readOnly = readOnlyProp ?? authReadOnly
   const persistSession = useProgramStore(s => s.persistSession)
+  const updateSessionPlan = useProgramStore(s => s.updateSessionPlan)
   const { t } = useTranslation()
   const deleteSession = useProgramStore(s => s.deleteSession)
   const phases = useProgramStore(s => s.program?.phases)
@@ -132,15 +143,22 @@ export default function SessionDrawer({
     }
     return labels
   }, [programSessions, exerciseNamesKey, localSession?.date, localSession?.block, localSession?.block_id, localSession?.id, unit])
+  const plannedMatch = useMemo(
+    () => matchPlannedExercisesToLogged(localSession?.planned_exercises, localSession?.exercises ?? []),
+    [localSession?.planned_exercises, localSession?.exercises],
+  )
   const plannedSetsByExercise = useMemo(() => {
-    if (!baseline) return [] as ExerciseSetData[][]
-    return (baseline.exercises ?? []).map((exercise, index) => {
-      if (exercise.sets_data?.length) return normalizeSetData(exercise)
-      const planned = baseline.planned_exercises?.[index]
-      if (!planned) return [] as ExerciseSetData[]
-      return expandPlannedSets(planned).map((set) => ({ reps: set.reps, kg: set.kg, rpe: set.rpe_target ?? null }))
+    if (!localSession) return [] as ExerciseSetData[][]
+    return localSession.exercises.map((_, index) => {
+      const matched = plannedMatch.byLoggedIndex[index]?.planned
+      if (matched) {
+        return expandPlannedSets(matched).map((set) => ({ reps: set.reps, kg: set.kg, rpe: set.rpe_target ?? null }))
+      }
+      const baselineEx = baseline?.exercises?.[index]
+      if (baselineEx?.sets_data?.length) return normalizeSetData(baselineEx)
+      return [] as ExerciseSetData[]
     })
-  }, [baseline])
+  }, [baseline, localSession, plannedMatch])
 
   const backgroundUploads = useVideoUploadStore(s => s.uploads)
   const consumeUpload = useVideoUploadStore(s => s.consume)
@@ -159,6 +177,8 @@ export default function SessionDrawer({
   const [originalDate, setOriginalDate] = useState<string>('')
   const [hasChanges, setHasChanges] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [isSwappingPlan, setIsSwappingPlan] = useState(false)
+  const [activeDayLabel, setActiveDayLabel] = useState<string | undefined>(undefined)
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [showVideoUpload, setShowVideoUpload] = useState(false)
   const [videoUploadPreset, setVideoUploadPreset] = useState<{ exerciseName: string; setNumber: number } | null>(null)
@@ -273,11 +293,15 @@ export default function SessionDrawer({
         const restored = draft?.value?.id === sessionId ? draft : undefined
         setLocalSession(restored ? {
           ...restored.value,
+          planned_exercises: session.planned_exercises,
+          coach_notes: session.coach_notes,
+          alternatives: session.alternatives,
           exercises: restored.value.exercises.map((ex) => ({
             ...withSetStatusFields(ex, restored.value.completed),
             id: ex.id || `ex-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
           })),
         } : clone)
+        setActiveDayLabel(undefined)
         setOriginalDate(session.date)
         savedDateRef.current = session.date
         changeVersionRef.current = restored ? 1 : 0
@@ -738,6 +762,86 @@ export default function SessionDrawer({
     })
   }
 
+  const handleSwapExercise = async (plannedIndex: number, alternativeIndex: number) => {
+    if (readOnly || isSwappingPlan || !localSession) return
+    const payload = buildExerciseSwapPayload(localSession, plannedIndex, alternativeIndex)
+    if (!payload) return
+    const chosenName = payload.planned_exercises[plannedIndex]?.name || 'substitute exercise'
+    const lookupDate = savedDateRef.current || originalDate || localSession.date
+    const sameDayIndex = sameDaySessionIndex(programSessions ?? [], sessionArrayIndex)
+    setIsSwappingPlan(true)
+    try {
+      await updateSessionPlan(lookupDate, sessionArrayIndex, sameDayIndex, payload)
+      setBaseline((prev) =>
+        prev ? { ...prev, planned_exercises: payload.planned_exercises } : prev,
+      )
+      if (savedSessionRef.current) {
+        savedSessionRef.current = {
+          ...savedSessionRef.current,
+          planned_exercises: payload.planned_exercises,
+        }
+      }
+      setLocalSession((prev) =>
+        prev
+          ? applySessionPlanToLocalSession(prev, payload, { swappedPlannedIndex: plannedIndex })
+          : prev,
+      )
+      pushToast({ message: `Swapped to ${chosenName}`, type: 'success' })
+    } catch (err) {
+      console.error(err)
+      pushToast({ message: 'Failed to swap exercise', type: 'error' })
+    } finally {
+      setIsSwappingPlan(false)
+    }
+  }
+
+  const handleSwapDay = async (alternativeIndex: number) => {
+    if (readOnly || isSwappingPlan || !localSession) return
+    const built = buildDaySwapPayload(localSession, alternativeIndex, activeDayLabel)
+    if (!built) return
+    const { payload, nextActiveLabel } = built
+    const lookupDate = savedDateRef.current || originalDate || localSession.date
+    const sameDayIndex = sameDaySessionIndex(programSessions ?? [], sessionArrayIndex)
+    setIsSwappingPlan(true)
+    try {
+      await updateSessionPlan(lookupDate, sessionArrayIndex, sameDayIndex, payload)
+      setActiveDayLabel(nextActiveLabel)
+      setBaseline((prev) =>
+        prev
+          ? {
+              ...prev,
+              planned_exercises: payload.planned_exercises,
+              coach_notes: payload.coach_notes,
+              alternatives: payload.alternatives,
+            }
+          : prev,
+      )
+      if (savedSessionRef.current) {
+        savedSessionRef.current = {
+          ...savedSessionRef.current,
+          planned_exercises: payload.planned_exercises,
+          coach_notes: payload.coach_notes,
+          alternatives: payload.alternatives,
+        }
+      }
+      setLocalSession((prev) => (prev ? applySessionPlanToLocalSession(prev, payload) : prev))
+      pushToast({ message: `Swapped to ${nextActiveLabel}`, type: 'success' })
+    } catch (err) {
+      console.error(err)
+      pushToast({ message: 'Failed to swap workout day', type: 'error' })
+    } finally {
+      setIsSwappingPlan(false)
+    }
+  }
+
+  const handleAddPlannedToLog = (planned: PlannedExercise) => {
+    if (readOnly) return
+    setLocalSession((prev) =>
+      prev ? { ...prev, exercises: [...prev.exercises, buildLoggedExerciseFromPlanned(planned)] } : prev,
+    )
+    markChanged()
+  }
+
   const editorContent = (
     <Stack
       gap={10}
@@ -897,6 +1001,15 @@ export default function SessionDrawer({
         onNotesChange={updateNotes}
       />
 
+      <SessionPlanBar
+        coachNotes={localSession.coach_notes}
+        alternatives={localSession.alternatives}
+        activeDayLabel={activeDayLabel}
+        readOnly={readOnly}
+        swapping={isSwappingPlan}
+        onSwapDay={(altIndex) => void handleSwapDay(altIndex)}
+      />
+
       <Paper withBorder p={0} radius={10} className="if-card">
         <Box p="12px 16px">
           <Group justify="space-between" align="center" mb="md">
@@ -912,6 +1025,15 @@ export default function SessionDrawer({
             </Button>
           </Group>
 
+          <UnmatchedPlannedList
+            items={plannedMatch.unmatched}
+            unit={unit as 'kg' | 'lb'}
+            readOnly={readOnly}
+            swapping={isSwappingPlan}
+            onSwapExercise={(plannedIndex, altIndex) => void handleSwapExercise(plannedIndex, altIndex)}
+            onAddToLog={handleAddPlannedToLog}
+          />
+
           <Stack gap="sm">
           <Stack gap="xs">
             <DndContext
@@ -924,37 +1046,48 @@ export default function SessionDrawer({
                 strategy={verticalListSortingStrategy}
               >
                 <Stack gap="sm">
-                  {localSession.exercises.map((ex, i) => (
-                    <div
-                      key={exerciseDragId(ex, i)}
-                      onFocusCapture={() => setFocusedExercise(i)}
-                      onBlurCapture={() => setFocusedExercise((current) => (current === i ? null : current))}
-                    >
-                      <ExerciseCard
-                        exercise={ex}
-                        index={i}
-                        plannedSets={plannedSetsByExercise[i] ?? []}
-                        lastLabel={lastTimeByName.get(ex.name) ?? null}
-                        setVideos={videosBySet(localSession.exercises, i, localSession.videos)}
-                        glossaryNames={glossaryNames}
-                        unit={unit as 'kg' | 'lb'}
-                        active={activeExerciseIndex === i}
-                        disabled={readOnly}
-                        onRemove={removeExercise}
-                        onUpdate={updateExercise}
-                        onUpdateSets={updateSetsWithResize}
-                        onUpdateStraight={updateExerciseStraight}
-                        onUpdateSet={updateExerciseSet}
-                        onSelectStatus={handleSetStatusSelection}
-                        onEditReasons={openFailedSetReasons}
-                        onOpenHistory={() => setHistoryExerciseName(ex.name)}
-                        onOpenPrs={() => setPrsExerciseName(ex.name)}
-                        onOpenAssistant={() => setAssistantExerciseIndex(i)}
-                        onOpenToolkit={() => openToolkitForExercise(ex)}
-                        onShowVideos={() => document.getElementById('session-videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      />
-                    </div>
-                  ))}
+                  {localSession.exercises.map((ex, i) => {
+                    const matched = plannedMatch.byLoggedIndex[i]
+                    return (
+                      <div
+                        key={exerciseDragId(ex, i)}
+                        onFocusCapture={() => setFocusedExercise(i)}
+                        onBlurCapture={() => setFocusedExercise((current) => (current === i ? null : current))}
+                      >
+                        <ExerciseCard
+                          exercise={ex}
+                          index={i}
+                          plannedSets={plannedSetsByExercise[i] ?? []}
+                          coachNotes={matched?.planned.coach_notes}
+                          alternatives={matched?.planned.alternatives}
+                          swappingPlan={isSwappingPlan}
+                          onSwapExercise={
+                            matched
+                              ? (altIndex) => void handleSwapExercise(matched.plannedIndex, altIndex)
+                              : undefined
+                          }
+                          lastLabel={lastTimeByName.get(ex.name) ?? null}
+                          setVideos={videosBySet(localSession.exercises, i, localSession.videos)}
+                          glossaryNames={glossaryNames}
+                          unit={unit as 'kg' | 'lb'}
+                          active={activeExerciseIndex === i}
+                          disabled={readOnly}
+                          onRemove={removeExercise}
+                          onUpdate={updateExercise}
+                          onUpdateSets={updateSetsWithResize}
+                          onUpdateStraight={updateExerciseStraight}
+                          onUpdateSet={updateExerciseSet}
+                          onSelectStatus={handleSetStatusSelection}
+                          onEditReasons={openFailedSetReasons}
+                          onOpenHistory={() => setHistoryExerciseName(ex.name)}
+                          onOpenPrs={() => setPrsExerciseName(ex.name)}
+                          onOpenAssistant={() => setAssistantExerciseIndex(i)}
+                          onOpenToolkit={() => openToolkitForExercise(ex)}
+                          onShowVideos={() => document.getElementById('session-videos')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                        />
+                      </div>
+                    )
+                  })}
                 </Stack>
               </SortableContext>
             </DndContext>

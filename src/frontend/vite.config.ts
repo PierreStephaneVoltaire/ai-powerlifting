@@ -86,7 +86,7 @@ export default defineConfig({
           if (id.includes('/lucide-react/')) {
             return 'vendor-icons'
           }
-          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/react-router')) {
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/react-router')) {
             return 'vendor-react'
           }
         },
