@@ -186,3 +186,41 @@ programsRouter.put('/current/designer/:date/:index/planned-exercises', invalidat
     next(err)
   }
 })
+
+programsRouter.put('/current/designer/:date/:index/session-plan', invalidateAfter(['program:current', 'sessions:current']), async (req, res, next) => {
+  try {
+    const { date, index: rawIndex } = req.params
+    const index = Number(rawIndex)
+    const { planned_exercises, coach_notes, alternatives, session_id }: Record<string, unknown> = req.body ?? {}
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d+$/.test(rawIndex) || !Number.isSafeInteger(index)) {
+      return res.status(400).json({ data: null, error: 'Invalid session date or index' })
+    }
+    if (!Array.isArray(planned_exercises)) {
+      return res.status(400).json({ data: null, error: 'planned_exercises must be an array' })
+    }
+    if (coach_notes !== undefined && typeof coach_notes !== 'string') {
+      return res.status(400).json({ data: null, error: 'coach_notes must be a string when provided' })
+    }
+    if (alternatives !== undefined && !Array.isArray(alternatives)) {
+      return res.status(400).json({ data: null, error: 'alternatives must be an array when provided' })
+    }
+    if (session_id !== undefined && (typeof session_id !== 'string' || !session_id.trim())) {
+      return res.status(400).json({ data: null, error: 'session_id must be a non-empty string when provided' })
+    }
+
+    await callOperation('session_patch', {
+      date,
+      index,
+      ...sessionTarget(req.body),
+      patch: {
+        planned_exercises,
+        ...(coach_notes !== undefined ? { coach_notes } : {}),
+        ...(alternatives !== undefined ? { alternatives } : {}),
+      },
+    })
+    res.json({ data: { success: true }, error: null })
+  } catch (err) {
+    next(err)
+  }
+})
