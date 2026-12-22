@@ -1,8 +1,7 @@
 import type { ApplyTemplatePreview, ApplyTemplateTarget } from './templates-api'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
-import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import * as Crypto from 'expo-crypto'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
@@ -236,7 +235,6 @@ export function ApplyTemplateSheet({
   onApplied: () => void
 }) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [target, setTarget] = useState<ApplyTemplateTarget>('new_block')
   const [startDate, setStartDate] = useState('')
   const [weekStartDay, setWeekStartDay] = useState<string>('Monday')
@@ -461,6 +459,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  targetOption: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  radioInner: { width: 10, height: 10, borderRadius: 5 },
+  targetText: { flex: 1, fontSize: 14, fontWeight: '600' },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

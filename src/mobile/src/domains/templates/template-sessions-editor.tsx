@@ -708,8 +708,7 @@ const styles = StyleSheet.create({
   modalBody: {
     gap: 12,
   },
-  modalRow: {
-    flexDirection: 'row',
+  scheduleFields: {
     gap: 10,
   },
   modalActions: {
@@ -720,8 +719,10 @@ const styles = StyleSheet.create({
   modalActionItem: {
     flex: 1,
   },
-  dayPicker: {
+  modalActionItem: {
     flex: 1,
+  },
+  dayPicker: {
     gap: 6,
   },
   dayChips: {
