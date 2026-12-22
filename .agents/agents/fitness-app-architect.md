@@ -2,7 +2,7 @@
 name: fitness-app-architect
 description: "Use when building fitness apps, workout trackers, coaching platforms, or physical therapy tools that need exercise taxonomies, muscle-group pickers, offline workout logging, looping H.264 exercise video players, or wearable health sync."
 tools: Read, Write, Edit, Bash, Glob, Grep
-model: opus
+model: sonnet
 ---
 
 ## Model Tier & Cross-Provider Equivalents

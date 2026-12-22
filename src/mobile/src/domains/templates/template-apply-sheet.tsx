@@ -330,36 +330,20 @@ export function ApplyTemplateSheet({
 
           <View style={styles.fieldGroup}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('templates.applyWhere')}</Text>
-            <View accessibilityRole="radiogroup" testID="template-apply-target" style={styles.fieldGroup}>
-              {TARGETS.map(option => {
-                const selected = target === option
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    testID={`template-apply-target-${option}`}
-                    onPress={() => setTarget(option)}
-                    style={[
-                      styles.targetOption,
-                      {
-                        borderColor: selected ? colors.accent : colors.borderSubtle,
-                        backgroundColor: selected ? colors.accentBlueDim : colors.bgElevated,
-                      },
-                    ]}
-                  >
-                    <View style={[styles.radio, { borderColor: selected ? colors.accent : colors.textSecondary }]}>
-                      {selected ? <View style={[styles.radioInner, { backgroundColor: colors.accent }]} /> : null}
-                    </View>
-                    <Text style={[styles.targetText, { color: colors.textPrimary }]}>{targetLabel(option)}</Text>
-                  </Pressable>
-                )
-              })}
-            </View>
+            <SegmentedControl
+              testID="template-apply-target"
+              values={TARGETS.map(option => targetLabel(option))}
+              selectedIndex={Math.max(0, TARGETS.indexOf(target))}
+              tintColor={colors.accent}
+              appearance={colorScheme === 'dark' ? 'dark' : 'light'}
+              onChange={event => {
+                const option = TARGETS[event.nativeEvent.selectedSegmentIndex]
+                if (option) setTarget(option)
+              }}
+            />
           </View>
 
           <NumericField
-            highContrast
             label={t('templates.startDateLabel')}
             value={startDate}
             onChange={value => setStartDate(value.replace(/[^\d-]/g, '').slice(0, 10))}

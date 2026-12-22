@@ -25,7 +25,7 @@ const MODEL_MAP = {
 };
 
 const AGENT_OVERRIDES = {
-  'ui-ux-tester': {
+  'ui-harness-runner': {
     codex: { model: 'gpt-6.1-terra', effort: 'medium' },
     geminiExtraTools: ['mcp_*'],
   },
