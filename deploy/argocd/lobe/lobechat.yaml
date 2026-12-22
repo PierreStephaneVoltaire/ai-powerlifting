@@ -180,6 +180,8 @@ spec:
               name: litellm-virtual-key-lobechat
               key: LITELLM_API_KEY
               optional: false
+        - name: NODE_OPTIONS
+          value: --max-old-space-size=2560
         readinessProbe:
           tcpSocket:
             port: 3210
@@ -201,10 +203,10 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 256Mi
+            memory: 2560Mi
           limits:
             cpu: '1'
-            memory: 1Gi
+            memory: 3Gi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
