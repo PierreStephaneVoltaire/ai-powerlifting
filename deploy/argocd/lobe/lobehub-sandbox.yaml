@@ -8,25 +8,22 @@ metadata:
 automountServiceAccountToken: true
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
+kind: ClusterRole
 metadata:
   name: lobehub-sandbox-reader
-  namespace: powerlifting
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 rules:
-- apiGroups: ['']
-  resources: [pods, pods/log, services, configmaps, events]
+- apiGroups: ['*']
+  resources: ['*']
   verbs: [get, list, watch]
-- apiGroups: [apps]
-  resources: [deployments, replicasets, statefulsets]
-  verbs: [get, list, watch]
+- nonResourceURLs: ['*']
+  verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
+kind: ClusterRoleBinding
 metadata:
   name: lobehub-sandbox-reader
-  namespace: powerlifting
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
 subjects:
@@ -35,7 +32,7 @@ subjects:
   namespace: powerlifting
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: Role
+  kind: ClusterRole
   name: lobehub-sandbox-reader
 ---
 apiVersion: secrets.hashicorp.com/v1beta1
@@ -98,13 +95,25 @@ spec:
         args:
         - |
           export HOME=/workspace
-          export PATH="/workspace/.npm-global/bin:$PATH"
+          export PATH="/workspace/.npm-global/bin:/usr/local/bin:$PATH"
           if ! command -v git >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
             dnf install -y git nodejs22 nodejs22-npm jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
+          fi
+          if ! command -v kubectl >/dev/null 2>&1; then
+            KVER="$(curl -fsSL https://dl.k8s.io/release/stable.txt)"
+            curl -fsSL "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl" -o /usr/local/bin/kubectl
+            chmod +x /usr/local/bin/kubectl
           fi
           if ! command -v lh >/dev/null 2>&1; then
             npm install --prefix /workspace/.npm-global -g @lobehub/cli
           fi
+          git config --global credential.helper '!f() { echo "username=x-access-token"; echo "password=${GITHUB_TOKEN}"; }; f'
+          if [ -d /workspace/ai-powerlifting/.git ]; then
+            git -C /workspace/ai-powerlifting pull --ff-only || true
+          else
+            git clone https://github.com/PierreStephaneVoltaire/ai-powerlifting.git /workspace/ai-powerlifting
+          fi
+          cd /workspace/ai-powerlifting
           exec lh connect --gateway https://device-gateway.nolift.training --token "$LOBE_DEVICE_TOKEN" --device-id lobehub-sandbox
         env:
         - name: AWS_DEFAULT_REGION
