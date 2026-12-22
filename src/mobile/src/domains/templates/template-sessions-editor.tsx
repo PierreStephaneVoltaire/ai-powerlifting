@@ -708,16 +708,14 @@ const styles = StyleSheet.create({
   modalBody: {
     gap: 12,
   },
-  scheduleFields: {
+  modalRow: {
+    flexDirection: 'row',
     gap: 10,
   },
   modalActions: {
     flexDirection: 'row',
     gap: 8,
     paddingTop: 4,
-  },
-  modalActionItem: {
-    flex: 1,
   },
   modalActionItem: {
     flex: 1,
