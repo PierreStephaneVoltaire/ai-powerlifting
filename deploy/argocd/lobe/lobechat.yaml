@@ -181,7 +181,7 @@ spec:
               key: LITELLM_API_KEY
               optional: false
         - name: NODE_OPTIONS
-          value: --max-old-space-size=2048
+          value: --max-old-space-size=2560
         readinessProbe:
           tcpSocket:
             port: 3210
@@ -206,7 +206,7 @@ spec:
             memory: 512Mi
           limits:
             cpu: '1'
-            memory: 2560Mi
+            memory: 3Gi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
