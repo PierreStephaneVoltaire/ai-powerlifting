@@ -70,18 +70,6 @@ spec:
     name: lobehub-sandbox-secrets
     create: true
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: lobehub-sandbox-workspace
-  namespace: powerlifting
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: local-path-wait
-  resources:
-    requests:
-      storage: 20Gi
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -102,6 +90,11 @@ spec:
       serviceAccountName: lobehub-sandbox
       nodeSelector:
         nolift.io/pool: aws-spot
+      tolerations:
+      - key: nolift.io/pool
+        operator: Equal
+        value: aws-spot
+        effect: NoSchedule
       containers:
       - name: sandbox
         image: public.ecr.aws/amazonlinux/amazonlinux:2023
@@ -110,8 +103,8 @@ spec:
         - |
           export HOME=/workspace
           export PATH="/workspace/.npm-global/bin:/usr/local/bin:$PATH"
-          if ! command -v git >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v gcc >/dev/null 2>&1 || ! command -v cargo >/dev/null 2>&1; then
-            dnf install -y git nodejs22 nodejs22-npm gcc gcc-c++ make golang rust cargo awscli jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
+          if ! command -v node >/dev/null 2>&1 || ! command -v aws >/dev/null 2>&1; then
+            dnf install -y nodejs22 nodejs22-npm awscli jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
           fi
           if ! command -v kubectl >/dev/null 2>&1; then
             KVER="$(curl -fsSL https://dl.k8s.io/release/stable.txt)"
@@ -121,18 +114,7 @@ spec:
           if ! command -v lh >/dev/null 2>&1; then
             npm install --prefix /workspace/.npm-global -g @lobehub/cli
           fi
-          git config --global credential.helper '!f() { echo "username=x-access-token"; echo "password=${GITHUB_TOKEN}"; }; f'
-          git config --global --add safe.directory /workspace/ai-powerlifting
-          if [ -d /workspace/ai-powerlifting ] && ! git -C /workspace/ai-powerlifting rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-            rm -rf /workspace/ai-powerlifting
-          fi
-          if [ -d /workspace/ai-powerlifting/.git ]; then
-            git -C /workspace/ai-powerlifting fetch --all --prune || true
-            git -C /workspace/ai-powerlifting pull --ff-only || true
-          else
-            git clone https://github.com/PierreStephaneVoltaire/ai-powerlifting.git /workspace/ai-powerlifting
-          fi
-          cd /workspace/ai-powerlifting
+          cd /workspace
           exec lh connect --gateway https://device-gateway.nolift.training --token "$LOBE_DEVICE_TOKEN" --device-id lobehub-sandbox
         env:
         - name: AWS_DEFAULT_REGION
@@ -165,14 +147,13 @@ spec:
           readOnly: true
         resources:
           requests:
-            cpu: 100m
-            memory: 256Mi
+            cpu: '1'
+            memory: 4Gi
         securityContext:
           allowPrivilegeEscalation: false
       volumes:
       - name: workspace
-        persistentVolumeClaim:
-          claimName: lobehub-sandbox-workspace
+        emptyDir: {}
       - name: aws-token
         projected:
           sources:
