@@ -110,8 +110,8 @@ spec:
         - |
           export HOME=/workspace
           export PATH="/workspace/.npm-global/bin:/usr/local/bin:$PATH"
-          if ! command -v git >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v gcc >/dev/null 2>&1; then
-            dnf install -y git nodejs22 nodejs22-npm gcc gcc-c++ make golang awscli jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
+          if ! command -v git >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v gcc >/dev/null 2>&1 || ! command -v cargo >/dev/null 2>&1; then
+            dnf install -y git nodejs22 nodejs22-npm gcc gcc-c++ make golang rust cargo awscli jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
           fi
           if ! command -v kubectl >/dev/null 2>&1; then
             KVER="$(curl -fsSL https://dl.k8s.io/release/stable.txt)"
