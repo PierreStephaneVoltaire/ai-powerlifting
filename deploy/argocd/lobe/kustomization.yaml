@@ -4,6 +4,7 @@ resources:
 - database.yaml
 - lobechat.yaml
 - lobehub-gateway.yaml
+- lobehub-sandbox.yaml
 - mesh.yaml
 - network-policy.yaml
 - rustfs.yaml

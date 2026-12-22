@@ -1,0 +1,160 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lobehub-sandbox
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lobehub-sandbox-reader
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+rules:
+- apiGroups: ['']
+  resources: [pods, pods/log, services, configmaps, events]
+  verbs: [get, list, watch]
+- apiGroups: [apps]
+  resources: [deployments, replicasets, statefulsets]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lobehub-sandbox-reader
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+subjects:
+- kind: ServiceAccount
+  name: lobehub-sandbox
+  namespace: powerlifting
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: lobehub-sandbox-reader
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: lobehub-sandbox
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  method: kubernetes
+  mount: kubernetes
+  vaultConnectionRef: openbao
+  kubernetes:
+    role: lobehub-sandbox
+    serviceAccount: lobehub-sandbox
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: lobehub-sandbox-secrets
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  type: kv-v2
+  mount: secret
+  path: powerlifting/lobehub-sandbox
+  vaultAuthRef: lobehub-sandbox
+  refreshAfter: 1h
+  rolloutRestartTargets:
+  - kind: Deployment
+    name: lobehub-sandbox
+  destination:
+    name: lobehub-sandbox-secrets
+    create: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lobehub-sandbox
+  namespace: powerlifting
+  labels:
+    app: lobehub-sandbox
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lobehub-sandbox
+  template:
+    metadata:
+      labels:
+        app: lobehub-sandbox
+    spec:
+      serviceAccountName: lobehub-sandbox
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: sandbox
+        image: node:24-bookworm-slim
+        command: ['/bin/sh', '-c']
+        args:
+        - |
+          export HOME=/workspace
+          export PATH="/workspace/.npm-global/bin:$PATH"
+          if ! command -v lh >/dev/null 2>&1; then
+            npm install --prefix /workspace/.npm-global -g @lobehub/cli
+          fi
+          exec lh connect --gateway https://device-gateway.nolift.training --token "$LOBE_DEVICE_TOKEN" --device-id lobehub-sandbox
+        env:
+        - name: AWS_DEFAULT_REGION
+          value: ca-central-1
+        - name: AWS_REGION
+          value: ca-central-1
+        - name: AWS_EC2_METADATA_DISABLED
+          value: 'true'
+        - name: AWS_STS_REGIONAL_ENDPOINTS
+          value: regional
+        - name: AWS_WEB_IDENTITY_TOKEN_FILE
+          value: /secrets/aws/web-identity-token
+        - name: AWS_ROLE_ARN
+          value: arn:aws:iam::429310424269:role/nolift-lobehub-sandbox
+        - name: LOBE_DEVICE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: lobehub-sandbox-secrets
+              key: LOBE_DEVICE_TOKEN
+        - name: GITHUB_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: lobehub-sandbox-secrets
+              key: GITHUB_TOKEN
+        volumeMounts:
+        - name: workspace
+          mountPath: /workspace
+        - name: aws-token
+          mountPath: /secrets/aws
+          readOnly: true
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+      volumes:
+      - name: workspace
+        emptyDir: {}
+      - name: aws-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: web-identity-token
+              expirationSeconds: 3600
+              audience: sts.amazonaws.com
