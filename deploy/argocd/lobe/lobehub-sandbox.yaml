@@ -5,35 +5,7 @@ metadata:
   namespace: powerlifting
   annotations:
     argocd.argoproj.io/sync-wave: '-1'
-automountServiceAccountToken: true
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: lobehub-sandbox-reader
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-rules:
-- apiGroups: ['*']
-  resources: ['*']
-  verbs: [get, list, watch]
-- nonResourceURLs: ['*']
-  verbs: [get]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: lobehub-sandbox-reader
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-subjects:
-- kind: ServiceAccount
-  name: lobehub-sandbox
-  namespace: powerlifting
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: lobehub-sandbox-reader
+automountServiceAccountToken: false
 ---
 apiVersion: secrets.hashicorp.com/v1beta1
 kind: VaultAuth
@@ -102,14 +74,9 @@ spec:
         args:
         - |
           export HOME=/workspace
-          export PATH="/workspace/.npm-global/bin:/usr/local/bin:$PATH"
-          if ! command -v node >/dev/null 2>&1 || ! command -v aws >/dev/null 2>&1; then
-            dnf install -y nodejs22 nodejs22-npm awscli jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
-          fi
-          if ! command -v kubectl >/dev/null 2>&1; then
-            KVER="$(curl -fsSL https://dl.k8s.io/release/stable.txt)"
-            curl -fsSL "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl" -o /usr/local/bin/kubectl
-            chmod +x /usr/local/bin/kubectl
+          export PATH="/workspace/.npm-global/bin:$PATH"
+          if ! command -v node >/dev/null 2>&1; then
+            dnf install -y nodejs22 nodejs22-npm jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
           fi
           if ! command -v lh >/dev/null 2>&1; then
             npm install --prefix /workspace/.npm-global -g @lobehub/cli
@@ -117,34 +84,14 @@ spec:
           cd /workspace
           exec lh connect --gateway https://device-gateway.nolift.training --token "$LOBE_DEVICE_TOKEN" --device-id lobehub-sandbox
         env:
-        - name: AWS_DEFAULT_REGION
-          value: ca-central-1
-        - name: AWS_REGION
-          value: ca-central-1
-        - name: AWS_EC2_METADATA_DISABLED
-          value: 'true'
-        - name: AWS_STS_REGIONAL_ENDPOINTS
-          value: regional
-        - name: AWS_WEB_IDENTITY_TOKEN_FILE
-          value: /secrets/aws/web-identity-token
-        - name: AWS_ROLE_ARN
-          value: arn:aws:iam::429310424269:role/nolift-lobehub-sandbox
         - name: LOBE_DEVICE_TOKEN
           valueFrom:
             secretKeyRef:
               name: lobehub-sandbox-secrets
               key: LOBE_DEVICE_TOKEN
-        - name: GITHUB_TOKEN
-          valueFrom:
-            secretKeyRef:
-              name: lobehub-sandbox-secrets
-              key: GITHUB_TOKEN
         volumeMounts:
         - name: workspace
           mountPath: /workspace
-        - name: aws-token
-          mountPath: /secrets/aws
-          readOnly: true
         resources:
           requests:
             cpu: '1'
@@ -154,10 +101,3 @@ spec:
       volumes:
       - name: workspace
         emptyDir: {}
-      - name: aws-token
-        projected:
-          sources:
-          - serviceAccountToken:
-              path: web-identity-token
-              expirationSeconds: 3600
-              audience: sts.amazonaws.com
