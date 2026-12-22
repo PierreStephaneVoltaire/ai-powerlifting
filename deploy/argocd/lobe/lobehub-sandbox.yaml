@@ -70,6 +70,18 @@ spec:
     name: lobehub-sandbox-secrets
     create: true
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lobehub-sandbox-workspace
+  namespace: powerlifting
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path-wait
+  resources:
+    requests:
+      storage: 20Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -88,6 +100,8 @@ spec:
         app: lobehub-sandbox
     spec:
       serviceAccountName: lobehub-sandbox
+      nodeSelector:
+        nolift.io/pool: aws-spot
       containers:
       - name: sandbox
         image: public.ecr.aws/amazonlinux/amazonlinux:2023
@@ -96,8 +110,8 @@ spec:
         - |
           export HOME=/workspace
           export PATH="/workspace/.npm-global/bin:/usr/local/bin:$PATH"
-          if ! command -v git >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
-            dnf install -y git nodejs22 nodejs22-npm jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
+          if ! command -v git >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1 || ! command -v gcc >/dev/null 2>&1; then
+            dnf install -y git nodejs22 nodejs22-npm gcc gcc-c++ make golang awscli jq tar gzip unzip python3 python3-pip findutils which && dnf clean all
           fi
           if ! command -v kubectl >/dev/null 2>&1; then
             KVER="$(curl -fsSL https://dl.k8s.io/release/stable.txt)"
@@ -157,7 +171,8 @@ spec:
           allowPrivilegeEscalation: false
       volumes:
       - name: workspace
-        emptyDir: {}
+        persistentVolumeClaim:
+          claimName: lobehub-sandbox-workspace
       - name: aws-token
         projected:
           sources:
