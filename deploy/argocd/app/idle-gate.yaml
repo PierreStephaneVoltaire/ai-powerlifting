@@ -137,6 +137,13 @@ spec:
           runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
         volumeMounts:
         - name: kubernetes-api
           mountPath: /var/run/secrets/kubernetes.io/serviceaccount
@@ -162,6 +169,13 @@ spec:
           runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
         volumeMounts:
         - name: kubernetes-api
           mountPath: /var/run/secrets/kubernetes.io/serviceaccount
@@ -205,6 +219,13 @@ spec:
           runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
         volumeMounts:
         - name: kubernetes-api
           mountPath: /var/run/secrets/kubernetes.io/serviceaccount
@@ -235,6 +256,13 @@ spec:
           runAsUser: 65532
           seccompProfile:
             type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
         volumeMounts:
         - name: kubernetes-api
           mountPath: /var/run/secrets/kubernetes.io/serviceaccount
