@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Collapse,
+  Group,
   Menu,
   Paper,
   SimpleGrid,
@@ -17,9 +18,11 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
   AlertTriangle,
+  ArrowLeftRight,
   Bot,
   Calculator,
   ChevronDown,
+  ClipboardList,
   Film,
   GripVertical,
   History,
@@ -28,8 +31,9 @@ import {
   Trash2,
   Trophy,
 } from 'lucide-react'
-import type { Exercise, ExerciseSetData, SessionVideo, SetStatus } from '@powerlifting/types'
+import type { Exercise, ExerciseSetData, PlannedExerciseAlternative, SessionVideo, SetStatus } from '@powerlifting/types'
 import { fromDisplayUnit, toDisplayUnit } from '@/utils/units'
+import { formatPlannedExercise } from '@/utils/plannedPrescription'
 import {
   exerciseDragId,
   failedReasonLabels,
@@ -51,6 +55,10 @@ interface ExerciseCardProps {
   exercise: Exercise
   index: number
   plannedSets: ExerciseSetData[]
+  coachNotes?: string | null
+  alternatives?: PlannedExerciseAlternative[]
+  swappingPlan?: boolean
+  onSwapExercise?: (alternativeIndex: number) => void
   lastLabel: string | null
   setVideos: SessionVideo[][]
   glossaryNames: string[]
@@ -84,6 +92,10 @@ export default function ExerciseCard({
   exercise,
   index,
   plannedSets,
+  coachNotes,
+  alternatives,
+  swappingPlan,
+  onSwapExercise,
   lastLabel,
   setVideos,
   glossaryNames,
@@ -126,6 +138,9 @@ export default function ExerciseCard({
   const hasFailedSet = setStatuses.includes('failed')
   const targetLabels = setData.map((_, setIndex) => targetLabel(plannedSets[setIndex], unit))
   const hasNotes = notesOpen || Boolean(exercise.notes)
+  const formatLoad = (kg: number) => `${toDisplayUnit(kg, unit)}${unit}`
+  const hasCoachNotes = Boolean(coachNotes?.trim())
+  const hasAlternatives = Boolean(alternatives && alternatives.length > 0 && onSwapExercise)
 
   const setRepMode = (value: string) => {
     if ((value === 'minutes' || value === 'seconds') && (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds') && exercise.rep_unit !== value) {
@@ -206,6 +221,55 @@ export default function ExerciseCard({
 
       <Collapse expanded={!collapsed}>
         <Box p="12px 14px">
+          {(hasCoachNotes || hasAlternatives) && (
+            <Stack gap={6} mb="xs">
+              {hasCoachNotes && (
+                <Box
+                  p="6px 10px"
+                  style={{
+                    background: 'var(--status-info-bg)',
+                    border: '1px solid var(--status-info-border)',
+                    borderRadius: 6,
+                  }}
+                  data-testid={`exercise-coach-notes-${index}`}
+                >
+                  <Group gap={6} wrap="nowrap" align="flex-start">
+                    <ClipboardList size={13} color="var(--status-info-text)" style={{ marginTop: 2, flexShrink: 0 }} />
+                    <Text size="xs" style={{ color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>
+                      <Text span fw={600} style={{ color: 'var(--status-info-text)' }}>Coach cue: </Text>
+                      {coachNotes!.trim()}
+                    </Text>
+                  </Group>
+                </Box>
+              )}
+
+              {hasAlternatives && (
+                <Group gap={6} wrap="wrap" align="center" data-testid={`exercise-alternatives-${index}`}>
+                  <Text size="xs" c="dimmed">Swap:</Text>
+                  {alternatives!.map((alt, altIdx) => (
+                    <Tooltip
+                      key={`${alt.id || alt.name}-${altIdx}`}
+                      label={alt.coach_notes?.trim() || `Switch to ${alt.name}`}
+                      multiline
+                      maw={260}
+                    >
+                      <Button
+                        size="compact-xs"
+                        variant="light"
+                        leftSection={<ArrowLeftRight size={11} />}
+                        onClick={() => onSwapExercise?.(altIdx)}
+                        disabled={disabled || swappingPlan}
+                        loading={swappingPlan}
+                        data-testid={`exercise-swap-${index}-${altIdx}`}
+                      >
+                        {alt.name} ({formatPlannedExercise(alt, formatLoad)})
+                      </Button>
+                    </Tooltip>
+                  ))}
+                </Group>
+              )}
+            </Stack>
+          )}
           {layout === 'straight' ? (
             <Stack gap="xs">
               <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="xs">

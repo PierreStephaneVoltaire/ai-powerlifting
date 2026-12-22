@@ -72,3 +72,51 @@ func TestPrepareRetainsTimedPrescriptions(t *testing.T) {
 		t.Fatalf("exercise = %#v", exercise)
 	}
 }
+
+func TestPrepareAlternativesDoNotGate(t *testing.T) {
+	input := map[string]any{"sessions": []any{map[string]any{
+		"coach_notes": "Day cue", "session_notes": "Athlete note",
+		"exercises": []any{map[string]any{
+			"name": "Squat", "glossary_id": "squat", "load_type": "percentage", "load_value": 80,
+			"notes": "Athlete exercise note", "coach_notes": "Brace",
+			"alternatives": []any{
+				map[string]any{"name": "Box squat", "glossary_id": "box", "load_type": "percentage", "load_value": 70},
+				map[string]any{"name": "Unmapped squat"},
+			},
+		}},
+		"alternatives": []any{
+			map[string]any{"exercises": []any{
+				map[string]any{"name": "Bench", "glossary_id": "bench", "load_type": "percentage", "load_value": 75},
+				map[string]any{"name": "Unmapped day exercise"},
+			}},
+			map[string]any{"id": "travel", "label": "Travel", "coach_notes": "Use dumbbells"},
+		},
+	}}}
+	got, err := Prepare(input, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolution := got["glossary_resolution"].(map[string]any)
+	if !reflect.DeepEqual(got["required_maxes"], []string{"squat"}) || len(resolution["unresolved"].([]string)) != 0 {
+		t.Fatalf("unexpected gating: %v, %v", got["required_maxes"], resolution)
+	}
+	day := got["sessions"].([]any)[0].(map[string]any)
+	primary := day["exercises"].([]any)[0].(map[string]any)
+	if day["coach_notes"] != "Day cue" || day["session_notes"] != "Athlete note" ||
+		primary["coach_notes"] != "Brace" || primary["notes"] != "Athlete exercise note" {
+		t.Fatalf("notes not independent: %v", day)
+	}
+	substitute := primary["alternatives"].([]any)[0].(map[string]any)
+	if substitute["coach_notes"] != "" || substitute["load_value"] != 0.7 {
+		t.Fatalf("bad substitute defaults: %v", substitute)
+	}
+	days := day["alternatives"].([]any)
+	first, second := days[0].(map[string]any), days[1].(map[string]any)
+	if id := first["id"].(string); len(id) != 36 || id[14] != '4' {
+		t.Fatalf("invalid generated UUID: %q", id)
+	}
+	if first["label"] != "Alternative 1" || first["coach_notes"] != "" ||
+		second["id"] != "travel" || second["label"] != "Travel" || second["coach_notes"] != "Use dumbbells" {
+		t.Fatalf("bad alternate days: %v", days)
+	}
+}

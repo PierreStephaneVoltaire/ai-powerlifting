@@ -53,6 +53,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test": "node --test src/domains/templates/templates-model.test.mjs src/domains/templates/template-plan-parity.test.mjs src/domains/sessions/session-plan.test.mjs src/domains/sessions/session-plan-parity.test.mjs src/domains/designer/session-plan-model.test.mjs src/domains/designer/session-designer-parity.test.mjs",
     "typecheck": "tsc --noEmit",
     "export": "expo export"
   },

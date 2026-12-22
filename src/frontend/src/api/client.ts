@@ -9,6 +9,7 @@ import {
   addSessionToCachedProgram,
   removeSessionFromCachedProgram,
 } from './cache'
+import type { SessionPlanPayload } from '../utils/planAlternatives'
 import type {
   Program,
   Session,
@@ -200,6 +201,32 @@ export async function updatePlannedExercises(
   await api.put(`/programs/current/designer/${date}/${index}/planned-exercises`, { planned_exercises: plannedExercises, ...envelope })
   await patchSessionInCachedProgram(`/programs/current`, date, index,
     (s) => ({ ...s, planned_exercises: plannedExercises }))
+}
+
+export async function updateSessionPlan(
+  date: string,
+  index: number,
+  payload: SessionPlanPayload,
+): Promise<void> {
+  const body: SessionPlanPayload = {
+    planned_exercises: payload.planned_exercises,
+    ...(payload.coach_notes !== undefined ? { coach_notes: payload.coach_notes } : {}),
+    ...(payload.alternatives !== undefined ? { alternatives: payload.alternatives } : {}),
+    ...(payload.session_id ? { session_id: payload.session_id } : {}),
+  }
+  await api.put(`/programs/current/designer/${date}/${index}/session-plan`, body)
+  await patchSessionInCachedProgram(
+    `/programs/current`,
+    date,
+    index,
+    (s) => ({
+      ...s,
+      planned_exercises: body.planned_exercises,
+      ...(body.coach_notes !== undefined ? { coach_notes: body.coach_notes } : {}),
+      ...(body.alternatives !== undefined ? { alternatives: body.alternatives } : {}),
+    }),
+    body.session_id,
+  )
 }
 
 export async function rescheduleSession(

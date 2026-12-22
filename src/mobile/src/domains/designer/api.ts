@@ -4,13 +4,13 @@ import type {
   GlossaryExercise,
   Phase,
   PlannedExercise,
-  Program,
-  Session,
 } from '@powerlifting/types'
 import { nativeFetch } from '@/domains/auth'
+import { updateSessionPlan } from '@/domains/sessions/api'
+import type { ProgramWithPlan, SessionPlanPatch, SessionWithPlan } from './session-plan-model'
 
-export async function designerFetchProgram(signal?: AbortSignal): Promise<Program> {
-  return nativeFetch<Program>('/programs/current', { signal })
+export async function designerFetchProgram(signal?: AbortSignal): Promise<ProgramWithPlan> {
+  return nativeFetch<ProgramWithPlan>('/programs/current', { signal })
 }
 
 export async function transitionBlock(input: BlockTransitionInput): Promise<BlockTransitionResult> {
@@ -31,8 +31,10 @@ export async function updatePhases(phases: Phase[], block?: string): Promise<voi
   })
 }
 
-export async function designerCreateSession(session: Partial<Session> & { date: string }): Promise<Session> {
-  const result = await nativeFetch<{ success: boolean; session: Session }>('/sessions/current', {
+export async function designerCreateSession(
+  session: Partial<SessionWithPlan> & { date: string },
+): Promise<SessionWithPlan> {
+  const result = await nativeFetch<{ success: boolean; session: SessionWithPlan }>('/sessions/current', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...session, exercises: [] }),
@@ -64,6 +66,15 @@ export async function designerRescheduleSession(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ newDate, newDay, ...(sessionId ? { session_id: sessionId } : {}) }),
   })
+}
+
+export async function designerUpdateSessionPlan(
+  date: string,
+  index: number,
+  patch: SessionPlanPatch,
+  signal?: AbortSignal,
+): Promise<{ success: boolean }> {
+  return updateSessionPlan(date, index, patch, signal)
 }
 
 export async function updatePlannedExercises(

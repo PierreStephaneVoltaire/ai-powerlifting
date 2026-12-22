@@ -3,11 +3,11 @@ import type {
   ConflictResolution,
   GlossaryExercise,
   MergeStrategy,
-  Template,
   TemplateImportJob,
   TemplateListEntry,
   WeekStartDay,
 } from '@powerlifting/types'
+import type { AppliedPreviewSession, TemplateWithPlan } from './templates-model'
 import { ApiError } from '@/api/http'
 import { getAccessToken, nativeApiUrl, nativeFetch } from '@/domains/auth'
 import { getSelectedAthlete } from '@/domains/entry'
@@ -25,7 +25,7 @@ export interface ApplyTemplatePreview {
   block_name?: string
   missing_exercises?: string[]
   missing_maxes?: string[]
-  preview_sessions?: unknown[]
+  preview_sessions?: AppliedPreviewSession[]
 }
 
 export interface ApplyTemplateConfirmInput {
@@ -59,9 +59,9 @@ export async function fetchTemplates(includeArchived = false, signal?: AbortSign
   return result ?? []
 }
 
-export async function fetchTemplate(sk: string, signal?: AbortSignal): Promise<Template> {
-  const template = await nativeFetch<Template>(templatePath(sk), { signal })
-  return { ...(template as Template), sk: template?.sk ?? sk }
+export async function fetchTemplate(sk: string, signal?: AbortSignal): Promise<TemplateWithPlan> {
+  const template = await nativeFetch<TemplateWithPlan>(templatePath(sk), { signal })
+  return { ...(template as TemplateWithPlan), sk: template?.sk ?? sk }
 }
 
 export async function deleteTemplate(sk: string): Promise<{ status: 'deleted'; sk: string }> {
@@ -156,7 +156,7 @@ export async function createBlankTemplate(body: CreateBlankTemplateInput): Promi
   })
 }
 
-export async function updateTemplate(sk: string, template: Template): Promise<Record<string, unknown>> {
+export async function updateTemplate(sk: string, template: TemplateWithPlan): Promise<Record<string, unknown>> {
   return nativeFetch<Record<string, unknown>>(templatePath(sk), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

@@ -9,6 +9,8 @@ import { useThemeColors, tabularNums, type ThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
 import { SurfaceCard } from '@/ui/surface-card'
 import { normalizeFailedSetReasons, normalizeSetData, normalizeSetStatuses } from './api'
+import { formatPlannedPrescription, type PlannedExerciseAlternative } from './session-plan'
+import { trimmedCoachCue, visibleSubstitutes } from './session-plan-visibility'
 import { draftSetIndexes, hasStraightSets } from './set-data'
 import { failedSetReasonSummary, FAILED_SET_REASON_LABEL_KEYS, SET_STATUS_LABEL_KEYS, SET_STATUS_ORDER, displaySetStatus } from './set-status-model'
 
@@ -36,6 +38,10 @@ export interface SessionExerciseCardProps {
   isFirst?: boolean
   isLast?: boolean
   active?: boolean
+  coachNotes?: string
+  substitutes?: PlannedExerciseAlternative[]
+  swapping?: boolean
+  onSwapSubstitute?: (alternativeIndex: number) => void
 }
 
 export type RepMode = 'reps' | 'amrap' | 'minutes' | 'seconds'
@@ -114,6 +120,10 @@ export function SessionExerciseCard({
   isFirst = false,
   isLast = false,
   active = false,
+  coachNotes,
+  substitutes,
+  swapping = false,
+  onSwapSubstitute,
 }: SessionExerciseCardProps) {
   const [editingName, setEditingName] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
@@ -132,6 +142,8 @@ export function SessionExerciseCard({
     : discipline === 'deadlift' ? colors.liftDeadlift
     : colors.textMuted
   const repMode = currentRepMode(exercise)
+  const pinnedCue = trimmedCoachCue(coachNotes)
+  const subList = visibleSubstitutes(substitutes)
 
   const menuActions: MenuAction[] = []
   if (onAutoRegulatePress) menuActions.push({ id: 'auto-regulate', title: t('sessions.autoRegulationAction') })
@@ -234,6 +246,63 @@ export function SessionExerciseCard({
             <Text style={{ color: colors.accent, paddingVertical: 8 }}>{name}</Text>
           </Pressable>
         )) : null}
+
+      {pinnedCue ? (
+        <View
+          testID={`exercise-coach-cue-${exerciseIndex}`}
+          style={[
+            styles.coachCueBox,
+            {
+              backgroundColor: colors.accentBlueDim,
+              borderLeftColor: colors.accent,
+              borderColor: colors.borderSubtle,
+            },
+          ]}
+        >
+          <View style={styles.coachCueHeader}>
+            <AppIcon ios="pin.fill" android="push_pin" size={12} color={colors.accent} />
+            <Text style={[styles.coachCueLabel, { color: colors.accent }]}>{t('sessions.coachCue')}</Text>
+          </View>
+          <Text style={[styles.coachCueText, { color: colors.textPrimary }]}>{pinnedCue}</Text>
+        </View>
+      ) : null}
+
+      {subList.length > 0 ? (
+        <View style={styles.substitutesRow} testID={`exercise-substitutes-${exerciseIndex}`}>
+          <Text style={[styles.substitutesLabel, { color: colors.textMuted }]}>{t('sessions.substitutesLabel')}</Text>
+          <View style={styles.substitutesList}>
+            {subList.map((substitute, subIndex) => {
+              const inactive = disabled || swapping || !onSwapSubstitute
+              return (
+                <Pressable
+                  key={`${substitute.id ?? substitute.name}-${subIndex}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: inactive, busy: swapping }}
+                  testID={`exercise-swap-${exerciseIndex}-${subIndex}`}
+                  disabled={inactive}
+                  onPress={() => onSwapSubstitute?.(subIndex)}
+                  style={({ pressed }) => [
+                    styles.substituteChip,
+                    {
+                      backgroundColor: colors.bgElevated,
+                      borderColor: colors.borderSubtle,
+                      opacity: inactive ? 0.55 : pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <AppIcon ios="arrow.left.arrow.right" android="swap_horiz" size={13} color={colors.accent} />
+                  <Text style={[styles.substituteName, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {substitute.name}
+                  </Text>
+                  <Text style={[styles.substituteMeta, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                    {formatPlannedPrescription(substitute, unit)}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        </View>
+      ) : null}
 
       {!collapsed ? (
         <View style={styles.body}>
@@ -590,5 +659,58 @@ const styles = StyleSheet.create({
   },
   footerSpacer: {
     flex: 1,
+  },
+  coachCueBox: {
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 2,
+  },
+  coachCueHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  coachCueLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  coachCueText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  substitutesRow: {
+    gap: 6,
+  },
+  substitutesLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  substitutesList: {
+    gap: 6,
+  },
+  substituteChip: {
+    minHeight: 38,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  substituteName: {
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  substituteMeta: {
+    fontSize: 12,
   },
 })

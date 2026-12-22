@@ -149,3 +149,61 @@ func TestApplyNewBlockTreatsLegacyBlocksWithoutStatusAsCompleted(t *testing.T) {
 		t.Fatalf("expected start_next, got operation=%s args=%#v", domain.operation, domain.args)
 	}
 }
+
+func TestApplyPreviewAndConfirmIgnoreAlternativeGates(t *testing.T) {
+	ctx := context.Background()
+	caller := auth.Caller{Athlete: "athlete"}
+	backend := &templateBackend{item: map[string]any{"sessions": []any{map[string]any{
+		"coach_notes": "Primary day",
+		"exercises": []any{map[string]any{
+			"name": "Squat", "glossary_id": "squat", "load_type": "percentage", "load_value": 0.8,
+			"alternatives": []any{map[string]any{"name": "Box squat", "glossary_id": "box", "load_type": "percentage", "load_value": 0.7}},
+		}},
+		"alternatives": []any{map[string]any{
+			"id": "travel", "label": "Travel", "coach_notes": "Use the hotel gym",
+			"exercises": []any{map[string]any{"name": "Unmapped squat", "load_type": "percentage", "load_value": 0.75}},
+		}},
+	}}}}
+	domain := &applyingDomain{}
+	s := &Service{Sources: blockSource{}, Domain: domain, Library: library.Library{Backend: backend}}
+	args := map[string]any{"sk": "template#1", "target": "append", "start_date": "2026-11-23"}
+	preview, err := s.call(ctx, "template_apply", args, caller, nil)
+	if err != nil || preview.(map[string]any)["status"] != "gate_blocked" {
+		t.Fatalf("primary max should block preview: %v, %v", preview, err)
+	}
+	if _, err := s.call(ctx, "template_apply_confirm", args, caller, nil); err == nil || domain.operation != "" {
+		t.Fatalf("primary max should block confirm: %v, operation %q", err, domain.operation)
+	}
+	args["backfilled_maxes"] = map[string]any{"squat": 200}
+	s.Sources = applySource{blockSource: blockSource{}, maxes: args["backfilled_maxes"].(map[string]any)}
+	preview, err = s.call(ctx, "template_apply", args, caller, nil)
+	if err != nil || preview.(map[string]any)["status"] != "ready" {
+		t.Fatalf("optional prescriptions blocked preview: %v, %v", preview, err)
+	}
+	if _, err := s.call(ctx, "template_apply_confirm", args, caller, nil); err != nil {
+		t.Fatal(err)
+	}
+	if domain.operation != "template_apply_sessions" {
+		t.Fatalf("did not request session write: %v", domain)
+	}
+	for name, sessions := range map[string]any{
+		"preview": preview.(map[string]any)["preview_sessions"], "confirm": domain.args["sessions"],
+	} {
+		day := sessions.([]map[string]any)[0]
+		alternative := day["alternatives"].([]map[string]any)[0]
+		exercise := alternative["planned_exercises"].([]map[string]any)[0]
+		if day["coach_notes"] != "Primary day" || alternative["coach_notes"] != "Use the hotel gym" ||
+			exercise["load_source"] != "unresolvable" || exercise["kg"] != nil {
+			t.Fatalf("%s lost alternative data: %v", name, day)
+		}
+	}
+}
+
+type applySource struct {
+	blockSource
+	maxes map[string]any
+}
+
+func (s applySource) ProgramContext(context.Context, string) (map[string]any, error) {
+	return map[string]any{"current_maxes": s.maxes}, nil
+}

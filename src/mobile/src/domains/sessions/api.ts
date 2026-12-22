@@ -10,6 +10,12 @@ import type {
 } from '@powerlifting/types'
 import { nativeFetch } from '@/domains/auth'
 import { normalizeSetData } from './set-data'
+import {
+  sanitizeSessionPlanPatch,
+  sessionPlanEndpointPath,
+  type SessionPlanPatch,
+  type SessionWithPlan,
+} from './session-plan'
 
 export interface SessionMutationResult {
   success: boolean
@@ -120,7 +126,7 @@ export async function updateExerciseField(
 export async function replaceSession(
   date: string,
   index: number,
-  session: Session,
+  session: SessionWithPlan,
   signal?: AbortSignal,
 ): Promise<SessionMutationResult> {
   return nativeFetch<SessionMutationResult>(`/sessions/current/${encodeURIComponent(date)}/${index}`, {
@@ -128,6 +134,20 @@ export async function replaceSession(
     signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(session),
+  })
+}
+
+export async function updateSessionPlan(
+  date: string,
+  index: number,
+  patch: SessionPlanPatch,
+  signal?: AbortSignal,
+): Promise<{ success: boolean }> {
+  return nativeFetch<{ success: boolean }>(sessionPlanEndpointPath(date, index), {
+    method: 'PUT',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sanitizeSessionPlanPatch(patch)),
   })
 }
 

@@ -56,8 +56,8 @@ export default function TemplateEditPage() {
     <Stack gap="lg" style={{ position: 'relative' }}>
       <LoadingOverlay visible={loading} />
 
-      <Group justify="space-between">
-        <Group gap="xs">
+      <Group justify="space-between" wrap="wrap" gap="sm">
+        <Group gap="xs" wrap="wrap">
           <Text component={Link} to="/designer" size="sm" c="dimmed" style={{ textDecoration: 'none' }}>
             Designer
           </Text>

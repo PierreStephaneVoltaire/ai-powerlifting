@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,7 +94,7 @@ func Prepare(input map[string]any, creating bool) (map[string]any, error) {
 	if _, ok := result["phases"].([]any); !ok {
 		result["phases"] = []any{}
 	}
-	resolved, unresolved, maxes := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	resolution := exerciseResolution{resolved: map[string]bool{}, unresolved: map[string]bool{}, maxes: map[string]bool{}}
 	byWeek := map[int]map[string]bool{}
 	maxWeek := 0
 	for _, value := range sessions {
@@ -140,47 +141,26 @@ func Prepare(input map[string]any, creating bool) (map[string]any, error) {
 			byWeek[week] = map[string]bool{}
 		}
 		byWeek[week][strconv.Itoa(dayIndex)] = true
-		exercises, ok := session["exercises"].([]any)
-		if !ok {
-			exercises = []any{}
-			session["exercises"] = exercises
-		}
-		for _, entry := range exercises {
-			exercise, ok := entry.(map[string]any)
+		normalizeCoachNotes(session)
+		resolution.prepareExercises(session, true)
+		alternatives, _ := session["alternatives"].([]any)
+		for i, raw := range alternatives {
+			alternative, ok := raw.(map[string]any)
 			if !ok {
 				continue
 			}
-			setDefault(exercise, "notes", "")
-			setDefault(exercise, "sets", nil)
-			setDefault(exercise, "reps", nil)
-			loadType := strings.ToLower(text(exercise["load_type"]))
-			switch loadType {
-			case "rpe", "percentage", "absolute", "unresolvable", "duration":
-			default:
-				loadType = "unresolvable"
-			}
-			if loadType == "percentage" {
-				number, err := strconv.ParseFloat(text(exercise["load_value"]), 64)
+			if strings.TrimSpace(stringField(alternative, "id")) == "" {
+				id, err := uuid()
 				if err != nil {
-					exercise["load_value"] = nil
-					loadType = "unresolvable"
-				} else {
-					if number > 1 {
-						number /= 100
-					}
-					exercise["load_value"] = number
+					return nil, fmt.Errorf("alternative workout ID: %w", err)
 				}
+				alternative["id"] = id
 			}
-			exercise["load_type"] = loadType
-			if id := text(exercise["glossary_id"]); id != "" {
-				exercise["glossary_id"] = id
-				resolved[id] = true
-				if loadType == "percentage" {
-					maxes[id] = true
-				}
-			} else if name := strings.TrimSpace(text(exercise["name"])); name != "" {
-				unresolved[name] = true
+			if strings.TrimSpace(stringField(alternative, "label")) == "" {
+				alternative["label"] = fmt.Sprintf("Alternative %d", i+1)
 			}
+			normalizeCoachNotes(alternative)
+			resolution.prepareExercises(alternative, false)
 		}
 	}
 	days := 0
@@ -197,13 +177,83 @@ func Prepare(input map[string]any, creating bool) (map[string]any, error) {
 	setDefault(meta, "estimated_weeks", maxWeek)
 	setDefault(meta, "days_per_week", days)
 	status := "resolved"
-	if len(unresolved) > 0 {
+	if len(resolution.unresolved) > 0 {
 		status = "unresolved"
-		if len(resolved) > 0 {
+		if len(resolution.resolved) > 0 {
 			status = "partial"
 		}
 	}
-	result["required_maxes"] = keys(maxes)
-	result["glossary_resolution"] = map[string]any{"resolved": keys(resolved), "unresolved": keys(unresolved), "auto_added": []string{}, "resolution_status": status}
+	result["required_maxes"] = keys(resolution.maxes)
+	result["glossary_resolution"] = map[string]any{"resolved": keys(resolution.resolved), "unresolved": keys(resolution.unresolved), "auto_added": []string{}, "resolution_status": status}
 	return result, nil
+}
+
+
+type exerciseResolution struct {
+	resolved, unresolved, maxes map[string]bool
+}
+
+func (r exerciseResolution) prepareExercises(workout map[string]any, trackGating bool) {
+	exercises, ok := workout["exercises"].([]any)
+	if !ok {
+		exercises = []any{}
+		workout["exercises"] = exercises
+	}
+	for _, entry := range exercises {
+		exercise, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		r.prepareExercise(exercise, trackGating)
+		alternatives, _ := exercise["alternatives"].([]any)
+		for _, raw := range alternatives {
+			if alternative, ok := raw.(map[string]any); ok {
+				r.prepareExercise(alternative, false)
+			}
+		}
+	}
+}
+
+func (r exerciseResolution) prepareExercise(exercise map[string]any, trackGating bool) {
+	setDefault(exercise, "notes", "")
+	normalizeCoachNotes(exercise)
+	setDefault(exercise, "sets", nil)
+	setDefault(exercise, "reps", nil)
+	loadType := strings.ToLower(text(exercise["load_type"]))
+	switch loadType {
+	case "rpe", "percentage", "absolute", "unresolvable", "duration":
+	default:
+		loadType = "unresolvable"
+	}
+	if loadType == "percentage" {
+		number, err := strconv.ParseFloat(text(exercise["load_value"]), 64)
+		if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
+			exercise["load_value"] = nil
+			loadType = "unresolvable"
+		} else {
+			if number > 1 {
+				number /= 100
+			}
+			exercise["load_value"] = number
+		}
+	}
+	exercise["load_type"] = loadType
+	if id := text(exercise["glossary_id"]); id != "" {
+		exercise["glossary_id"] = id
+		r.resolved[id] = true
+		if trackGating && loadType == "percentage" {
+			r.maxes[id] = true
+		}
+	} else if name := strings.TrimSpace(text(exercise["name"])); trackGating && name != "" {
+		r.unresolved[name] = true
+	}
+}
+
+func stringField(entry map[string]any, key string) string {
+	value, _ := entry[key].(string)
+	return value
+}
+
+func normalizeCoachNotes(entry map[string]any) {
+	entry["coach_notes"] = stringField(entry, "coach_notes")
 }

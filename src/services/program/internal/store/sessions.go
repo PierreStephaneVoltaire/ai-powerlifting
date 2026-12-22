@@ -226,6 +226,7 @@ func (s Sessions) buildItem(athlete, programSK string, session map[string]any, p
 	copied["phase"] = phase
 	copied["phase_name"] = nameOrUnscheduled(phase)
 	copied["planned_exercises"] = planned
+	normalizePlanCoachNotes(copied)
 	if exercises, ok := copied["exercises"].([]any); ok {
 		for _, raw := range exercises {
 			exercise, ok := raw.(map[string]any)
@@ -373,4 +374,39 @@ func (s Sessions) Sync(ctx context.Context, athlete, programSK string, sessions 
 		return nil
 	}
 	return s.DB.BatchDelete(ctx, s.Tables.Sessions, stale)
+}
+
+func normalizePlanCoachNotes(session map[string]any) {
+	defaultCoachNotes(session)
+	normalizeExerciseCoachNotes(session["planned_exercises"])
+	alternatives, _ := session["alternatives"].([]any)
+	for _, raw := range alternatives {
+		if alternative, ok := raw.(map[string]any); ok {
+			defaultCoachNotes(alternative)
+			normalizeExerciseCoachNotes(alternative["planned_exercises"])
+		}
+	}
+}
+
+func normalizeExerciseCoachNotes(raw any) {
+	exercises, _ := raw.([]any)
+	for _, raw := range exercises {
+		exercise, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		defaultCoachNotes(exercise)
+		alternatives, _ := exercise["alternatives"].([]any)
+		for _, raw := range alternatives {
+			if alternative, ok := raw.(map[string]any); ok {
+				defaultCoachNotes(alternative)
+			}
+		}
+	}
+}
+
+func defaultCoachNotes(entry map[string]any) {
+	if _, ok := entry["coach_notes"].(string); !ok {
+		entry["coach_notes"] = ""
+	}
 }

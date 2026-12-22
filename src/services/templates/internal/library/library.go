@@ -176,19 +176,61 @@ func validate(item map[string]any) error {
 		if !ok {
 			return fmt.Errorf("%w: invalid template session", ErrValidation)
 		}
-		exercises, _ := session["exercises"].([]any)
-		for _, entry := range exercises {
-			exercise, ok := entry.(map[string]any)
-			if !ok {
-				return fmt.Errorf("%w: invalid template exercise", ErrValidation)
-			}
-			if err := payload.NormalizePrescription(exercise); err != nil {
-				return fmt.Errorf("%w: %s", ErrValidation, err)
-			}
+		if err := validateWorkout(session); err != nil {
+			return err
+		}
+		if err := validateAlternatives(session, validateWorkout); err != nil {
+			return err
 		}
 	}
 	return nil
 }
+
+func validateWorkout(workout map[string]any) error {
+	exercises, _ := workout["exercises"].([]any)
+	for _, entry := range exercises {
+		exercise, ok := entry.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%w: invalid template exercise", ErrValidation)
+		}
+		if err := validateExercise(exercise); err != nil {
+			return err
+		}
+		if err := validateAlternatives(exercise, validateExercise); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateExercise(exercise map[string]any) error {
+	if err := payload.NormalizePrescription(exercise); err != nil {
+		return fmt.Errorf("%w: %s", ErrValidation, err)
+	}
+	return nil
+}
+
+func validateAlternatives(parent map[string]any, validateEntry func(map[string]any) error) error {
+	raw := parent["alternatives"]
+	if raw == nil {
+		return nil
+	}
+	alternatives, ok := raw.([]any)
+	if !ok {
+		return fmt.Errorf("%w: alternatives must be an array", ErrValidation)
+	}
+	for _, raw := range alternatives {
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%w: invalid template alternative", ErrValidation)
+		}
+		if err := validateEntry(entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s Library) Create(ctx context.Context, input map[string]any, actor, author string, published bool) (string, error) {
 	return s.create(ctx, input, actor, author, published, "", nil)
 }

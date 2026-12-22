@@ -1,12 +1,14 @@
 # Powerlifting Meet-Prep Portal (NoLift)
 
-Competition-geared meet-prep portal for powerlifters. Domain terms in
-[CONTEXT.md](CONTEXT.md); decisions in [docs/adr/](docs/adr/). Read both before
-working — this file is only layout + operating rules.
+Competition-geared meet-prep portal for powerlifters. Domain terms are in
+[CONTEXT.md](CONTEXT.md) and decisions are indexed in
+[docs/adr/INDEX.md](docs/adr/INDEX.md). The orchestrator reads what the task
+needs; subagents rely on the handoff. When ADRs conflict, the newest wins.
 
 ## Layout
 
 - `src/frontend/` — React + Vite app
+- `src/mobile/` — Expo React Native app (iOS / Android)
 - `src/backend/` — Express API (Node)
 - `src/services/` — eighteen typed HTTP/MCP domain services; one folder per service (`<domain>/` plus shared `runtime/`),
   with manifests in `operations/`.
@@ -37,17 +39,16 @@ npm run typecheck      # typecheck all workspaces
 
 ## Operating rules
 
-1. **Diagnose from the live env, not the code.** Check pod logs, `kubectl
-describe`, `kubectl get events`, and AWS resources first. Live cluster is the
-   source of truth — never guess from code.
-2. **Protect the live IF agent API.** Non-targeted `terraform apply` and all
-   `terraform destroy` are hook-blocked. `kubectl cordon/drain` are blocked
-   (single-node cluster). Destructive kubectl verbs are blocked only when they
-   target the IF agent API (`if-agent-*` / `app=if-agent-api`) or a broad `all`/
-   `--all` blast in `if-portals`; this portal's backend/frontend may be mutated
-   freely. `terraform apply -target=...` needs explicit operator approval.
-   Otherwise give the operator the command. Read-only kubectl and `terraform
-fmt/validate/plan` are fine.
+1. **Diagnose live bugs from the live env.** For bugs in the deployed system,
+   check pod logs, `kubectl describe`, `kubectl get events`, and AWS resources
+   before reading code. For other work, start from the code.
+2. **Ask before live changes & protect the live IF agent API.** Non-targeted
+   `terraform apply`, all `terraform destroy`, `kubectl cordon/drain` (single-node
+   cluster), and destructive kubectl verbs targeting `if-agent-*` / `app=if-agent-api`
+   or broad `all`/`--all` blasts in `if-portals` are hook-blocked. Ask for explicit
+   operator approval before any live cluster mutation or `terraform apply -target=...`;
+   otherwise give the operator the command. Read-only `kubectl` (`get`/`describe`/`logs`/`events`)
+   and `terraform fmt/validate/plan` are fine.
 3. **Never delete AWS resources.** Give the operator the command.
 4. **No git operations on `master`, never merge PRs, and follow branch naming rules.**
    - Never commit to or push `master` directly, and never merge pull requests (hand merges to the operator).
@@ -57,16 +58,16 @@ fmt/validate/plan` are fine.
    plan part 2 → implement. No hours of planning before code.
 6. **No comments in code.** Self-documenting code; default zero comments.
 7. **Prefer modules over stuffing one file.** Split by concern.
-8. **When stuck, hand off and move on.** More than ~4 "but wait"/"let me
-   reconsider" cycles on one problem → write the stuck point to `HANDOFF.md`, move
-   to the next task. Come back only when the queue is done.
-9. **Stay in scope — no rabbit holes.** Unrelated bug → `bug.md`. Unrelated
-   instruction dropped mid-task → `todo.md`.
+8. **When stuck after two attempts, stop and report `BLOCKED`** with what you
+   tried.
+9. **Stay in scope — no rabbit holes.** Report unrelated bugs to the
+   orchestrator, which files them as GitHub issues.
 10. **"Pivot" means full pivot.** Drop current requirements, do the new ones.
 
 ## Build bar
 
-`npm run build` must pass before declaring work done.
+Workers run scoped tests. The orchestrator runs `npm run build` in `src/` once,
+before the PR.
 
 ## Live test personas & UI screenshot verification
 
@@ -83,11 +84,8 @@ node utils/scripts/test-auth-session.mjs --persona luna   # or: new, coach
 
 It creates a ten-minute Authentik app password, logs in through OIDC, saves `/tmp/nolift-test-session*.json` with owner-only permissions, and deletes the password. Keep saved session files out of the repo.
 
-**Mandatory UI screenshot rule:** Whenever you modify web (`src/frontend/`) or mobile (`src/mobile/`) UI, you MUST capture the affected screens into `./utils/imgs/` using the canonical screen filename (overwriting in place — never timestamped), visually inspect the PNGs, and commit the updated screenshots in the same PR:
+**Mandatory UI screenshot rule (UI runner only):** Whenever web (`src/frontend/`) or mobile (`src/mobile/`) UI is modified, the UI runner MUST capture the affected screens into `./utils/imgs/` using the canonical screen filename (overwriting in place — never timestamped), visually inspect the PNGs, and commit the updated screenshots in the same PR:
 - Web (desktop 1440×900 AND mobile iPhone SE 375×667, dark theme): `node utils/scripts/capture-web-screenshots.mjs --screens <screen1,screen2>` → `utils/imgs/web/<screen>.png` and `utils/imgs/web/mobile/<screen>.png` (captures both viewports by default; use `--check-overflow` to fail on horizontal overflow)
 - Mobile (Android app on Pixel 7 AVD `nolift_pixel`, dark theme): `bash utils/scripts/capture-android-screenshots.sh <screen>` → `utils/imgs/mobile/<screen>.png`
 
 `node utils/scripts/test-live-api.mjs` reuses the `luna` session for direct HTTP checks. `node utils/scripts/test-live-browser.mjs` checks training sessions in headless Chromium.
-
-
-  - No client-side timeouts.
