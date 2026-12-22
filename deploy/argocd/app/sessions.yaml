@@ -4,7 +4,7 @@ metadata:
   name: pl-sessions
   namespace: powerlifting
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: pl-sessions

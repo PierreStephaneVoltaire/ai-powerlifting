@@ -4,7 +4,7 @@ metadata:
   name: pl-export
   namespace: powerlifting
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: pl-export
