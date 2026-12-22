@@ -108,7 +108,12 @@ spec:
             npm install --prefix /workspace/.npm-global -g @lobehub/cli
           fi
           git config --global credential.helper '!f() { echo "username=x-access-token"; echo "password=${GITHUB_TOKEN}"; }; f'
+          git config --global --add safe.directory /workspace/ai-powerlifting
+          if [ -d /workspace/ai-powerlifting ] && ! git -C /workspace/ai-powerlifting rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            rm -rf /workspace/ai-powerlifting
+          fi
           if [ -d /workspace/ai-powerlifting/.git ]; then
+            git -C /workspace/ai-powerlifting fetch --all --prune || true
             git -C /workspace/ai-powerlifting pull --ff-only || true
           else
             git clone https://github.com/PierreStephaneVoltaire/ai-powerlifting.git /workspace/ai-powerlifting
