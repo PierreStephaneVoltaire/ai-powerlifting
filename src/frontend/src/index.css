@@ -1980,6 +1980,32 @@
   margin-bottom: 12px;
 }
 
+.if-designer-feature-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -6px 0 8px;
+}
+
+.if-designer-coach-preview {
+  color: var(--status-info-text);
+  display: -webkit-box;
+  font-size: 12px;
+  line-height: 1.35;
+  margin-bottom: 8px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.if-designer-alt-summary {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
 .if-designer-status-pill {
   border-radius: 4px;
   font-size: 10px;
@@ -2102,8 +2128,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 300px;
-  overflow-y: auto;
 }
 
 .if-designer-ex-block {
@@ -2202,12 +2226,8 @@
 @media (max-width: 560px) {
   .if-designer-ex-block {
     align-items: stretch;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  }
-
-  .if-designer-ex-block-name {
-    grid-column: 2 / -1;
+    display: flex;
+    flex-direction: column;
   }
 
   .if-designer-num-inp,
