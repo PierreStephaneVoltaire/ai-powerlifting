@@ -1,14 +1,16 @@
-import type { Phase, PlannedExercise, Program, Session } from '@powerlifting/types'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Phase } from '@powerlifting/types'
+import * as Crypto from 'expo-crypto'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { MenuView } from '@expo/ui/community/menu'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
-import { formatWeightWithUnit, type WeightUnit } from '@/lib/units'
+import { type WeightUnit } from '@/lib/units'
 import { useWeightUnit } from '@/domains/settings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { useEntry } from '@/domains/entry'
 import { sessionDateIndex } from '@/domains/sessions/api'
+import { Badge, CoachCueBanner } from '@/domains/templates/templates-ui'
 import { AppIcon } from '@/ui/app-icon'
 import { ToolbarButton } from '@/ui/toolbar-actions'
 import {
@@ -16,39 +18,220 @@ import {
   designerDeleteSession,
   designerFetchProgram,
   designerRescheduleSession,
-  updatePlannedExercises,
+  designerUpdateSessionPlan,
 } from './api'
 import { addDaysIso, isoToday, programWeekStartDate, trainingWeekForDate, weekStartForBlock } from './dates'
-import { SessionEditorModal } from './session-editor'
+import { SessionEditorModal, type SessionEditorSaveInput } from './session-editor'
+import {
+  buildDesignerCreateSessionPayload,
+  buildDesignerSessionPlanPatch,
+  countSessionDayAlternatives,
+  countSessionSubstitutions,
+  formatDesignerPrescription,
+  hasSessionPlanFeatures,
+  trimmedPlanText,
+  visiblePlannedAlternatives,
+  type ProgramWithPlan,
+  type SessionWithPlan,
+} from './session-plan-model'
 import { DesignerBanner, DesignerButton, DesignerCard } from './ui'
 
-function phaseOf(program: Program | null, week: number, block: string): Phase | null {
+function phaseOf(program: ProgramWithPlan | null, week: number, block: string): Phase | null {
   const phases = (program?.phases ?? []).filter(phase => (phase.block ?? 'current') === block)
   return phases.find(phase => week >= phase.start_week && week <= phase.end_week) ?? null
 }
 
-function prescriptionText(exercise: PlannedExercise, weightUnit: WeightUnit): string {
-  const unit = exercise.rep_unit === 'minutes' ? ' min' : exercise.rep_unit === 'seconds' ? ' sec' : ''
-  const reps = exercise.rep_mode === 'amrap'
-    ? 'AMRAP'
-    : exercise.reps != null && exercise.reps_max != null && exercise.reps_max > exercise.reps
-      ? `${exercise.reps}-${exercise.reps_max}${unit}`
-      : exercise.reps != null
-        ? `${exercise.reps}${unit}`
-        : unit.trim()
-  const load = exercise.load_source === 'rpe'
-    ? `RPE ${exercise.rpe_target ?? '-'}`
-    : exercise.kg != null
-      ? formatWeightWithUnit(exercise.kg, weightUnit)
-      : ''
-  return `${exercise.sets} x ${reps}${load ? ` @ ${load}` : ''}`.trim()
-}
-
-function statusKey(status: Session['status'], completed: boolean): StringKey {
+function statusKey(status: SessionWithPlan['status'], completed: boolean): StringKey {
   if (completed) return 'designer.sessions.statusCompleted'
   if (status === 'skipped') return 'designer.sessions.statusSkipped'
   if (status === 'logged') return 'designer.sessions.statusLogged'
   return 'designer.sessions.statusPlanned'
+}
+
+function newDayAltId(): string {
+  return `alt-${Crypto.randomUUID()}`
+}
+
+export interface DesignerSessionCardProps {
+  session: SessionWithPlan
+  localIndex: number
+  unit: WeightUnit
+  readOnly: boolean
+  onEdit: (session: SessionWithPlan) => void
+}
+
+export function DesignerSessionCard({
+  session,
+  localIndex,
+  unit,
+  readOnly,
+  onEdit,
+}: DesignerSessionCardProps) {
+  const colors = useThemeColors()
+  const planned = session.planned_exercises ?? []
+  const dayAlternatives = session.alternatives ?? []
+  const sessionCue = trimmedPlanText(session.coach_notes)
+  const subCount = countSessionSubstitutions(session)
+  const dayAltCount = countSessionDayAlternatives(session)
+  const showFeatures = hasSessionPlanFeatures(session)
+  const hasBadges = subCount > 0 || dayAltCount > 0
+
+  return (
+    <DesignerCard
+      testID={`designer-sessions-card-${session.date}-${localIndex}`}
+      style={styles.sessionCard}
+    >
+      <View style={styles.sessionHead}>
+        <Text style={[styles.sessionDay, { color: colors.textPrimary }, tabularNums]}>
+          {`${session.day} · ${session.date}`}
+        </Text>
+        <View style={[styles.statusPill, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle }]}>
+          <Text style={[styles.statusPillText, { color: colors.textSecondary }]}>
+            {t(statusKey(session.status, session.completed))}
+          </Text>
+        </View>
+      </View>
+
+      {showFeatures && hasBadges ? (
+        <View
+          style={styles.metaBadgeRow}
+          testID={`designer-sessions-badges-${session.date}-${localIndex}`}
+        >
+          {subCount > 0 ? (
+            <Badge
+              label={
+                subCount === 1
+                  ? t('templates.substitutionBadge', { count: 1 })
+                  : t('templates.substitutionsBadge', { count: subCount })
+              }
+              tone="accent"
+            />
+          ) : null}
+          {dayAltCount > 0 ? (
+            <Badge
+              label={
+                dayAltCount === 1
+                  ? t('templates.dayAlternativeBadge', { count: 1 })
+                  : t('templates.dayAlternativesBadge', { count: dayAltCount })
+              }
+              tone="warning"
+            />
+          ) : null}
+        </View>
+      ) : null}
+
+      {sessionCue ? (
+        <CoachCueBanner
+          note={sessionCue}
+          compact
+          testID={`designer-sessions-cue-${session.date}-${localIndex}`}
+        />
+      ) : null}
+
+      {planned.length === 0 ? (
+        <Text style={[styles.empty, { color: colors.textMuted }]}>{t('designer.sessions.noPlanned')}</Text>
+      ) : (
+        <View style={styles.prescriptionList}>
+          {planned.map((exercise, exerciseIndex) => {
+            const exCue = trimmedPlanText(exercise.coach_notes)
+            const exSubs = visiblePlannedAlternatives(exercise.alternatives)
+            const line = `${exercise.name} — ${formatDesignerPrescription(exercise, unit)}`
+            if (!exCue && exSubs.length === 0) {
+              return (
+                <Text
+                  key={`${exercise.id ?? exercise.name}-${exerciseIndex}`}
+                  style={[styles.prescriptionLine, { color: colors.textSecondary }, tabularNums]}
+                  numberOfLines={1}
+                >
+                  {line}
+                </Text>
+              )
+            }
+            return (
+              <View key={`${exercise.id ?? exercise.name}-${exerciseIndex}`} style={styles.exerciseBlock}>
+                <Text
+                  style={[styles.prescriptionLine, { color: colors.textSecondary }, tabularNums]}
+                  numberOfLines={1}
+                >
+                  {line}
+                </Text>
+                {exCue ? (
+                  <Text
+                    testID={`designer-sessions-ex-cue-${session.date}-${localIndex}-${exerciseIndex}`}
+                    style={[styles.exerciseCueLine, { color: colors.accent }]}
+                    numberOfLines={2}
+                  >
+                    {`${t('templates.coachCueBadge')}: ${exCue}`}
+                  </Text>
+                ) : null}
+                {exSubs.length > 0 ? (
+                  <Text
+                    testID={`designer-sessions-ex-subs-${session.date}-${localIndex}-${exerciseIndex}`}
+                    style={[styles.exerciseSubLine, { color: colors.textMuted }, tabularNums]}
+                    numberOfLines={2}
+                  >
+                    {`${t('designer.sessions.substitutePrefix')}: ${exSubs
+                      .map(sub => `${sub.name} (${formatDesignerPrescription(sub, unit)})`)
+                      .join(' · ')}`}
+                  </Text>
+                ) : null}
+              </View>
+            )
+          })}
+        </View>
+      )}
+
+      {dayAlternatives.length > 0 ? (
+        <View
+          style={[styles.dayAltsBlock, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
+          testID={`designer-sessions-day-alts-${session.date}-${localIndex}`}
+        >
+          {dayAlternatives.map((alternative, altIndex) => {
+            const altCue = trimmedPlanText(alternative.coach_notes)
+            const altExercises = alternative.planned_exercises ?? []
+            const countLabel =
+              altExercises.length === 1
+                ? t('designer.sessions.oneExercise')
+                : t('designer.sessions.exerciseCount', { count: altExercises.length })
+            return (
+              <View
+                key={`${alternative.id || altIndex}`}
+                testID={`designer-sessions-day-alt-${session.date}-${localIndex}-${altIndex}`}
+                style={styles.dayAltRow}
+              >
+                <View style={styles.dayAltHeader}>
+                  <Text style={[styles.dayAltLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {alternative.label}
+                  </Text>
+                  <Text style={[styles.dayAltCount, { color: colors.textSecondary }, tabularNums]} numberOfLines={1}>
+                    {countLabel}
+                  </Text>
+                </View>
+                {altCue ? (
+                  <Text style={[styles.dayAltCue, { color: colors.accent }]} numberOfLines={2}>
+                    {altCue}
+                  </Text>
+                ) : null}
+                {altExercises.length > 0 ? (
+                  <Text style={[styles.dayAltExercises, { color: colors.textMuted }]} numberOfLines={1}>
+                    {altExercises.map(item => item.name).join(' · ')}
+                  </Text>
+                ) : null}
+              </View>
+            )
+          })}
+        </View>
+      ) : null}
+
+      {!readOnly ? (
+        <DesignerButton
+          label={t('designer.sessions.editSession')}
+          testID={`designer-sessions-edit-${session.date}-${localIndex}`}
+          onPress={() => onEdit(session)}
+        />
+      ) : null}
+    </DesignerCard>
+  )
 }
 
 export function DesignerSessionsView() {
@@ -57,20 +240,30 @@ export function DesignerSessionsView() {
   const { readOnly, selectedAthlete } = useEntry()
   const params = useLocalSearchParams()
   const weekParam = typeof params.week === 'string' ? Number(params.week) : Number(params.week?.[0])
-  const [program, setProgram] = useState<Program | null>(null)
+  const [program, setProgram] = useState<ProgramWithPlan | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
   const [week, setWeek] = useState<number | null>(null)
   const [editorVisible, setEditorVisible] = useState(false)
   const [editorKey, setEditorKey] = useState(0)
-  const [editingSession, setEditingSession] = useState<Session | null>(null)
+  const [editingSession, setEditingSession] = useState<SessionWithPlan | null>(null)
   const [editingIndex, setEditingIndex] = useState(-1)
   const [banner, setBanner] = useState<StringKey | null>(null)
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const mountedRef = useRef(true)
 
-  const reload = useCallback(async () => {
-    setReloadKey(previous => previous + 1)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
+  const fetchLatestProgram = useCallback(async () => {
+    const result = await designerFetchProgram()
+    if (mountedRef.current) {
+      setProgram(result)
+      setError(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -88,7 +281,7 @@ export function DesignerSessionsView() {
       }
     })()
     return () => { active = false }
-  }, [selectedAthlete, reloadKey])
+  }, [selectedAthlete])
 
   const block = 'current'
   const weekStartDay = weekStartForBlock(program, block)
@@ -124,11 +317,11 @@ export function DesignerSessionsView() {
     )
   }, [program, effectiveWeek, block])
 
-  const dateIndexOf = useCallback((session: Session): number => {
+  const dateIndexOf = useCallback((session: SessionWithPlan): number => {
     return sessionDateIndex(program?.sessions ?? [], session)
   }, [program])
 
-  function openEditor(session?: Session) {
+  function openEditor(session?: SessionWithPlan) {
     if (readOnly) return
     setEditingSession(session ?? null)
     setEditingIndex(session ? dateIndexOf(session) : -1)
@@ -142,24 +335,24 @@ export function DesignerSessionsView() {
     setEditingIndex(-1)
   }
 
-  async function handleSave(input: {
-    date: string
-    day: string
-    exercises: PlannedExercise[]
-    rescheduleFrom?: { date: string; day: string }
-  }): Promise<boolean> {
-    if (saving) return false
+  async function handleSave(input: SessionEditorSaveInput): Promise<boolean> {
+    if (savingRef.current || saving) return false
+    savingRef.current = true
     setSaving(true)
     setBanner(null)
     try {
       if (editingSession) {
         if (editingIndex < 0) throw new Error('missing session index')
-        await updatePlannedExercises(
-          editingSession.date,
-          editingIndex,
-          input.exercises,
-          editingSession.id,
+        const patch = buildDesignerSessionPlanPatch(
+          {
+            planned_exercises: input.exercises,
+            coach_notes: input.coach_notes,
+            alternatives: input.alternatives,
+            session_id: editingSession.id,
+          },
+          newDayAltId,
         )
+        await designerUpdateSessionPlan(editingSession.date, editingIndex, patch)
         if (input.rescheduleFrom) {
           await designerRescheduleSession(
             input.rescheduleFrom.date,
@@ -170,48 +363,59 @@ export function DesignerSessionsView() {
           )
         }
       } else {
-        await designerCreateSession({
-          date: input.date,
-          day: input.day,
-          week: `W${effectiveWeek}`,
-          week_number: effectiveWeek,
-          phase: selectedPhase ?? undefined,
-          block,
-          status: 'planned',
-          completed: false,
-          planned_exercises: input.exercises,
-          exercises: [],
-          session_notes: '',
-          session_rpe: null,
-          body_weight_kg: null,
-        })
+        const payload = buildDesignerCreateSessionPayload(
+          {
+            date: input.date,
+            day: input.day,
+            week: `W${effectiveWeek}`,
+            week_number: effectiveWeek,
+            phase: selectedPhase ?? undefined,
+            block,
+            planned_exercises: input.exercises,
+            coach_notes: input.coach_notes,
+            alternatives: input.alternatives,
+          },
+          newDayAltId,
+        )
+        await designerCreateSession(payload)
       }
-      await reload()
+      try {
+        await fetchLatestProgram()
+      } catch {
+        if (mountedRef.current) setError(true)
+      }
       closeEditor()
       return true
     } catch {
-      setBanner('designer.sessions.saveFailed')
+      if (mountedRef.current) setBanner('designer.sessions.saveFailed')
       return false
     } finally {
-      setSaving(false)
+      savingRef.current = false
+      if (mountedRef.current) setSaving(false)
     }
   }
 
   async function handleDelete(index: number, sessionId: string | undefined): Promise<boolean> {
-    if (!editingSession || index < 0 || saving) return false
+    if (!editingSession || index < 0 || savingRef.current || saving) return false
+    savingRef.current = true
     setSaving(true)
     setBanner(null)
     try {
       await designerDeleteSession(editingSession.date, index, sessionId)
-      await reload()
+      try {
+        await fetchLatestProgram()
+      } catch {
+        if (mountedRef.current) setError(true)
+      }
       closeEditor()
-      setBanner('designer.sessions.deleted')
+      if (mountedRef.current) setBanner('designer.sessions.deleted')
       return true
     } catch {
-      setBanner('designer.sessions.deleteFailed')
+      if (mountedRef.current) setBanner('designer.sessions.deleteFailed')
       return false
     } finally {
-      setSaving(false)
+      savingRef.current = false
+      if (mountedRef.current) setSaving(false)
     }
   }
 
@@ -317,44 +521,14 @@ export function DesignerSessionsView() {
             ) : (
               <View style={styles.sessionList}>
                 {weekSessions.map((session, localIndex) => (
-                  <DesignerCard
+                  <DesignerSessionCard
                     key={`${session.id ?? session.date}-${localIndex}`}
-                    testID={`designer-sessions-card-${session.date}-${localIndex}`}
-                    style={styles.sessionCard}
-                  >
-                    <View style={styles.sessionHead}>
-                      <Text style={[styles.sessionDay, { color: colors.textPrimary }, tabularNums]}>
-                        {`${session.day} · ${session.date}`}
-                      </Text>
-                      <View style={[styles.statusPill, { backgroundColor: colors.bgElevated, borderColor: colors.borderSubtle }]}>
-                        <Text style={[styles.statusPillText, { color: colors.textSecondary }]}>
-                          {t(statusKey(session.status, session.completed))}
-                        </Text>
-                      </View>
-                    </View>
-                    {(session.planned_exercises ?? []).length === 0 ? (
-                      <Text style={[styles.empty, { color: colors.textMuted }]}>{t('designer.sessions.noPlanned')}</Text>
-                    ) : (
-                      <View style={styles.prescriptionList}>
-                        {(session.planned_exercises ?? []).map((exercise, exerciseIndex) => (
-                          <Text
-                            key={`${exercise.name}-${exerciseIndex}`}
-                            style={[styles.prescriptionLine, { color: colors.textSecondary }, tabularNums]}
-                            numberOfLines={1}
-                          >
-                            {`${exercise.name} — ${prescriptionText(exercise, unit)}`}
-                          </Text>
-                        ))}
-                      </View>
-                    )}
-                    {!readOnly ? (
-                      <DesignerButton
-                        label={t('designer.sessions.editSession')}
-                        testID={`designer-sessions-edit-${session.date}-${localIndex}`}
-                        onPress={() => { openEditor(session) }}
-                      />
-                    ) : null}
-                  </DesignerCard>
+                    session={session}
+                    localIndex={localIndex}
+                    unit={unit}
+                    readOnly={readOnly}
+                    onEdit={openEditor}
+                  />
                 ))}
               </View>
             )}
@@ -389,29 +563,6 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  heading: {
-    fontSize: 24,
-    fontWeight: '700',
-    flex: 1,
-  },
-  backButton: {
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
   center: {
     paddingVertical: 24,
     alignItems: 'center',
@@ -445,21 +596,6 @@ const styles = StyleSheet.create({
   weekDates: {
     fontSize: 12,
   },
-  tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  tag: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  tagText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
   empty: {
     fontSize: 14,
     lineHeight: 20,
@@ -492,11 +628,61 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  metaBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   prescriptionList: {
     gap: 4,
   },
   prescriptionLine: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  exerciseBlock: {
+    gap: 2,
+  },
+  exerciseCueLine: {
+    fontSize: 12,
+    lineHeight: 17,
+    paddingLeft: 8,
+  },
+  exerciseSubLine: {
+    fontSize: 12,
+    lineHeight: 17,
+    paddingLeft: 8,
+  },
+  dayAltsBlock: {
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 10,
+    gap: 8,
+  },
+  dayAltRow: {
+    gap: 2,
+  },
+  dayAltHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  dayAltLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  dayAltCount: {
+    fontSize: 12,
+  },
+  dayAltCue: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  dayAltExercises: {
+    fontSize: 12,
+    lineHeight: 17,
   },
 })

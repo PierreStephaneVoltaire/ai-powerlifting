@@ -6,6 +6,7 @@ export {
   designerCreateSession,
   designerDeleteSession,
   designerRescheduleSession,
+  designerUpdateSessionPlan,
   transitionBlock,
   updatePhases,
   updatePlannedExercises,

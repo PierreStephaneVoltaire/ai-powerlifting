@@ -32,10 +32,12 @@ const STUB_SPECIFIERS = new Set([
   'react-native-svg',
   '@/api/http',
   '@/domains/auth',
+  '@/domains/entry',
   '@/domains/glossary',
   '@/domains/settings',
   '@/ui/app-icon',
   '@/ui/surface-card',
+  '@/ui/toolbar-actions',
 ])
 
 const STUB_SOURCES = {
@@ -164,6 +166,10 @@ const STUB_SOURCES = {
     export function nativeApiUrl(path) { return path }
     export async function nativeFetch() { return {} }
   `,
+  '@/domains/entry': `
+    export function useEntry() { return { readOnly: false, selectedAthlete: null } }
+    export function getSelectedAthlete() { return null }
+  `,
   '@/domains/glossary': `
     export async function fetchGlossary() { return [] }
     export function ExerciseMuscleMap() { return null }
@@ -195,6 +201,12 @@ const STUB_SOURCES = {
     import React from 'react'
     export function SurfaceCard({ children, testID }) {
       return React.createElement('div', { ...(testID ? { 'data-testid': testID } : {}), 'data-surface': 'card' }, children)
+    }
+  `,
+  '@/ui/toolbar-actions': `
+    import React from 'react'
+    export function ToolbarButton({ label }) {
+      return React.createElement('button', { 'aria-label': label }, label)
     }
   `,
 }
