@@ -1,7 +1,8 @@
 import type { ApplyTemplatePreview, ApplyTemplateTarget } from './templates-api'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
+import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import * as Crypto from 'expo-crypto'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
@@ -235,6 +236,7 @@ export function ApplyTemplateSheet({
   onApplied: () => void
 }) {
   const colors = useThemeColors()
+  const colorScheme = useColorScheme()
   const [target, setTarget] = useState<ApplyTemplateTarget>('new_block')
   const [startDate, setStartDate] = useState('')
   const [weekStartDay, setWeekStartDay] = useState<string>('Monday')
