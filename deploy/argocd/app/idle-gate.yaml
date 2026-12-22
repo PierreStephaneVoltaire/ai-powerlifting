@@ -107,8 +107,12 @@ spec:
         - wait
         - --for=jsonpath={.spec.replicas}=1
         - --timeout=110s
+        - deployment/pl-analytics
+        - deployment/pl-analytics-ai
+        - deployment/pl-analytics-export
         - deployment/pl-calculations
         - deployment/pl-competition
+        - deployment/pl-export
         - deployment/pl-federation
         - deployment/pl-glossary
         - deployment/pl-goals
@@ -117,6 +121,8 @@ spec:
         - deployment/pl-performance
         - deployment/pl-profile
         - deployment/pl-program
+        - deployment/pl-rankings
+        - deployment/pl-sessions
         - deployment/pl-templates
         - deployment/pl-videos
         - deployment/pl-weight-log
@@ -151,43 +157,6 @@ spec:
         - wait
         - --for=jsonpath={.spec.replicas}=2
         - --timeout=110s
-        - deployment/pl-analytics
-        - deployment/pl-analytics-ai
-        - deployment/pl-analytics-export
-        - deployment/pl-export
-        - deployment/pl-rankings
-        - deployment/pl-sessions
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-            - ALL
-          readOnlyRootFilesystem: true
-          runAsGroup: 65532
-          runAsNonRoot: true
-          runAsUser: 65532
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 50m
-            memory: 64Mi
-          limits:
-            cpu: 200m
-            memory: 128Mi
-        volumeMounts:
-        - name: kubernetes-api
-          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-          readOnly: true
-      - name: wait-spec-4
-        image: registry.k8s.io/kubectl:v1.34.5
-        command:
-        - /bin/kubectl
-        args:
-        - --namespace=powerlifting
-        - wait
-        - --for=jsonpath={.spec.replicas}=4
-        - --timeout=110s
         - deployment/pl-assistant
         securityContext:
           allowPrivilegeEscalation: false
@@ -220,8 +189,12 @@ spec:
         - wait
         - --for=jsonpath={.status.availableReplicas}=1
         - --timeout=110s
+        - deployment/pl-analytics
+        - deployment/pl-analytics-ai
+        - deployment/pl-analytics-export
         - deployment/pl-calculations
         - deployment/pl-competition
+        - deployment/pl-export
         - deployment/pl-federation
         - deployment/pl-glossary
         - deployment/pl-goals
@@ -230,6 +203,8 @@ spec:
         - deployment/pl-performance
         - deployment/pl-profile
         - deployment/pl-program
+        - deployment/pl-rankings
+        - deployment/pl-sessions
         - deployment/pl-templates
         - deployment/pl-videos
         - deployment/pl-weight-log

@@ -56,8 +56,8 @@ spec:
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
-  minReplicaCount: 2
-  maxReplicaCount: 2
+  minReplicaCount: 1
+  maxReplicaCount: 1
   fallback:
     failureThreshold: 3
     replicas: 1
@@ -92,8 +92,8 @@ spec:
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
-  minReplicaCount: 2
-  maxReplicaCount: 2
+  minReplicaCount: 1
+  maxReplicaCount: 1
   fallback:
     failureThreshold: 3
     replicas: 1
@@ -128,8 +128,8 @@ spec:
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
-  minReplicaCount: 2
-  maxReplicaCount: 2
+  minReplicaCount: 1
+  maxReplicaCount: 1
   fallback:
     failureThreshold: 3
     replicas: 1
@@ -164,11 +164,11 @@ spec:
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
-  minReplicaCount: 4
-  maxReplicaCount: 4
+  minReplicaCount: 2
+  maxReplicaCount: 2
   fallback:
     failureThreshold: 3
-    replicas: 1
+    replicas: 2
   triggers:
   - type: external-push
     metadata:
@@ -272,8 +272,8 @@ spec:
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
-  minReplicaCount: 2
-  maxReplicaCount: 2
+  minReplicaCount: 1
+  maxReplicaCount: 1
   fallback:
     failureThreshold: 3
     replicas: 1
@@ -596,8 +596,8 @@ spec:
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
-  minReplicaCount: 2
-  maxReplicaCount: 2
+  minReplicaCount: 1
+  maxReplicaCount: 1
   fallback:
     failureThreshold: 3
     replicas: 1
@@ -632,8 +632,8 @@ spec:
   cooldownPeriod: 3600
   initialCooldownPeriod: 3600
   idleReplicaCount: 0
-  minReplicaCount: 2
-  maxReplicaCount: 2
+  minReplicaCount: 1
+  maxReplicaCount: 1
   fallback:
     failureThreshold: 3
     replicas: 1
