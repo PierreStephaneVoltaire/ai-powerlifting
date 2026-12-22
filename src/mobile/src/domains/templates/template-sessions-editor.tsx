@@ -53,7 +53,7 @@ export function TemplateSessionFormBody({
   const showSessionCoachNotes = form.coachNotesOpen || Boolean(coachNoteText(form.coach_notes))
   return (
     <View style={styles.modalBody} testID="template-session-form-body">
-      <View style={styles.modalRow}>
+      <View style={styles.scheduleFields}>
         <NumericField
           label={t('templates.weekLabelField')}
           value={form.week}
@@ -708,8 +708,7 @@ const styles = StyleSheet.create({
   modalBody: {
     gap: 12,
   },
-  modalRow: {
-    flexDirection: 'row',
+  scheduleFields: {
     gap: 10,
   },
   modalActions: {
@@ -721,7 +720,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   dayPicker: {
-    flex: 1,
     gap: 6,
   },
   dayChips: {

@@ -1,8 +1,7 @@
 import type { ApplyTemplatePreview, ApplyTemplateTarget } from './templates-api'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui/community/bottom-sheet'
-import { SegmentedControl } from '@expo/ui/community/segmented-control'
 import * as Crypto from 'expo-crypto'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
@@ -236,7 +235,6 @@ export function ApplyTemplateSheet({
   onApplied: () => void
 }) {
   const colors = useThemeColors()
-  const colorScheme = useColorScheme()
   const [target, setTarget] = useState<ApplyTemplateTarget>('new_block')
   const [startDate, setStartDate] = useState('')
   const [weekStartDay, setWeekStartDay] = useState<string>('Monday')
@@ -332,20 +330,36 @@ export function ApplyTemplateSheet({
 
           <View style={styles.fieldGroup}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('templates.applyWhere')}</Text>
-            <SegmentedControl
-              testID="template-apply-target"
-              values={TARGETS.map(option => targetLabel(option))}
-              selectedIndex={Math.max(0, TARGETS.indexOf(target))}
-              tintColor={colors.accent}
-              appearance={colorScheme === 'dark' ? 'dark' : 'light'}
-              onChange={event => {
-                const option = TARGETS[event.nativeEvent.selectedSegmentIndex]
-                if (option) setTarget(option)
-              }}
-            />
+            <View accessibilityRole="radiogroup" testID="template-apply-target" style={styles.fieldGroup}>
+              {TARGETS.map(option => {
+                const selected = target === option
+                return (
+                  <Pressable
+                    key={option}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    testID={`template-apply-target-${option}`}
+                    onPress={() => setTarget(option)}
+                    style={[
+                      styles.targetOption,
+                      {
+                        borderColor: selected ? colors.accent : colors.borderSubtle,
+                        backgroundColor: selected ? colors.accentBlueDim : colors.bgElevated,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.radio, { borderColor: selected ? colors.accent : colors.textSecondary }]}>
+                      {selected ? <View style={[styles.radioInner, { backgroundColor: colors.accent }]} /> : null}
+                    </View>
+                    <Text style={[styles.targetText, { color: colors.textPrimary }]}>{targetLabel(option)}</Text>
+                  </Pressable>
+                )
+              })}
+            </View>
           </View>
 
           <NumericField
+            highContrast
             label={t('templates.startDateLabel')}
             value={startDate}
             onChange={value => setStartDate(value.replace(/[^\d-]/g, '').slice(0, 10))}
@@ -461,6 +475,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  targetOption: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  radioInner: { width: 10, height: 10, borderRadius: 5 },
+  targetText: { flex: 1, fontSize: 14, fontWeight: '600' },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

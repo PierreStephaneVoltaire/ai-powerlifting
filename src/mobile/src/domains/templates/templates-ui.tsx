@@ -256,6 +256,7 @@ export function NumericField({
   testID,
   placeholder,
   disabled = false,
+  highContrast = false,
   multiline = false,
   numberOfLines = 3,
 }: {
@@ -265,6 +266,7 @@ export function NumericField({
   testID?: string
   placeholder?: string
   disabled?: boolean
+  highContrast?: boolean
   multiline?: boolean
   numberOfLines?: number
 }) {
@@ -277,7 +279,7 @@ export function NumericField({
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={highContrast ? colors.textSecondary : colors.textMuted}
         editable={!disabled}
         keyboardType={multiline ? 'default' : 'numeric'}
         multiline={multiline}
@@ -287,7 +289,7 @@ export function NumericField({
           multiline && styles.inputMultiline,
           {
             backgroundColor: colors.bgElevated,
-            borderColor: colors.borderSubtle,
+            borderColor: highContrast ? colors.textSecondary : colors.borderSubtle,
             color: colors.textPrimary,
             opacity: disabled ? 0.55 : 1,
           },
