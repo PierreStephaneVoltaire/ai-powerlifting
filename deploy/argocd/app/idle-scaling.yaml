@@ -60,7 +60,7 @@ spec:
   maxReplicaCount: 2
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
   triggers:
   - type: external-push
     metadata:
@@ -96,7 +96,7 @@ spec:
   maxReplicaCount: 2
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
   triggers:
   - type: external-push
     metadata:
@@ -132,7 +132,7 @@ spec:
   maxReplicaCount: 2
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
   triggers:
   - type: external-push
     metadata:
@@ -168,7 +168,7 @@ spec:
   maxReplicaCount: 4
   fallback:
     failureThreshold: 3
-    replicas: 4
+    replicas: 1
   triggers:
   - type: external-push
     metadata:
@@ -276,7 +276,7 @@ spec:
   maxReplicaCount: 2
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
   triggers:
   - type: external-push
     metadata:
@@ -600,7 +600,7 @@ spec:
   maxReplicaCount: 2
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
   triggers:
   - type: external-push
     metadata:
@@ -636,7 +636,7 @@ spec:
   maxReplicaCount: 2
   fallback:
     failureThreshold: 3
-    replicas: 2
+    replicas: 1
   triggers:
   - type: external-push
     metadata:

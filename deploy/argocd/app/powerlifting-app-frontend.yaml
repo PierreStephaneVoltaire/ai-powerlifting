@@ -4,7 +4,7 @@ metadata:
   name: powerlifting-app-frontend
   namespace: powerlifting
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: powerlifting-app-frontend
