@@ -79,7 +79,7 @@ HOW THE ANALYSIS PAGE METRICS ARE CALCULATED
   and phase-aware planned-overreach labeling.
 - Relative intensity distribution: sets bucketed by load ratio vs estimated 1RM.
 - Specificity ratio: use the supplied formula definitions and calculated narrow and broad values.
-- Readiness score: weighted composite of fatigue, RPE drift, subjective wellness, short-term performance trend, and bodyweight deviation.
+- Readiness score: weighted composite of fatigue, RPE drift, subjective wellness (five 1-5 metrics where higher is better, including soreness and stress: 1-2 low/compromised, 3 moderate, 4-5 favorable; categorical last_meal is excluded from the numeric average and distinguishes blank/unknown from none/no full meal in 24h+), short-term performance trend, and bodyweight deviation.
 - DOTS: 500 × total / polynomial(bodyweight) using the sex-specific coefficients.
 - Attempt selection: projected comp max × attempt percentages, rounded to the nearest 2.5 kg.
 

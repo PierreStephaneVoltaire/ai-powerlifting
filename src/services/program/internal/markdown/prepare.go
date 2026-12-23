@@ -172,10 +172,14 @@ func prepareSessions(sessions []M, weightLog []M, meta M, phases []M) []M {
 		}
 		session["phase_name"] = phaseName
 		if wellness, ok := session["wellness"].(map[string]any); ok && len(wellness) > 0 {
-			session["wellness"] = M{
+			cleaned := M{
 				"sleep": wellness["sleep"], "soreness": wellness["soreness"], "mood": wellness["mood"],
 				"stress": wellness["stress"], "energy": wellness["energy"], "recorded_at": wellness["recorded_at"],
 			}
+			if lastMeal := wellness["last_meal"]; !blank(lastMeal) {
+				cleaned["last_meal"] = lastMeal
+			}
+			session["wellness"] = cleaned
 		}
 	}
 	return ordered

@@ -1,25 +1,21 @@
 import { useState } from 'react'
-import { Box, Button, Collapse, Group, Slider, Stack, Switch, Text, Textarea } from '@mantine/core'
+import { Box, Button, Collapse, Group, Select, Slider, Stack, Switch, Text, Textarea } from '@mantine/core'
 import { ChevronDown, HeartPulse } from 'lucide-react'
-import type { SessionWellness } from '@powerlifting/types'
+import type { LastMealTiming, SessionWellness, WellnessScoreKey } from '@powerlifting/types'
 import { fromDisplayBodyweight, toDisplayBodyweight } from '@/utils/units'
 import { isValidRpe } from '@/utils/sessionSets'
+import {
+  LAST_MEAL_LABEL,
+  LAST_MEAL_OPTIONS,
+  LAST_MEAL_TOOLTIP,
+  WELLNESS_SCORE_FIELDS,
+  parseLastMealValue,
+  wellnessAverage,
+} from '@/utils/wellness'
 import DraftNumberInput from './DraftNumberInput'
+import WellnessMetricTooltip from './WellnessMetricTooltip'
 
-const WELLNESS_FIELDS: Array<{ key: keyof Omit<SessionWellness, 'recorded_at'>; label: string }> = [
-  { key: 'sleep', label: 'Sleep' },
-  { key: 'soreness', label: 'Soreness' },
-  { key: 'mood', label: 'Mood' },
-  { key: 'stress', label: 'Stress' },
-  { key: 'energy', label: 'Energy' },
-]
-
-export function wellnessAverage(wellness?: SessionWellness | null): number | null {
-  if (!wellness) return null
-  const values = WELLNESS_FIELDS.map(({ key }) => wellness[key]).filter((value) => typeof value === 'number') as number[]
-  if (!values.length) return null
-  return values.reduce((sum, value) => sum + value, 0) / values.length
-}
+export { wellnessAverage }
 
 interface WellnessSummaryStripProps {
   exerciseCount: number
@@ -31,7 +27,8 @@ interface WellnessSummaryStripProps {
   unit: 'kg' | 'lb'
   readOnly: boolean
   onWellnessToggle: (enabled: boolean) => void
-  onWellnessChange: (field: keyof Omit<SessionWellness, 'recorded_at'>, value: number) => void
+  onWellnessChange: (field: WellnessScoreKey, value: number) => void
+  onLastMealChange: (lastMeal: LastMealTiming | undefined) => void
   onBodyWeightChange: (kg: number | null) => void
   onRpeChange: (rpe: number | null) => void
   onNotesChange: (notes: string) => void
@@ -48,6 +45,7 @@ export default function WellnessSummaryStrip({
   readOnly,
   onWellnessToggle,
   onWellnessChange,
+  onLastMealChange,
   onBodyWeightChange,
   onRpeChange,
   onNotesChange,
@@ -100,25 +98,58 @@ export default function WellnessSummaryStrip({
               />
             </Group>
             {wellness ? (
-              WELLNESS_FIELDS.map((field) => (
-                <Box key={field.key}>
-                  <Group justify="space-between" mb={2}>
-                    <Text size="xs" c="dimmed">{field.label}</Text>
-                    <Text size="xs" fw={500} className="if-num">{wellness[field.key] ?? 3}/5</Text>
+              <Stack gap="sm">
+                <Text size="xs" c="dimmed">
+                  All numeric scores run from 1 (worst) to 5 (best), including soreness and stress.
+                </Text>
+                {WELLNESS_SCORE_FIELDS.map((field) => (
+                  <Box key={field.key}>
+                    <Group justify="space-between" mb={2}>
+                      <Group gap={4} align="center">
+                        <Text size="xs" c="dimmed">{field.label}</Text>
+                        <WellnessMetricTooltip
+                          label={field.label}
+                          description={field.tooltip}
+                          testId={`session-wellness-tooltip-${field.key}`}
+                        />
+                      </Group>
+                      <Text size="xs" fw={500} className="if-num">{wellness[field.key] ?? 3}/5</Text>
+                    </Group>
+                    <Slider
+                      value={wellness[field.key] ?? 3}
+                      onChange={(value) => onWellnessChange(field.key, value)}
+                      min={1}
+                      max={5}
+                      step={1}
+                      size="sm"
+                      color={field.key === 'soreness' || field.key === 'stress' ? 'orange' : 'blue'}
+                      disabled={readOnly}
+                      data-testid={`session-wellness-${field.key}`}
+                    />
+                  </Box>
+                ))}
+                <Box>
+                  <Group gap={4} align="center" mb={4}>
+                    <Text size="xs" c="dimmed">{LAST_MEAL_LABEL}</Text>
+                    <WellnessMetricTooltip
+                      label={LAST_MEAL_LABEL}
+                      description={LAST_MEAL_TOOLTIP}
+                      testId="session-wellness-tooltip-last-meal"
+                    />
                   </Group>
-                  <Slider
-                    value={wellness[field.key] ?? 3}
-                    onChange={(value) => onWellnessChange(field.key, value)}
-                    min={1}
-                    max={5}
-                    step={1}
+                  <Select
+                    value={wellness.last_meal ?? ''}
+                    onChange={(value) => onLastMealChange(parseLastMealValue(value))}
+                    data={LAST_MEAL_OPTIONS}
+                    placeholder="Not recorded (blank)"
                     size="sm"
-                    color={field.key === 'soreness' || field.key === 'stress' ? 'orange' : 'blue'}
+                    allowDeselect={false}
+                    description="Full meal before training (not a snack). Excluded from numeric wellness average."
                     disabled={readOnly}
-                    data-testid={`session-wellness-${field.key}`}
+                    data-testid="session-wellness-last-meal"
                   />
                 </Box>
-              ))
+              </Stack>
             ) : (
               <Text size="xs" c="dimmed">No wellness captured for this session.</Text>
             )}

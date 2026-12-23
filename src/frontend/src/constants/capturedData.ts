@@ -12,7 +12,7 @@ export const CAPTURED_DATA_ITEMS: CapturedDataItem[] = [
   {
     title: 'Subjective wellness',
     description:
-      'A compact 1-5 pre-session capture of sleep, soreness, mood, stress, and energy. Optional and fast to skip; feeds the external readiness score whenever present.',
+      'A compact 1-5 pre-session capture of sleep, soreness, mood, stress, and energy (1 worst to 5 best), plus an optional last full meal timing window (excluded from the numeric readiness score). Optional and fast to skip.',
   },
   {
     title: 'Programs, blocks, phases & notes',

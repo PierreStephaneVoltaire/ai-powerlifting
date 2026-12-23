@@ -1,11 +1,12 @@
-import type { Exercise, ExerciseSetData, FailedSetReason, GlossaryExercise, SessionWellness, SetStatus } from '@powerlifting/types'
+import type { Exercise, ExerciseSetData, FailedSetReason, GlossaryExercise, LastMealTiming, SessionWellness, SetStatus, WellnessScoreKey } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter, Stack } from 'expo-router'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { BottomSheet, Host, Slider, Switch as NativeSwitch } from '@expo/ui'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { DateField } from '@/ui/date-field'
-import { t, type StringKey } from '@/i18n/strings'
+import { DropdownSelect } from '@/ui/dropdown-select'
+import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { ApiError } from '@/api/http'
 import { fromDisplayWeight, toDisplayWeight, type WeightUnit } from '@/lib/units'
@@ -70,14 +71,8 @@ import { SessionMediaView } from './session-media-view'
 import { AutoRegulationView } from './auto-regulation-view'
 import { SessionNotesHelperView } from './session-notes-helper-view'
 import type { RpeTable } from './toolkit-calcs'
-
-const WELLNESS_FIELDS: { key: keyof Omit<SessionWellness, 'recorded_at'>; labelKey: StringKey }[] = [
-  { key: 'sleep', labelKey: 'sessions.wellnessSleep' },
-  { key: 'soreness', labelKey: 'sessions.wellnessSoreness' },
-  { key: 'mood', labelKey: 'sessions.wellnessMood' },
-  { key: 'stress', labelKey: 'sessions.wellnessStress' },
-  { key: 'energy', labelKey: 'sessions.wellnessEnergy' },
-]
+import { LAST_MEAL_OPTIONS, WELLNESS_SCORE_FIELDS, parseLastMealValue, wellnessAverage } from './wellness'
+import { WellnessInfoButton } from './wellness-info-button'
 
 type LoadStatus = 'loading' | 'ready' | 'not-found' | 'error'
 
@@ -112,14 +107,19 @@ interface SessionWellnessSheetProps {
   disabled: boolean
   onDismiss: () => void
   onToggle: (enabled: boolean) => void
-  onScoreChange: (field: keyof Omit<SessionWellness, 'recorded_at'>, value: number) => void
+  onScoreChange: (field: WellnessScoreKey, value: number) => void
+  onLastMealChange: (lastMeal: LastMealTiming | undefined) => void
 }
 
-function SessionWellnessSheet({ open, wellness, disabled, onDismiss, onToggle, onScoreChange }: SessionWellnessSheetProps) {
+function SessionWellnessSheet({ open, wellness, disabled, onDismiss, onToggle, onScoreChange, onLastMealChange }: SessionWellnessSheetProps) {
   const colors = useThemeColors()
   const colorScheme = useColorScheme()
+  const mealOptions = LAST_MEAL_OPTIONS.map(option => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }))
   return (
-    <BottomSheet isPresented={open} onDismiss={onDismiss} snapPoints={['half']} contentPadding={0} testID="session-wellness-sheet">
+    <BottomSheet isPresented={open} onDismiss={onDismiss} snapPoints={['half', 'full']} contentPadding={0} testID="session-wellness-sheet">
       <View style={{ gap: 12, paddingHorizontal: 20, paddingBottom: 24 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <Text style={{ color: colors.textPrimary, fontSize: 17, fontWeight: '700' }}>{t('sessions.wellness')}</Text>
@@ -136,12 +136,19 @@ function SessionWellnessSheet({ open, wellness, disabled, onDismiss, onToggle, o
         <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t('sessions.wellnessSheetHint')}</Text>
         {wellness ? (
           <View style={{ gap: 10 }}>
-            {WELLNESS_FIELDS.map(field => {
+            {WELLNESS_SCORE_FIELDS.map(field => {
               const score = wellness[field.key]
               return (
                 <View key={field.key} testID={`session-wellness-row-${field.key}`} style={{ gap: 4 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>{t(field.labelKey)}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>{t(field.labelKey)}</Text>
+                      <WellnessInfoButton
+                        title={t(field.labelKey)}
+                        description={t(field.tooltipKey)}
+                        testID={`session-wellness-info-${field.key}`}
+                      />
+                    </View>
                     <Text style={[{ color: colors.textPrimary, fontSize: 13, fontWeight: '700' }, tabularNums]}>{score}</Text>
                   </View>
                   <Host colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} style={{ height: 36 }}>
@@ -158,6 +165,25 @@ function SessionWellnessSheet({ open, wellness, disabled, onDismiss, onToggle, o
                 </View>
               )
             })}
+            <View testID="session-wellness-row-last-meal" style={{ gap: 6, paddingTop: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>{t('sessions.lastMeal')}</Text>
+                <WellnessInfoButton
+                  title={t('sessions.lastMeal')}
+                  description={t('sessions.lastMealHint')}
+                  testID="session-wellness-info-last-meal"
+                />
+              </View>
+              <DropdownSelect
+                value={wellness.last_meal ?? ''}
+                options={mealOptions}
+                onChange={value => onLastMealChange(parseLastMealValue(value))}
+                disabled={disabled}
+                placeholder={t('sessions.lastMealBlank')}
+                testID="session-wellness-last-meal"
+              />
+              <Text style={{ color: colors.textMuted, fontSize: 11 }}>{t('sessions.lastMealSubtitle')}</Text>
+            </View>
           </View>
         ) : (
           <Text style={{ color: colors.textMuted, fontSize: 13 }}>{t('sessions.wellnessNone')}</Text>
@@ -422,11 +448,24 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
     })
   }, [updateLocalSession])
 
-  const handleWellnessScoreChange = useCallback((field: keyof Omit<SessionWellness, 'recorded_at'>, value: number) => {
+  const handleWellnessScoreChange = useCallback((field: WellnessScoreKey, value: number) => {
     updateLocalSession(previous => {
       const current = previous.wellness ?? createDefaultWellness()
       const wellness: SessionWellness = { ...current, recorded_at: new Date().toISOString() }
       wellness[field] = clampWellnessScore(value)
+      return { ...previous, wellness }
+    })
+  }, [updateLocalSession])
+
+  const handleLastMealChange = useCallback((lastMeal: LastMealTiming | undefined) => {
+    updateLocalSession(previous => {
+      const current = previous.wellness ?? createDefaultWellness()
+      const wellness: SessionWellness = { ...current, recorded_at: new Date().toISOString() }
+      if (lastMeal === undefined) {
+        delete wellness.last_meal
+      } else {
+        wellness.last_meal = lastMeal
+      }
       return { ...previous, wellness }
     })
   }, [updateLocalSession])
@@ -859,9 +898,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const totalSets = localSession.exercises.reduce((sum, exercise) => sum + (exercise.sets ?? 0), 0)
   const activeExerciseIndex = localSession.exercises.findIndex(exercise =>
     normalizeSetStatuses(exercise, localSession.completed).some(status => status === 'pending'))
-  const wellnessMean = localSession.wellness
-    ? Math.round(((localSession.wellness.sleep + localSession.wellness.soreness + localSession.wellness.mood + localSession.wellness.stress + localSession.wellness.energy) / 5) * 10) / 10
-    : null
+  const wellnessMean = wellnessAverage(localSession.wellness)
   const bodyWeightLabel = draftFor('session:body_weight_kg')
   const sessionRpeLabel = draftFor('session:session_rpe')
   const summaryLine = [
@@ -1113,6 +1150,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
         onDismiss={() => setWellnessOpen(false)}
         onToggle={handleWellnessToggle}
         onScoreChange={handleWellnessScoreChange}
+        onLastMealChange={handleLastMealChange}
       />
       <BottomSheet isPresented={rescheduleOpen} onDismiss={() => setRescheduleOpen(false)} snapPoints={['half']} contentPadding={0} testID="session-reschedule-sheet">
         <View style={styles.sheetColumn}>

@@ -115,6 +115,31 @@ SLEEP & RECOVERY (if provided)
     or calories the main conclusion unless multiple training metrics are normal
     while performance/readiness is still deteriorating.
 
+SESSION WELLNESS & PRE-SESSION MEAL TIMING (if provided)
+  - Numeric wellness scores (sleep, soreness, mood, stress, energy) run 1-5
+    where HIGHER IS BETTER across all five metrics (including soreness and
+    stress: 1-2 = very sore / high stress; 4-5 = fresh / low stress).
+  - Interpret scores using ranges/value gates, not rigid single-number rules:
+    - 1-2: compromised / unfavorable (poor or fragmented sleep, very sore or
+      stiff, low mood, very high stress, drained/sluggish energy).
+    - 3: neutral / moderate baseline (adequate sleep, normal training soreness,
+      steady mood, manageable stress, normal energy).
+    - 4-5: favorable / recovered (restful sleep, fresh/minimal soreness,
+      positive/focused mood, calm/low stress, high/sharp energy).
+  - last_meal is categorical (time since the last FULL meal before training —
+    excludes snacks, shakes, supplements, and drinks) and is EXCLUDED from the
+    1-5 numeric wellness average:
+    - within_4h: 0-4 hours before session
+    - 4_to_8h: >4-8 hours before session
+    - 8_to_12h: >8-12 hours before session
+    - 12_to_24h: >12-24 hours before session
+    - none: no full meal in the last 24+ hours (fasted/unfed)
+    - blank/omitted: unrecorded/unknown (distinct from none — never treat blank
+      as fasted)
+  - Interpret last_meal as contextual range data alongside session RPE, volume,
+    sleep, and energy. Look for recurring multi-session patterns rather than
+    asserting causation from one session.
+
 SUPPLEMENTS (if provided)
   - Current supplement stack.
   - Note only if something is conspicuously missing for the context (e.g.,

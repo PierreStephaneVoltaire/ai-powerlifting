@@ -66,6 +66,31 @@ GAPS ARE NORMAL. Rest days, deload weeks, life interruptions, and rotating
 schedules are standard. A week with no deadlift data means the athlete did
 not deadlift that week — it is not evidence of a flawed program.
 
+SESSION WELLNESS & PRE-SESSION MEAL TIMING (if provided)
+  - Numeric wellness scores (sleep, soreness, mood, stress, energy) use a 1-5
+    scale where HIGHER IS BETTER across all five metrics (including soreness
+    and stress: 1-2 = very sore / high stress; 4-5 = fresh / low stress).
+  - Interpret scores using ranges/value gates, not rigid single-number cutoffs:
+    - 1-2: compromised / unfavorable (poor or fragmented sleep, very sore or
+      stiff, low mood, very high stress, drained/sluggish energy).
+    - 3: neutral / moderate baseline (adequate sleep, normal training soreness,
+      steady mood, manageable stress, normal energy).
+    - 4-5: favorable / recovered (restful sleep, fresh/minimal soreness,
+      positive/focused mood, calm/low stress, high/sharp energy).
+  - last_meal is categorical (time since the last FULL meal before training —
+    excludes snacks, shakes, supplements, and drinks) and is EXCLUDED from the
+    1-5 numeric wellness average:
+    - within_4h: 0-4 hours before session
+    - 4_to_8h: >4-8 hours before session
+    - 8_to_12h: >8-12 hours before session
+    - 12_to_24h: >12-24 hours before session
+    - none: no full meal in the last 24+ hours (fasted/unfed)
+    - blank/omitted: unrecorded/unknown (distinct from none — never treat blank
+      as fasted)
+  - Interpret last_meal as contextual range data alongside session RPE, volume,
+    sleep, and energy. Look for recurring multi-session patterns rather than
+    claiming causation from a single session.
+
 ═══════════════════════════════════════════════════════════════════
 WHAT TO WRITE
 ═══════════════════════════════════════════════════════════════════
@@ -245,7 +270,17 @@ maxes, bodyweight trends, or competition outcomes. Treat correlations as low
 sample signals unless multiple blocks point in the same direction. If data is
 sparse, say exactly what is missing and keep the conclusion conservative.
 Diet, sleep, bodyweight, and life stress are external context that may explain
-uncertainty; they must not dominate the evaluation.
+uncertainty; they must not dominate the evaluation. When session wellness data
+is present, all five numeric metrics (sleep, soreness, mood, stress, energy)
+use a 1-5 scale where higher is better across all five (including soreness and
+stress: 1-2 = compromised/very sore/high stress, 3 = moderate/neutral baseline,
+4-5 = favorable/fresh/low stress) — interpret them as ranges/value gates, not
+rigid single-number thresholds. last_meal records the categorical window since
+the last full meal before training (excluding snacks/drinks/supplements:
+within_4h, 4_to_8h, 8_to_12h, 12_to_24h, none = no full meal in 24h+), is
+excluded from the numeric wellness average, and treats blank/omitted as unknown
+(distinct from none). Weigh last_meal alongside session RPE, volume, sleep, and
+energy across recurring patterns rather than single sessions.
 
 Evaluate the current block the way the main program evaluation does: judge its
 trajectory against the explicit goals and linked competitions (weeks to the
@@ -397,6 +432,31 @@ SLEEP & RECOVERY (if provided)
     expected, but keep it in External Factors / Confounders. Do not make sleep
     or calories the main conclusion unless multiple training metrics are normal
     while performance/readiness is still deteriorating.
+
+SESSION WELLNESS & PRE-SESSION MEAL TIMING (if provided)
+  - Numeric wellness scores (sleep, soreness, mood, stress, energy) run 1-5
+    where HIGHER IS BETTER across all five metrics (including soreness and
+    stress: 1-2 = very sore / high stress; 4-5 = fresh / low stress).
+  - Interpret scores using ranges/value gates, not rigid single-number rules:
+    - 1-2: compromised / unfavorable (poor or fragmented sleep, very sore or
+      stiff, low mood, very high stress, drained/sluggish energy).
+    - 3: neutral / moderate baseline (adequate sleep, normal training soreness,
+      steady mood, manageable stress, normal energy).
+    - 4-5: favorable / recovered (restful sleep, fresh/minimal soreness,
+      positive/focused mood, calm/low stress, high/sharp energy).
+  - last_meal is categorical (time since the last FULL meal before training —
+    excludes snacks, shakes, supplements, and drinks) and is EXCLUDED from the
+    1-5 numeric wellness average:
+    - within_4h: 0-4 hours before session
+    - 4_to_8h: >4-8 hours before session
+    - 8_to_12h: >8-12 hours before session
+    - 12_to_24h: >12-24 hours before session
+    - none: no full meal in the last 24+ hours (fasted/unfed)
+    - blank/omitted: unrecorded/unknown (distinct from none — never treat blank
+      as fasted)
+  - Interpret last_meal as contextual range data alongside session RPE, volume,
+    sleep, and energy. Look for recurring multi-session patterns rather than
+    asserting causation from one session.
 
 SUPPLEMENTS (if provided)
   - Current supplement stack.
