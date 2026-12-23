@@ -1,18 +1,10 @@
-import type { SessionWellness } from '@powerlifting/types'
+import type { LastMealTiming, SessionWellness, WellnessScoreKey } from '@powerlifting/types'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { t, type StringKey } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
-
-const WELLNESS_FIELDS: {
-  key: keyof Omit<SessionWellness, 'recorded_at'>
-  labelKey: StringKey
-}[] = [
-  { key: 'sleep', labelKey: 'sessions.wellnessSleep' },
-  { key: 'soreness', labelKey: 'sessions.wellnessSoreness' },
-  { key: 'mood', labelKey: 'sessions.wellnessMood' },
-  { key: 'stress', labelKey: 'sessions.wellnessStress' },
-  { key: 'energy', labelKey: 'sessions.wellnessEnergy' },
-]
+import { DropdownSelect } from '@/ui/dropdown-select'
+import { LAST_MEAL_OPTIONS, WELLNESS_SCORE_FIELDS, parseLastMealValue } from './wellness'
+import { WellnessInfoButton } from './wellness-info-button'
 
 const WELLNESS_MODES: { value: boolean; labelKey: StringKey }[] = [
   { value: false, labelKey: 'sessions.wellnessSkip' },
@@ -23,11 +15,22 @@ export interface SessionWellnessCardProps {
   wellness: SessionWellness | undefined
   disabled: boolean
   onToggle: (enabled: boolean) => void
-  onScoreChange: (field: keyof Omit<SessionWellness, 'recorded_at'>, value: number) => void
+  onScoreChange: (field: WellnessScoreKey, value: number) => void
+  onLastMealChange: (lastMeal: LastMealTiming | undefined) => void
 }
 
-export function SessionWellnessCard({ wellness, disabled, onToggle, onScoreChange }: SessionWellnessCardProps) {
+export function SessionWellnessCard({
+  wellness,
+  disabled,
+  onToggle,
+  onScoreChange,
+  onLastMealChange,
+}: SessionWellnessCardProps) {
   const colors = useThemeColors()
+  const mealOptions = LAST_MEAL_OPTIONS.map(option => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }))
 
   return (
     <View
@@ -66,9 +69,17 @@ export function SessionWellnessCard({ wellness, disabled, onToggle, onScoreChang
 
       {wellness ? (
         <View style={styles.fields}>
-          {WELLNESS_FIELDS.map(field => (
+          <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t('sessions.wellnessSheetHint')}</Text>
+          {WELLNESS_SCORE_FIELDS.map(field => (
             <View key={field.key} style={styles.fieldRow} testID={`session-wellness-row-${field.key}`}>
-              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t(field.labelKey)}</Text>
+              <View style={styles.labelGroup}>
+                <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t(field.labelKey)}</Text>
+                <WellnessInfoButton
+                  title={t(field.labelKey)}
+                  description={t(field.tooltipKey)}
+                  testID={`session-wellness-info-${field.key}`}
+                />
+              </View>
               <View style={styles.stepper}>
                 <Pressable
                   accessibilityRole="button"
@@ -108,6 +119,25 @@ export function SessionWellnessCard({ wellness, disabled, onToggle, onScoreChang
               </View>
             </View>
           ))}
+          <View style={styles.mealBlock} testID="session-wellness-row-last-meal">
+            <View style={styles.labelGroup}>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t('sessions.lastMeal')}</Text>
+              <WellnessInfoButton
+                title={t('sessions.lastMeal')}
+                description={t('sessions.lastMealHint')}
+                testID="session-wellness-info-last-meal"
+              />
+            </View>
+            <DropdownSelect
+              value={wellness.last_meal ?? ''}
+              options={mealOptions}
+              onChange={(value) => onLastMealChange(parseLastMealValue(value))}
+              disabled={disabled}
+              placeholder={t('sessions.lastMealBlank')}
+              testID="session-wellness-last-meal"
+            />
+            <Text style={{ color: colors.textMuted, fontSize: 11 }}>{t('sessions.lastMealSubtitle')}</Text>
+          </View>
         </View>
       ) : (
         <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{t('sessions.wellnessNone')}</Text>
@@ -158,9 +188,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  labelGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
   fieldLabel: {
     fontSize: 13,
-    flex: 1,
+  },
+  mealBlock: {
+    gap: 6,
+    paddingTop: 4,
   },
   stepper: {
     flexDirection: 'row',

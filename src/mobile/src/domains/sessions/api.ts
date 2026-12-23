@@ -454,17 +454,4 @@ export function validateRpeValues(session: Session): string | null {
   return null
 }
 
-export function clampWellnessScore(value: number): 1 | 2 | 3 | 4 | 5 {
-  return Math.max(1, Math.min(5, Math.round(value))) as 1 | 2 | 3 | 4 | 5
-}
-
-export function createDefaultWellness(existing?: SessionWellness | null): SessionWellness {
-  return {
-    sleep: clampWellnessScore(existing?.sleep ?? 3),
-    soreness: clampWellnessScore(existing?.soreness ?? 3),
-    mood: clampWellnessScore(existing?.mood ?? 3),
-    stress: clampWellnessScore(existing?.stress ?? 3),
-    energy: clampWellnessScore(existing?.energy ?? 3),
-    recorded_at: existing?.recorded_at ?? new Date().toISOString(),
-  }
-}
+export { clampWellnessScore, createDefaultWellness } from './wellness'

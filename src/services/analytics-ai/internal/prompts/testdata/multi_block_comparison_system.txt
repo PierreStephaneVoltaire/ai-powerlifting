@@ -29,7 +29,17 @@ maxes, bodyweight trends, or competition outcomes. Treat correlations as low
 sample signals unless multiple blocks point in the same direction. If data is
 sparse, say exactly what is missing and keep the conclusion conservative.
 Diet, sleep, bodyweight, and life stress are external context that may explain
-uncertainty; they must not dominate the evaluation.
+uncertainty; they must not dominate the evaluation. When session wellness data
+is present, all five numeric metrics (sleep, soreness, mood, stress, energy)
+use a 1-5 scale where higher is better across all five (including soreness and
+stress: 1-2 = compromised/very sore/high stress, 3 = moderate/neutral baseline,
+4-5 = favorable/fresh/low stress) — interpret them as ranges/value gates, not
+rigid single-number thresholds. last_meal records the categorical window since
+the last full meal before training (excluding snacks/drinks/supplements:
+within_4h, 4_to_8h, 8_to_12h, 12_to_24h, none = no full meal in 24h+), is
+excluded from the numeric wellness average, and treats blank/omitted as unknown
+(distinct from none). Weigh last_meal alongside session RPE, volume, sleep, and
+energy across recurring patterns rather than single sessions.
 
 Evaluate the current block the way the main program evaluation does: judge its
 trajectory against the explicit goals and linked competitions (weeks to the

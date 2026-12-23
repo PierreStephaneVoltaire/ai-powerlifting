@@ -43,7 +43,7 @@ import {
   Box
 } from '@mantine/core'
 import { useAuth } from '@/auth/AuthProvider'
-import type { Exercise, MuscleGroup, Phase, WeightEntry, LiftProfile, Session, SessionWellness } from '@powerlifting/types'
+import type { Exercise, MuscleGroup, Phase, WeightEntry, LiftProfile, Session, SessionWellness, WellnessScoreKey } from '@powerlifting/types'
 
 const LIFT_ORDER = ['squat', 'bench', 'deadlift'] as const
 type BigThreeLift = typeof LIFT_ORDER[number]
@@ -98,7 +98,7 @@ const DISCIPLINE_ROWS: Array<{ lift: BigThreeLift; label: string; meanKey: keyof
   { lift: 'deadlift', label: 'Deadlift', meanKey: 'top10_mean_deadlift' },
 ]
 
-const WELLNESS_METRICS: Array<{ key: keyof Omit<SessionWellness, 'recorded_at'>; label: string }> = [
+const WELLNESS_METRICS: Array<{ key: WellnessScoreKey; label: string }> = [
   { key: 'sleep', label: 'Sleep' },
   { key: 'soreness', label: 'Soreness' },
   { key: 'mood', label: 'Mood' },
@@ -116,7 +116,7 @@ function averageWellness(wellness?: SessionWellness | null): number | null {
 function buildWellnessTrend(sessions: Session[]): {
   buckets: { label: string; average: number | null; count: number }[]
   overallAverage: number | null
-  metricAverages: Record<keyof Omit<SessionWellness, 'recorded_at'>, number | null>
+  metricAverages: Record<WellnessScoreKey, number | null>
 } {
   const today = new Date()
   const buckets = [
@@ -128,7 +128,7 @@ function buildWellnessTrend(sessions: Session[]): {
   const metricTotals = WELLNESS_METRICS.reduce((acc, { key }) => {
     acc[key] = { total: 0, count: 0 }
     return acc
-  }, {} as Record<keyof Omit<SessionWellness, 'recorded_at'>, { total: number; count: number }>)
+  }, {} as Record<WellnessScoreKey, { total: number; count: number }>)
   let overallTotal = 0
   let overallCount = 0
 
@@ -166,7 +166,7 @@ function buildWellnessTrend(sessions: Session[]): {
       const count = metricTotals[key].count
       acc[key] = count > 0 ? total / count : null
       return acc
-    }, {} as Record<keyof Omit<SessionWellness, 'recorded_at'>, number | null>),
+    }, {} as Record<WellnessScoreKey, number | null>),
   }
 }
 

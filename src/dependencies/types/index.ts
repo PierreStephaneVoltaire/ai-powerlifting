@@ -404,12 +404,17 @@ export type SessionStatus = 'planned' | 'logged' | 'completed' | 'skipped'
 
 export type WellnessScore = 1 | 2 | 3 | 4 | 5
 
+export type WellnessScoreKey = 'sleep' | 'soreness' | 'mood' | 'stress' | 'energy'
+
+export type LastMealTiming = 'within_4h' | '4_to_8h' | '8_to_12h' | '12_to_24h' | 'none'
+
 export interface SessionWellness {
   sleep: WellnessScore
   soreness: WellnessScore
   mood: WellnessScore
   stress: WellnessScore
   energy: WellnessScore
+  last_meal?: LastMealTiming
   recorded_at: string
 }
 

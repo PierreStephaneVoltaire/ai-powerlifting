@@ -5,6 +5,7 @@ import * as sessionController from '../controllers/sessionController'
 import * as programController from '../controllers/programController'
 import { invokeSpecialistJson } from '../utils/agent'
 import { invalidateAfter } from '../utils/cacheMiddleware'
+import { validateSessionWellness } from '../utils/wellness'
 import type { Session, Exercise, SessionStatus, SessionWellness, FailedSetReason } from '@powerlifting/types'
 
 function sessionTarget(body: unknown, useBodyId = false): SessionTarget {
@@ -284,7 +285,11 @@ sessionsRouter.post('/current', invalidateAfter((req) => [`program:current`, `se
       return res.status(400).json({ data: null, error: 'alternatives must be an array when provided' })
     }
 
-    // Create a complete session with defaults
+    const wellnessResult = validateSessionWellness(session.wellness)
+    if (!wellnessResult.ok) {
+      return res.status(400).json({ data: null, error: wellnessResult.error })
+    }
+
     const newSession: Session = {
       id: session.id || crypto.randomUUID(),
       date: session.date,
@@ -299,7 +304,7 @@ sessionsRouter.post('/current', invalidateAfter((req) => [`program:current`, `se
       session_notes: session.session_notes || '',
       session_rpe: session.session_rpe || null,
       body_weight_kg: session.body_weight_kg || null,
-      wellness: session.wellness ?? undefined,
+      wellness: wellnessResult.value,
       ...(coach_notes !== undefined ? { coach_notes } : {}),
       ...(alternatives !== undefined ? { alternatives } : {}),
     }
@@ -343,11 +348,19 @@ sessionsRouter.put('/current/:date/:index', invalidateAfter((req) => [`program:c
       })
     }
 
+    const wellnessResult = validateSessionWellness(session.wellness)
+    if (!wellnessResult.ok) {
+      return res.status(400).json({ data: null, error: wellnessResult.error })
+    }
+    const normalizedSession: Session = wellnessResult.value === undefined
+      ? { ...session, wellness: undefined }
+      : { ...session, wellness: wellnessResult.value }
+
     const result = await sessionController.updateSession(
       req.mapped_pk!,
       req.params.date,
       index,
-      session,
+      normalizedSession,
       target
     )
     res.json({ data: mutationData(result), error: null })
@@ -423,12 +436,16 @@ sessionsRouter.patch('/current/:date/:index/complete', invalidateAfter((req) => 
     }
     const index = parseInt(req.params.index, 10)
     const target = sessionTarget(req.body)
+    const wellnessResult = validateSessionWellness(wellness)
+    if (!wellnessResult.ok) {
+      return res.status(400).json({ data: null, error: wellnessResult.error })
+    }
 
     const result = await sessionController.completeSession(
       req.mapped_pk!,
       req.params.date,
       index,
-      { rpe, bodyWeightKg, notes, wellness: wellness ?? undefined },
+      { rpe, bodyWeightKg, notes, wellness: wellnessResult.value },
       target
     )
     res.json({ data: mutationData(result), error: null })

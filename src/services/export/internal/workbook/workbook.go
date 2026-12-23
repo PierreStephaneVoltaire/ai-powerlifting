@@ -50,11 +50,28 @@ func failureReasons(value any) string {
 	return strings.Join(chunks, "; ")
 }
 
+func formatLastMealCell(raw any) string {
+	switch strings.TrimSpace(fmt.Sprint(raw)) {
+	case "within_4h":
+		return "within 4h"
+	case "4_to_8h":
+		return "4–8h ago"
+	case "8_to_12h":
+		return "8–12h ago"
+	case "12_to_24h":
+		return "12–24h ago"
+	case "none":
+		return "none (no full meal in 24h)"
+	default:
+		return ""
+	}
+}
+
 func rowsForSessions(sessions []map[string]any) ([][]any, [][]any, [][]any) {
 	sessionRows, plannedRows, actualRows := [][]any{}, [][]any{}, [][]any{}
 	for _, session := range sessions {
 		wellness, _ := session["wellness"].(map[string]any)
-		sessionRows = append(sessionRows, []any{session["id"], session["date"], session["week"], session["week_number"], session["block"], session["phase_name"], session["day"], session["status"], session["completed"], session["body_weight_kg"], session["body_weight_source"], session["session_rpe"], wellness["sleep"], wellness["soreness"], wellness["mood"], wellness["stress"], wellness["energy"], wellness["recorded_at"], session["session_notes"]})
+		sessionRows = append(sessionRows, []any{session["id"], session["date"], session["week"], session["week_number"], session["block"], session["phase_name"], session["day"], session["status"], session["completed"], session["body_weight_kg"], session["body_weight_source"], session["session_rpe"], wellness["sleep"], wellness["soreness"], wellness["mood"], wellness["stress"], wellness["energy"], formatLastMealCell(wellness["last_meal"]), wellness["recorded_at"], session["session_notes"]})
 		for _, ex := range maps(session["planned_exercises"]) {
 			plannedRows = append(plannedRows, []any{session["date"], session["week_number"], session["block"], session["phase_name"], ex["name"], ex["sets"], ex["reps"], ex["kg"], ex["load_source"], ex["rpe_target"], ex["notes"], session["status"]})
 		}
@@ -382,7 +399,7 @@ func Render(program, weekly map[string]any, options ...Context) ([]byte, error) 
 		{Title: "Phases", Headers: []string{"Phase", "Block", "Start Week", "End Week", "Intent", "Target RPE Min", "Target RPE Max", "Days/Week", "Notes"}, Rows: phaseRows},
 		{Title: "Biometrics", Headers: []string{"Date", "Notes", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", "Sleep (hrs)", "Water", "Water Unit", "Consistent"}, Rows: biometrics},
 		{Title: "Supplements", Headers: []string{"Name", "Dose"}, Rows: supplements},
-		{Title: "Sessions", Headers: []string{"ID", "Date", "Week", "Week #", "Block", "Phase", "Day", "Status", "Completed", "Body Weight (kg)", "Body Weight Source", "Session RPE", "Sleep", "Soreness", "Mood", "Stress", "Energy", "Wellness Recorded At", "Notes"}, Rows: sessionsRows},
+		{Title: "Sessions", Headers: []string{"ID", "Date", "Week", "Week #", "Block", "Phase", "Day", "Status", "Completed", "Body Weight (kg)", "Body Weight Source", "Session RPE", "Sleep", "Soreness", "Mood", "Stress", "Energy", "Last Meal", "Wellness Recorded At", "Notes"}, Rows: sessionsRows},
 		{Title: "Planned Exercises", Headers: []string{"Date", "Week", "Block", "Phase", "Exercise", "Sets", "Reps", "Weight (kg)", "Load Source", "RPE Target", "Notes", "Session Status"}, Rows: plannedRows},
 		{Title: "Exercises", Headers: []string{"Date", "Week", "Block", "Phase", "Exercise", "Sets", "Reps", "Weight (kg)", "Failed", "Failed Sets", "Failed Set Reasons", "RPE", "Notes", "Volume", "Session Status"}, Rows: actualRows},
 	} {
