@@ -217,3 +217,62 @@ func TestSnapshotProgramUsesAllHistoryAndExcludesCalibrationEntries(t *testing.T
 		t.Fatalf("projection: %+v %s", result, reason)
 	}
 }
+
+func TestSnapshotSavesUncalibratedBaselineAndIdempotentLongHorizon(t *testing.T) {
+	memory := store.NewMemory()
+	memory.Load("health", []store.Item{
+		{"pk": athlete, "sk": "program#current", "ref_sk": "program#v001"},
+		{"pk": athlete, "sk": "program#v001", "meta": map[string]any{"program_start": "2027-01-04", "current_body_weight_kg": 90.0, "sex": "male"}},
+	})
+	memory.Load("entries", []store.Item{
+		{"pk": athlete, "sk": "COMP#p1", "name": "P1", "user_status": "completed", "start_date": "2026-06-01", "entry_date": "2026-06-01", "results": map[string]any{"prr": map[string]any{"total": 0.95}}},
+		{"pk": athlete, "sk": "COMP#p2", "name": "P2", "user_status": "completed", "start_date": "2026-09-01", "entry_date": "2026-09-01", "results": map[string]any{"prr": map[string]any{"total": 0.95}}},
+		{"pk": athlete, "sk": "COMP#near", "name": "Near", "user_status": "confirmed", "start_date": "2027-05-01", "entry_date": "2027-05-01"},
+		{"pk": athlete, "sk": "COMP#far", "name": "Far", "user_status": "confirmed", "start_date": "2027-07-03", "entry_date": "2027-07-03"},
+	})
+	var sessions []store.Item
+	for week := range 8 {
+		date := time.Date(2027, 2, 28, 0, 0, 0, 0, time.UTC).AddDate(0, 0, week*7)
+		sessions = append(sessions, store.Item{
+			"pk": athlete, "sk": "session#program#v001#" + date.Format("2006-01-02") + "#001#s", "date": date.Format("2006-01-02"),
+			"week_number": float64(week + 1), "status": "completed", "completed": true,
+			"exercises": []any{
+				map[string]any{"name": "Squat", "sets": 1.0, "reps": 1.0, "kg": 200.0 + float64(week), "rpe": 10.0},
+				map[string]any{"name": "Bench Press", "sets": 1.0, "reps": 1.0, "kg": 130.0 + float64(week)*0.5, "rpe": 10.0},
+				map[string]any{"name": "Deadlift", "sets": 1.0, "reps": 1.0, "kg": 250.0 + float64(week), "rpe": 10.0},
+			},
+		})
+	}
+	memory.Load("sessions", sessions)
+	svc := build(t, memory, memory)
+
+	result, err := call(svc, "health_snapshot_competition_projection", map[string]any{"date": "2027-04-24"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated := result.(map[string]any)["updated"]; updated != 2 {
+		t.Fatalf("expected 2 updates, got %v", result)
+	}
+	near := memory.EntryItems[[2]string{athlete, "COMP#near"}]["projected_at_t_minus_1w"].(map[string]any)
+	displayed := near["total_kg"].(float64)
+	uncalibrated := near["uncalibrated_total_kg"].(float64)
+	if displayed >= uncalibrated || near["platform_multiplier_used"].(float64) != 0.95 {
+		t.Fatalf("expected calibrated < uncalibrated with 0.95 multiplier: %v", near)
+	}
+	far := memory.EntryItems[[2]string{athlete, "COMP#far"}]["projected_at_t_minus_8_to_12w"].(map[string]any)
+	firstDate := memory.EntryItems[[2]string{athlete, "COMP#far"}]["projection_long_horizon_snapshot_date"]
+	if firstDate != "2027-04-24" || far["baseline_total_kg"].(float64) <= 0 {
+		t.Fatalf("unexpected long-horizon snapshot: %v date=%v", far, firstDate)
+	}
+
+	repeat, err := call(svc, "health_snapshot_competition_projection", map[string]any{"date": "2027-05-01"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated := repeat.(map[string]any)["updated"]; updated != 0 {
+		t.Fatalf("expected idempotent 0 updates, got %v", repeat)
+	}
+	if memory.EntryItems[[2]string{athlete, "COMP#far"}]["projection_long_horizon_snapshot_date"] != "2027-04-24" {
+		t.Fatalf("long-horizon snapshot was overwritten")
+	}
+}

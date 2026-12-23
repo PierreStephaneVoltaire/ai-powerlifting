@@ -156,6 +156,8 @@ func CompetitionFromEntry(entry map[string]any) (Competition, bool) {
 		competition.Date = &day
 	}
 	competition.Results, _ = entry["results"].(map[string]any)
+	competition.ProjectedTMinus1w, _ = entry["projected_at_t_minus_1w"].(map[string]any)
+	competition.ProjectedTMinus8To12w, _ = entry["projected_at_t_minus_8_to_12w"].(map[string]any)
 	return competition, true
 }
 

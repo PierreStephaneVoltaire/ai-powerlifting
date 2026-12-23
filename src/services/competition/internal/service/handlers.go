@@ -86,6 +86,42 @@ func textArg(value any) string {
 	return ""
 }
 
+func snapshotFields(computed *projection.Projection, rpeTable string, longHorizon bool) []store.Field {
+	fields := make([]store.Field, 0, 12)
+	uncertainty := map[string]any{}
+	for _, lift := range []string{"squat", "bench", "deadlift"} {
+		var value any
+		var uncalibrated any
+		if projected, present := computed.Lifts[lift]; present {
+			value = projected.Projected
+			uncalibrated = projected.UncalibratedProjected
+			uncertainty[lift] = map[string]any{"low": projected.UncertaintyLow, "high": projected.UncertaintyHigh}
+		}
+		fields = append(fields, store.Field{Name: lift + "_kg", Value: value})
+		if !longHorizon {
+			fields = append(fields, store.Field{Name: "uncalibrated_" + lift + "_kg", Value: uncalibrated})
+		}
+	}
+	fields = append(fields, store.Field{Name: "total_kg", Value: computed.Total})
+	fields = append(fields, store.Field{Name: "uncalibrated_total_kg", Value: computed.UncalibratedTotal})
+	fields = append(fields, store.Field{Name: "platform_multiplier_used", Value: computed.Calibration.EffectivePlatformMultiplier()})
+	fields = append(fields, store.Field{Name: "progression_multiplier_used", Value: computed.Calibration.EffectiveProgressionMultiplier()})
+	if longHorizon {
+		fields = append(fields, store.Field{Name: "baseline_total_kg", Value: computed.BaselineTotal})
+		fields = append(fields, store.Field{Name: "predicted_gain_kg", Value: computed.PredictedGainKg})
+		fields = append(fields, store.Field{Name: "peak_factor", Value: computed.PeakFactor})
+		fields = append(fields, store.Field{Name: "weeks_to_comp", Value: computed.WeeksToComp})
+	}
+	fields = append(fields, store.Field{Name: "rpe_table", Value: rpeTable})
+	fields = append(fields, store.Field{Name: "uncertainty", Value: uncertainty})
+	return fields
+}
+
+const (
+	longHorizonMinDays = 56
+	longHorizonMaxDays = 84
+)
+
 func (s *Service) snapshot(ctx context.Context, arguments map[string]any) (any, error) {
 	athlete := pk(arguments)
 	dateText, _ := arguments["date"].(string)
@@ -101,71 +137,104 @@ func (s *Service) snapshot(ctx context.Context, arguments map[string]any) (any, 
 	if err != nil {
 		return nil, err
 	}
-	target := snapshotDate.AddDate(0, 0, 7).Format("2006-01-02")
 	retrospective := pyval.Truthy(arguments["allow_retrospective"])
 	today := s.Today().UTC()
 	today = time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
+	formattedSnapshot := snapshotDate.Format("2006-01-02")
 
 	type update struct {
-		sk     string
-		name   any
-		values []store.Field
-		total  any
+		sk          string
+		name        any
+		date        string
+		longHorizon bool
+		values      []store.Field
 	}
 	var updates []update
-	var computed *projection.Projection
-	evaluated := false
+	computedByDate := map[string]*projection.Projection{}
+	evaluatedDates := map[string]bool{}
+	compute := func(target string) *projection.Projection {
+		if !evaluatedDates[target] {
+			computedByDate[target], _ = projection.Meet(program, target, snapshotDate, today)
+			evaluatedDates[target] = true
+		}
+		return computedByDate[target]
+	}
+
 	for _, entry := range rows {
 		status := pyval.Or(entry["user_status"], entry["status"])
-		if pyval.Or(entry["start_date"], entry["date"]) != any(target) || entry["projected_at_t_minus_1w"] != nil {
-			continue
-		}
 		if status != "confirmed" && status != "optional" && !(retrospective && status == "completed") {
 			continue
 		}
-		if !evaluated {
-			computed, _ = projection.Meet(program, target, snapshotDate, today)
-			evaluated = true
-		}
-		if computed == nil {
+		entryDateStr, ok := pyval.Or(entry["start_date"], entry["date"]).(string)
+		if !ok {
 			continue
 		}
-		fields := []store.Field{}
-		uncertainty := map[string]any{}
-		for _, lift := range []string{"squat", "bench", "deadlift"} {
-			var value any
-			if projected, present := computed.Lifts[lift]; present {
-				value = projected.Projected
-				uncertainty[lift] = map[string]any{"low": projected.UncertaintyLow, "high": projected.UncertaintyHigh}
-			}
-			fields = append(fields, store.Field{Name: lift + "_kg", Value: value})
+		entryDate, ok := projection.ParseDay(entryDateStr)
+		if !ok {
+			continue
 		}
-		fields = append(fields, store.Field{Name: "total_kg", Value: computed.Total})
-		fields = append(fields, store.Field{Name: "rpe_table", Value: program.RpeTable})
-		fields = append(fields, store.Field{Name: "uncertainty", Value: uncertainty})
-		updates = append(updates, update{sk: entry["sk"].(string), name: entry["name"], values: fields})
+		daysOut := int(entryDate.Sub(snapshotDate) / (24 * time.Hour))
+		if daysOut == 7 && entry["projected_at_t_minus_1w"] == nil {
+			computed := compute(entryDateStr)
+			if computed == nil {
+				continue
+			}
+			updates = append(updates, update{
+				sk:          entry["sk"].(string),
+				name:        entry["name"],
+				date:        entryDateStr,
+				longHorizon: false,
+				values:      snapshotFields(computed, program.RpeTable, false),
+			})
+		} else if daysOut >= longHorizonMinDays && daysOut <= longHorizonMaxDays && entry["projected_at_t_minus_8_to_12w"] == nil {
+			computed := compute(entryDateStr)
+			if computed == nil {
+				continue
+			}
+			updates = append(updates, update{
+				sk:          entry["sk"].(string),
+				name:        entry["name"],
+				date:        entryDateStr,
+				longHorizon: true,
+				values:      snapshotFields(computed, program.RpeTable, true),
+			})
+		}
 	}
 
 	now := entries.FormatTimestamp(s.Now())
 	competitions := make([]any, 0, len(updates))
 	for _, item := range updates {
-		projectionValues := store.Projection{Values: item.values, SnapshotDate: dateText, UpdatedAt: now}
-		projectionValues.SnapshotDate = snapshotDate.Format("2006-01-02")
-		if err := s.Entries.SaveProjection(ctx, athlete, item.sk, projectionValues); err != nil {
-			return nil, err
+		projectionValues := store.Projection{Values: item.values, SnapshotDate: formattedSnapshot, UpdatedAt: now}
+		if item.longHorizon {
+			if err := s.Entries.SaveLongHorizonProjection(ctx, athlete, item.sk, projectionValues); err != nil {
+				return nil, err
+			}
+		} else {
+			if err := s.Entries.SaveProjection(ctx, athlete, item.sk, projectionValues); err != nil {
+				return nil, err
+			}
 		}
 		values := map[string]any{}
 		for _, field := range item.values {
 			values[field.Name] = field.Value
 		}
-		competitions = append(competitions, map[string]any{
-			"date":                     target,
-			"name":                     item.name,
-			"projected_at_t_minus_1w":  values,
-			"projection_snapshot_date": snapshotDate.Format("2006-01-02"),
-		})
+		if item.longHorizon {
+			competitions = append(competitions, map[string]any{
+				"date":                                  item.date,
+				"name":                                  item.name,
+				"projected_at_t_minus_8_to_12w":         values,
+				"projection_long_horizon_snapshot_date": formattedSnapshot,
+			})
+		} else {
+			competitions = append(competitions, map[string]any{
+				"date":                     item.date,
+				"name":                     item.name,
+				"projected_at_t_minus_1w":  values,
+				"projection_snapshot_date": formattedSnapshot,
+			})
+		}
 	}
-	return map[string]any{"snapshot_date": snapshotDate.Format("2006-01-02"), "updated": len(updates), "competitions": competitions}, nil
+	return map[string]any{"snapshot_date": formattedSnapshot, "updated": len(updates), "competitions": competitions}, nil
 }
 
 func (s *Service) snapshotProgram(ctx context.Context, athlete string, rows []store.Item) (projection.Program, error) {

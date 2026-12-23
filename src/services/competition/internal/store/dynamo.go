@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -122,6 +123,8 @@ func (d Dynamo) Update(ctx context.Context, pk, sk string, update EntryUpdate) e
 }
 
 const projectionExpression = "SET projected_at_t_minus_1w = :projection, projection_snapshot_date = :snapshot, updated_at = :now"
+const longHorizonProjectionExpression = "SET projected_at_t_minus_8_to_12w = :projection, projection_long_horizon_snapshot_date = :snapshot, updated_at = :now"
+const longHorizonCondition = "attribute_not_exists(projected_at_t_minus_8_to_12w)"
 
 func (d Dynamo) SaveProjection(ctx context.Context, pk, sk string, projection Projection) error {
 	fields := make(map[string]types.AttributeValue, len(projection.Values))
@@ -138,6 +141,29 @@ func (d Dynamo) SaveProjection(ctx context.Context, pk, sk string, projection Pr
 			":now":        &types.AttributeValueMemberS{Value: projection.UpdatedAt},
 		},
 	})
+	return err
+}
+
+func (d Dynamo) SaveLongHorizonProjection(ctx context.Context, pk, sk string, projection Projection) error {
+	fields := make(map[string]types.AttributeValue, len(projection.Values))
+	for _, field := range projection.Values {
+		fields[field.Name] = ToAttr(field.Value)
+	}
+	_, err := d.API.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:           aws.String(d.Tables.Entries),
+		Key:                 key(pk, sk),
+		UpdateExpression:    aws.String(longHorizonProjectionExpression),
+		ConditionExpression: aws.String(longHorizonCondition),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":projection": &types.AttributeValueMemberM{Value: fields},
+			":snapshot":   &types.AttributeValueMemberS{Value: projection.SnapshotDate},
+			":now":        &types.AttributeValueMemberS{Value: projection.UpdatedAt},
+		},
+	})
+	var conditional *types.ConditionalCheckFailedException
+	if errors.As(err, &conditional) {
+		return nil
+	}
 	return err
 }
 

@@ -139,6 +139,8 @@ type Competition struct {
 	Status                 string
 	Results                map[string]any
 	ExcludeFromCalibration bool
+	ProjectedTMinus1w      map[string]any
+	ProjectedTMinus8To12w  map[string]any
 }
 
 func (c Competition) resultKg(key string) (float64, bool) {
@@ -146,19 +148,143 @@ func (c Competition) resultKg(key string) (float64, bool) {
 	if !present || value == nil {
 		return 0, false
 	}
-	return numOf(value), true
-}
-
-func (c Competition) prrTotal() (float64, bool) {
-	prr, ok := c.Results["prr"].(map[string]any)
-	if !ok {
+	parsed := numOf(value)
+	if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 		return 0, false
 	}
-	value, present := prr["total"]
+	return parsed, true
+}
+
+func (c Competition) snapshot1w() map[string]any {
+	if c.ProjectedTMinus1w != nil {
+		return c.ProjectedTMinus1w
+	}
+	if nested, ok := c.Results["projected_at_t_minus_1w"].(map[string]any); ok {
+		return nested
+	}
+	return nil
+}
+
+func (c Competition) snapshotLongHorizon() map[string]any {
+	if c.ProjectedTMinus8To12w != nil {
+		return c.ProjectedTMinus8To12w
+	}
+	if nested, ok := c.Results["projected_at_t_minus_8_to_12w"].(map[string]any); ok {
+		return nested
+	}
+	return nil
+}
+
+func positiveFiniteField(object map[string]any, key string) (float64, bool) {
+	if object == nil {
+		return 0, false
+	}
+	value, present := object[key]
 	if !present || value == nil {
 		return 0, false
 	}
-	return numOf(value), true
+	parsed := numOf(value)
+	if math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed <= 0 {
+		return 0, false
+	}
+	return parsed, true
+}
+
+func finiteField(object map[string]any, key string) (float64, bool) {
+	if object == nil {
+		return 0, false
+	}
+	value, present := object[key]
+	if !present || value == nil {
+		return 0, false
+	}
+	parsed := numOf(value)
+	if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+		return 0, false
+	}
+	return parsed, true
+}
+
+func (c Competition) actualTotal() (float64, bool) {
+	squat, okS := c.resultKg("squat_kg")
+	bench, okB := c.resultKg("bench_kg")
+	deadlift, okD := c.resultKg("deadlift_kg")
+	if !okS || !okB || !okD || squat <= 0 || bench <= 0 || deadlift <= 0 {
+		return 0, false
+	}
+	total := squat + bench + deadlift
+	if math.IsNaN(total) || math.IsInf(total, 0) || total <= 0 {
+		return 0, false
+	}
+	return total, true
+}
+
+func (c Competition) uncalibrated1wTotal() (float64, bool) {
+	return positiveFiniteField(c.snapshot1w(), "uncalibrated_total_kg")
+}
+
+func (c Competition) gym1wTotal() (float64, bool) {
+	if value, ok := c.uncalibrated1wTotal(); ok {
+		return value, true
+	}
+	return positiveFiniteField(c.snapshot1w(), "total_kg")
+}
+
+func (c Competition) prrTotal() (float64, bool) {
+	if actual, okA := c.actualTotal(); okA {
+		if baseline, okB := c.uncalibrated1wTotal(); okB {
+			ratio := actual / baseline
+			if !math.IsNaN(ratio) && !math.IsInf(ratio, 0) && ratio > 0 {
+				return ratio, true
+			}
+		}
+	}
+	if prr, ok := c.Results["prr"].(map[string]any); ok {
+		if value, ok := positiveFiniteField(prr, "total"); ok {
+			return value, true
+		}
+	}
+	if actual, okA := c.actualTotal(); okA {
+		if snapTotal, okS := c.gym1wTotal(); okS {
+			ratio := actual / snapTotal
+			if !math.IsNaN(ratio) && !math.IsInf(ratio, 0) && ratio > 0 {
+				return ratio, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func (c Competition) progressionRatio(platformMultiplier float64) (float64, bool) {
+	snap := c.snapshotLongHorizon()
+	baseline, okB := positiveFiniteField(snap, "baseline_total_kg")
+	predictedGain, okG := finiteField(snap, "predicted_gain_kg")
+	if !okB || !okG || predictedGain < minPredictedGainKg {
+		return 0, false
+	}
+	var realizedGym float64
+	if gym1w, ok := c.gym1wTotal(); ok {
+		realizedGym = gym1w
+	} else {
+		actual, ok := c.actualTotal()
+		if !ok {
+			return 0, false
+		}
+		peak := 1.0
+		if candidate, ok := positiveFiniteField(snap, "peak_factor"); ok {
+			peak = candidate
+		}
+		denom := peak * platformMultiplier
+		if math.IsNaN(denom) || math.IsInf(denom, 0) || denom <= 0 {
+			return 0, false
+		}
+		realizedGym = actual / denom
+	}
+	ratio := (realizedGym - baseline) / predictedGain
+	if math.IsNaN(ratio) || math.IsInf(ratio, 0) {
+		return 0, false
+	}
+	return ratio, true
 }
 
 type Program struct {

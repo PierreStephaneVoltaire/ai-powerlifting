@@ -27,6 +27,7 @@ type Entries interface {
 	QueryByDate(ctx context.Context, pk string) ([]Item, error)
 	Update(ctx context.Context, pk, sk string, update EntryUpdate) error
 	SaveProjection(ctx context.Context, pk, sk string, projection Projection) error
+	SaveLongHorizonProjection(ctx context.Context, pk, sk string, projection Projection) error
 }
 
 type Programs interface {

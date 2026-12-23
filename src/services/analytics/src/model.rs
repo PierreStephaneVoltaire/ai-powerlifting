@@ -348,9 +348,111 @@ impl Competition {
         present(self.results.as_ref()?.get(key)).map(num)
     }
 
+    pub fn snapshot_1w(&self) -> Option<&Map<String, Value>> {
+        self.raw
+            .get("projected_at_t_minus_1w")
+            .and_then(Value::as_object)
+            .or_else(|| {
+                self.results
+                    .as_ref()?
+                    .get("projected_at_t_minus_1w")
+                    .and_then(Value::as_object)
+            })
+    }
+
+    pub fn snapshot_long_horizon(&self) -> Option<&Map<String, Value>> {
+        self.raw
+            .get("projected_at_t_minus_8_to_12w")
+            .and_then(Value::as_object)
+            .or_else(|| {
+                self.results
+                    .as_ref()?
+                    .get("projected_at_t_minus_8_to_12w")
+                    .and_then(Value::as_object)
+            })
+    }
+
+    pub fn actual_total(&self) -> Option<f64> {
+        let squat = self.result_kg("squat_kg")?;
+        let bench = self.result_kg("bench_kg")?;
+        let deadlift = self.result_kg("deadlift_kg")?;
+        if !(squat.is_finite()
+            && bench.is_finite()
+            && deadlift.is_finite()
+            && squat > 0.0
+            && bench > 0.0
+            && deadlift > 0.0)
+        {
+            return None;
+        }
+        let total = squat + bench + deadlift;
+        (total.is_finite() && total > 0.0).then_some(total)
+    }
+
+    pub fn uncalibrated_1w_total(&self) -> Option<f64> {
+        let snap = self.snapshot_1w()?;
+        let value = present(snap.get("uncalibrated_total_kg")).map(num)?;
+        (value.is_finite() && value > 0.0).then_some(value)
+    }
+
+    pub fn gym_1w_total(&self) -> Option<f64> {
+        self.uncalibrated_1w_total().or_else(|| {
+            let snap = self.snapshot_1w()?;
+            let value = present(snap.get("total_kg")).map(num)?;
+            (value.is_finite() && value > 0.0).then_some(value)
+        })
+    }
+
     pub fn prr_total(&self) -> Option<f64> {
-        let prr = self.results.as_ref()?.get("prr")?.as_object()?;
-        present(prr.get("total")).map(num)
+        if let (Some(actual), Some(baseline)) = (self.actual_total(), self.uncalibrated_1w_total()) {
+            let ratio = actual / baseline;
+            return (ratio.is_finite() && ratio > 0.0).then_some(ratio);
+        }
+        if let Some(prr) = self
+            .results
+            .as_ref()
+            .and_then(|results| results.get("prr"))
+            .and_then(Value::as_object)
+            && let Some(value) = present(prr.get("total")).map(num)
+            && value.is_finite()
+            && value > 0.0
+        {
+            return Some(value);
+        }
+        if let (Some(actual), Some(snap_total)) = (self.actual_total(), self.gym_1w_total()) {
+            let ratio = actual / snap_total;
+            return (ratio.is_finite() && ratio > 0.0).then_some(ratio);
+        }
+        None
+    }
+
+    pub fn progression_ratio(&self, platform_multiplier: f64) -> Option<f64> {
+        let snap = self.snapshot_long_horizon()?;
+        let baseline = present(snap.get("baseline_total_kg")).map(num)?;
+        let predicted_gain = present(snap.get("predicted_gain_kg")).map(num)?;
+        if !baseline.is_finite()
+            || baseline <= 0.0
+            || !predicted_gain.is_finite()
+            || predicted_gain < crate::calc::projection::MIN_PREDICTED_GAIN_KG
+        {
+            return None;
+        }
+        let realized_gym = if let Some(gym_1w) = self.gym_1w_total() {
+            gym_1w
+        } else {
+            let actual = self.actual_total()?;
+            let peak = present(snap.get("peak_factor"))
+                .map(num)
+                .filter(|value| value.is_finite() && *value > 0.0)
+                .unwrap_or(1.0);
+            let denom = peak * platform_multiplier;
+            if !denom.is_finite() || denom <= 0.0 {
+                return None;
+            }
+            actual / denom
+        };
+        let ratio = (realized_gym - baseline) / predicted_gain;
+        ratio.is_finite().then_some(ratio)
     }
 
     pub fn qualifying_total(&self) -> Option<f64> {
