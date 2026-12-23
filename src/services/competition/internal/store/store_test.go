@@ -158,6 +158,26 @@ func TestProjectionUpdateWritesNullsAndNumbers(t *testing.T) {
 	}
 }
 
+func TestLongHorizonProjectionIsConditionalAndIdempotent(t *testing.T) {
+	api := &fakeAPI{}
+	d := Dynamo{API: api, Tables: tables()}
+	err := d.SaveLongHorizonProjection(context.Background(), "a", "COMP#x", Projection{
+		Values:       []Field{{Name: "baseline_total_kg", Value: 600.0}, {Name: "predicted_gain_kg", Value: 25.0}},
+		SnapshotDate: "2027-02-01", UpdatedAt: "now",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := api.updates[0]
+	if *call.ConditionExpression != "attribute_not_exists(projected_at_t_minus_8_to_12w)" {
+		t.Fatal(*call.ConditionExpression)
+	}
+	api.failure = &types.ConditionalCheckFailedException{}
+	if err := d.SaveLongHorizonProjection(context.Background(), "a", "COMP#x", Projection{}); err != nil {
+		t.Fatalf("conditional conflict must be treated as idempotent success, got %v", err)
+	}
+}
+
 func TestAttributeRoundTrip(t *testing.T) {
 	original := map[string]any{
 		"s": "x", "n": json.Number("12"), "f": 1.5, "i": 3, "b": true, "z": nil,

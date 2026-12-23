@@ -12,6 +12,19 @@ use crate::util::{clamp, median, num, num_of, present, round, round_even};
 const MIN_MULTIPLIER: f64 = 0.92;
 const MAX_MULTIPLIER: f64 = 1.05;
 const MIN_CALIBRATED_MEETS: usize = 2;
+const MIN_PROGRESSION_MULTIPLIER: f64 = 0.75;
+const MAX_PROGRESSION_MULTIPLIER: f64 = 1.25;
+pub const MIN_PREDICTED_GAIN_KG: f64 = 10.0;
+
+fn progression_alpha(meets: usize) -> f64 {
+    match meets {
+        0 => 0.0,
+        1 => 0.25,
+        2 => 0.40,
+        3 | 4 => 0.50,
+        _ => 0.65,
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Calibration {
@@ -19,29 +32,90 @@ pub struct Calibration {
     pub meets: usize,
     pub median_prr: Option<f64>,
     pub lambda_multiplier: Option<f64>,
+    pub platform_multiplier: Option<f64>,
+    pub progression_meets: usize,
+    pub median_progression_ratio: Option<f64>,
+    pub progression_alpha: f64,
+    pub progression_multiplier: Option<f64>,
+    pub mode: &'static str,
+}
+
+impl Calibration {
+    pub fn effective_platform_multiplier(&self) -> f64 {
+        self.platform_multiplier
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(1.0)
+    }
+
+    pub fn effective_progression_multiplier(&self) -> f64 {
+        self.progression_multiplier
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(1.0)
+    }
 }
 
 pub fn calibration(competitions: &[Competition], reference: NaiveDate) -> Calibration {
     let mut ordered: Vec<&Competition> = competitions.iter().collect();
     ordered.sort_by(|a, b| b.date_text.cmp(&a.date_text));
-    let totals: Vec<f64> = ordered
+    let eligible: Vec<&Competition> = ordered
         .into_iter()
         .filter(|competition| competition.date.is_some_and(|date| date <= reference))
         .filter(|competition| competition.status == "completed")
         .filter(|competition| competition.raw["exclude_from_calibration"].as_bool() != Some(true))
+        .collect();
+    let totals: Vec<f64> = eligible
+        .iter()
+        .copied()
         .filter_map(Competition::prr_total)
-        .filter(|total| *total > 0.0)
+        .filter(|total| total.is_finite() && *total > 0.0)
         .collect();
     let meets = totals.len();
     let median_prr = (!totals.is_empty()).then(|| round(median(&totals[..totals.len().min(3)]), 3));
-    let calibrated = meets >= MIN_CALIBRATED_MEETS && median_prr.is_some();
+    let platform_calibrated = meets >= MIN_CALIBRATED_MEETS && median_prr.is_some();
+    let platform_multiplier = median_prr
+        .filter(|_| platform_calibrated)
+        .map(|value| round(clamp(value, MIN_MULTIPLIER, MAX_MULTIPLIER), 3));
+    let effective_cp = platform_multiplier.unwrap_or(1.0);
+    let ratios: Vec<f64> = eligible
+        .iter()
+        .copied()
+        .filter_map(|competition| competition.progression_ratio(effective_cp))
+        .filter(|ratio| ratio.is_finite())
+        .collect();
+    let progression_meets = ratios.len();
+    let alpha = progression_alpha(progression_meets);
+    let median_progression_ratio = (!ratios.is_empty()).then(|| round(median(&ratios), 3));
+    let progression_multiplier = (!ratios.is_empty()).then(|| {
+        let raw_median = median(&ratios);
+        round(
+            clamp(
+                1.0 + alpha * (raw_median - 1.0),
+                MIN_PROGRESSION_MULTIPLIER,
+                MAX_PROGRESSION_MULTIPLIER,
+            ),
+            3,
+        )
+    });
+    let mode = match (
+        platform_multiplier.is_some(),
+        progression_multiplier.is_some(),
+    ) {
+        (true, true) => "combined",
+        (true, false) => "platform",
+        (false, true) => "progression",
+        (false, false) => "baseline",
+    };
     Calibration {
-        calibrated,
+        calibrated: platform_calibrated || progression_meets > 0,
         meets,
         median_prr,
-        lambda_multiplier: median_prr
-            .filter(|_| calibrated)
-            .map(|value| round(clamp(value, MIN_MULTIPLIER, MAX_MULTIPLIER), 3)),
+        lambda_multiplier: None,
+        platform_multiplier,
+        progression_meets,
+        median_progression_ratio,
+        progression_alpha: alpha,
+        progression_multiplier,
+        mode,
     }
 }
 
@@ -49,6 +123,7 @@ pub fn calibration(competitions: &[Competition], reference: NaiveDate) -> Calibr
 pub struct LiftProjection {
     pub current: f64,
     pub projected: f64,
+    pub uncalibrated_projected: f64,
     pub slope_kg_per_week: f64,
     pub confidence: f64,
     pub ceiling_clamped: bool,
@@ -59,6 +134,10 @@ pub struct LiftProjection {
 #[derive(Debug, Clone, Serialize)]
 pub struct Projection {
     pub total: f64,
+    pub baseline_total: f64,
+    pub uncalibrated_total: f64,
+    pub predicted_gain_kg: f64,
+    pub peak_factor: f64,
     pub uncertainty_low: f64,
     pub uncertainty_high: f64,
     pub confidence: f64,
@@ -152,10 +231,9 @@ pub fn meet_projection(
         0.0
     };
     let (base_lambda, peak_factor) = projection_factors(dots_now);
-    let mut lambda = base_lambda;
-    if let Some(multiplier) = calibration.lambda_multiplier {
-        lambda = (base_lambda * multiplier).min(0.995);
-    }
+    let lambda = base_lambda.min(0.995);
+    let platform_multiplier = calibration.effective_platform_multiplier();
+    let progression_multiplier = calibration.effective_progression_multiplier();
     let taper = if weeks_to_comp >= 12.0 {
         3.0
     } else if weeks_to_comp >= 8.0 {
@@ -184,6 +262,7 @@ pub fn meet_projection(
 
     let mut lifts: BTreeMap<&'static str, LiftProjection> = BTreeMap::new();
     let mut has_progression = false;
+    let mut total_predicted_gain = 0.0;
     for lift in Lift::ALL {
         let Some(current) = maxes.get(lift) else {
             continue;
@@ -202,7 +281,6 @@ pub fn meet_projection(
             }
             Computed::Insufficient(_) => (0.0, 0.0),
         };
-        lambda = lambda.min(0.995);
         let gain = if n_t > 0.0 && slope > 0.0 {
             if lambda < 0.999999 {
                 slope * lambda * (1.0 - lambda.powf(n_t)) / (1.0 - lambda)
@@ -212,19 +290,28 @@ pub fn meet_projection(
         } else {
             0.0
         };
-        let mut projected = if weeks_to_comp <= 4.0 {
+        if weeks_to_comp > 4.0 {
+            total_predicted_gain += gain;
+        }
+        let mut gym_projected = if weeks_to_comp <= 4.0 {
             current
         } else {
-            (current + gain) * peak_factor
+            (current + gain * progression_multiplier) * peak_factor
         };
+        gym_projected = gym_projected.max(current);
         let ceiling = current * (1.0 + ceiling_pct);
+        let uncalibrated_projected = gym_projected.min(ceiling);
+        let mut projected = gym_projected * platform_multiplier;
         let clamped = projected > ceiling;
-        projected = current.max(projected.min(ceiling));
+        if clamped {
+            projected = ceiling;
+        }
         lifts.insert(
             lift.key(),
             LiftProjection {
                 current: round(current, 1),
                 projected: round(projected, 1),
+                uncalibrated_projected: round(uncalibrated_projected, 1),
                 slope_kg_per_week: slope,
                 confidence: round(clamp(fit, 0.0, 1.0), 2),
                 ceiling_clamped: clamped,
@@ -240,9 +327,18 @@ pub fn meet_projection(
         return Computed::insufficient("Insufficient session data to estimate progression");
     }
     let total = lifts.values().map(|lift| lift.projected).sum::<f64>();
+    let baseline_total = lifts.values().map(|lift| lift.current).sum::<f64>();
+    let uncalibrated_total = lifts
+        .values()
+        .map(|lift| lift.uncalibrated_projected)
+        .sum::<f64>();
     let confidence = lifts.values().map(|lift| lift.confidence).sum::<f64>() / lifts.len() as f64;
     Computed::Ready(Projection {
         total: round(total, 1),
+        baseline_total: round(baseline_total, 1),
+        uncalibrated_total: round(uncalibrated_total, 1),
+        predicted_gain_kg: round(total_predicted_gain, 1),
+        peak_factor: round(peak_factor, 4),
         uncertainty_low: round(lifts.values().map(|lift| lift.uncertainty_low).sum(), 1),
         uncertainty_high: round(lifts.values().map(|lift| lift.uncertainty_high).sum(), 1),
         confidence: round(confidence, 2),
