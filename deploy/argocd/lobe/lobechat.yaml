@@ -28,6 +28,8 @@ spec:
         istio.io/dataplane-mode: ambient
     spec:
       serviceAccountName: lobechat
+      imagePullSecrets:
+      - name: ecr-registry
       automountServiceAccountToken: false
       enableServiceLinks: false
       shareProcessNamespace: false
@@ -35,7 +37,7 @@ spec:
       containers:
       - name: lobechat
         # trivy:ignore:KSV0125,KSV0020,KSV0021
-        image: lobehub/lobehub:2.3.10@sha256:9748a07664536fd3ea57c93b7d6440050b988ce736eb9d8a0c089612379ea389
+        image: nolift:private:lobehub_image
         imagePullPolicy: IfNotPresent
         ports:
         - name: http

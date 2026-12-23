@@ -2,6 +2,11 @@ data "aws_ssm_parameter" "csp_media_base_url" {
   name = "/powerlifting/media/cloudfront-base-url"
 }
 
+data "aws_ecr_image" "lobehub" {
+  repository_name = "lobehub"
+  image_tag       = "latest"
+}
+
 locals {
   chat_domain           = replace(var.llm_domain, "/^[^.]+\\./", "chat.")
   objects_domain        = replace(var.llm_domain, "/^[^.]+\\./", "objects.")
@@ -47,6 +52,7 @@ locals {
     lobechat_checksum         = var.app_inputs.lobechat_checksum
     tunnel_checksum           = var.network_inputs.tunnel_checksum
     litellm_image             = var.litellm_image
+    lobehub_image             = data.aws_ecr_image.lobehub.image_uri
     grafana_datasources_hash  = var.core_inputs.grafana_datasources_hash
     grafana_dashboards_hash   = var.core_inputs.grafana_dashboards_hash
     promtail_config_hash      = var.core_inputs.promtail_config_hash
