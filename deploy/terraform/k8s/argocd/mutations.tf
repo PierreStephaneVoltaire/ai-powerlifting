@@ -13,6 +13,8 @@ locals {
   gateway_domain        = replace(var.llm_domain, "/^[^.]+\\./", "gateway.")
   device_gateway_domain = replace(var.llm_domain, "/^[^.]+\\./", "device-gateway.")
   hosts                 = { app = var.app_domain, auth = var.auth_domain, llm = var.llm_domain, chat = local.chat_domain, objects = local.objects_domain, "device-gateway" = local.device_gateway_domain, gateway = local.gateway_domain, argocd = var.argocd_domain, secrets = var.secrets_domain }
+  lobehub_version_tags  = sort([for t in data.aws_ecr_image.lobehub.image_tags : t if can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", t))])
+  lobehub_image         = length(local.lobehub_version_tags) > 0 ? "${local.ecr}/lobehub:${local.lobehub_version_tags[length(local.lobehub_version_tags) - 1]}@${data.aws_ecr_image.lobehub.image_digest}" : data.aws_ecr_image.lobehub.image_uri
   private_values = {
     app_domain                = var.app_domain
     auth_domain               = var.auth_domain
@@ -52,7 +54,7 @@ locals {
     lobechat_checksum         = var.app_inputs.lobechat_checksum
     tunnel_checksum           = var.network_inputs.tunnel_checksum
     litellm_image             = var.litellm_image
-    lobehub_image             = data.aws_ecr_image.lobehub.image_uri
+    lobehub_image             = local.lobehub_image
     grafana_datasources_hash  = var.core_inputs.grafana_datasources_hash
     grafana_dashboards_hash   = var.core_inputs.grafana_dashboards_hash
     promtail_config_hash      = var.core_inputs.promtail_config_hash
