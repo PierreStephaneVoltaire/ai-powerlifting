@@ -99,11 +99,6 @@ resource "aws_iam_policy" "workload_boundary" {
         Condition = { ArnEquals = { "aws:PrincipalArn" = local.node_termination_handler_role_arn } }
       },
       {
-        Effect   = "Allow"
-        Action   = "ecr:GetAuthorizationToken"
-        Resource = "*"
-      },
-      {
         Effect = "Allow"
         Action = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:ListImages"]
         Resource = [
@@ -118,12 +113,7 @@ resource "aws_iam_policy" "workload_boundary" {
       },
       {
         Effect   = "Allow"
-        Action   = ["bedrock:InvokeModel*", "polly:SynthesizeSpeech"]
-        Resource = "*"
-      },
-      {
-        Effect   = "Allow"
-        Action   = "sts:GetCallerIdentity"
+        Action   = ["ecr:GetAuthorizationToken", "bedrock:InvokeModel*", "polly:SynthesizeSpeech", "sts:GetCallerIdentity"]
         Resource = "*"
       },
     ]
