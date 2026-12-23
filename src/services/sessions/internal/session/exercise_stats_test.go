@@ -97,12 +97,16 @@ func TestExerciseHistoryAndPRs(t *testing.T) {
 		t.Fatal(err)
 	}
 	records := prsRes["records"].([]any)
-	if len(records) != 3 {
-		t.Fatalf("expected 3 PR records, got %d: %v", len(records), records)
+	if len(records) != 4 {
+		t.Fatalf("expected 4 lifetime PR records, got %d: %v", len(records), records)
 	}
-	r2 := records[0].(value.Item)
-	r3 := records[1].(value.Item)
-	r5 := records[2].(value.Item)
+	r1 := records[0].(value.Item)
+	r2 := records[1].(value.Item)
+	r3 := records[2].(value.Item)
+	r5 := records[3].(value.Item)
+	if r1["reps"] != value.Int(1) || r1["kg"] != json.Number("250") || r1["date"] != "2026-10-01" {
+		t.Fatalf("unexpected lifetime 1RM from archived block: %v", r1)
+	}
 	if r2["reps"] != value.Int(2) || r2["kg"] != json.Number("170") || r2["date"] != "2026-10-20" {
 		t.Fatalf("unexpected 2RM: %v", r2)
 	}
