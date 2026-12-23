@@ -90,8 +90,12 @@ formula was tuned for meet prep on noisy real-world training logs.
 
 Highlights (full math and reasoning in [`docs/FORMULAS.md`](docs/FORMULAS.md)):
 
-- **Conservative e1RM** — RPE-table / conservative-percent estimate, 90th
-  percentile of executed sets over 6 weeks. No Epley/Brzycki.
+- **Estimated 1RM (`p90_baseline`)** — RTS/Helms RPE-table estimate over a
+  42-day window (no Epley/Brzycki), taking index `min(floor(n * 0.9), n - 1)`
+  of per-session bests — which equals the best session when a lift has 10 or
+  fewer sessions in 6 weeks and skips only the single highest session at 11+.
+  Typo and outlier protection relies on failed-set exclusion and a >15%
+  save-time confirmation prompt.
 - **Progression rate** — Theil-Sen regression on best weekly e1RM with
   deload-aware week indexing.
 - **Meet projection & calibration (PRR)** — diminishing-returns curve with

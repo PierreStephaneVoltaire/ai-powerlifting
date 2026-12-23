@@ -1,4 +1,4 @@
-import type { Exercise, ExerciseSetData, FailedSetReason, GlossaryExercise, SessionWellness, SetStatus } from '@powerlifting/types'
+import type { Exercise, ExerciseSetData, FailedSetReason, GlossaryExercise, Session, SessionWellness, SetStatus } from '@powerlifting/types'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocalSearchParams, usePreventRemove, useRouter, Stack } from 'expo-router'
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from 'react-native'
@@ -69,6 +69,8 @@ import { ExerciseHistoryView } from './exercise-history-view'
 import { SessionMediaView } from './session-media-view'
 import { AutoRegulationView } from './auto-regulation-view'
 import { SessionNotesHelperView } from './session-notes-helper-view'
+import { E1rmPlausibilitySheet } from './e1rm-plausibility-sheet'
+import { checkSessionE1rmPlausibility, type E1rmOutlier, type SbdLift } from './e1rm-plausibility'
 import type { RpeTable } from './toolkit-calcs'
 
 const WELLNESS_FIELDS: { key: keyof Omit<SessionWellness, 'recorded_at'>; labelKey: StringKey }[] = [
@@ -218,6 +220,10 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   const [autoRegulationIndex, setAutoRegulationIndex] = useState<number | null>(null)
   const [notesHelperOpen, setNotesHelperOpen] = useState(false)
   const [e1rmRpeTable, setE1rmRpeTable] = useState<RpeTable>('rts')
+  const [plausibilityOutliers, setPlausibilityOutliers] = useState<E1rmOutlier[]>([])
+  const programSessionsRef = useRef<Session[]>([])
+  const programCurrentMaxesRef = useRef<Partial<Record<SbdLift, number | null>> | null>(null)
+  const e1rmRpeTableRef = useRef<RpeTable>('rts')
   const [wellnessOpen, setWellnessOpen] = useState(false)
   const [videosOpen, setVideosOpen] = useState(false)
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
@@ -268,7 +274,11 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
     try {
       const program = await fetchProgram()
       if (loadGenerationRef.current !== generation) return
-      setE1rmRpeTable(program.meta.e1rm_rpe_table ?? 'rts')
+      const rpeTable = program.meta.e1rm_rpe_table ?? 'rts'
+      setE1rmRpeTable(rpeTable)
+      e1rmRpeTableRef.current = rpeTable
+      programSessionsRef.current = program.sessions
+      programCurrentMaxesRef.current = program.current_maxes ?? null
       const index = sessionIndexForRoute(program.sessions, date, indexParam, sessionParam)
       if (index < 0 || !program.sessions[index]) {
         setStatus('not-found')
@@ -605,7 +615,7 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
     return normalizeFailedSetReasons(exercise, statuses)[reasonTarget.setIndex] ?? []
   }, [reasonTarget, localSession])
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(async (bypassPlausibility = false) => {
     const current = editorStateRef.current
     if (!current || savingRef.current || swappingRef.current || deletingRef.current) return
     const rpeError = validateRpeValues(current.localSession)
@@ -613,15 +623,29 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       setSaveError(rpeError)
       return
     }
+    const finalized = finalizeSessionForSave(current.localSession) as SessionWithPlan
+    if (!bypassPlausibility) {
+      const outliers = checkSessionE1rmPlausibility(finalized, programSessionsRef.current, {
+        currentMaxes: programCurrentMaxesRef.current,
+        rpeTable: e1rmRpeTableRef.current,
+        excludeSessionId: finalized.id,
+      })
+      if (outliers.length > 0) {
+        setPlausibilityOutliers(outliers)
+        return
+      }
+    }
     const generation = loadGenerationRef.current
     savingRef.current = true
     setSaving(true)
     setSaveError(null)
     try {
-      const finalized = finalizeSessionForSave(current.localSession) as SessionWithPlan
       const result = await replaceSession(current.baseline.date, sessionIndex, finalized)
       if (loadGenerationRef.current !== generation) return
       const savedSession = result.session as SessionWithPlan
+      programSessionsRef.current = programSessionsRef.current.map((item) =>
+        item.id && savedSession.id && item.id === savedSession.id ? savedSession : item,
+      )
       updateEditorState({
         baseline: savedSession,
         localSession: editableSession(savedSession) as SessionWithPlan,
@@ -1189,6 +1213,15 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
           onInsert={handleInsertNotesDraft}
         />
       ) : null}
+      <E1rmPlausibilitySheet
+        outliers={plausibilityOutliers}
+        unit={unit}
+        onEdit={() => setPlausibilityOutliers([])}
+        onConfirm={() => {
+          setPlausibilityOutliers([])
+          void handleSave(true)
+        }}
+      />
     </View>
   )
 }

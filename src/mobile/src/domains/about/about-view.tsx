@@ -316,7 +316,7 @@ const ABOUT_LIMITATIONS: { title: string; body: string }[] = [
   {
     title: 'Single-athlete scope',
     body:
-      'Every calibration, phase definition, and attempt-selection default is tuned for one athlete. Population-level normalization (age, sex-curves, federation norms) is a separate roadmap item, not a current feature.',
+      'Default formula weights and thresholds were tuned and walk-forward validated on a single lifter\'s 6-year training history. Generalization across other lifters will be validated as multi-lifter cohort data is collected. Population-level normalization (age, sex-curves, federation norms) is a separate roadmap item, not a current feature.',
   },
 ]
 

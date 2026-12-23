@@ -15,18 +15,22 @@ const FORMULA_DESCRIPTIONS: FormulaDescription[] = [
   {
     id: 'estimated_1rm',
     title: 'Estimated 1RM',
-    summary: 'One consistent estimate is used across your training log and analytics. Your chosen RTS or Helms RPE table includes half-RPE steps. Session RPE applies only to the heaviest completed working set per lift. The display shows the best set in the selected window and the 42-day session-best P90 baseline.',
+    summary: 'One consistent estimate is used across your training log and analytics. Your chosen RTS or Helms RPE table includes half-RPE steps. Session RPE applies only to the heaviest completed working set per lift. The 42-day baseline (p90_baseline) selects sorted index min(floor(n * 0.9), n - 1) over per-session bests: it equals the best session in the window at 10 or fewer sessions (typical for 1x/week deadlift or 1-1.5x/week squat) and skips only the single highest session at 11+ sessions. Outlier and typo protection relies on failed-set exclusion and the >15% save-time confirmation prompt rather than percentile filtering at low frequencies.',
     formula: `E1RM = weight / pct(reps, resolved_RPE)
 resolved RPE = set RPE, else exercise RPE, else session RPE (for the heaviest completed working set per lift)
 No RPE = RPE 10
 Tables: RTS or Helms, reps 1-10, RPE 6.0-10.0 in 0.5 increments
 Best set in selected window = max qualifying session-best estimate
-42-day baseline = P90(session-best estimates per lift, last 42 days)`,
+42-day baseline (p90_baseline) = sorted[min(floor(n * 0.9), n - 1)] (requires n >= 3 sessions)
+  n <= 10 sessions -> equals the best session in the 42-day window
+  n >= 11 sessions -> skips only the single highest session
+Outlier guard = failed sets excluded + confirmation prompt when a completed SBD set exceeds reference by >15%`,
     variables: [
       { name: 'weight', description: 'Load lifted in kg' },
       { name: 'reps', description: 'Repetitions performed' },
       { name: 'rpe', description: 'Rate of Perceived Exertion (6-10)' },
       { name: 'pct', description: 'RPE-table % of 1RM (RPE 10 when none is recorded)' },
+      { name: 'n', description: 'Qualifying sessions for the lift in the last 42 days' },
     ],
   },
   {
