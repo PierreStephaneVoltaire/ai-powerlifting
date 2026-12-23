@@ -233,7 +233,7 @@ func (s *Service) ExercisePRs(ctx context.Context, pk, exerciseName string) (val
 	if programSK == "" {
 		return nil, apperr.NotFound("Program not found")
 	}
-	items, err := s.Sessions.CurrentBlockExercises(ctx, pk, programSK)
+	items, err := s.Sessions.LifetimeExercises(ctx, pk, programSK)
 	if err != nil {
 		return nil, err
 	}
