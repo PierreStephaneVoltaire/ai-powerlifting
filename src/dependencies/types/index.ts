@@ -325,6 +325,7 @@ export interface Exercise {
   rep_mode?: 'amrap'
   rep_unit?: RepUnit
   duration_minutes?: number
+  distance_km?: number | null
   glossary_id?: string
   name: string
   sets: number
@@ -342,6 +343,7 @@ export interface ExerciseSetData {
   reps: number | null
   kg: number | null
   rpe: number | null
+  distance_km?: number | null
 }
 
 export interface ExerciseHistoryEntry {
@@ -349,6 +351,8 @@ export interface ExerciseHistoryEntry {
   sets: number
   reps: number | null
   kg: number | null
+  rep_unit?: RepUnit
+  distance_km?: number | null
   status: 'completed' | 'failed'
 }
 
@@ -372,13 +376,14 @@ export type FailedSetReason =
   | 'fatigue'
   | 'misload_bad_attempt_selection'
 export type RepUnit = 'reps' | 'minutes' | 'seconds'
-export type LoadSource = 'absolute' | 'rpe' | 'percentage' | 'duration' | 'unresolvable'
+export type LoadSource = 'absolute' | 'rpe' | 'percentage' | 'duration' | 'distance' | 'unresolvable'
 export type LoadType = LoadSource
 
 export interface PlannedSet {
   reps: number | null
   reps_max?: number | null
   kg: number | null
+  distance_km?: number | null
   rpe_target?: number | null
 }
 
@@ -392,6 +397,7 @@ export interface PlannedExercise {
   rep_mode?: 'amrap'
   rep_unit?: RepUnit
   duration_minutes?: number
+  distance_km?: number | null
   reps: number | null
   reps_max?: number | null
   set_plan?: PlannedSet[]
@@ -737,6 +743,7 @@ export interface TemplateExercise {
   rep_mode?: 'amrap'
   rep_unit?: RepUnit
   duration_minutes?: number
+  distance_km?: number | null
   reps: number | null
   load_type: LoadType
   load_value: number | null

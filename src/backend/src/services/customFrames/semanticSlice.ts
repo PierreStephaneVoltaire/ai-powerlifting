@@ -46,6 +46,27 @@ function extractWellnessMean(session: Record<string, unknown>): number | null {
   return Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100
 }
 
+function isNonStrengthRecord(record: Record<string, unknown>): boolean {
+  const repUnit = typeof record.rep_unit === 'string' ? record.rep_unit.trim() : ''
+  if (repUnit !== '' && repUnit !== 'reps') return true
+  if (record.duration_minutes != null) return true
+  if (record.distance_km != null) return true
+  const loadSource = typeof record.load_source === 'string' ? record.load_source : ''
+  const loadType = typeof record.load_type === 'string' ? record.load_type : ''
+  if (loadSource === 'duration' || loadSource === 'distance') return true
+  if (loadType === 'duration' || loadType === 'distance') return true
+  return false
+}
+
+function isNonStrengthExercise(ex: Record<string, unknown>): boolean {
+  if (isNonStrengthRecord(ex)) return true
+  const setsData = Array.isArray(ex.sets_data) ? (ex.sets_data as Record<string, unknown>[]) : []
+  if (setsData.some(s => s && typeof s === 'object' && s.distance_km != null)) return true
+  const setPlan = Array.isArray(ex.set_plan) ? (ex.set_plan as Record<string, unknown>[]) : []
+  if (setPlan.some(s => s && typeof s === 'object' && s.distance_km != null)) return true
+  return false
+}
+
 async function safeInvoke(invoker: OperationInvoker, name: string, payload: Record<string, unknown>): Promise<unknown> {
   try {
     return await invoker(name, payload)
@@ -129,6 +150,7 @@ export async function fetchAuthorizedSemanticSlice(
 
     const exercises = Array.isArray(sess.exercises) ? (sess.exercises as Record<string, unknown>[]) : []
     for (const ex of exercises) {
+      if (isNonStrengthExercise(ex)) continue
       const exerciseName = String(ex.name || ex.exercise_name || '').trim()
       if (!exerciseName) continue
       const lift = String(ex.lift || inferLift(exerciseName))
@@ -141,6 +163,7 @@ export async function fetchAuthorizedSemanticSlice(
             : [ex]
 
       for (const setRow of rawSets) {
+        if (setRow !== ex && isNonStrengthRecord(setRow)) continue
         const kg = safeNumber(setRow.kg ?? setRow.weight_kg ?? setRow.load_kg ?? ex.kg) ?? 0
         const reps = Math.max(0, Math.round(safeNumber(setRow.reps ?? ex.reps) ?? 0))
         const rpe = safeNumber(setRow.rpe ?? ex.rpe)

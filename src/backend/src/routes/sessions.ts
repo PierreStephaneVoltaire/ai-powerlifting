@@ -122,17 +122,27 @@ function normalizeFailedSetReasons(
   })
 }
 
-function sanitizeExercise(exercise: Exercise, completed = false): Exercise {
+export function sanitizeExercise(exercise: Exercise, completed = false): Exercise {
   const sets = Math.max(0, Math.round(Number(exercise.sets) || 0))
   const unit = exercise.rep_unit ?? (exercise.duration_minutes != null ? 'minutes' : 'reps')
   const timed = unit === 'minutes' || unit === 'seconds'
   const quantity = Number(exercise.reps ?? exercise.duration_minutes)
   const reps = exercise.rep_mode === 'amrap' && exercise.reps == null ? null
     : Math.max(0, Number.isFinite(quantity) ? (timed ? quantity : Math.round(quantity)) : 0)
+  const rawDistance = (exercise as { distance_km?: unknown }).distance_km
+  const parsedDistance = rawDistance === null || rawDistance === undefined || rawDistance === ''
+    ? null
+    : Number(rawDistance)
+  const distance_km = typeof parsedDistance === 'number' && Number.isFinite(parsedDistance) && parsedDistance >= 0
+    ? parsedDistance
+    : null
   const rawKg = (exercise as { kg?: unknown }).kg
-  const kg = rawKg === null || rawKg === undefined || rawKg === ''
+  const parsedKg = rawKg === null || rawKg === undefined || rawKg === ''
     ? null
     : Number(rawKg)
+  const kg = distance_km !== null || exercise.load_source === 'distance'
+    ? null
+    : (typeof parsedKg === 'number' && Number.isFinite(parsedKg) ? parsedKg : null)
   const set_statuses = normalizeSetStatuses({ ...exercise, sets }, completed)
   const failed_set_reasons = normalizeFailedSetReasons({ ...exercise, sets }, set_statuses)
   return {
@@ -141,8 +151,9 @@ function sanitizeExercise(exercise: Exercise, completed = false): Exercise {
     reps,
     rep_unit: unit,
     rep_mode: exercise.rep_mode,
+    distance_km,
     glossary_id: exercise.glossary_id,
-    kg: typeof kg === 'number' && Number.isFinite(kg) ? kg : null,
+    kg,
     notes: String(exercise.notes || '').slice(0, 4000),
     set_statuses,
     failed_set_reasons,

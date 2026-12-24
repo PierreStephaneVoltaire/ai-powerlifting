@@ -939,11 +939,18 @@
                   "percentage",
                   "absolute",
                   "duration",
+                  "distance",
                   "unresolvable"
                 ]
               },
               "rep_unit": {"type": "string", "enum": ["reps", "minutes", "seconds"]},
               "rep_mode": {"enum": ["amrap", null]},
+              "distance_km": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "load_value": {
                 "type": [
                   "number",
