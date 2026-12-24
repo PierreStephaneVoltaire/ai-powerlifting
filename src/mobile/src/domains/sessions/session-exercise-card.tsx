@@ -62,7 +62,7 @@ function currentRepMode(exercise: Exercise): RepMode {
 }
 
 function isCardio(exercise: Exercise): boolean {
-  return exercise.distance_km != null || exercise.load_source === 'distance' || exercise.load_type === 'distance'
+  return exercise.distance_km != null || exercise.load_source === 'distance'
 }
 
 type Discipline = 'squat' | 'bench' | 'deadlift'

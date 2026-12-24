@@ -139,7 +139,7 @@ export function templateExerciseRepMode(exercise: Pick<TemplateExerciseAlternati
   return 'reps'
 }
 
-export function templatePrescription(exercise: Pick<TemplateExercise, 'sets' | 'reps' | 'rep_mode' | 'rep_unit' | 'duration_minutes' | 'distance_km' | 'load_type'>): string {
+export function templatePrescription(exercise: Pick<TemplateExercise, 'sets' | 'reps' | 'rep_mode' | 'rep_unit' | 'duration_minutes' | 'distance_km'> & { load_type?: TemplateExercise['load_type'] }): string {
   if (exercise.distance_km != null || exercise.load_type === 'distance') {
     const distance = exercise.distance_km ?? exercise.reps
     return `${exercise.sets > 1 ? `${exercise.sets} × ` : ''}${distance ?? ''} km`.trim()
