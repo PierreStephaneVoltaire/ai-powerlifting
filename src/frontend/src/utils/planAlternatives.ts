@@ -312,7 +312,7 @@ function normalizedText(value?: string | null): string {
   return String(value ?? '').trim().toLowerCase()
 }
 
-function effectiveRepUnit(item: { rep_unit?: Exercise['rep_unit']; duration_minutes?: number; distance_km?: number }): string {
+function effectiveRepUnit(item: { rep_unit?: Exercise['rep_unit']; duration_minutes?: number; distance_km?: number | null }): string {
   return item.rep_unit ?? (item.duration_minutes != null ? 'minutes' : 'reps')
 }
 

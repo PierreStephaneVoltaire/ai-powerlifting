@@ -9,7 +9,7 @@ export function executedSets(ex: Pick<Exercise, 'sets' | 'set_statuses'>): numbe
   return Number(ex.sets) || 0
 }
 
-export function isNonStrengthExercise(ex: Exercise): boolean {
+export function isNonStrengthExercise(ex: Partial<Exercise> & { load_type?: string; set_plan?: Array<{ distance_km?: number | null }> }): boolean {
   if (ex.rep_unit === 'minutes' || ex.rep_unit === 'seconds' || ex.duration_minutes != null || ex.distance_km != null) return true
   if (ex.load_source === 'duration' || ex.load_source === 'distance' || ex.load_type === 'duration' || ex.load_type === 'distance') return true
   return [...(ex.sets_data ?? []), ...(ex.set_plan ?? [])].some((row) => row.distance_km != null)

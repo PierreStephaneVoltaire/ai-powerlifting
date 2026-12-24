@@ -4,7 +4,7 @@ export function templatePrescription(exercise: {
   rep_mode?: 'amrap'
   rep_unit?: 'reps' | 'minutes' | 'seconds'
   duration_minutes?: number
-  distance_km?: number
+  distance_km?: number | null
 }) {
   if (exercise.distance_km != null) {
     const distance = `${exercise.distance_km} km`

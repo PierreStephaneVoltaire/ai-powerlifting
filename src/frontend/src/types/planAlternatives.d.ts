@@ -21,7 +21,7 @@ declare module '@powerlifting/types' {
     rep_mode?: 'amrap'
     rep_unit?: RepUnit
     duration_minutes?: number
-    distance_km?: number
+    distance_km?: number | null
   }
 
   export interface TemplateSessionAlternative {
@@ -50,7 +50,7 @@ declare module '@powerlifting/types' {
     rep_mode?: 'amrap'
     rep_unit?: RepUnit
     duration_minutes?: number
-    distance_km?: number
+    distance_km?: number | null
     set_ids?: string[]
   }
 
