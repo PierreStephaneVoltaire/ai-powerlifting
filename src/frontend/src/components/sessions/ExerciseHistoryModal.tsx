@@ -4,7 +4,7 @@ import { CheckCircle2, XCircle } from 'lucide-react'
 import type { ExerciseHistoryEntry } from '@powerlifting/types'
 import { fetchExerciseHistory } from '@/api/client'
 import { useSettingsStore } from '@/store/settingsStore'
-import { toDisplayUnit } from '@/utils/units'
+import { toDisplayUnit, formatDisplayDistance } from '@/utils/units'
 import ResponsiveSheet from '@/components/shared/ResponsiveSheet'
 
 interface ExerciseHistoryModalProps {
@@ -88,7 +88,7 @@ export default function ExerciseHistoryModal({
                     {entry.date}
                   </Text>
                   <Text size="sm" fw={500}>
-                    {`${entry.sets}×${entry.reps ?? '?'}`}
+                    {`${entry.sets}×${entry.reps ?? '?'}${entry.rep_unit && entry.rep_unit !== 'reps' ? ` ${entry.rep_unit}` : ''}${entry.distance_km != null ? ` · ${formatDisplayDistance(entry.distance_km, unit)}` : ''}`}
                   </Text>
                   <Text size="sm">
                     {entry.kg !== null ? `${toDisplayUnit(entry.kg, unit)}${unit}` : '—'}
