@@ -68,6 +68,7 @@ func TestExerciseHistoryAndPRs(t *testing.T) {
 		"exercises": []any{
 			map[string]any{"name": "Competition Squat", "sets": json.Number("1"), "reps": json.Number("15"), "kg": json.Number("100")},
 			map[string]any{"name": "Competition Squat", "sets": json.Number("1"), "reps": json.Number("2"), "kg": json.Number("170")},
+			map[string]any{"name":"Bike", "sets":json.Number("1"), "rep_unit":"reps", "distance_km":json.Number("5"), "kg":json.Number("200"), "set_statuses":[]any{"completed"}},
 		},
 	})
 
@@ -125,3 +126,5 @@ func TestExerciseHistoryAndPRs(t *testing.T) {
 		t.Fatalf("expected no PRs for timed exercise, got %v", plankPRs)
 	}
 }
+
+func TestDistanceHistoryAndNoPR(t *testing.T) { svc, mem := setupStatsService(t); mem.SeedSession(value.Item{"pk":"athlete_1", "sk":"session#program#v001#2026-10-21#001#d", "date":"2026-10-21", "program_sk":"program#v001", "completed":true, "exercises":[]any{map[string]any{"name":"Bike", "distance_km":json.Number("5"), "rep_unit":"minutes", "kg":json.Number("200"), "sets":json.Number("1")}}}); h, _ := svc.ExerciseHistory(context.Background(), "athlete_1", "Bike", ""); e:=h["entries"].([]any)[0].(value.Item); if e["distance_km"] != json.Number("5") || e["rep_unit"] != "minutes" { t.Fatalf("%v", e) }; p,_:=svc.ExercisePRs(context.Background(),"athlete_1","Bike"); if len(p["records"].([]any)) != 0 { t.Fatalf("%v",p) } }

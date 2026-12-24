@@ -39,12 +39,15 @@ func normalizeExerciseName(name string) string {
 }
 
 type performedSet struct {
-	repsVal  any
-	repsText string
-	kgVal    any
-	kgText   string
-	status   string
-	timed    bool
+	repsVal      any
+	repsText     string
+	kgVal        any
+	kgText       string
+	distanceVal  any
+	distanceText string
+	repUnit      string
+	status       string
+	timed        bool
 }
 
 func sanitizeNumber(v any) (json.Number, string, bool) {
@@ -100,7 +103,7 @@ func extractPerformedSets(item value.Item, targetNormalized string) []performedS
 		}
 		statuses, _ := exercise["set_statuses"].([]any)
 		repUnit, _ := exercise["rep_unit"].(string)
-		timed := (repUnit != "" && repUnit != "reps") || exercise["duration_minutes"] != nil
+		timed := (repUnit != "" && repUnit != "reps") || exercise["duration_minutes"] != nil || exercise["distance_km"] != nil || exercise["load_source"] == "distance" || exercise["load_type"] == "distance"
 		for i := 0; i < count; i++ {
 			status := "pending"
 			if i < len(statuses) {
@@ -120,6 +123,9 @@ func extractPerformedSets(item value.Item, targetNormalized string) []performedS
 				if sm, ok := value.Map(setsData[i]); ok {
 					rawReps = sm["reps"]
 					rawKg = sm["kg"]
+					if sm["distance_km"] != nil {
+						timed = true
+					}
 				}
 			} else {
 				rawReps = exercise["reps"]
@@ -135,7 +141,20 @@ func extractPerformedSets(item value.Item, targetNormalized string) []performedS
 			if hasKg {
 				kgVal = kgNum
 			}
+			distanceNum, distanceText, hasDistance := sanitizeNumber(exercise["distance_km"])
+			if i < len(setsData) {
+				if sm, ok := value.Map(setsData[i]); ok && sm["distance_km"] != nil {
+					distanceNum, distanceText, hasDistance = sanitizeNumber(sm["distance_km"])
+					timed = true
+				}
+			}
 			out = append(out, performedSet{
+				distanceVal: func() any {
+					if hasDistance {
+						return distanceNum
+					}
+					return nil
+				}(), distanceText: distanceText, repUnit: repUnit,
 				repsVal:  repsVal,
 				repsText: repsText,
 				kgVal:    kgVal,
@@ -149,16 +168,20 @@ func extractPerformedSets(item value.Item, targetNormalized string) []performedS
 }
 
 type historyKey struct {
-	reps   string
-	kg     string
-	status string
+	distanceText string
+	repUnit      string
+	reps         string
+	kg           string
+	status       string
 }
 
 type historyGroup struct {
-	sets   int
-	reps   any
-	kg     any
-	status string
+	sets     int
+	reps     any
+	kg       any
+	status   string
+	distance any
+	repUnit  string
 }
 
 type prBest struct {
@@ -199,7 +222,7 @@ func (s *Service) ExerciseHistory(ctx context.Context, pk, exerciseName, exclude
 		var groups []*historyGroup
 		seen := map[historyKey]int{}
 		for _, set := range sets {
-			key := historyKey{reps: set.repsText, kg: set.kgText, status: set.status}
+			key := historyKey{reps: set.repsText, kg: set.kgText, status: set.status, distanceText: set.distanceText, repUnit: set.repUnit}
 			if idx, ok := seen[key]; ok {
 				groups[idx].sets++
 			} else {
@@ -208,18 +231,19 @@ func (s *Service) ExerciseHistory(ctx context.Context, pk, exerciseName, exclude
 					sets:   1,
 					reps:   set.repsVal,
 					kg:     set.kgVal,
-					status: set.status,
+					status: set.status, distance: set.distanceVal, repUnit: set.repUnit,
 				})
 			}
 		}
 		for _, group := range groups {
-			entries = append(entries, value.Item{
-				"date":   date,
-				"sets":   value.Int(group.sets),
-				"reps":   group.reps,
-				"kg":     group.kg,
-				"status": group.status,
-			})
+			entry := value.Item{"date": date, "sets": value.Int(group.sets), "reps": group.reps, "kg": group.kg, "status": group.status}
+			if group.distance != nil {
+				entry["distance_km"] = group.distance
+			}
+			if group.repUnit != "" {
+				entry["rep_unit"] = group.repUnit
+			}
+			entries = append(entries, entry)
 		}
 	}
 	return value.Item{"entries": entries}, nil

@@ -90,3 +90,5 @@ File: {{ file_name }}
 
 File content:
 {{ file_content }}
+
+- Preserve cardio distance prescriptions with `distance_km` and `load_type: "distance"`, alongside duration prescriptions. Distance is not a weight load.
