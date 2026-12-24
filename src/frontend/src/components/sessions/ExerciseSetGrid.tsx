@@ -1,6 +1,6 @@
 import { Box, Text } from '@mantine/core'
 import type { ExerciseSetData, RepUnit, SetStatus } from '@powerlifting/types'
-import { fromDisplayUnit, toDisplayUnit } from '@/utils/units'
+import { distanceUnit, fromDisplayDistance, fromDisplayUnit, toDisplayDistance, toDisplayUnit } from '@/utils/units'
 import { isNonNegative, isNonNegativeInteger, isValidRpe } from '@/utils/sessionSets'
 import DraftNumberInput from './DraftNumberInput'
 import SetStatusCheck from './SetStatusCheck'
@@ -12,6 +12,7 @@ interface ExerciseSetGridProps {
   unit: 'kg' | 'lb'
   repUnit?: RepUnit
   repMode?: 'amrap'
+  distanceMode?: boolean
   disabled: boolean
   targetLabels: string[]
   lastLabel?: string | null
@@ -35,6 +36,7 @@ export default function ExerciseSetGrid({
   unit,
   repUnit,
   repMode,
+  distanceMode = false,
   disabled,
   targetLabels,
   lastLabel,
@@ -51,7 +53,7 @@ export default function ExerciseSetGrid({
         <span className="if-set-header-num">Set</span>
         <span className="if-set-header-target">Target / Last</span>
         <span className="if-set-grid-labels">
-          <span>{unit}</span>
+          <span>{distanceMode ? distanceUnit(unit) : unit}</span>
           <span>{repsHeader(repMode, repUnit)}</span>
           <span>RPE</span>
         </span>
@@ -68,14 +70,14 @@ export default function ExerciseSetGrid({
             </span>
             <div className="if-set-capsule">
               <DraftNumberInput
-                value={set.kg}
-                onValueChange={(next) => onUpdateSet(setIndex, { kg: next })}
+                value={distanceMode ? set.distance_km : set.kg}
+                onValueChange={(next) => onUpdateSet(setIndex, distanceMode ? { distance_km: next, kg: null } : { kg: next })}
                 isValid={isNonNegative}
-                toDisplay={(kg) => toDisplayUnit(kg, unit)}
-                fromDisplay={(value) => fromDisplayUnit(value, unit)}
+                toDisplay={distanceMode ? (km) => toDisplayDistance(km, unit) : (kg) => toDisplayUnit(kg, unit)}
+                fromDisplay={distanceMode ? (value) => fromDisplayDistance(value, unit) : (value) => fromDisplayUnit(value, unit)}
                 disabled={disabled}
-                aria-label={`Set ${setIndex + 1} weight`}
-                data-testid={`${testIdPrefix}-kg-${setIndex + 1}`}
+                aria-label={`Set ${setIndex + 1} ${distanceMode ? 'distance' : 'weight'}`}
+                data-testid={`${testIdPrefix}-${distanceMode ? 'distance' : 'kg'}-${setIndex + 1}`}
               />
               <DraftNumberInput
                 value={set.reps}

@@ -32,7 +32,7 @@ import {
   Trophy,
 } from 'lucide-react'
 import type { Exercise, ExerciseSetData, PlannedExerciseAlternative, SessionVideo, SetStatus } from '@powerlifting/types'
-import { fromDisplayUnit, toDisplayUnit } from '@/utils/units'
+import { distanceUnit, fromDisplayDistance, fromDisplayUnit, toDisplayDistance, toDisplayUnit } from '@/utils/units'
 import { formatPlannedExercise } from '@/utils/plannedPrescription'
 import {
   exerciseDragId,
@@ -141,6 +141,7 @@ export default function ExerciseCard({
   const formatLoad = (kg: number) => `${toDisplayUnit(kg, unit)}${unit}`
   const hasCoachNotes = Boolean(coachNotes?.trim())
   const hasAlternatives = Boolean(alternatives && alternatives.length > 0 && onSwapExercise)
+  const distanceMode = exercise.kg == null && (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds' || exercise.distance_km != null || exercise.load_source === 'duration' || exercise.load_source === 'distance')
 
   const setRepMode = (value: string) => {
     if ((value === 'minutes' || value === 'seconds') && (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds') && exercise.rep_unit !== value) {
@@ -302,17 +303,22 @@ export default function ExerciseCard({
                   />
                 </Box>
                 <Box>
-                  <Text className="if-small-label">{unit}</Text>
+                  <Text className="if-small-label">{distanceMode ? distanceUnit(unit) : unit}</Text>
                   <DraftNumberInput
-                    value={straight.kg}
-                    onValueChange={(next) => onUpdateStraight(index, 'kg', next)}
+                    value={distanceMode ? straight.distance_km : straight.kg}
+                    onValueChange={(next) => {
+                      if (distanceMode) {
+                        onUpdateStraight(index, 'distance_km', next)
+                        onUpdateStraight(index, 'kg', null)
+                      } else onUpdateStraight(index, 'kg', next)
+                    }}
                     isValid={isNonNegative}
-                    toDisplay={(kg) => toDisplayUnit(kg, unit)}
-                    fromDisplay={(value) => fromDisplayUnit(value, unit)}
+                    toDisplay={distanceMode ? (km) => toDisplayDistance(km, unit) : (kg) => toDisplayUnit(kg, unit)}
+                    fromDisplay={distanceMode ? (value) => fromDisplayDistance(value, unit) : (value) => fromDisplayUnit(value, unit)}
                     size="sm"
                     classNames={{ input: 'if-control-input' }}
                     disabled={disabled}
-                    data-testid={`exercise-weight-${index}`}
+                    data-testid={`exercise-${distanceMode ? 'distance' : 'weight'}-${index}`}
                   />
                 </Box>
                 <Box>
@@ -357,6 +363,7 @@ export default function ExerciseCard({
               unit={unit}
               repUnit={exercise.rep_unit}
               repMode={exercise.rep_mode}
+              distanceMode={distanceMode}
               disabled={disabled}
               targetLabels={targetLabels}
               lastLabel={lastLabel}
@@ -451,6 +458,8 @@ export default function ExerciseCard({
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
+            <Menu.Item onClick={() => { onUpdate(index, 'kg', null); onUpdate(index, 'load_source', 'distance') }} disabled={disabled || distanceMode} styles={{ item: { minHeight: 44, paddingInline: 12 } }}>Distance</Menu.Item>
+            <Menu.Item onClick={() => { onUpdate(index, 'distance_km', null); onUpdate(index, 'load_source', 'weight') }} disabled={disabled || !distanceMode} styles={{ item: { minHeight: 44, paddingInline: 12 } }}>Weight</Menu.Item>
             <Menu.Item
               leftSection={<Bot size={16} />}
               onClick={onOpenAssistant}
