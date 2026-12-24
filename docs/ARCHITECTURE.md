@@ -964,9 +964,12 @@ and all inference routes exclusively through LiteLLM.
 
 ## LobeHub operator chat and execution devices
 
-The operator-facing Engineering Assistant is LobeHub (`lobehub/lobehub`) in the
-`powerlifting` namespace under Istio Ambient, reached at `chat.nolift.training`
-over HTTPS. Authentik provides admin-gated OIDC sign-in through Better Auth
+The operator-facing Engineering Assistant is LobeHub, deployed from the
+maintained fork `PierreStephaneVoltaire/lobehub` (auto-synced to upstream
+`lobehub/lobehub` stable `vX.Y.Z` tags via `sync-upstream-tag.yml` and pushed
+to AWS ECR `lobehub` via `build-push-ecr.yml`, referenced by digest in
+Terraform) in the `powerlifting` namespace under Istio Ambient, reached at
+`chat.nolift.training` over HTTPS. Authentik provides admin-gated OIDC sign-in through Better Auth
 (`AUTH_SSO_PROVIDERS=authentik`, `AUTH_DISABLE_EMAIL_PASSWORD=1`), restricted to
 the operators allowed to use the assistant. KEDA scales LobeHub to zero when
 idle (0..1): a dedicated `InterceptorRoute` matches `X-NoLift-Route: lobechat`,
@@ -1005,12 +1008,18 @@ the gateway receives only `JWKS_PUBLIC_KEY` and the shared
 through the Cloudflare Tunnel and Gateway API `edge` with WebSocket support.
 
 Coding runs through LobeHub's native Execution Devices and Connect External
-Agents. The LobeHub CLI (`lh`,
-`@lobehub/cli`) runs as a systemd user service (`lh-connect.service`) on
+Agents. The LobeHub CLI (`lh`) is built from the same
+`PierreStephaneVoltaire/lobehub` fork (`apps/cli`, carrying the local
+subscription-login enforcement patch for heterogeneous CLI agents) and
+published by `.github/workflows/build-release-cli.yml` as `lobehub-cli.tgz` on
+the rolling `cli-latest` GitHub Release
+(`https://github.com/PierreStephaneVoltaire/lobehub/releases/download/cli-latest/lobehub-cli.tgz`).
+It runs as a systemd user service (`lh-connect.service`) on
 `nolift-k3s-server`, signed in through OIDC device flow and connected with
 `lh connect --gateway https://device-gateway.<zone>`, so it stays online as an
-Execution Device reachable from web and mobile away from home. OpenCode is
-locked to LiteLLM: `utils/scripts/setup-lobehub-host-device.sh` fetches
+Execution Device reachable from web and mobile away from home. Do not use
+`lh update` on the host, as it overwrites the patched CLI with upstream npm
+`@lobehub/cli`. OpenCode is locked to LiteLLM: `utils/scripts/setup-lobehub-host-device.sh` fetches
 `/powerlifting/litellm/coding_harness_api_key` from SSM into a `0600` env file,
 generates `~/.config/opencode/opencode.json` with
 `enabled_providers: ["litellm"]` and the LiteLLM `/v1/models` catalog, and the
@@ -1031,7 +1040,7 @@ experiments with no repo context and no risk of polluting `ai-powerlifting`.
 ```mermaid
 flowchart LR
   Operator["Operator browser<br/>chat.nolift.training"] --> Edge["Gateway API edge<br/>KEDA InterceptorRoute"]
-  Edge --> Lobe["LobeHub (lobehub/lobehub 2.3.10)<br/>KEDA 0..1 · Ambient"]
+  Edge --> Lobe["LobeHub (ECR fork PierreStephaneVoltaire/lobehub)<br/>KEDA 0..1 · Ambient"]
   Lobe <--> Auth["Authentik OIDC<br/>admin-gated"]
   Lobe <--> PG[("assistant-postgres<br/>lobechat + pgvector")]
   Lobe -->|"lobechat virtual key"| LLM["LiteLLM"]
