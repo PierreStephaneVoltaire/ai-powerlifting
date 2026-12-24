@@ -9,7 +9,14 @@ export function executedSets(ex: Pick<Exercise, 'sets' | 'set_statuses'>): numbe
   return Number(ex.sets) || 0
 }
 
+export function isNonStrengthExercise(ex: Exercise): boolean {
+  if (ex.rep_unit === 'minutes' || ex.rep_unit === 'seconds' || ex.duration_minutes != null || ex.distance_km != null) return true
+  if (ex.load_source === 'duration' || ex.load_source === 'distance' || ex.load_type === 'duration' || ex.load_type === 'distance') return true
+  return [...(ex.sets_data ?? []), ...(ex.set_plan ?? [])].some((row) => row.distance_km != null)
+}
+
 export function exerciseVolume(ex: Exercise): number {
+  if (isNonStrengthExercise(ex)) return 0
   const sets = executedSets(ex)
   if (ex.duration_minutes != null || (ex.rep_unit && ex.rep_unit !== 'reps') || !ex.kg || !sets || !ex.reps) return 0
   return sets * ex.reps * ex.kg
@@ -58,6 +65,7 @@ export function allTimeMaxByExercise(
   for (const session of filterByBlock(sessions, block)) {
     if (!session.completed) continue
     for (const ex of session.exercises) {
+      if (isNonStrengthExercise(ex)) continue
       if (ex.kg == null || executedSets(ex) <= 0) continue
       const key = normalizeExerciseName(ex.name)
       const existing = maxes.get(key)
@@ -86,6 +94,7 @@ export function maxByCategoryInWindow(
     if (!session.completed) continue
     if (session.date < startDate || session.date > endDate) continue
     for (const ex of session.exercises) {
+      if (isNonStrengthExercise(ex)) continue
       if (ex.kg == null || executedSets(ex) <= 0) continue
       const cat = categorizeExercise(ex.name, lookup)
       if (cat in result && ex.kg > result[cat]) {
