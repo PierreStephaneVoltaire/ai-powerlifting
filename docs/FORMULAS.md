@@ -764,13 +764,15 @@ Used by: projection card, attempt selection.
 
 ```text
 For horizon <= 4 weeks:
-  projected = E_now with an explicit uncertainty band
+  gym_projected = E_now
+  projected = gym_projected * C_p   (clamped to upper ceiling only)
 
 For horizon > 4 weeks:
-  C_max = [E_now + delta_w * lambda_effective * (1 - lambda_effective^n) / (1 - lambda_effective)] * P
-  lambda_effective = min(lambda(DOTS) * lambda_multiplier, 0.995)
+  gain = delta_w * lambda * (1 - lambda^n) / (1 - lambda)
+  lambda = min(lambda(DOTS), 0.995)   (never multiplied by PRR)
+  gym_projected = max(E_now, (E_now + gain * C_g) * P)
+  projected = min(gym_projected * C_p, E_now * (1 + ceiling_pct))
   ceiling_pct = min(20%, 10% + 0.5% * max(0, weeks_to_comp - 8))
-  clamped to [E_now, E_now * (1 + ceiling_pct)]
   n = weeks_remaining - taper_weeks - planned_deloads
   P applies only to tapered meet projections
 ```
@@ -787,64 +789,72 @@ For horizon > 4 weeks:
 ### What's different
 
 Textbook projection is often a linear extrapolation of progression rate. This is
-a **diminishing-returns geometric series** with three extra guards:
+a **diminishing-returns geometric series** with separated gym-progression and
+platform-translation calibration:
 
 1. **Smooth DOTS interpolation**: lambda and P change continuously from 250 to
-   450 DOTS.
-2. **PRR-calibrated lambda** (section 16): `lambda_multiplier` re-tunes decay
-   from actual meet results.
-3. **Time-scaled ceiling**: gain is clamped to `E_now * (1 + ceiling_pct)`,
-   topping out at 20%, so the model can't promise an absurd number.
+   450 DOTS, without distorting geometric decay with platform PRR.
+2. **Option A — Platform calibration (`C_p`)** (section 16): applied to the
+   final projection at all horizons (including `<= 4 weeks`) after the gym
+   strength floor (`>= E_now`).
+3. **Option B — Progression calibration (`C_g`)** (section 16): scales the
+   predicted multi-week gym gain `gain` at horizons `> 4 weeks` using paired
+   T-8w..12w baselines.
+4. **Time-scaled ceiling**: the final projection is capped at
+   `E_now * (1 + ceiling_pct)`, topping out at 20%.
 
 ### Pros
 
 - Taper and planned deloads are subtracted from `n`, so peaking is realistic.
-- The ceiling prevents runaway optimism on long horizons.
-- Calibration makes it self-correcting across meets.
+- Downward platform calibration is preserved at `<= 4 weeks` instead of being
+  erased by the gym floor.
+- Separating `C_p` and `C_g` avoids distorting multi-week decay and prevents
+  double-counting platform translation as progression error.
 
 ### Cons
 
-- Needs a few completed meets before calibration kicks in.
+- Requires stored pre-meet snapshots before calibration kicks in.
 - The DOTS-tier breakpoints are hand-set.
 
 ---
 
-## 16. Projection calibration (PRR)
+## 16. Projection calibration (Option A platform `C_p` + Option B progression `C_g`)
 
-Used by: competition projection (feeds `lambda_multiplier`).
+Used by: competition projection (automatically selects `baseline`, `platform`,
+`progression`, or `combined` mode based on available historical snapshots).
 
 ### Equation
 
 ```text
-PRR_total = actual_total / projected_total   (only when all 3 lifts are valid)
-lambda_multiplier = clamp(median(PRR_total over last 3 completed meets), 0.92, 1.05)
+Option A — Platform calibration (all horizons):
+  PRR_i = Actual_i / E_{i, T-1w}   (uses uncalibrated_total_kg when available)
+  C_p   = clamp(median(last 3 eligible PRR_i), 0.92, 1.05)   if >= 2 meets else 1.0
+
+Option B — Progression calibration (horizons > 4 weeks):
+  From idempotent T-8w..12w snapshot (E_snap = baseline_total_kg, G_snap = predicted_gain_kg):
+    accept only when G_snap >= 10.0 kg and finite
+    if paired T-1w uncalibrated gym estimate exists:
+      R_g = (E_{T-1w} - E_snap) / G_snap
+    else (actual result only, normalized onto gym basis):
+      R_g = (Actual / (peak_factor * C_p) - E_snap) / G_snap
+
+  alpha(k) = 0.0 (k=0), 0.25 (k=1), 0.40 (k=2), 0.50 (k=3..4), 0.65 (k>=5)
+  C_g = clamp(1.0 + alpha(k) * (median(R_g) - 1.0), 0.75, 1.25)   if k >= 1 else 1.0
 ```
 
-Calibrated if at least **2 completed meets** have valid total PRR.
-
-### What's different
-
-Most projection models are static. This measures how well past projections did
-against actual results (the **Projection-to-Result Ratio**) and uses the median
-over the last 3 meets to nudge the decay factor, clamped to `[0.92, 1.05]` so a
-single meet can't wildly swing it.
+`lambda_multiplier` is deprecated and remains `null` because `lambda` is no
+longer multiplied by PRR.
 
 ### Calibration scope
 
-Meets marked `exclude_from_calibration` do not contribute. Calibration uses
-global total PRR only. The saved `projected_at_t_minus_1w` snapshot carries the
-RPE table used so the estimate can be reproduced later.
-
-### Pros
-
-- The model learns from its own errors across meets.
-- The clamp prevents overreaction to one outlier meet.
-
-### Cons
-
-- Requires the `projected_at_t_minus_1w` snapshot to have been stored at the
-  time; without it, PRR can't be computed for that meet.
-- Needs at least 2 qualifying meets before it engages.
+Meets marked `exclude_from_calibration` do not contribute. Both snapshot
+windows persist `rpe_table` and uncalibrated gym estimates
+(`uncalibrated_total_kg`) alongside displayed calibrated totals so repeated
+identical outcomes never cause a feedback loop collapsing `PRR_i` toward `1.0`.
+The T-8w..12w snapshot (`projected_at_t_minus_8_to_12w`) is captured
+idempotently (earliest valid snapshot in the 56–84 day window is never
+overwritten). Legacy `projected_at_t_minus_1w` snapshots without the new fields
+continue to be read cleanly.
 
 ---
 

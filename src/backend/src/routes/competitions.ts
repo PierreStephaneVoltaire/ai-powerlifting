@@ -8,7 +8,9 @@ const USER_UPDATE_FIELDS = new Set([
   'units', 'user_status', 'weight_class_kg', 'body_weight_kg', 'targets', 'results', 'post_meet_report',
   'hotel_required', 'counts_toward_federation_ids', 'between_comp_plan', 'comp_day_protocol', 'decision_date',
   'attempt_selection',
-  'projected_at_t_minus_1w', 'projection_snapshot_date', 'notes',
+  'projected_at_t_minus_1w', 'projection_snapshot_date',
+  'projected_at_t_minus_8_to_12w', 'projection_long_horizon_snapshot_date',
+  'notes',
   'exclude_from_calibration',
 ])
 

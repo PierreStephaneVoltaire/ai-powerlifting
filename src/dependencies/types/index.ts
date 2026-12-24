@@ -214,8 +214,10 @@ export interface Competition {
   body_weight_kg?: number  // Actual weigh-in weight for completed competitions
   targets?: LiftResults    // For upcoming competitions
   projected_at_t_minus_1w?: ProjectionSnapshot
+  projected_at_t_minus_8_to_12w?: LongHorizonProjectionSnapshot
   exclude_from_calibration?: boolean
   projection_snapshot_date?: string
+  projection_long_horizon_snapshot_date?: string
   results?: CompetitionResults    // For completed competitions
   post_meet_report?: PostMeetReport
   notes?: string
@@ -224,7 +226,26 @@ export interface Competition {
   comp_day_protocol?: CompDayProtocol
 }
 
-export type ProjectionSnapshot = LiftResults & { rpe_table?: RpeTable }
+export type ProjectionSnapshot = LiftResults & {
+  rpe_table?: RpeTable
+  uncalibrated_squat_kg?: number | null
+  uncalibrated_bench_kg?: number | null
+  uncalibrated_deadlift_kg?: number | null
+  uncalibrated_total_kg?: number | null
+  platform_multiplier_used?: number | null
+  progression_multiplier_used?: number | null
+}
+
+export type LongHorizonProjectionSnapshot = LiftResults & {
+  rpe_table?: RpeTable
+  baseline_total_kg?: number | null
+  uncalibrated_total_kg?: number | null
+  predicted_gain_kg?: number | null
+  peak_factor?: number | null
+  weeks_to_comp?: number | null
+  platform_multiplier_used?: number | null
+  progression_multiplier_used?: number | null
+}
 
 export interface CompetitionPrr {
   squat: number | null
@@ -383,12 +404,17 @@ export type SessionStatus = 'planned' | 'logged' | 'completed' | 'skipped'
 
 export type WellnessScore = 1 | 2 | 3 | 4 | 5
 
+export type WellnessScoreKey = 'sleep' | 'soreness' | 'mood' | 'stress' | 'energy'
+
+export type LastMealTiming = 'within_4h' | '4_to_8h' | '8_to_12h' | '12_to_24h' | 'none'
+
 export interface SessionWellness {
   sleep: WellnessScore
   soreness: WellnessScore
   mood: WellnessScore
   stress: WellnessScore
   energy: WellnessScore
+  last_meal?: LastMealTiming
   recorded_at: string
 }
 
@@ -977,8 +1003,10 @@ export interface UserCompetition {
   decision_date: string | null
   attempt_selection: AttemptSelection | null
   projected_at_t_minus_1w: ProjectionSnapshot | null
+  projected_at_t_minus_8_to_12w?: LongHorizonProjectionSnapshot | null
   exclude_from_calibration?: boolean
   projection_snapshot_date: string | null
+  projection_long_horizon_snapshot_date?: string | null
   notes: string
   created_at: string
   updated_at: string
@@ -1230,8 +1258,10 @@ export interface UserCompetitionUpdate {
   decision_date?: string | null
   attempt_selection?: AttemptSelection | null
   projected_at_t_minus_1w?: ProjectionSnapshot | null
+  projected_at_t_minus_8_to_12w?: LongHorizonProjectionSnapshot | null
   exclude_from_calibration?: boolean
   projection_snapshot_date?: string | null
+  projection_long_horizon_snapshot_date?: string | null
   notes?: string
 }
 

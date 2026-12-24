@@ -28,7 +28,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
-import type { Session, Exercise, ExerciseSetData, PlannedExercise, SessionWellness, GlossaryExercise, SetStatus, FailedSetReason } from '@powerlifting/types'
+import type { Session, Exercise, ExerciseSetData, PlannedExercise, LastMealTiming, SessionWellness, WellnessScoreKey, GlossaryExercise, SetStatus, FailedSetReason } from '@powerlifting/types'
 import { SessionPlanBar, UnmatchedPlannedList } from './SessionPlanBar'
 import {
   applySessionPlanToLocalSession,
@@ -50,6 +50,7 @@ import ExercisePRsModal from './ExercisePRsModal'
 import ExerciseCard from './ExerciseCard'
 import E1rmPlausibilityModal from './E1rmPlausibilityModal'
 import WellnessSummaryStrip, { wellnessAverage } from './WellnessSummaryStrip'
+import { clampWellnessScore, createDefaultWellness } from '@/utils/wellness'
 import ResponsiveSheet from '@/components/shared/ResponsiveSheet'
 import AssistantChat from '../assistant/AssistantChat'
 import { useAssistant } from '../assistant/useAssistant'
@@ -79,21 +80,6 @@ import {
   videosBySet,
   withSetStatusFields,
 } from '@/utils/sessionSets'
-
-function clampWellnessScore(value: number): 1 | 2 | 3 | 4 | 5 {
-  return Math.max(1, Math.min(5, Math.round(value))) as 1 | 2 | 3 | 4 | 5
-}
-
-function createDefaultWellness(existing?: SessionWellness | null): SessionWellness {
-  return {
-    sleep: clampWellnessScore(existing?.sleep ?? 3),
-    soreness: clampWellnessScore(existing?.soreness ?? 3),
-    mood: clampWellnessScore(existing?.mood ?? 3),
-    stress: clampWellnessScore(existing?.stress ?? 3),
-    energy: clampWellnessScore(existing?.energy ?? 3),
-    recorded_at: existing?.recorded_at ?? new Date().toISOString(),
-  }
-}
 
 interface SessionDrawerProps {
   isOpen: boolean
@@ -782,7 +768,7 @@ export default function SessionDrawer({
     markChanged()
   }
 
-  const updateWellness = (field: keyof Omit<SessionWellness, 'recorded_at'>, value: number) => {
+  const updateWellness = (field: WellnessScoreKey, value: number) => {
     setLocalSession((prev) => {
       if (!prev) return prev
       const current = prev.wellness ?? createDefaultWellness()
@@ -794,6 +780,24 @@ export default function SessionDrawer({
           recorded_at: new Date().toISOString(),
         },
       }
+    })
+    markChanged()
+  }
+
+  const updateLastMeal = (lastMeal: LastMealTiming | undefined) => {
+    setLocalSession((prev) => {
+      if (!prev) return prev
+      const current = prev.wellness ?? createDefaultWellness()
+      const nextWellness: SessionWellness = {
+        ...current,
+        recorded_at: new Date().toISOString(),
+      }
+      if (lastMeal === undefined) {
+        delete nextWellness.last_meal
+      } else {
+        nextWellness.last_meal = lastMeal
+      }
+      return { ...prev, wellness: nextWellness }
     })
     markChanged()
   }
@@ -1044,6 +1048,7 @@ export default function SessionDrawer({
         readOnly={readOnly}
         onWellnessToggle={setWellnessMode}
         onWellnessChange={updateWellness}
+        onLastMealChange={updateLastMeal}
         onBodyWeightChange={updateBodyWeight}
         onRpeChange={updateRpe}
         onNotesChange={updateNotes}

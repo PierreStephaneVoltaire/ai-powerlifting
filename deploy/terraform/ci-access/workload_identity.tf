@@ -104,9 +104,12 @@ resource "aws_iam_policy" "workload_boundary" {
         Resource = "*"
       },
       {
-        Effect   = "Allow"
-        Action   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:ListImages"]
-        Resource = "arn:aws:ecr:${var.region}:${local.account}:repository/if-powerlifting-*"
+        Effect = "Allow"
+        Action = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:ListImages"]
+        Resource = [
+          "arn:aws:ecr:${var.region}:${local.account}:repository/if-powerlifting-*",
+          "arn:aws:ecr:${var.region}:${local.account}:repository/lobehub",
+        ]
       },
       {
         Effect   = "Allow"

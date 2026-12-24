@@ -38,6 +38,12 @@ export interface ProjectionCalibration {
   meets: number
   median_prr: number | null
   lambda_multiplier: number | null
+  platform_multiplier?: number | null
+  progression_meets?: number
+  median_progression_ratio?: number | null
+  progression_alpha?: number
+  progression_multiplier?: number | null
+  mode?: 'baseline' | 'platform' | 'progression' | 'combined'
 }
 
 export interface VolumeLandmark {

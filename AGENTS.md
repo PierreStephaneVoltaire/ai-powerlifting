@@ -26,6 +26,11 @@ needs; subagents rely on the handoff. When ADRs conflict, the newest wins.
 
 Keep infrastructure deployment and verification in the [pipeline](.github/workflows/build-images.yml). Document the architecture in the README and architecture guide. Omit operator runbooks.
 
+## LobeHub fork & host CLI
+
+- LobeHub server (`chat.nolift.training`) and host CLI (`lh`, `lh-connect.service`) both come from the maintained fork `PierreStephaneVoltaire/lobehub` (not upstream npm/Docker).
+- Server images publish to AWS ECR `lobehub` (`build-push-ecr.yml`); patched CLI tarballs publish to the rolling `cli-latest` GitHub Release (`https://github.com/PierreStephaneVoltaire/lobehub/releases/download/cli-latest/lobehub-cli.tgz`, built by `build-release-cli.yml`). Update host `lh` via `npm install -g <cli-latest-url>` and restart `lh-connect.service`; never run `lh update`.
+
 ## Run
 
 ```bash

@@ -115,7 +115,7 @@ func WeeklyTables(weekly map[string]any) []Table {
 		{"TSB (%)", "components.tsb%"}, {"Data status", "reason"},
 	})
 	summary("Projection Calibration", weekly["projection_calibration"], []column{
-		{"Calibrated", "calibrated"}, {"Meets", "meets"}, {"Median performance realization ratio", "median_prr"}, {"Projection multiplier", "lambda_multiplier"},
+		{"Calibrated", "calibrated"}, {"Mode", "mode"}, {"Meets", "meets"}, {"Median performance realization ratio", "median_prr"}, {"Platform multiplier", "platform_multiplier"}, {"Progression meets", "progression_meets"}, {"Progression multiplier", "progression_multiplier"},
 	})
 	series := func(title string, headers []string, values any, keys ...string) {
 		rows := [][]any{}

@@ -125,6 +125,26 @@ func (m *Memory) SaveProjection(_ context.Context, pk, sk string, projection Pro
 	return nil
 }
 
+func (m *Memory) SaveLongHorizonProjection(_ context.Context, pk, sk string, projection Projection) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.FailUpdate != nil {
+		return m.FailUpdate
+	}
+	item := m.EntryItems[[2]string{pk, sk}]
+	if item["projected_at_t_minus_8_to_12w"] != nil {
+		return nil
+	}
+	values := map[string]any{}
+	for _, field := range projection.Values {
+		values[field.Name] = normalise(field.Value)
+	}
+	item["projected_at_t_minus_8_to_12w"] = values
+	item["projection_long_horizon_snapshot_date"] = projection.SnapshotDate
+	item["updated_at"] = projection.UpdatedAt
+	return nil
+}
+
 func normalise(value any) any {
 	return FromAttr(ToAttr(value))
 }

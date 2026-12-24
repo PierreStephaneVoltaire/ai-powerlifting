@@ -221,11 +221,11 @@ func TestCalibration(t *testing.T) {
 		return Competition{DateText: date, Date: &parsed, Status: "completed", Results: map[string]any{"prr": map[string]any{"total": total}}}
 	}
 	one := calibrate([]Competition{build("2026-01-01", 1.0)}, reference)
-	if one.Calibrated || one.Meets != 1 || one.MedianPRR == nil || one.LambdaMultiplier != nil {
+	if one.Calibrated || one.Meets != 1 || one.MedianPRR == nil || one.PlatformMultiplier != nil || one.LambdaMultiplier != nil || one.Mode != "baseline" {
 		t.Fatalf("%+v", one)
 	}
 	many := calibrate([]Competition{build("2026-01-01", 1.3), build("2026-02-01", 1.2), build("2026-03-01", 1.1), build("2026-04-01", 0.5)}, reference)
-	if !many.Calibrated || many.Meets != 4 || *many.MedianPRR != 1.1 || *many.LambdaMultiplier != 1.05 {
+	if !many.Calibrated || many.Meets != 4 || *many.MedianPRR != 1.1 || *many.PlatformMultiplier != 1.05 || many.LambdaMultiplier != nil || many.Mode != "platform" {
 		t.Fatalf("%+v", many)
 	}
 	future := build("2027-06-01", 1.0)

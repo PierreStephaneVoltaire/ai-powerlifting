@@ -4,6 +4,7 @@ set -euo pipefail
 LITELLM_DOMAIN="${LITELLM_DOMAIN:-llm.nolift.training}"
 CHAT_DOMAIN="${CHAT_DOMAIN:-chat.nolift.training}"
 DEVICE_GATEWAY_DOMAIN="${DEVICE_GATEWAY_DOMAIN:-device-gateway.nolift.training}"
+LOBEHUB_CLI_PACKAGE="${LOBEHUB_CLI_PACKAGE:-https://github.com/PierreStephaneVoltaire/lobehub/releases/download/cli-latest/lobehub-cli.tgz}"
 AWS_REGION="${AWS_REGION:-ca-central-1}"
 SSM_PARAMETER="${SSM_PARAMETER:-/powerlifting/litellm/coding_harness_api_key}"
 OPENCODE_MODEL_ALIAS="${OPENCODE_MODEL_ALIAS:-synthetic/glm-5.3-flash}"
@@ -30,8 +31,8 @@ require_cmd aws
 command -v opencode >/dev/null 2>&1 || die "opencode is not on PATH"
 
 if ! command -v lh >/dev/null 2>&1; then
-  log 'Installing @lobehub/cli ...'
-  npm install -g @lobehub/cli
+  log "Installing patched LobeHub CLI from $LOBEHUB_CLI_PACKAGE ..."
+  npm install -g "$LOBEHUB_CLI_PACKAGE"
 fi
 
 LH_BIN="$(command -v lh)"

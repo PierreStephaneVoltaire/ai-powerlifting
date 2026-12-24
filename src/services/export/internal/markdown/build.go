@@ -520,6 +520,9 @@ func (d sectionData) sessionLine(session M) sessionLine {
 				wellnessParts = append(wellnessParts, title(key)+": "+str(value))
 			}
 		}
+		if label := formatLastMeal(wellness["last_meal"]); label != "" {
+			wellnessParts = append(wellnessParts, "Last meal: "+label)
+		}
 		if len(wellnessParts) > 0 {
 			line.Wellness = "  " + strings.Join(wellnessParts, " | ")
 		}
