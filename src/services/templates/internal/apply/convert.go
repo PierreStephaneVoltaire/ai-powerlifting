@@ -148,6 +148,9 @@ func convertExercise(original map[string]any, maxes map[string]any) (map[string]
 		rpe = ex["rpe"]
 	}
 	source := text(ex["load_source"])
+	if source == "distance" {
+		ex["load_type"] = "distance"
+	}
 	if source == "" {
 		source = "absolute"
 	}
