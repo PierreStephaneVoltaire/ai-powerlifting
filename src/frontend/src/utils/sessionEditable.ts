@@ -16,6 +16,7 @@ function buildExerciseFromPlanned(pe: PlannedExercise): Exercise {
     load_source: pe.load_source,
     rep_mode: pe.rep_mode,
     rep_unit: pe.rep_unit ?? (pe.duration_minutes != null ? 'minutes' : undefined),
+    distance_km: pe.distance_km,
     reps: first ? (first.reps ?? fallbackReps) : fallbackReps,
     ...(plan
       ? {
@@ -23,6 +24,7 @@ function buildExerciseFromPlanned(pe: PlannedExercise): Exercise {
             reps: set.reps ?? fallbackReps,
             kg: set.kg ?? null,
             rpe: null,
+            distance_km: set.distance_km ?? null,
           })),
         }
       : {}),
@@ -49,10 +51,12 @@ function hydratePendingExerciseFromPlanned(exercise: Exercise, planned: PlannedE
     kg: first ? (first.kg ?? null) : exercise.kg,
     reps: first ? (first.reps ?? fallbackReps) : exercise.reps,
     rpe_target: exercise.rpe_target ?? planned.rpe_target,
+    distance_km: exercise.distance_km ?? planned.distance_km,
     sets_data: plan.map((set) => ({
       reps: set.reps ?? fallbackReps,
       kg: set.kg ?? null,
       rpe: null,
+      distance_km: set.distance_km ?? null,
     })),
     set_statuses: Array.from({ length: setCount }, (_, i) => statuses[i] ?? 'pending'),
     failed_set_reasons: Array.from({ length: setCount }, (_, i) => exercise.failed_set_reasons?.[i] ?? []),

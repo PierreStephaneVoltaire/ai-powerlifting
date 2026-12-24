@@ -21,6 +21,7 @@ declare module '@powerlifting/types' {
     rep_mode?: 'amrap'
     rep_unit?: RepUnit
     duration_minutes?: number
+    distance_km?: number
   }
 
   export interface TemplateSessionAlternative {
@@ -40,7 +41,7 @@ declare module '@powerlifting/types' {
     reps_max?: number | null
     set_plan?: PlannedSet[]
     kg: number | null
-    load_source?: LoadSource
+    load_source?: LoadSource | 'distance'
     load_type?: LoadType
     load_value?: number | null
     rpe_target?: number | null
@@ -49,6 +50,7 @@ declare module '@powerlifting/types' {
     rep_mode?: 'amrap'
     rep_unit?: RepUnit
     duration_minutes?: number
+    distance_km?: number
     set_ids?: string[]
   }
 

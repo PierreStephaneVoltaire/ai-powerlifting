@@ -31,7 +31,7 @@ function loadLabel(set: Pick<PlannedSet, 'kg' | 'rpe_target'>, formatLoad: (kg: 
 }
 
 export function formatPlannedExercise(exercise: PlannedExercise, formatLoad: (kg: number) => string): string {
-  if (exercise.duration_minutes != null || (exercise.rep_unit && exercise.rep_unit !== 'reps')) {
+  if (exercise.distance_km != null || exercise.duration_minutes != null || (exercise.rep_unit && exercise.rep_unit !== 'reps')) {
     if (!exercise.set_plan?.length) return `${templatePrescription(exercise)}${loadLabel(exercise, formatLoad)}`
     const groups: { count: number; set: PlannedSet }[] = []
     for (const set of exercise.set_plan) {
