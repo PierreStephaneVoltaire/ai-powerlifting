@@ -22,6 +22,7 @@ const LOAD_TYPE_OPTIONS = [
   { value: 'percentage', label: '%' },
   { value: 'absolute', label: 'kg' },
   { value: 'unresolvable', label: 'N/A' },
+  { value: 'distance', label: 'Distance' },
 ]
 
 interface Props {
@@ -202,6 +203,17 @@ export function TemplateExerciseFields({
           disabled={disabled}
           data-testid={testIdPrefix ? `${testIdPrefix}-load-type` : undefined}
         />
+        {(exercise.load_type === 'distance' || exercise.load_type === 'duration' || isTimed) && (
+          <TextInput
+            type="number"
+            label="Distance (km)"
+            value={exercise.distance_km ?? ''}
+            onChange={(event) => onChange({ distance_km: event.currentTarget.value === '' ? null : Number(event.currentTarget.value) })}
+            step={0.01}
+            style={{ flex: '0 1 92px', minWidth: 80 }}
+            disabled={disabled}
+          />
+        )}
         {(exercise.load_type === 'rpe' ||
           exercise.load_type === 'absolute' ||
           exercise.load_type === 'percentage') && (

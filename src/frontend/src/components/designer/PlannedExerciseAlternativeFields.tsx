@@ -88,6 +88,7 @@ export function PlannedExerciseAlternativeFields({
     { value: 'absolute', label: displayUnit },
     { value: 'unresolvable', label: 'N/A' },
     ...(isTimed || loadType === 'duration' ? [{ value: 'duration', label: 'Duration' }] : []),
+    { value: 'distance', label: 'Distance' },
   ]
 
   function handleNameChange(value: string) {
@@ -136,6 +137,10 @@ export function PlannedExerciseAlternativeFields({
       })
       return
     }
+    if (nextType === 'distance') {
+      onChange({ load_type: 'distance', load_source: 'distance', kg: null, rpe_target: null })
+      return
+    }
     onChange({
       load_type: 'unresolvable',
       load_source: 'unresolvable',
@@ -146,6 +151,16 @@ export function PlannedExerciseAlternativeFields({
 
   return (
     <Stack gap="xs">
+      {(loadType === 'distance' || loadType === 'duration') && (
+        <TextInput
+          type="number"
+          label={`Distance (${unit === 'lb' ? 'mi' : 'km'})`}
+          value={alternative.distance_km == null ? '' : unit === 'lb' ? (alternative.distance_km * 0.621371).toFixed(2) : alternative.distance_km}
+          onChange={(event) => onChange({ distance_km: event.currentTarget.value === '' ? null : Number(event.currentTarget.value) / (unit === 'lb' ? 0.621371 : 1) })}
+          step={0.01}
+          disabled={disabled}
+        />
+      )}
       <Group gap="xs" align="flex-end" wrap="nowrap">
         <Autocomplete
           label={nameLabel}

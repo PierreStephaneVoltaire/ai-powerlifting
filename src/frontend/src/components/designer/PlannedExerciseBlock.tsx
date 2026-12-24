@@ -439,10 +439,13 @@ export function PlannedExerciseBlock({
                   ? 'percentage'
                   : ex.load_source === 'absolute' || ex.kg != null
                     ? 'absolute'
+                    : ex.load_source === 'distance'
+                      ? 'distance'
                     : 'duration'
             }
             data={[
               { value: 'duration', label: 'Duration' },
+              { value: 'distance', label: 'Distance' },
               { value: 'rpe', label: 'RPE' },
               { value: 'absolute', label: 'Weight' },
               ...(ex.load_source === 'percentage'
@@ -452,6 +455,8 @@ export function PlannedExerciseBlock({
             onChange={(value) => {
               if (value === 'duration')
                 onPatch(item.draftKey, { load_source: 'duration', kg: null, rpe_target: null })
+              if (value === 'distance')
+                onPatch(item.draftKey, { load_source: 'distance', kg: null, rpe_target: null })
               if (value === 'rpe')
                 onPatch(item.draftKey, { load_source: 'rpe', rpe_target: ex.rpe_target ?? 8 })
               if (value === 'absolute')
@@ -497,6 +502,23 @@ export function PlannedExerciseBlock({
           )}
           {(ex.rep_unit === 'minutes' || ex.duration_minutes != null) && <span>min</span>}
           {ex.rep_unit === 'seconds' && <span>sec</span>}
+          {(ex.load_source === 'distance' || ex.load_source === 'duration') && (
+            <Group gap={4} wrap="nowrap">
+              <TextInput
+                type="number"
+                aria-label={`${ex.name} distance`}
+                value={ex.distance_km == null ? '' : unit === 'lb' ? (ex.distance_km * 0.621371).toFixed(2) : ex.distance_km}
+                onChange={(event) => {
+                  const value = event.currentTarget.value
+                  onPatch(item.draftKey, { distance_km: value === '' ? null : Number(value) / (unit === 'lb' ? 0.621371 : 1) })
+                }}
+                step={0.01}
+                disabled={readOnly}
+                w={88}
+              />
+              <span>{unit === 'lb' ? 'mi' : 'km'}</span>
+            </Group>
+          )}
           <span className="if-designer-at">@</span>
           {renderLoad(
             ex.kg,

@@ -25,6 +25,8 @@ export const LoadTypeBadge: React.FC<Props> = ({ source, type, size = 'xs' }) =>
       )
     case 'duration':
       return <Badge color="gray" variant="light" size={size} radius="sm">Duration</Badge>
+    case 'distance':
+      return <Badge color="cyan" variant="light" size={size} radius="sm">Distance</Badge>
     case 'absolute':
       return null // Default, no badge needed usually but let's see
     case 'unresolvable':
