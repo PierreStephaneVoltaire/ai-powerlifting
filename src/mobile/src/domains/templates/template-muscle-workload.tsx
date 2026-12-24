@@ -23,7 +23,7 @@ function averageWeeklySets(template: Template, glossary: GlossaryExercise[]): Pa
   const totals: Partial<Record<MuscleGroup, number>> = {}
   for (const session of template.sessions) {
     for (const exercise of session.exercises) {
-      if (exercise.rep_unit && exercise.rep_unit !== 'reps') continue
+      if (exercise.distance_km != null || exercise.load_type === 'distance' || exercise.load_type === 'duration' || (exercise.rep_unit && exercise.rep_unit !== 'reps')) continue
       const entry = lookup.get(exercise.glossary_id ?? '') ?? lookup.get(normalize(exercise.name))
       if (!entry) continue
       const sets = Number(exercise.sets) || 0

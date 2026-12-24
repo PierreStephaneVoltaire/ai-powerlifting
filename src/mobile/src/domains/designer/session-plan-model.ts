@@ -19,7 +19,7 @@ export type {
   SessionWithPlan,
 }
 
-export type DesignerRepModeChoice = 'reps' | 'amrap' | 'minutes' | 'seconds'
+export type DesignerRepModeChoice = 'reps' | 'amrap' | 'minutes' | 'seconds' | 'distance'
 
 export interface ProgramWithPlan extends Omit<Program, 'sessions'> {
   sessions: SessionWithPlan[]
@@ -38,6 +38,7 @@ export const DESIGNER_REP_MODES: readonly DesignerRepModeChoice[] = [
   'amrap',
   'minutes',
   'seconds',
+  'distance',
 ]
 
 export function trimmedPlanText(value: string | undefined | null): string {
@@ -93,9 +94,10 @@ export function hasSessionPlanFeatures(
 }
 
 export function plannedExerciseRepMode(
-  exercise: Pick<PlannedExerciseAlternative, 'rep_mode' | 'rep_unit' | 'duration_minutes'>,
+  exercise: Pick<PlannedExerciseAlternative, 'rep_mode' | 'rep_unit' | 'duration_minutes' | 'distance_km' | 'load_source' | 'load_type'>,
 ): DesignerRepModeChoice {
   if (exercise.rep_mode === 'amrap') return 'amrap'
+  if (exercise.distance_km != null || exercise.load_source === 'distance' || exercise.load_type === 'distance') return 'distance'
   if (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds') return exercise.rep_unit
   if (exercise.duration_minutes != null) return 'minutes'
   return 'reps'
@@ -113,6 +115,9 @@ export function formatDesignerPrescription(
   exercise: PlannedExerciseAlternative,
   weightUnit: WeightUnit,
 ): string {
+  if (exercise.distance_km != null || exercise.load_source === 'distance' || exercise.load_type === 'distance') {
+    return `${exercise.sets} x ${exercise.distance_km ?? exercise.reps ?? ''} km`
+  }
   const repUnit = exercise.rep_unit ?? (exercise.duration_minutes != null ? 'minutes' : 'reps')
   const unitSuffix = repUnit === 'minutes' ? ' min' : repUnit === 'seconds' ? ' sec' : ''
   const rawReps = exercise.rep_unit ? exercise.reps : (exercise.reps ?? exercise.duration_minutes ?? null)
@@ -194,6 +199,8 @@ export function normalizePlannedExerciseAlternative(
     kg: normalizedKg,
     coach_notes: trimmedPlanText(exercise.coach_notes),
   }
+  if (exercise.distance_km != null && Number.isFinite(exercise.distance_km)) result.distance_km = exercise.distance_km
+  else delete result.distance_km
 
   if (exercise.id?.trim()) result.id = exercise.id.trim()
   else delete result.id

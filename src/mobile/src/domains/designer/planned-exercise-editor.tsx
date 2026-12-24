@@ -77,7 +77,7 @@ export function PlannedExerciseEditor({
 
   const setsValue = numericDrafts.sets ?? String(exercise.sets ?? 0)
   const rawReps = repChoice === 'amrap' ? null : (exercise.reps ?? exercise.duration_minutes ?? null)
-  const repsValue = repChoice === 'amrap' ? '' : (numericDrafts.reps ?? (rawReps != null ? String(rawReps) : ''))
+  const repsValue = repChoice === 'amrap' ? '' : (numericDrafts.reps ?? (repChoice === 'distance' ? (exercise.distance_km != null ? String(exercise.distance_km) : '') : (rawReps != null ? String(rawReps) : '')))
   const repsMaxValue =
     repChoice === 'amrap'
       ? ''
@@ -104,7 +104,7 @@ export function PlannedExerciseEditor({
     }
     if (field === 'reps') {
       const parsed = text.trim() ? Number(text) : null
-      emit({ reps: parsed != null && Number.isFinite(parsed) ? parsed : null })
+      emit(repChoice === 'distance' ? { distance_km: parsed != null && Number.isFinite(parsed) ? parsed : null, reps: parsed != null && Number.isFinite(parsed) ? parsed : null, load_source: 'distance', load_type: 'distance' } : { reps: parsed != null && Number.isFinite(parsed) ? parsed : null })
       return
     }
     if (field === 'reps_max') {
@@ -141,6 +141,7 @@ export function PlannedExerciseEditor({
     emit({
       rep_mode: undefined,
       rep_unit: mode === 'minutes' || mode === 'seconds' ? mode : 'reps',
+      ...(mode === 'distance' ? { load_source: 'distance', load_type: 'distance' } : {}),
     })
   }
 

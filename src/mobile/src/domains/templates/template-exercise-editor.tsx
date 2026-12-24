@@ -15,7 +15,7 @@ import {
 } from './templates-model'
 
 const LOAD_TYPES: readonly LoadType[] = ['percentage', 'absolute', 'rpe', 'duration', 'unresolvable']
-const REP_MODES: readonly TemplateRepModeChoice[] = ['reps', 'amrap', 'minutes', 'seconds']
+const REP_MODES: readonly TemplateRepModeChoice[] = ['reps', 'amrap', 'minutes', 'seconds', 'distance']
 
 export function createEmptyTemplateExercise(): TemplateExerciseWithPlan {
   return {
@@ -84,7 +84,7 @@ export function TemplateExerciseEditor({
 
   const setsValue = numericDrafts.sets ?? String(exercise.sets ?? 1)
   const rawReps = repChoice === 'amrap' ? null : exercise.reps ?? exercise.duration_minutes ?? null
-  const repsValue = repChoice === 'amrap' ? '' : (numericDrafts.reps ?? (rawReps != null ? String(rawReps) : ''))
+  const repsValue = repChoice === 'amrap' ? '' : (numericDrafts.reps ?? (repChoice === 'distance' ? (exercise.distance_km != null ? String(exercise.distance_km) : '') : (rawReps != null ? String(rawReps) : '')))
   const loadValue = numericDrafts.load_value ?? (exercise.load_value != null ? String(exercise.load_value) : '')
   const rpeValue = numericDrafts.rpe_target ?? (exercise.rpe_target != null ? String(exercise.rpe_target) : '')
 
@@ -100,7 +100,7 @@ export function TemplateExerciseEditor({
     }
     if (field === 'reps') {
       const parsed = text.trim() ? Number(text) : null
-      emit({ reps: parsed != null && Number.isFinite(parsed) ? parsed : null })
+      emit(repChoice === 'distance' ? { distance_km: parsed != null && Number.isFinite(parsed) ? parsed : null, reps: parsed != null && Number.isFinite(parsed) ? parsed : null, load_type: 'distance' } : { reps: parsed != null && Number.isFinite(parsed) ? parsed : null })
       return
     }
     if (field === 'load_value') {
@@ -126,6 +126,7 @@ export function TemplateExerciseEditor({
     emit({
       rep_mode: undefined,
       rep_unit: mode === 'minutes' || mode === 'seconds' ? mode : 'reps',
+      ...(mode === 'distance' ? { load_type: 'distance' } : {}),
     })
   }
 
