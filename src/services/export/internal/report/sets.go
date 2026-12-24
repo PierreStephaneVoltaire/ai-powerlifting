@@ -34,7 +34,7 @@ func expandPerformedSets(exercise map[string]any) []map[string]any {
 	if !ok || !hasDict {
 		return []map[string]any{exercise}
 	}
-	type triple struct{ reps, kg, rpe any }
+	type triple struct{ reps, kg, rpe, distance any }
 	performed := make([]triple, len(setsData))
 	statuses := make([]any, len(setsData))
 	reasons := make([]any, len(setsData))
@@ -48,7 +48,7 @@ func expandPerformedSets(exercise map[string]any) []map[string]any {
 			}
 			return exercise[key]
 		}
-		performed[index] = triple{pick("reps"), pick("kg"), pick("rpe")}
+		performed[index] = triple{pick("reps"), pick("kg"), pick("rpe"), pick("distance_km")}
 		statuses[index] = at(exercise["set_statuses"], index)
 		if statuses[index] == "failed" {
 			failures = true
@@ -57,13 +57,14 @@ func expandPerformedSets(exercise map[string]any) []map[string]any {
 		if reasons[index] == nil {
 			reasons[index] = []any{}
 		}
-		uniqueValues[valueKey(performed[index].reps)+"|"+valueKey(performed[index].kg)+"|"+valueKey(performed[index].rpe)] = true
+		uniqueValues[valueKey(performed[index].reps)+"|"+valueKey(performed[index].kg)+"|"+valueKey(performed[index].rpe)+"|"+valueKey(performed[index].distance)] = true
 		uniqueStatuses[valueKey(statuses[index])] = true
 	}
 	if len(uniqueValues) == 1 && len(uniqueStatuses) == 1 && !failures {
 		merged := values.CopyMap(exercise)
 		merged["sets"] = int64(len(setsData))
 		merged["reps"], merged["kg"], merged["rpe"] = performed[0].reps, performed[0].kg, performed[0].rpe
+		merged["distance_km"] = performed[0].distance
 		return []map[string]any{merged}
 	}
 	base := map[string]any{}
@@ -77,6 +78,7 @@ func expandPerformedSets(exercise map[string]any) []map[string]any {
 		row := values.CopyMap(base)
 		row["sets"] = int64(1)
 		row["reps"], row["kg"], row["rpe"] = performed[index].reps, performed[index].kg, performed[index].rpe
+		row["distance_km"] = performed[index].distance
 		row["set_number"] = int64(index + 1)
 		row["failed_set_reasons"] = []any{reasons[index]}
 		if index == 0 {

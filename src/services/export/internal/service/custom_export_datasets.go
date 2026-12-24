@@ -155,6 +155,7 @@ func sessionRows(sessions []map[string]any, self bool, loaded *hydration.Loaded)
 			row["exercise.sets"] = sets
 			row["exercise.reps"] = reps
 			row["exercise.kg"] = exercise["kg"]
+			row["exercise.distance_km"] = exercise["distance_km"]
 			row["exercise.rpe"] = exercise["rpe"]
 			row["exercise.notes"] = exercise["notes"]
 			row["exercise.top_weight_kg"] = exercise["kg"]
@@ -162,6 +163,7 @@ func sessionRows(sessions []map[string]any, self bool, loaded *hydration.Loaded)
 			row["exercise.reps_summary"] = repsSummary(sets, reps)
 			row["set.reps"] = reps
 			row["set.kg"] = exercise["kg"]
+			row["set.distance_km"] = exercise["distance_km"]
 			row["set.rpe"] = exercise["rpe"]
 			if !self {
 				row["exercise.notes"] = ""

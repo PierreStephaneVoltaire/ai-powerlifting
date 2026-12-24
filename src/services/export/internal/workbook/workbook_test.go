@@ -33,6 +33,22 @@ func TestWorkbookStoresNumbersAsNumbersAndOmitsDefaultSheet(t *testing.T) {
 	}
 }
 
+func TestWorkbookDistanceCardioVolumeIsZero(t *testing.T) {
+	data, err := Render(map[string]any{"sessions": []any{map[string]any{"exercises": []any{map[string]any{"name": "Run", "sets": 2.0, "reps": 30.0, "kg": 50.0, "distance_km": 4.0}}}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	got, err := book.GetCellValue("Exercises", "N2")
+	if err != nil || got != "0" {
+		t.Fatalf("volume = %q, error %v", got, err)
+	}
+}
+
 func TestWorkbookMarksTruncatedTextAndFormatsRawBooleans(t *testing.T) {
 	program := map[string]any{"meta": map[string]any{"training_notes": strings.Repeat("x", 32001), "archived": true}}
 	data, err := Render(program, nil)
