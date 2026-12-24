@@ -300,9 +300,11 @@ export default function AboutPage() {
             <Paper withBorder p="md">
               <Text fw={600} size="sm" mb={4}>Single-athlete scope</Text>
               <Text size="sm" c="dimmed">
-                Every calibration, phase definition, and attempt-selection default is tuned for
-                one athlete. Population-level normalization (age, sex-curves, federation norms)
-                is a separate roadmap item, not a current feature.
+                Default formula weights and thresholds were tuned and walk-forward validated on a
+                single lifter&apos;s 6-year training history. Generalization across other lifters
+                will be validated as multi-lifter cohort data is collected. Population-level
+                normalization (age, sex-curves, federation norms) is a separate roadmap item, not
+                a current feature.
               </Text>
             </Paper>
           </SimpleGrid>

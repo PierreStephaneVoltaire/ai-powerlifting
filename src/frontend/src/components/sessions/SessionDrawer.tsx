@@ -48,12 +48,18 @@ import SessionNotesHelperModal from './SessionNotesHelperModal'
 import ExerciseHistoryModal from './ExerciseHistoryModal'
 import ExercisePRsModal from './ExercisePRsModal'
 import ExerciseCard from './ExerciseCard'
+import E1rmPlausibilityModal from './E1rmPlausibilityModal'
 import WellnessSummaryStrip, { wellnessAverage } from './WellnessSummaryStrip'
 import { clampWellnessScore, createDefaultWellness } from '@/utils/wellness'
 import ResponsiveSheet from '@/components/shared/ResponsiveSheet'
 import AssistantChat from '../assistant/AssistantChat'
 import { useAssistant } from '../assistant/useAssistant'
 import RestTimerHeaderButton from './RestTimerHeaderButton'
+import {
+  checkSessionE1rmPlausibility,
+  outlierSignature,
+  type E1rmOutlier,
+} from '@/utils/e1rmPlausibility'
 import { normalizeExerciseName } from '@/utils/volume'
 import { lastPerformance } from '@/utils/lastPerformance'
 import { hydrateSessionExercisesFromPlanned } from '@/utils/sessionEditable'
@@ -116,6 +122,8 @@ export default function SessionDrawer({
   const [baseline, setBaseline] = useState<Session | null>(null)
   const [localSession, setLocalSession] = useState<Session | null>(null)
   const programSessions = useProgramStore(s => s.program?.sessions)
+  const programCurrentMaxes = useProgramStore(s => s.program?.current_maxes)
+  const rpeTable = useProgramStore(s => s.program?.meta.e1rm_rpe_table ?? 'rts')
   const exerciseNamesKey = localSession?.exercises.map((ex) => ex.name).join('\u0000') ?? ''
   const lastTimeByName = useMemo(() => {
     const labels = new Map<string, string>()
@@ -186,6 +194,13 @@ export default function SessionDrawer({
   const [prsExerciseName, setPrsExerciseName] = useState<string | null>(null)
   const [notesHelperOpen, setNotesHelperOpen] = useState(false)
   const [focusedExercise, setFocusedExercise] = useState<number | null>(null)
+  const [plausibilityPrompt, setPlausibilityPrompt] = useState<{
+    outliers: E1rmOutlier[]
+    notify: boolean
+    closeOnSuccess: boolean
+    signature: string
+  } | null>(null)
+  const confirmedOutlierSignatureRef = useRef<string | null>(null)
   const savedDateRef = useRef('')
   const draftKeyRef = useRef('')
   const draftPartitionRef = useRef('')
@@ -432,7 +447,7 @@ export default function SessionDrawer({
     }
   }
 
-  const handleSave = async (notify = true, closeOnSuccess = mode === 'drawer' && notify) => {
+  const handleSave = async (notify = true, closeOnSuccess = mode === 'drawer' && notify, bypassPlausibility = false) => {
     const rpeError = validateRpeValues()
     if (rpeError) {
       pushToast({ message: rpeError, type: 'error' })
@@ -444,8 +459,28 @@ export default function SessionDrawer({
       autoSaveTimerRef.current = null
     }
 
+    const sessionToSave = finalizeSessionForSave(localSession)
+    if (!bypassPlausibility) {
+      const outliers = checkSessionE1rmPlausibility(sessionToSave, programSessions ?? [], {
+        currentMaxes: programCurrentMaxes,
+        rpeTable,
+        excludeSessionId: sessionToSave.id,
+      })
+      if (outliers.length > 0) {
+        const signature = outlierSignature(outliers)
+        if (signature !== confirmedOutlierSignatureRef.current) {
+          pendingSaveRef.current = false
+          if (notify) {
+            setPlausibilityPrompt({ outliers, notify, closeOnSuccess, signature })
+          }
+          return
+        }
+      } else {
+        confirmedOutlierSignatureRef.current = null
+      }
+    }
+
     try {
-      const sessionToSave = finalizeSessionForSave(localSession)
       latestSaveRef.current = {
         session: sessionToSave,
         version: changeVersionRef.current,
@@ -465,6 +500,14 @@ export default function SessionDrawer({
         type: 'error',
       })
     }
+  }
+
+  const handleConfirmOutliers = () => {
+    if (!plausibilityPrompt) return
+    const { notify, closeOnSuccess, signature } = plausibilityPrompt
+    confirmedOutlierSignatureRef.current = signature
+    setPlausibilityPrompt(null)
+    void handleSave(notify, closeOnSuccess, true)
   }
 
   handleSaveRef.current = handleSave
@@ -1319,6 +1362,13 @@ export default function SessionDrawer({
         opened={prsExerciseName !== null}
         onClose={() => setPrsExerciseName(null)}
         exerciseName={prsExerciseName || ''}
+      />
+
+      <E1rmPlausibilityModal
+        outliers={plausibilityPrompt?.outliers ?? []}
+        unit={unit as 'kg' | 'lb'}
+        onEdit={() => setPlausibilityPrompt(null)}
+        onConfirm={handleConfirmOutliers}
       />
     </>
   )

@@ -58,8 +58,15 @@ No RPE = RPE 10
 
 - ignore failed sets individually, retaining successful sets in the exercise
 - session RPE applies only to the heaviest completed working set per lift
-- take each lift's best qualifying estimate per session, then the **90th
-  percentile** of those session estimates in the last **42 days**
+- take each lift's best qualifying estimate per session over the last **42 days**
+  and select sorted index `min(floor(n * 0.9), n - 1)` (`p90_baseline`)
+- at **10 or fewer sessions** in the 42-day window (typical for 1x/week deadlift
+  or 1–1.5x/week squat), `floor(n * 0.9)` equals `n - 1`, so `p90_baseline`
+  equals the **best session in the 42-day window**; it only skips the single
+  highest session at **11+ sessions**
+- typo and outlier protection relies on **failed-set exclusion** and the **>15%
+  save-time confirmation prompt** rather than percentile filtering at low
+  frequencies
 - require at least **3 qualifying estimates** per lift
 - require at least **2 lifts total** for a session-derived current-max object
 - **real competition results override estimates** when available
@@ -81,22 +88,30 @@ Textbook e1RM (Epley, Brzycki, Lombardi) is a single closed-form equation fitted
 to broad populations. Here it is **not used as the primary truth path**. Instead:
 
 - a sourced 1-10 rep by RPE 6.0-10.0 table is used, including half-RPE steps
-- the **90th percentile** dampens one-off inflated sets instead of taking the max
+- `p90_baseline` uses `min(floor(n * 0.9), n - 1)` over per-session bests in the
+  last 42 days (equal to the best session at `n <= 10`, skipping only the single
+  highest session at `n >= 11`)
+- failed-set exclusion and a >15% save-time confirmation prompt guard against
+  logged typos and extreme outliers
 - real meet results override estimates
 
 ### Pros
 
 - More accurate for lifters who already log RPE (no need to back-fit an
   equation).
-- Percentile selection is robust to a single ego set.
+- Failed-set exclusion and the >15% save-time confirmation prompt catch unit
+  mix-ups and typos immediately before they enter analytics.
+- At high session frequencies (11+ sessions in 42 days), `p90_baseline` also
+  skips the single highest session.
 - Meet results are the ground truth and win when present.
 
 ### Cons
 
 - Missing RPE uses the RPE 10 column.
+- At typical squat/deadlift frequencies (10 or fewer sessions in 42 days),
+  `p90_baseline` does **not** filter out one-off inflated completed sets on its
+  own; it returns the best session in the window.
 - The 3-estimate / 2-lift gates mean early in a program the card can be empty.
-- Conservative by design: it will understate a true 1RM more often than it
-  overstates it. That's intentional for projection math, but worth knowing.
 
 ---
 
@@ -197,7 +212,9 @@ This uses **Theil-Sen** (median of pairwise slopes) and **effective weeks**.
 
 - Theil-Sen is O(n^2): fine for 90 days of weeks, not for huge series.
 - The "best set per week" point can still be noisy if a week has one fluke set;
-  the percentile e1RM upstream mitigates this.
+  failed-set exclusion and the >15% save-time confirmation prompt help guard
+  against logged outliers upstream (and `p90_baseline` only drops the single
+  highest session at 11+ sessions in 42 days).
 
 ---
 
