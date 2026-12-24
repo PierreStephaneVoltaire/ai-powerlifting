@@ -10,7 +10,7 @@ use super::weeks::{infer_program_start, week_start_for};
 use super::{Computed, Dims, Env, Sessions, e1rm};
 use crate::constants::RpeTable;
 use crate::model::{
-    Competition, Lift, Maxes, NARROW_TRANSFER, ProgramData, Session, timed_exercise,
+    Competition, Lift, Maxes, NARROW_TRANSFER, ProgramData, Session, non_strength_exercise,
 };
 use crate::util::{
     clamp, int_of, median, num, num_of, ols_slope, parse_date, present, round, truthy_of,
@@ -504,6 +504,9 @@ fn planned_weight(exercise: &Map<String, Value>, maxes: &Maxes, table: RpeTable)
         .to_lowercase()
         .trim()
         .to_owned();
+    if matches!(load_type.as_str(), "duration" | "distance") {
+        return None;
+    }
     let kg_value = exercise.get("kg").or_else(|| exercise.get("load_value"));
     let kg = num_of(kg_value);
     if kg > 0.0 && matches!(load_type.as_str(), "" | "absolute" | "kg") {
@@ -568,7 +571,7 @@ fn future_planned(
         let day = daily.entry(date).or_default();
         for item in planned
             .iter()
-            .filter(|item| !timed_exercise(item))
+            .filter(|item| !non_strength_exercise(item))
             .filter_map(Value::as_object)
         {
             let sets = int_of(num_of(item.get("sets")));
