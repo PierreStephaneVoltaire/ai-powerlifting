@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomSheet } from '@expo/ui'
 import { t } from '@/i18n/strings'
+import { formatDistanceWithUnit, formatWeightNumber } from '@/lib/units'
+import { useWeightUnit } from '@/domains/settings'
 import { tabularNums, useThemeColors } from '@/theme/colors'
 import { fetchExerciseHistory, fetchExercisePRs } from './api'
 
@@ -19,6 +21,7 @@ interface HistoryData {
 
 export function ExerciseHistoryView({ exerciseName, excludeSessionId, onClose }: ExerciseHistoryViewProps) {
   const colors = useThemeColors()
+  const { unit } = useWeightUnit()
   const [data, setData] = useState<HistoryData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -98,7 +101,7 @@ export function ExerciseHistoryView({ exerciseName, excludeSessionId, onClose }:
                         {entry.date}
                       </Text>
                       <Text style={[styles.historySummary, { color: colors.textPrimary }, tabularNums]} numberOfLines={1}>
-                        {`${entry.sets}×${entry.reps ?? '?'}${entry.kg != null ? ` @ ${entry.kg} kg` : ''}`}
+                        {`${entry.sets}×${entry.rep_unit && entry.rep_unit !== 'reps' ? `${entry.reps ?? '?'} ${entry.rep_unit === 'minutes' ? 'min' : 'sec'}` : entry.reps ?? '?'}${entry.distance_km != null ? ` · ${formatDistanceWithUnit(entry.distance_km, unit)}` : entry.kg != null ? ` @ ${formatWeightNumber(entry.kg, unit)} ${unit}` : ''}`}
                       </Text>
                       <Text
                         style={[

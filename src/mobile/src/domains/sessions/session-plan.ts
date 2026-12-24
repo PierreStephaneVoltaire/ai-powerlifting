@@ -27,6 +27,7 @@ export interface PlannedExerciseAlternative {
   reps: number | null
   reps_max?: number | null
   kg: number | null
+  distance_km?: number | null
   rpe_target?: number | null
   load_source?: LoadSource
   load_type?: LoadType
@@ -301,6 +302,9 @@ export function formatPlannedPrescription(
   }
 
   const parts = [repPart]
+  if (exercise.distance_km != null && exercise.distance_km > 0) {
+    parts.push(`${exercise.distance_km} km`)
+  }
   const weight = formatWeightNumber(exercise.kg, unit)
   if (weight !== '--') {
     parts.push(`${weight} ${unit}`)
