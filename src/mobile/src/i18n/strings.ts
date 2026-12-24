@@ -1252,8 +1252,10 @@ const en = {
       absolute: 'kg',
       rpe: 'RPE',
       duration: 'Duration',
+      distance: 'Distance',
       unresolvable: 'Unresolved',
     },
+    distance: { km: 'km', mi: 'mi' },
     importInstructionsHint:
       'Explain the program structure or how ambiguous columns should be interpreted.',
     importInstructionsLabel: 'Import instructions',

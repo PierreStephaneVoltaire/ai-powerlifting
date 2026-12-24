@@ -1,4 +1,33 @@
 export type WeightUnit = 'kg' | 'lb'
+export type DistanceUnit = 'km' | 'mi'
+
+export function distanceUnit(unit: WeightUnit): DistanceUnit {
+  return unit === 'lb' ? 'mi' : 'km'
+}
+
+const KM_TO_MI = 0.621371
+
+export function toDisplayDistance(km: number, unit: WeightUnit): number {
+  if (!Number.isFinite(km)) return 0
+  const value = unit === 'lb' ? km * KM_TO_MI : km
+  return Math.round(value * 100) / 100
+}
+
+export function fromDisplayDistance(value: number, unit: WeightUnit): number {
+  if (!Number.isFinite(value)) return 0
+  return unit === 'lb' ? Math.round((value / KM_TO_MI) * 100) / 100 : value
+}
+
+export function formatDistanceNumber(km: number | null | undefined, unit: WeightUnit): string {
+  if (typeof km !== 'number' || !Number.isFinite(km) || km <= 0) return '--'
+  const converted = toDisplayDistance(km, unit)
+  return Number.isInteger(converted) ? String(converted) : converted.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+export function formatDistanceWithUnit(km: number | null | undefined, unit: WeightUnit): string {
+  const num = formatDistanceNumber(km, unit)
+  return num === '--' ? '--' : `${num} ${distanceUnit(unit)}`
+}
 
 const KG_TO_LB = 2.20462262185
 

@@ -6,13 +6,13 @@ export function normalizeSetData(exercise: Exercise): ExerciseSetData[] {
   return Array.from({ length: count }, (_, index) => {
     const set = source[index]
     return set
-      ? { reps: set.reps ?? null, kg: set.kg ?? null, rpe: set.rpe ?? null }
-      : { reps: exercise.reps ?? null, kg: exercise.kg ?? null, rpe: exercise.rpe ?? null }
+      ? { reps: set.reps ?? null, kg: set.kg ?? null, rpe: set.rpe ?? null, distance_km: set.distance_km ?? null }
+      : { reps: exercise.reps ?? null, kg: exercise.kg ?? null, rpe: exercise.rpe_target ?? null, distance_km: exercise.distance_km ?? null }
   })
 }
 
 export function hasStraightSets(sets: ExerciseSetData[]): boolean {
-  return sets.every(set => set.reps === sets[0]?.reps && set.kg === sets[0]?.kg && set.rpe === sets[0]?.rpe)
+  return sets.every(set => set.reps === sets[0]?.reps && set.kg === sets[0]?.kg && set.rpe === sets[0]?.rpe && set.distance_km === sets[0]?.distance_km)
 }
 
 export function draftSetIndexes(count: number, index: number, straight: boolean): number[] {

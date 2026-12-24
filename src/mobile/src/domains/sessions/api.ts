@@ -342,10 +342,12 @@ function hydratePendingExerciseFromPlanned(exercise: Exercise, planned: NonNulla
     kg: first ? (first.kg ?? null) : exercise.kg,
     reps: first ? (first.reps ?? fallbackReps) : exercise.reps,
     rpe_target: exercise.rpe_target ?? planned.rpe_target,
+      distance_km: exercise.distance_km ?? planned.distance_km ?? null,
     sets_data: plan.map((set) => ({
       reps: set.reps ?? fallbackReps,
       kg: set.kg ?? null,
       rpe: null,
+        distance_km: planned.distance_km ?? null,
     })),
     set_statuses: Array.from({ length: setCount }, (_, index) => statuses[index] ?? 'pending'),
     failed_set_reasons: Array.from({ length: setCount }, (_, index) => exercise.failed_set_reasons?.[index] ?? []),
@@ -365,6 +367,7 @@ export function editableSession(session: Session): Session {
           name: planned.name,
           sets: setCount,
           kg: first ? (first.kg ?? null) : planned.kg,
+          distance_km: planned.distance_km ?? null,
           load_source: planned.load_source,
           rep_mode: planned.rep_mode,
           rep_unit: planned.rep_unit ?? (planned.duration_minutes != null ? 'minutes' : undefined),
@@ -375,6 +378,7 @@ export function editableSession(session: Session): Session {
                   reps: set.reps ?? fallbackReps,
                   kg: set.kg ?? null,
                   rpe: null,
+                  distance_km: planned.distance_km ?? null,
                 })),
               }
             : {}),
