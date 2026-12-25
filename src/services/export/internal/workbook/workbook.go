@@ -79,6 +79,9 @@ func rowsForSessions(sessions []map[string]any) ([][]any, [][]any, [][]any) {
 			sets, _ := values.Float(ex["sets"])
 			reps, _ := values.Float(ex["reps"])
 			kg, _ := values.Float(ex["kg"])
+			if ex["distance_km"] != nil || ex["load_source"] == "distance" || ex["load_type"] == "distance" || ex["duration_minutes"] != nil || ex["load_source"] == "duration" || ex["load_type"] == "duration" {
+				kg = 0
+			}
 			var failed bool
 			status, _ := ex["set_statuses"].([]any)
 			statuses := make([]string, len(status))

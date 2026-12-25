@@ -17,7 +17,7 @@ func sessionLiftEstimates(session map[string]any, tables ...string) map[string]f
 	}
 	var sets []set
 	for _, exercise := range sessionExercises(session["exercises"]) {
-		if exercise["rep_unit"] == "minutes" || exercise["rep_unit"] == "seconds" || exercise["duration_minutes"] != nil {
+		if nonStrengthExercise(exercise) {
 			continue
 		}
 		name, _ := exercise["name"].(string)
@@ -101,6 +101,23 @@ func sessionLiftEstimates(session map[string]any, tables ...string) map[string]f
 		}
 	}
 	return best
+}
+
+func nonStrengthExercise(exercise map[string]any) bool {
+	if exercise["rep_unit"] == "minutes" || exercise["rep_unit"] == "seconds" || exercise["duration_minutes"] != nil || exercise["distance_km"] != nil || exercise["load_source"] == "duration" || exercise["load_source"] == "distance" || exercise["load_type"] == "duration" || exercise["load_type"] == "distance" {
+		return true
+	}
+	for _, raw := range list(exercise["sets_data"]) {
+		if record(raw)["distance_km"] != nil {
+			return true
+		}
+	}
+	for _, raw := range list(exercise["set_plan"]) {
+		if record(raw)["distance_km"] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func sessionExercises(raw any) []map[string]any {

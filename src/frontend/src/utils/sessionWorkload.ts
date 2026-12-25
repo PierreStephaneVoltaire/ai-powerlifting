@@ -1,5 +1,5 @@
 import type { GlossaryExercise, MuscleGroup, Session } from '@powerlifting/types'
-import { executedSets, normalizeExerciseName } from './volume'
+import { executedSets, isNonStrengthExercise, normalizeExerciseName } from './volume'
 
 type WorkoutEntry = Pick<Session['exercises'][number], 'name' | 'sets' | 'set_statuses'> & { glossary_id?: string; duration_minutes?: number; rep_unit?: 'reps' | 'minutes' | 'seconds' }
 
@@ -48,7 +48,7 @@ export function sessionMuscleSets(
   const volumes: Partial<Record<MuscleGroup, number>> = {}
 
   for (const ex of entries) {
-    if (ex.duration_minutes != null || (ex.rep_unit && ex.rep_unit !== 'reps')) continue
+    if (isNonStrengthExercise(ex as Parameters<typeof isNonStrengthExercise>[0])) continue
     const muscles = lookup.get(ex.glossary_id ?? '') ?? lookup.get(normalizeExerciseName(ex.name))
     if (!muscles) continue
 

@@ -95,14 +95,14 @@ export function normalizeSetData(exercise: Exercise): ExerciseSetData[] {
   const source = Array.isArray(exercise.sets_data) ? exercise.sets_data : []
   return Array.from({ length: count }, (_, index) => {
     const stored = source[index]
-    if (stored) return { reps: stored.reps ?? null, kg: stored.kg ?? null, rpe: stored.rpe ?? null }
-    return { reps: exercise.reps ?? null, kg: exercise.kg ?? null, rpe: exercise.rpe ?? null }
+    if (stored) return { reps: stored.reps ?? null, kg: stored.kg ?? null, rpe: stored.rpe ?? null, distance_km: stored.distance_km ?? null }
+    return { reps: exercise.reps ?? null, kg: exercise.kg ?? null, rpe: exercise.rpe ?? null, distance_km: exercise.distance_km ?? null }
   })
 }
 
 export function hasStraightSets(sets: ExerciseSetData[]): boolean {
   const [first, ...rest] = sets
-  return !first || rest.every((set) => set.reps === first.reps && set.kg === first.kg && set.rpe === first.rpe)
+  return !first || rest.every((set) => set.reps === first.reps && set.kg === first.kg && set.rpe === first.rpe && set.distance_km === first.distance_km)
 }
 
 export function cumulativeSetNumber(exercises: Exercise[], exerciseIndex: number, setIndex: number): number {

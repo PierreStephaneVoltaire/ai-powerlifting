@@ -31,6 +31,8 @@ pub fn payload(parsed: &Value, pending: &Value, overrides: Option<&Value>) -> Va
                 || exercise
                     .get("duration_minutes")
                     .is_some_and(|value| !value.is_null());
+            let distance = exercise.get("distance_km").is_some_and(|value| !value.is_null())
+                || exercise.get("load_type").and_then(Value::as_str).is_some_and(|load| load == "distance");
             let load_missing = exercise
                 .get("load_type")
                 .and_then(Value::as_str)
@@ -50,7 +52,7 @@ pub fn payload(parsed: &Value, pending: &Value, overrides: Option<&Value>) -> Va
             let has_sets = exercise
                 .get("sets")
                 .is_some_and(|value| !value.is_null() && value != 0 && value != "");
-            if load_missing && has_reps && has_sets && !timed {
+            if load_missing && has_reps && has_sets && !timed && !distance {
                 let target = exercise
                     .get("rpe_target")
                     .filter(|value| !value.is_null() && **value != 0)

@@ -13,7 +13,7 @@ import (
 	"powerlifting/templates/internal/wirejson"
 )
 
-var fields = []string{"sets", "reps", "rep_unit", "rep_mode", "load_type", "load_value", "rpe_target", "notes"}
+var fields = []string{"sets", "reps", "rep_unit", "rep_mode", "load_type", "load_value", "distance_km", "rpe_target", "notes"}
 var weekdays = []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
 
 func stringValue(v any) string { value, _ := v.(string); return value }

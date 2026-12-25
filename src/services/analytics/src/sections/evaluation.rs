@@ -341,6 +341,9 @@ pub(super) fn build(context: &Context<'_>, planned_sessions: &[&Session]) -> Val
             continue;
         };
         for exercise in session.planned_exercises() {
+            if crate::model::non_strength_exercise(exercise) {
+                continue;
+            }
             let key = crate::util::normalize_name(
                 exercise
                     .get("name")

@@ -39,3 +39,5 @@ func TestRpeWithoutMaxRemainsAvailable(t *testing.T) {
 		t.Fatalf("RPE target lost: %#v", got)
 	}
 }
+
+func TestConcreteDistanceDoesNotResolveKg(t *testing.T) { got:=concreteExercise(map[string]any{"name":"Bike", "load_type":"distance", "load_value":10, "distance_km":10}, nil); if got["kg"] != nil || got["distance_km"] != 10 { t.Fatalf("%#v",got) } }

@@ -433,6 +433,20 @@
                   "null"
                 ]
               },
+              "rep_unit": {
+                "type": "string",
+                "enum": [
+                  "reps",
+                  "minutes",
+                  "seconds"
+                ]
+              },
+              "distance_km": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
               "status": {
                 "type": "string",
                 "enum": [

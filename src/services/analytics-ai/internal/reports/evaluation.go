@@ -132,7 +132,7 @@ func sessionSummary(session map[string]any) map[string]any {
 	for _, raw := range rows {
 		exercise := asMap(raw)
 		line := map[string]any{}
-		for _, key := range []string{"name", "sets", "reps", "kg", "rpe", "rpe_target", "load_type", "load_source", "set_plan", "notes"} {
+		for _, key := range []string{"name", "sets", "reps", "kg", "rpe", "rpe_target", "load_type", "load_source", "set_plan", "notes", "distance_km", "rep_unit"} {
 			if value, present := exercise[key]; present && value != nil && value != "" {
 				line[key] = value
 			}

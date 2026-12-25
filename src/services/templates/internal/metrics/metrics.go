@@ -107,6 +107,8 @@ func modes(ex map[string]any) (string, float64) {
 			return "percentage", value
 		case "rpe":
 			return "rpe", value
+		case "distance":
+			return "distance", value
 		}
 	}
 	if target := number(ex["rpe_target"]); target != 0 {
@@ -169,7 +171,7 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 		key := strconv.Itoa(week)
 		workload, ok := workloads[key].(map[string]any)
 		if !ok {
-			workload = map[string]any{"lifting_sets": float64(0), "amrap_sets": float64(0), "cardio_minutes": float64(0), "muscle_sets": map[string]any{}}
+			workload = map[string]any{"lifting_sets": float64(0), "amrap_sets": float64(0), "cardio_minutes": float64(0), "cardio_distance_km": float64(0), "muscle_sets": map[string]any{}}
 			workloads[key] = workload
 		}
 		planned := []any{}
@@ -260,7 +262,9 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 					}
 				}
 			}
-			if mode == "timed" {
+			if mode == "distance" {
+				workload["cardio_distance_km"] = number(workload["cardio_distance_km"]) + sets*number(ex["distance_km"])
+			} else if mode == "timed" {
 				duration := reps
 				if ex["rep_unit"] == "seconds" {
 					duration /= 60
@@ -284,7 +288,7 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 			if !profilesKnown[strings.ToLower(strings.TrimSpace(canonical))] {
 				missing[name] = true
 			}
-			if mode != "timed" {
+			if mode != "timed" && mode != "distance" {
 				if kg <= 0 || reps <= 0 {
 					unavailable[name] = true
 				}
@@ -333,7 +337,7 @@ func Program(template map[string]any, glossary []map[string]any, currentMaxes ma
 			}
 			summary.minWeek = min(summary.minWeek, week)
 			summary.maxWeek = max(summary.maxWeek, week)
-			if mode == "timed" && (ex["load_type"] == "rpe" || ex["load_type"] == "percentage" || ex["load_type"] == "absolute") {
+			if (mode == "timed" || mode == "distance") && (ex["load_type"] == "rpe" || ex["load_type"] == "percentage" || ex["load_type"] == "absolute") {
 				summary.entry["timed_load_type"], summary.entry["timed_load_value"], summary.entry["timed_rpe_target"] = ex["load_type"], ex["load_value"], ex["rpe_target"]
 			}
 		}

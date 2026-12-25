@@ -1,5 +1,18 @@
 const KG_TO_LB = 2.20462
 const LB_TO_KG = 1 / KG_TO_LB
+const KM_TO_MI = 0.621371
+
+export const distanceUnit = (unit: 'kg' | 'lb'): 'km' | 'mi' => unit === 'lb' ? 'mi' : 'km'
+
+export const kmToMi = (km: number): number => Number((km * KM_TO_MI).toFixed(2))
+
+export const miToKm = (mi: number): number => Number((mi / KM_TO_MI).toFixed(2))
+
+export const toDisplayDistance = (km: number, unit: 'kg' | 'lb'): number => unit === 'lb' ? kmToMi(km) : Number(km.toFixed(2))
+
+export const fromDisplayDistance = (distance: number, unit: 'kg' | 'lb'): number => unit === 'lb' ? miToKm(distance) : distance
+
+export const formatDisplayDistance = (km: number, unit: 'kg' | 'lb'): string => `${toDisplayDistance(km, unit)} ${distanceUnit(unit)}`
 
 export const kgToLb = (kg: number): number =>
   Number((kg * KG_TO_LB).toFixed(2))

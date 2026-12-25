@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { MenuView, type MenuAction } from '@expo/ui/community/menu'
 import { t } from '@/i18n/strings'
-import { formatWeightNumber, type WeightUnit } from '@/lib/units'
+import { distanceUnit, formatDistanceNumber, formatWeightNumber, type WeightUnit } from '@/lib/units'
 import { useWeightUnit } from '@/domains/settings'
 import { useThemeColors, tabularNums, type ThemeColors } from '@/theme/colors'
 import { AppIcon } from '@/ui/app-icon'
@@ -59,6 +59,10 @@ function currentRepMode(exercise: Exercise): RepMode {
   if (exercise.rep_mode === 'amrap') return 'amrap'
   if (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds') return exercise.rep_unit
   return 'reps'
+}
+
+function isCardio(exercise: Exercise): boolean {
+  return exercise.distance_km != null || exercise.load_source === 'distance'
 }
 
 type Discipline = 'squat' | 'bench' | 'deadlift'
@@ -142,6 +146,8 @@ export function SessionExerciseCard({
     : discipline === 'deadlift' ? colors.liftDeadlift
     : colors.textMuted
   const repMode = currentRepMode(exercise)
+  const cardio = isCardio(exercise)
+  const distanceLabel = distanceUnit(unit)
   const pinnedCue = trimmedCoachCue(coachNotes)
   const subList = visibleSubstitutes(substitutes)
 
@@ -314,7 +320,7 @@ export function SessionExerciseCard({
               {t('sessions.targetLast')}
             </Text>
             <View style={styles.capsuleHeader}>
-              <Text style={[styles.capsuleLabel, { color: colors.textMuted }]} numberOfLines={1}>{unit}</Text>
+              <Text style={[styles.capsuleLabel, { color: colors.textMuted }]} numberOfLines={1}>{cardio ? distanceLabel : repMode === 'minutes' ? 'Min' : repMode === 'seconds' ? 'Sec' : unit}</Text>
               <Text style={[styles.capsuleLabel, { color: colors.textMuted }]} numberOfLines={1}>{t('sessions.repsLabel')}</Text>
               <Text style={[styles.capsuleLabel, { color: colors.textMuted }]} numberOfLines={1}>{t('sessions.rpeLabel')}</Text>
             </View>
@@ -352,13 +358,13 @@ export function SessionExerciseCard({
                   </Text>
                   <View style={[styles.capsule, { backgroundColor: colors.bgBase, borderColor: focusedSet === setIndex ? colors.accent : colors.borderSubtle }]}>
                     <TextInput
-                      value={draftFor(`${exerciseIndex}:${setIndex}:kg`)}
-                      onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:kg`, text)) }}
+                      value={draftFor(`${exerciseIndex}:${setIndex}:${cardio ? 'distance_km' : 'kg'}`)}
+                      onChangeText={text => { draftSetIndexes(setData.length, setIndex, straight).forEach(index => onDraftChange(`${exerciseIndex}:${index}:${cardio ? 'distance_km' : 'kg'}`, text)) }}
                       editable={!disabled}
                       keyboardType="decimal-pad"
                       placeholder="--"
                       placeholderTextColor={colors.textMuted}
-                      accessibilityLabel={`${unit} ${setIndex + 1}`}
+                      accessibilityLabel={`${cardio ? distanceLabel : unit} ${setIndex + 1}`}
                       onFocus={() => setFocusedSet(setIndex)}
                       onBlur={() => setFocusedSet(current => current === setIndex ? null : current)}
                       style={[styles.capsuleInput, styles.capsuleInputWeight, { color: colors.textPrimary }, tabularNums]}

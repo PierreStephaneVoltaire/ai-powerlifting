@@ -88,6 +88,22 @@ func exerciseFromValue(value any) Exercise {
 	return exercise
 }
 
+func nonStrengthExercise(raw any) bool {
+	ex, _ := raw.(map[string]any)
+	unit, _ := ex["rep_unit"].(string)
+	if unit != "" && unit != "reps" || ex["duration_minutes"] != nil || ex["distance_km"] != nil || ex["load_type"] == "duration" || ex["load_type"] == "distance" {
+		return true
+	}
+	sets, _ := ex["sets_data"].([]any)
+	for _, rawSet := range sets {
+		set, _ := rawSet.(map[string]any)
+		if set["distance_km"] != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func SessionFromItem(item map[string]any) Session {
 	dateText, _ := item["date"].(string)
 	session := Session{DateText: dateText}
@@ -106,7 +122,9 @@ func SessionFromItem(item map[string]any) Session {
 	}
 	if exercises, ok := item["exercises"].([]any); ok {
 		for _, exercise := range exercises {
-			session.Exercises = append(session.Exercises, exerciseFromValue(exercise))
+			if !nonStrengthExercise(exercise) {
+				session.Exercises = append(session.Exercises, exerciseFromValue(exercise))
+			}
 		}
 	}
 	return session

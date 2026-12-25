@@ -61,6 +61,7 @@ func weekdayIndex(day string) int {
 	}
 	return 0
 }
+
 type loadInputs struct {
 	maxes map[string]any
 	byID  map[string]map[string]any
@@ -235,6 +236,8 @@ func (loads loadInputs) concretizeExercise(original map[string]any, optional boo
 		}
 	case "absolute":
 		kg = ex["load_value"]
+	case "distance":
+		source = "distance"
 		if optional && kg == nil {
 			source = "unresolvable"
 		}
@@ -257,7 +260,7 @@ func (loads loadInputs) concretizeExercise(original map[string]any, optional boo
 	}
 	planned := map[string]any{
 		"name": ex["name"], "glossary_id": ex["glossary_id"], "sets": ex["sets"], "reps": ex["reps"],
-		"kg": kg, "rpe_target": rpe, "load_source": source, "notes": notes, "coach_notes": text(ex["coach_notes"]),
+		"kg": kg, "distance_km": ex["distance_km"], "rpe_target": rpe, "load_source": source, "notes": notes, "coach_notes": text(ex["coach_notes"]),
 	}
 	if optional {
 		planned["load_type"], planned["load_value"] = loadType, ex["load_value"]

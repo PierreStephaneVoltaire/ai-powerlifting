@@ -71,6 +71,7 @@ export function cloneTemplateExerciseAlternative(
     ...(alt.rep_mode ? { rep_mode: alt.rep_mode } : {}),
     ...(alt.rep_unit ? { rep_unit: alt.rep_unit } : {}),
     ...(alt.duration_minutes != null ? { duration_minutes: alt.duration_minutes } : {}),
+    ...(alt.distance_km != null ? { distance_km: alt.distance_km } : {}),
   }
 }
 
@@ -161,6 +162,7 @@ export function clonePlannedExerciseAlternative(
     ...(alt.rep_mode ? { rep_mode: alt.rep_mode } : {}),
     ...(alt.rep_unit ? { rep_unit: alt.rep_unit } : {}),
     ...(alt.duration_minutes != null ? { duration_minutes: alt.duration_minutes } : {}),
+    ...(alt.distance_km != null ? { distance_km: alt.distance_km } : {}),
     ...(alt.set_ids ? { set_ids: [...alt.set_ids] } : {}),
   }
 }
@@ -303,13 +305,14 @@ type PlanExerciseLike = Pick<
   | 'rep_mode'
   | 'rep_unit'
   | 'duration_minutes'
+  | 'distance_km'
 >
 
 function normalizedText(value?: string | null): string {
   return String(value ?? '').trim().toLowerCase()
 }
 
-function effectiveRepUnit(item: { rep_unit?: Exercise['rep_unit']; duration_minutes?: number }): string {
+function effectiveRepUnit(item: { rep_unit?: Exercise['rep_unit']; duration_minutes?: number; distance_km?: number | null }): string {
   return item.rep_unit ?? (item.duration_minutes != null ? 'minutes' : 'reps')
 }
 
@@ -365,6 +368,7 @@ export function buildLoggedExerciseFromPlanned(pe: PlannedExercise): Exercise {
     load_source: pe.load_source,
     rep_mode: pe.rep_mode,
     rep_unit: pe.rep_unit ?? (pe.duration_minutes != null ? 'minutes' : undefined),
+    distance_km: pe.distance_km,
     reps: first ? (first.reps ?? fallbackReps) : fallbackReps,
     ...(plan
       ? {

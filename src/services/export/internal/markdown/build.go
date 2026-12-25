@@ -546,14 +546,22 @@ func (d sectionData) sessionLine(session M) sessionLine {
 			if suffix := failedSetReasons(exercise["failed_set_reasons"]); suffix != "" {
 				notes = strings.TrimSpace(notes + " (" + suffix + ")")
 			}
-			rows = append(rows, []any{getd(exercise, "name", ""), prescription(exercise), exerciseNumber(getd(exercise, "kg", "")), exerciseNumber(getd(exercise, "rpe", "")), notes, status})
+			load := exerciseNumber(getd(exercise, "kg", ""))
+			if exercise["distance_km"] != nil {
+				load = exerciseNumber(exercise["distance_km"]) + " km"
+			}
+			rows = append(rows, []any{getd(exercise, "name", ""), prescription(exercise), load, exerciseNumber(getd(exercise, "rpe", "")), notes, status})
 		}
 		line.Table = table([]string{"Exercise", "Sets x Reps", "kg", "RPE", "Notes", "Status"}, rows)
 	}
 	if planned := maps(session["planned_exercises"]); len(planned) > 0 {
 		var rows [][]any
 		for _, exercise := range planned {
-			rows = append(rows, []any{getd(exercise, "name", ""), prescription(exercise), exerciseNumber(getd(exercise, "kg", "")), exerciseNumber(getd(exercise, "rpe_target", "")), firstLine(getd(exercise, "notes", "")), status})
+			load := exerciseNumber(getd(exercise, "kg", ""))
+			if exercise["distance_km"] != nil {
+				load = exerciseNumber(exercise["distance_km"]) + " km"
+			}
+			rows = append(rows, []any{getd(exercise, "name", ""), prescription(exercise), load, exerciseNumber(getd(exercise, "rpe_target", "")), firstLine(getd(exercise, "notes", "")), status})
 		}
 		line.Planned = table([]string{"Exercise", "Sets x Reps", "kg", "Target RPE", "Notes", "Status"}, rows)
 	}

@@ -9,7 +9,7 @@ import { DropdownSelect } from '@/ui/dropdown-select'
 import { t } from '@/i18n/strings'
 import { useThemeColors, tabularNums } from '@/theme/colors'
 import { ApiError } from '@/api/http'
-import { fromDisplayWeight, toDisplayWeight, type WeightUnit } from '@/lib/units'
+import { formatDistanceNumber, fromDisplayDistance, fromDisplayWeight, toDisplayWeight, type WeightUnit } from '@/lib/units'
 import { useWeightUnit } from '@/domains/settings'
 import { useEntry } from '@/domains/entry'
 import { fetchGlossary } from '@/domains/glossary'
@@ -100,6 +100,7 @@ function setDisplayValue(
   const value = set[field] ?? null
   if (value === null) return ''
   if (field === 'kg' && typeof value === 'number') return formatDraftWeight(value, unit)
+  if (field === 'distance_km' && typeof value === 'number') return formatDistanceNumber(value, unit)
   return String(value)
 }
 
@@ -394,6 +395,10 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
       if (third === 'kg') {
         const parsed = parseNumber(text)
         patch.kg = parsed === null ? null : fromDisplayWeight(parsed, unit)
+      }
+      if (third === 'distance_km') {
+        const parsed = parseNumber(text)
+        patch.distance_km = parsed === null ? null : fromDisplayDistance(parsed, unit)
       }
       if (third === 'rpe') patch.rpe = parseNumber(text)
       const exercises = previous.localSession.exercises.map((exercise, index) => {

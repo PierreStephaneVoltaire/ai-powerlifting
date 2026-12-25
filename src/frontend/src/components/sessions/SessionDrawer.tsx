@@ -7,7 +7,7 @@ import { useSettingsStore } from '@/store/settingsStore'
 import { useUiStore } from '@/store/uiStore'
 import { getDayOfWeek, parseLocalDate } from '@/utils/dates'
 import { format } from 'date-fns'
-import { toDisplayUnit, fromDisplayUnit, fromDisplayBodyweight, toDisplayBodyweight } from '@/utils/units'
+import { toDisplayUnit, fromDisplayUnit, fromDisplayBodyweight, toDisplayBodyweight, formatDisplayDistance } from '@/utils/units'
 import { phaseColor } from '@/utils/phases'
 import { fetchGlossary } from '@/api/client'
 import { readDraft, removeDraftIfMatch, saveDraft, sessionDraftKey, type Draft } from '@/api/drafts'
@@ -134,7 +134,8 @@ export default function SessionDrawer({
       const group = last?.groups[0]
       if (!group) continue
       const load = group.kg !== null ? `@${toDisplayUnit(group.kg, unit as 'kg' | 'lb')}` : ''
-      labels.set(ex.name, `${group.sets}x${group.reps ?? '?'}${load}`)
+      const distance = group.distance_km != null ? ` ${formatDisplayDistance(group.distance_km, unit as 'kg' | 'lb')}` : ''
+      labels.set(ex.name, `${group.sets}x${group.reps ?? '?'}${load}${distance}`)
     }
     return labels
   }, [programSessions, exerciseNamesKey, localSession?.date, localSession?.block, localSession?.block_id, localSession?.id, unit])
@@ -675,9 +676,9 @@ export default function SessionDrawer({
       if (!prev) return prev
       const exercises = prev.exercises.map((exercise, currentIndex) => {
         if (currentIndex !== index) return exercise
-        const sets_data = normalizeSetData(exercise).map((set) => ({ ...set, [field]: value }))
+        const sets_data = normalizeSetData(exercise).map((set) => ({ ...set, [field]: value, ...(field === 'distance_km' && value !== null ? { kg: null } : {}) }))
         const summary = field === 'reps' ? value ?? 0 : value
-        return { ...exercise, [field]: summary, sets_data }
+        return { ...exercise, [field]: summary, ...(field === 'distance_km' && value !== null ? { kg: null } : {}), sets_data }
       })
       return { ...prev, exercises }
     })
@@ -691,7 +692,7 @@ export default function SessionDrawer({
         if (index !== exerciseIndex) return exercise
         const sets_data = normalizeSetData(exercise).map((set, currentIndex) => currentIndex === setIndex ? { ...set, ...patch } : set)
         const first = sets_data[0]
-        return first ? { ...exercise, sets_data, reps: first.reps ?? 0, kg: first.kg, rpe: first.rpe } : { ...exercise, sets_data }
+        return first ? { ...exercise, sets_data, reps: first.reps ?? 0, kg: first.distance_km != null ? null : first.kg, distance_km: first.distance_km, rpe: first.rpe } : { ...exercise, sets_data }
       })
       return { ...prev, exercises }
     })

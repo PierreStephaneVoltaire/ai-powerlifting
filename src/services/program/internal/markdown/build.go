@@ -553,7 +553,7 @@ func (d sectionData) sessionLine(session M) sessionLine {
 
 func timedExercise(exercise M) bool {
 	unit := exercise["rep_unit"]
-	return unit == "minutes" || unit == "seconds" || exercise["duration_minutes"] != nil
+	return unit == "minutes" || unit == "seconds" || exercise["duration_minutes"] != nil || exercise["distance_km"] != nil || exercise["load_type"] == "distance" || exercise["load_source"] == "distance"
 }
 
 func prescription(exercise M) string {
@@ -570,6 +570,7 @@ func prescription(exercise M) string {
 		}
 		return sets + " x " + str(reps) + " " + label
 	}
+	if exercise["distance_km"] != nil { return sets + " x " + str(exercise["distance_km"]) + " km" }
 	if exercise["rep_mode"] == "amrap" {
 		if !blank(reps) {
 			return sets + " x AMRAP (" + str(reps) + ")"

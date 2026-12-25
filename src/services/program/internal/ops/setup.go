@@ -215,6 +215,7 @@ func concreteExercise(exercise map[string]any, maxes map[string]float64) map[str
 		unit, reps = "minutes", legacy
 	}
 	timed := unit == "minutes" || unit == "seconds"
+	distance := exercise["distance_km"] != nil || loadType == "distance"
 	rpe := exercise["rpe_target"]
 	if rpe == nil && loadType == "rpe" {
 		rpe = value
@@ -238,7 +239,7 @@ func concreteExercise(exercise map[string]any, maxes map[string]float64) map[str
 		} else {
 			source = "unresolvable"
 		}
-	case loadType == "absolute":
+	case loadType == "absolute" && !distance:
 		kg = value
 	case loadType == "rpe" && !timed && exercise["rep_mode"] != "amrap":
 		percent, ok := rpeToPercent(reps, rpe)
@@ -255,6 +256,7 @@ func concreteExercise(exercise map[string]any, maxes map[string]float64) map[str
 		"name": exercise["name"], "glossary_id": gid, "sets": exercise["sets"], "reps": reps,
 		"kg": kg, "rpe_target": rpe, "load_source": source, "notes": notes,
 	}
+	if exercise["distance_km"] != nil { result["distance_km"] = exercise["distance_km"] }
 	if unit != nil {
 		result["rep_unit"] = unit
 	}

@@ -82,6 +82,13 @@ export async function batchCreateWeek(
   }
 }
 
+function normalizeDistanceKm(value: unknown): number | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) && num >= 0 ? num : null
+}
+
 function plannedExerciseKey(exercise: { glossary_id?: string | null; exercise_id?: string | null; name?: string | null }): string {
   return String(exercise.glossary_id || exercise.exercise_id || exercise.name || '').trim().toLowerCase()
 }
@@ -110,37 +117,63 @@ export function syncExercisesFromPlanned(existing: Session, plannedExercises: Pl
     const fallbackReps = pe.reps ?? pe.duration_minutes ?? null
     const firstPlan = plan?.[0]
     const priorSetData = Array.isArray(prior?.sets_data) ? prior.sets_data : []
+    const nextLoadSource = pe.load_source ?? prior?.load_source
 
     const buildSetData = (): ExerciseSetData[] =>
       Array.from({ length: setCount }, (_, i) => {
         const isExecutedSet = priorSets[i] != null && priorSets[i] !== 'pending'
         if (isExecutedSet) {
           const saved = priorSetData[i]
-          if (saved) return { reps: saved.reps ?? null, kg: saved.kg ?? null, rpe: saved.rpe ?? null }
-          return { reps: prior?.reps ?? null, kg: prior?.kg ?? null, rpe: prior?.rpe ?? null }
+          if (saved) {
+            const savedDistance = normalizeDistanceKm(saved.distance_km)
+            const kg = savedDistance != null ? null : (saved.kg ?? null)
+            return {
+              reps: saved.reps ?? null,
+              kg,
+              rpe: saved.rpe ?? null,
+              ...(savedDistance !== undefined ? { distance_km: savedDistance } : {}),
+            }
+          }
+          const priorDistance = normalizeDistanceKm(prior?.distance_km)
+          const kg = priorDistance != null || prior?.load_source === 'distance' ? null : (prior?.kg ?? null)
+          return {
+            reps: prior?.reps ?? null,
+            kg,
+            rpe: prior?.rpe ?? null,
+            ...(priorDistance !== undefined ? { distance_km: priorDistance } : {}),
+          }
         }
         if (plan) {
           const plannedSet = plan[i]
+          const setDistance = normalizeDistanceKm(plannedSet?.distance_km ?? pe.distance_km)
+          const kg = setDistance != null || nextLoadSource === 'distance' ? null : (plannedSet?.kg ?? null)
           return {
             reps: plannedSet?.reps ?? fallbackReps,
-            kg: plannedSet?.kg ?? null,
+            kg,
             rpe: null,
+            ...(setDistance !== undefined ? { distance_km: setDistance } : {}),
           }
         }
+        const peDistance = normalizeDistanceKm(pe.distance_km)
+        const kg = peDistance != null || nextLoadSource === 'distance' ? null : (pe.kg ?? null)
         return {
           reps: fallbackReps,
-          kg: pe.kg ?? null,
+          kg,
           rpe: null,
+          ...(peDistance !== undefined ? { distance_km: peDistance } : {}),
         }
       })
 
     const nextSetsData = plan || (executed && priorSetData.length > 0) ? buildSetData() : undefined
+    const nextDistance = executed
+      ? normalizeDistanceKm(prior?.distance_km)
+      : normalizeDistanceKm(firstPlan ? (firstPlan.distance_km ?? pe.distance_km) : pe.distance_km)
     const nextReps = executed
       ? (prior?.reps ?? null)
       : (firstPlan ? (firstPlan.reps ?? fallbackReps) : fallbackReps)
     const nextKg = executed
-      ? (prior?.kg ?? null)
-      : (firstPlan ? (firstPlan.kg ?? null) : (pe.kg ?? null))
+      ? (nextDistance != null || prior?.load_source === 'distance' ? null : (prior?.kg ?? null))
+      : (nextDistance != null || nextLoadSource === 'distance' ? null : (firstPlan ? (firstPlan.kg ?? null) : (pe.kg ?? null)))
 
     const base: Exercise = {
       ...(prior || {}),
@@ -148,7 +181,7 @@ export function syncExercisesFromPlanned(existing: Session, plannedExercises: Pl
       sets: setCount,
       reps: nextReps,
       kg: nextKg,
-      load_source: pe.load_source ?? prior?.load_source,
+      load_source: nextLoadSource,
       rep_mode: pe.rep_mode ?? prior?.rep_mode,
       rep_unit: pe.rep_unit ?? (pe.duration_minutes != null ? 'minutes' : prior?.rep_unit),
       glossary_id: pe.glossary_id ?? prior?.glossary_id,
@@ -157,6 +190,11 @@ export function syncExercisesFromPlanned(existing: Session, plannedExercises: Pl
       set_statuses: Array.from({ length: setCount }, (_, i) => priorSets[i] ?? 'pending'),
       failed_set_reasons: Array.from({ length: setCount }, (_, i) => prior?.failed_set_reasons?.[i] ?? []),
       set_ids: Array.from({ length: setCount }, (_, i) => prior?.set_ids?.[i] || randomUUID()),
+    }
+    if (nextDistance !== undefined) {
+      base.distance_km = nextDistance
+    } else if (!executed) {
+      delete base.distance_km
     }
     if (nextSetsData) {
       base.sets_data = nextSetsData

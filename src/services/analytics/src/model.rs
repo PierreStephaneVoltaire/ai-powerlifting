@@ -9,11 +9,15 @@ use crate::util::{int_of, normalize_name, num, num_of, parse_date, present, text
 
 pub const DEFAULT_BLOCK: &str = "current";
 
-pub fn timed_exercise(value: &Value) -> bool {
-    matches!(
+pub fn non_strength_exercise(value: &Value) -> bool {
+    let timed = matches!(
         value.get("rep_unit").and_then(Value::as_str),
         Some("minutes" | "seconds")
-    ) || present(value.get("duration_minutes")).is_some()
+    ) || present(value.get("duration_minutes")).is_some();
+    let distance = present(value.get("distance_km")).is_some()
+        || ["sets_data", "set_plan"].iter().any(|key| value.get(*key).and_then(Value::as_array).is_some_and(|rows| rows.iter().any(|row| present(row.get("distance_km")).is_some())));
+    let load = ["load_source", "load_type"].iter().any(|key| value.get(*key).and_then(Value::as_str).is_some_and(|value| matches!(value, "duration" | "distance")));
+    timed || distance || load
 }
 
 #[derive(Debug, Clone)]
@@ -192,7 +196,7 @@ impl Session {
             .map(|items| {
                 items
                     .iter()
-                    .filter(|item| !timed_exercise(item))
+                    .filter(|item| !non_strength_exercise(item))
                     .flat_map(|item| Exercise::from_value(item).execution_rows(item))
                     .collect()
             })

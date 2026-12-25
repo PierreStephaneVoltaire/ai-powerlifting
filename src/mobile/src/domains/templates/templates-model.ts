@@ -9,7 +9,7 @@ import type {
   WeekStartDay,
 } from '@powerlifting/types'
 
-export type TemplateRepModeChoice = 'reps' | 'amrap' | 'minutes' | 'seconds'
+export type TemplateRepModeChoice = 'reps' | 'amrap' | 'minutes' | 'seconds' | 'distance'
 
 export interface TemplateExerciseAlternative {
   name: string
@@ -24,6 +24,7 @@ export interface TemplateExerciseAlternative {
   rep_mode?: 'amrap'
   rep_unit?: RepUnit
   duration_minutes?: number
+  distance_km?: number | null
 }
 
 export interface TemplateExerciseWithPlan extends TemplateExerciseAlternative {
@@ -130,14 +131,19 @@ export function templateDayIndex(dayOfWeek: string | undefined): number {
   return DAY_ORDER[String(dayOfWeek ?? '')] ?? 99
 }
 
-export function templateExerciseRepMode(exercise: Pick<TemplateExerciseAlternative, 'rep_mode' | 'rep_unit' | 'duration_minutes'>): TemplateRepModeChoice {
+export function templateExerciseRepMode(exercise: Pick<TemplateExerciseAlternative, 'rep_mode' | 'rep_unit' | 'duration_minutes' | 'distance_km' | 'load_type'>): TemplateRepModeChoice {
   if (exercise.rep_mode === 'amrap') return 'amrap'
+  if (exercise.distance_km != null || exercise.load_type === 'distance') return 'distance'
   if (exercise.rep_unit === 'minutes' || exercise.rep_unit === 'seconds') return exercise.rep_unit
   if (exercise.duration_minutes != null) return 'minutes'
   return 'reps'
 }
 
-export function templatePrescription(exercise: Pick<TemplateExercise, 'sets' | 'reps' | 'rep_mode' | 'rep_unit' | 'duration_minutes'>): string {
+export function templatePrescription(exercise: Pick<TemplateExercise, 'sets' | 'reps' | 'rep_mode' | 'rep_unit' | 'duration_minutes' | 'distance_km'> & { load_type?: TemplateExercise['load_type'] }): string {
+  if (exercise.distance_km != null || exercise.load_type === 'distance') {
+    const distance = exercise.distance_km ?? exercise.reps
+    return `${exercise.sets > 1 ? `${exercise.sets} × ` : ''}${distance ?? ''} km`.trim()
+  }
   const unit = exercise.rep_unit ?? (exercise.duration_minutes != null ? 'minutes' : 'reps')
   if (unit !== 'reps') {
     const amount = exercise.rep_unit ? exercise.reps : exercise.duration_minutes
@@ -214,6 +220,7 @@ export function normalizeTemplateExerciseAlternative(exercise: TemplateExerciseA
     load_value: exercise.load_value != null && Number.isFinite(exercise.load_value) ? exercise.load_value : null,
     rpe_target: exercise.rpe_target != null && Number.isFinite(exercise.rpe_target) ? clampRpe(exercise.rpe_target) : null,
     notes: (exercise.notes ?? '').trim(),
+    ...(exercise.distance_km != null && Number.isFinite(exercise.distance_km) ? { distance_km: exercise.distance_km } : {}),
     coach_notes: coachNoteText(exercise.coach_notes),
     ...(repMode ? { rep_mode: repMode } : {}),
     ...(repUnit ? { rep_unit: repUnit } : {}),

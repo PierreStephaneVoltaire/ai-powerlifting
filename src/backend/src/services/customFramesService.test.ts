@@ -20,6 +20,7 @@ import {
   validateFrameSpec,
 } from './customFrames/catalog'
 import type { BacktestJobRecord, BacktestReportCard, FrameExecutionResult } from './customFrames/types'
+import { fetchAuthorizedSemanticSlice } from './customFrames/semanticSlice'
 import { CustomFramesService } from './customFramesService'
 
 class FakeLambdaFrameExecutor implements LambdaFrameExecutor {
@@ -437,4 +438,71 @@ test('customFramesRouter enforces global scope RBAC blocking read-only writes an
     await new Promise<void>(resolve => server.close(() => resolve()))
     globalThis.fetch = originalFetch
   }
+})
+
+test('fetchAuthorizedSemanticSlice excludes timed and distance exercises from sets, e1rm_kg, and weekly_loads', async () => {
+  const { slice } = await fetchAuthorizedSemanticSlice('athlete-cardio', async (name) => {
+    if (name === 'session_list_full') {
+      return [
+        {
+          id: 's-1',
+          date: '2026-02-02',
+          week_number: 1,
+          block_id: 'b1',
+          phase: { name: 'strength' },
+          completed: true,
+          exercises: [
+            {
+              name: 'Competition Squat',
+              set_rows: [{ kg: 180, reps: 5, rpe: 8, status: 'completed' }],
+            },
+            {
+              name: 'Air Bike',
+              rep_unit: 'minutes',
+              reps: 10,
+              distance_km: 4.27,
+              kg: 50,
+              load_source: 'duration',
+              set_rows: [{ kg: 50, reps: 10, rpe: 7, status: 'completed' }],
+            },
+            {
+              name: 'Treadmill Run',
+              distance_km: 5,
+              kg: 20,
+              load_source: 'distance',
+              set_rows: [{ kg: 20, reps: 1, status: 'completed' }],
+            },
+            {
+              name: 'Row Erg',
+              sets_data: [{ reps: 1, kg: 30, rpe: 7, distance_km: 2 }],
+              set_rows: [{ kg: 30, reps: 1, status: 'completed' }],
+            },
+            {
+              name: 'Bike Intervals',
+              set_plan: [{ reps: 1, kg: 25, distance_km: 1.5 }],
+              set_rows: [{ kg: 25, reps: 1, status: 'completed' }],
+            },
+            {
+              name: 'Plank',
+              duration_minutes: 2,
+              kg: 20,
+              set_rows: [{ kg: 20, reps: 2, status: 'completed' }],
+            },
+          ],
+        },
+      ]
+    }
+    if (name === 'health_list_competitions') return { competitions: [] }
+    if (name === 'exercise_get_glossary') return { exercises: [] }
+    return null
+  })
+
+  assert.equal(slice.sets.length, 1)
+  assert.equal(slice.sets[0].exercise_name, 'Competition Squat')
+  assert.equal(slice.sets[0].lift, 'squat')
+  assert.ok(slice.sets[0].e1rm_kg > 0)
+  assert.equal(slice.weekly_loads.length, 1)
+  assert.ok(slice.weekly_loads[0].raw_inol_squat > 0)
+  assert.equal(slice.weekly_loads[0].raw_inol_bench, 0)
+  assert.equal(slice.weekly_loads[0].raw_inol_deadlift, 0)
 })

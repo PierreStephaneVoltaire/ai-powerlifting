@@ -221,7 +221,7 @@ func (r exerciseResolution) prepareExercise(exercise map[string]any, trackGating
 	setDefault(exercise, "reps", nil)
 	loadType := strings.ToLower(text(exercise["load_type"]))
 	switch loadType {
-	case "rpe", "percentage", "absolute", "unresolvable", "duration":
+	case "rpe", "percentage", "absolute", "unresolvable", "duration", "distance":
 	default:
 		loadType = "unresolvable"
 	}

@@ -24,3 +24,10 @@ func TestSessionLiftEstimatesUseSetRPEAndHeaviestFallback(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestSessionLiftEstimatesSkipDistanceCardio(t *testing.T) {
+	session := map[string]any{"exercises": []any{map[string]any{"name": "Squat", "kg": 200.0, "reps": 2.0, "sets": 1.0, "sets_data": []any{map[string]any{"distance_km": 3.0}}}}}
+	if got := sessionLiftEstimates(session); len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+}

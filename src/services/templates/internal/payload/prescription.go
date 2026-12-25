@@ -72,6 +72,25 @@ func NormalizePrescription(exercise map[string]any) error {
 		}
 		delete(exercise, "duration_minutes")
 	}
+	distance, hasDistance := exercise["distance_km"]
+	if hasDistance && distance != nil {
+		km, ok := positiveNumber(distance)
+		if !ok {
+			return errors.New("Distance must be a positive number")
+		}
+		exercise["distance_km"] = km
+	}
+	loadType := text(exercise["load_type"])
+	if loadType == "distance" {
+		if exercise["distance_km"] == nil {
+			if km, ok := positiveNumber(exercise["load_value"]); ok {
+				exercise["distance_km"] = km
+			} else {
+				return errors.New("Distance must be a positive number")
+			}
+		}
+		exercise["load_value"] = exercise["distance_km"]
+	}
 	timed := unit == "minutes" || unit == "seconds"
 	if mode == "amrap" && (timed || exercise["reps"] != nil) {
 		return errors.New("AMRAP requires an open rep count")

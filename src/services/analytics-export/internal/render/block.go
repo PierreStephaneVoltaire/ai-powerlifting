@@ -497,7 +497,11 @@ func (b block) sessionRows() []Row {
 				if len(list(exercise["sets_data"])) == 0 {
 					count = exercise["sets"]
 				}
-				rows = append(rows, Row{date, day, status, text(exercise["name"]), "Actual", compact(count) + " x " + compact(value("reps")), formatKg(value("kg")), formatNumber(value("rpe"), 1), text(exercise["notes"])})
+				load := formatKg(value("kg"))
+				if value("distance_km") != nil {
+					load = compact(value("distance_km")) + " km"
+				}
+				rows = append(rows, Row{date, day, status, text(exercise["name"]), "Actual", compact(count) + " x " + compact(value("reps")), load, formatNumber(value("rpe"), 1), text(exercise["notes"])})
 			}
 		}
 	}

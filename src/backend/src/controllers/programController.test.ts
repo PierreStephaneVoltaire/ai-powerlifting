@@ -126,3 +126,115 @@ test('syncExercisesFromPlanned clears stale sets_data when unexecuted plan chang
   assert.equal(synced[0].kg, 140)
   assert.equal(synced[0].sets_data, undefined)
 })
+
+test('syncExercisesFromPlanned preserves distance_km and keeps kg null for cardio duration+distance and distance-only plans', () => {
+  const planned: PlannedExercise[] = [
+    {
+      name: 'Air Bike',
+      sets: 1,
+      reps: 10,
+      rep_unit: 'minutes',
+      distance_km: 4.27,
+      kg: 50,
+      load_source: 'duration',
+    },
+    {
+      name: 'Row Erg',
+      sets: 2,
+      reps: null,
+      kg: 40,
+      load_source: 'distance',
+      set_plan: [
+        { reps: null, kg: 40, distance_km: 2 },
+        { reps: null, kg: 40, distance_km: 1.5 },
+      ],
+    },
+  ]
+
+  const synced = syncExercisesFromPlanned(baseSession(), planned)
+  assert.equal(synced.length, 2)
+  assert.equal(synced[0].rep_unit, 'minutes')
+  assert.equal(synced[0].reps, 10)
+  assert.equal(synced[0].distance_km, 4.27)
+  assert.equal(synced[0].kg, null)
+  assert.equal(synced[0].load_source, 'duration')
+
+  assert.equal(synced[1].distance_km, 2)
+  assert.equal(synced[1].kg, null)
+  assert.equal(synced[1].load_source, 'distance')
+  assert.deepEqual(synced[1].sets_data, [
+    { reps: null, kg: null, rpe: null, distance_km: 2 },
+    { reps: null, kg: null, rpe: null, distance_km: 1.5 },
+  ])
+})
+
+test('syncExercisesFromPlanned preserves executed cardio distance_km while updating pending sets', () => {
+  const existing = baseSession({
+    exercises: [
+      {
+        name: 'Treadmill Run',
+        sets: 2,
+        reps: 10,
+        rep_unit: 'minutes',
+        distance_km: 2.1,
+        kg: null,
+        load_source: 'duration',
+        notes: 'easy pace',
+        set_statuses: ['completed', 'pending'],
+        failed_set_reasons: [[], []],
+        sets_data: [
+          { reps: 10, kg: null, rpe: 6, distance_km: 2.1 },
+          { reps: 10, kg: null, rpe: null, distance_km: 1.8 },
+        ],
+      },
+    ],
+  })
+  const planned: PlannedExercise[] = [
+    {
+      name: 'Treadmill Run',
+      sets: 2,
+      reps: 10,
+      rep_unit: 'minutes',
+      load_source: 'duration',
+      kg: null,
+      set_plan: [
+        { reps: 10, kg: null, distance_km: 2.0 },
+        { reps: 12, kg: null, distance_km: 2.4 },
+      ],
+    },
+  ]
+
+  const synced = syncExercisesFromPlanned(existing, planned)
+  assert.equal(synced[0].distance_km, 2.1)
+  assert.equal(synced[0].kg, null)
+  assert.deepEqual(synced[0].sets_data, [
+    { reps: 10, kg: null, rpe: 6, distance_km: 2.1 },
+    { reps: 12, kg: null, rpe: null, distance_km: 2.4 },
+  ])
+})
+
+test('syncExercisesFromPlanned clears stale distance_km when unexecuted exercise switches back to strength', () => {
+  const existing = baseSession({
+    exercises: [
+      {
+        name: 'Sled Push',
+        sets: 2,
+        reps: null,
+        distance_km: 0.05,
+        kg: null,
+        load_source: 'distance',
+        notes: '',
+        set_statuses: ['pending', 'pending'],
+        failed_set_reasons: [[], []],
+      },
+    ],
+  })
+  const planned: PlannedExercise[] = [
+    { name: 'Sled Push', sets: 3, reps: 10, kg: 90, load_source: 'absolute' },
+  ]
+
+  const synced = syncExercisesFromPlanned(existing, planned)
+  assert.equal(synced[0].distance_km, undefined)
+  assert.equal(synced[0].kg, 90)
+  assert.equal(synced[0].load_source, 'absolute')
+})

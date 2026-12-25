@@ -173,6 +173,7 @@ func TestSessionLoadingMatchesTheSessionStore(t *testing.T) {
 	}
 	session := SessionFromItem(map[string]any{"date": "2027-01-04", "status": "logged", "session_rpe": 8.0, "exercises": []any{
 		map[string]any{"name": "Squat", "sets": 3.0, "reps": 5.0, "kg": 100.0, "set_statuses": []any{"completed", "failed", "skipped"}},
+		map[string]any{"name":"Bike", "rep_unit":"minutes", "kg":100.0},
 		"junk",
 	}})
 	if !session.Completed || session.SessionRPE == nil || len(session.Exercises) != 2 {

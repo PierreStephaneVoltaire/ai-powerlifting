@@ -45,7 +45,7 @@ func expandPerformedSets(exercise map[string]any) []map[string]any {
 	if !ok || !hasDict {
 		return []map[string]any{exercise}
 	}
-	type triple struct{ reps, kg, rpe any }
+	type triple struct{ reps, kg, rpe, distance any }
 	values := make([]triple, len(setsData))
 	statuses := make([]any, len(setsData))
 	reasons := make([]any, len(setsData))
@@ -59,7 +59,7 @@ func expandPerformedSets(exercise map[string]any) []map[string]any {
 			}
 			return exercise[key]
 		}
-		values[index] = triple{pick("reps"), pick("kg"), pick("rpe")}
+		values[index] = triple{pick("reps"), pick("kg"), pick("rpe"), pick("distance_km")}
 		statuses[index] = at(exercise["set_statuses"], index)
 		if statuses[index] == "failed" {
 			failures = true
@@ -68,7 +68,7 @@ func expandPerformedSets(exercise map[string]any) []map[string]any {
 		if reasons[index] == nil {
 			reasons[index] = []any{}
 		}
-		uniqueValues[valueKey(values[index].reps)+"|"+valueKey(values[index].kg)+"|"+valueKey(values[index].rpe)] = true
+		uniqueValues[valueKey(values[index].reps)+"|"+valueKey(values[index].kg)+"|"+valueKey(values[index].rpe)+"|"+valueKey(values[index].distance)] = true
 		uniqueStatuses[valueKey(statuses[index])] = true
 	}
 	if len(uniqueValues) == 1 && len(uniqueStatuses) == 1 && !failures {

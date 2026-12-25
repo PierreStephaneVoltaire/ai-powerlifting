@@ -21,27 +21,27 @@ type CustomExportDatasets struct {
 }
 
 type CustomExportColumnMapping struct {
-	Col           string `json:"col"`
-	Header        string `json:"header"`
-	Field         string `json:"field"`
-	FirstRowOnly  bool   `json:"first_row_only,omitempty"`
+	Col          string `json:"col"`
+	Header       string `json:"header"`
+	Field        string `json:"field"`
+	FirstRowOnly bool   `json:"first_row_only,omitempty"`
 }
 
 type CustomExportDayBlock struct {
-	Day       string `json:"day"`
-	StartRow  int    `json:"start_row"`
-	MaxRows   int    `json:"max_rows"`
+	Day      string `json:"day"`
+	StartRow int    `json:"start_row"`
+	MaxRows  int    `json:"max_rows"`
 }
 
 type CustomExportMapping struct {
-	Dataset        string                    `json:"dataset"`
-	SheetTarget    string                    `json:"sheet_target"`
-	Granularity    string                    `json:"granularity"`
-	GroupBy        string                    `json:"group_by"`
-	OverflowPolicy string                    `json:"overflow_policy"`
-	StartRow       int                       `json:"start_row,omitempty"`
-	MaxRows        int                       `json:"max_rows,omitempty"`
-	Blocks         []CustomExportDayBlock    `json:"blocks,omitempty"`
+	Dataset        string                      `json:"dataset"`
+	SheetTarget    string                      `json:"sheet_target"`
+	Granularity    string                      `json:"granularity"`
+	GroupBy        string                      `json:"group_by"`
+	OverflowPolicy string                      `json:"overflow_policy"`
+	StartRow       int                         `json:"start_row,omitempty"`
+	MaxRows        int                         `json:"max_rows,omitempty"`
+	Blocks         []CustomExportDayBlock      `json:"blocks,omitempty"`
 	Columns        []CustomExportColumnMapping `json:"columns"`
 }
 
@@ -52,21 +52,22 @@ type CustomExportProtectedRange struct {
 }
 
 type CustomExportLayout struct {
-	Mode               string   `json:"mode"`
-	WeekSheetPattern   string   `json:"week_sheet_pattern,omitempty"`
-	TemplateWeekSheet  string   `json:"template_week_sheet,omitempty"`
-	SummarySheets      []string `json:"summary_sheets,omitempty"`
+	Mode              string   `json:"mode"`
+	WeekSheetPattern  string   `json:"week_sheet_pattern,omitempty"`
+	TemplateWeekSheet string   `json:"template_week_sheet,omitempty"`
+	SummarySheets     []string `json:"summary_sheets,omitempty"`
 }
 
 type CustomExportSpec struct {
-	Version          int                       `json:"version"`
-	Format           string                    `json:"format"`
-	Datasets         CustomExportDatasets      `json:"datasets"`
-	Layout           CustomExportLayout        `json:"layout"`
-	ProtectedRanges  []CustomExportProtectedRange `json:"protected_ranges"`
-	Mappings         []CustomExportMapping     `json:"mappings"`
-	TextTemplate     *string                   `json:"text_template"`
+	Version         int                          `json:"version"`
+	Format          string                       `json:"format"`
+	Datasets        CustomExportDatasets         `json:"datasets"`
+	Layout          CustomExportLayout           `json:"layout"`
+	ProtectedRanges []CustomExportProtectedRange `json:"protected_ranges"`
+	Mappings        []CustomExportMapping        `json:"mappings"`
+	TextTemplate    *string                      `json:"text_template"`
 }
+
 var validFormats = map[string]bool{
 	"xlsx": true,
 	"csv":  true,
@@ -81,9 +82,9 @@ var validGranularities = map[string]bool{
 }
 
 var validGroupBys = map[string]bool{
-	"day_of_week":   true,
-	"session_date":  true,
-	"flat":          true,
+	"day_of_week":  true,
+	"session_date": true,
+	"flat":         true,
 }
 
 var validOverflowPolicies = map[string]bool{
@@ -112,11 +113,11 @@ var fieldCatalog = map[string][]string{
 		"session.completed", "session.body_weight_kg", "session.session_rpe",
 		"session.session_notes", "session.day_of_week", "session.program_name",
 		"session.video_folder_url",
-		"exercise.name", "exercise.sets", "exercise.reps", "exercise.kg",
+		"exercise.name", "exercise.sets", "exercise.reps", "exercise.kg", "exercise.distance_km",
 		"exercise.rpe", "exercise.notes", "exercise.top_weight_kg",
 		"exercise.reps_summary", "exercise.sets_count", "exercise.video_url",
 		"exercise.video_links",
-		"set.reps", "set.kg", "set.rpe",
+		"set.reps", "set.kg", "set.rpe", "set.distance_km",
 	},
 	"biometrics": {
 		"biometrics.date", "biometrics.sleep_hours", "biometrics.hrv_ms",
