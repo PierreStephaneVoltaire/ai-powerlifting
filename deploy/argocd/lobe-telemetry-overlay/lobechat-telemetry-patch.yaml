@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lobechat
+  namespace: powerlifting
+spec:
+  template:
+    spec:
+      containers:
+      - name: lobechat
+        env:
+        - name: ENABLE_TELEMETRY
+          value: '1'
+        - name: OTEL_SERVICE_NAME
+          value: lobechat
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.monitoring.svc.cluster.local:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/json
+        - name: OTEL_METRICS_EXPORTER_INTERVAL
+          value: '60000'
