@@ -1,0 +1,13 @@
+- op: add
+  path: /spec/egress/-
+  value:
+    ports:
+    - port: 4318
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app: otel-collector

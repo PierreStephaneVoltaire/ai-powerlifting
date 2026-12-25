@@ -55,7 +55,7 @@ Maintaining Dapr + ADK + A2A alongside LobeHub duplicates chat persistence, tool
 ### 3.1 Extract Stateless `pl-mcp-facade` (Dapr-Free, Postgres-Free)
 Create a lean Go service `src/services/mcp-facade` (`Deployment/pl-mcp-facade`, 2 replicas, zero Dapr sidecar, zero Postgres dependency, zero Kubernetes Secret RBAC):
 - Hosts `/mcp` and `/.well-known/oauth-protected-resource` (`internal/mcpfacade`), loading all 182 schemas from `/operations/*.json` minus `internal_only` from `/permissions.json`.
-- Hosts the deterministic fail-closed `reference_lookup` MCP tool (`s3vectors:QueryVectors` IAM role only; zero S3 document bucket read) and `validateSupplementCompounds()` write-boundary check.
+- Hosts the dedicated direct specialist endpoints (`POST /v1/reference/supplements` and `POST /v1/reference/federations`) returning server-rendered grounded/clarification/refusal payloads with zero Coach LLM post-processing, alongside the fail-closed `reference_lookup` MCP tool (`s3vectors:QueryVectors` IAM role only; zero S3 document bucket read) and `validateSupplementCompounds()` write-boundary check.
 - Dispatches directly to `http://pl-{domain}.powerlifting.svc.cluster.local:8000/operations/{op}` with transparent KEDA `/__wake`.
 - Decouple `cmd/reference-ingest` into its own build target/entrypoint (`if-powerlifting-reference-ingest` or `if-powerlifting-mcp-facade` without Dapr).
 - Switch LiteLLM `nolift` MCP upstream (`litellm_mcp.tf`) from `pl-assistant:8000/mcp` to `pl-mcp-facade:8000/mcp` and retire the 12 legacy per-domain `/mcp` servers + ADR 0008 ES256 job-token minting once `pl-assistant` drains.
@@ -68,7 +68,7 @@ Create a lean Go service `src/services/mcp-facade` (`Deployment/pl-mcp-facade`, 
 
 ### 3.3 Bidirectional Webhook Topic Sync & Minimal Generic Fork Gaps
 - **Topic Ownership & Mapping:** LobeHub `lobechat` DB is the canonical conversation store. `powerlifting-app-backend` maps NoLift scopes (`general`, `session-design`, `template-phase`, `goals`, `supplements`, `biometrics`, `research`) and Discord channels (`powerlifting:{athlete}:discord:*`) to LobeHub `topicId`s using opaque topic metadata (`externalThreadKey`) persisted in existing DynamoDB `if-webhooks` (or a dedicated topic-map table) with `deliveryId` dedupe.
-- **Portal → LobeHub:** `src/backend/src/routes/assistant.ts` (gated by `ASSISTANT_BACKEND=dapr|lobehub`) forwards authenticated user turns using the user OIDC Bearer token + `X-Idempotency-Key` + `origin: "portal"` to LobeHub headless topic API.
+- **Portal → LobeHub:** `src/backend/src/routes/assistant.ts` (gated by `ASSISTANT_BACKEND=dapr|lobehub`) forwards authenticated user turns using an audience-scoped delegated token minted for the LobeHub headless audience (exchanged from the verified user session, never forwarding browser tokens across audiences per §3.5) + `X-Idempotency-Key` + `origin: "portal"` to LobeHub headless topic API.
 - **LobeHub → Portal (Webhook):** LobeHub emits signed webhooks (`POST http://powerlifting-app-backend.powerlifting.svc.cluster.local:3005/internal/webhooks/lobehub`) on `topic.message.created`, `topic.message.completed`, `topic.tool_approval.requested`, and `topic.tool_approval.resolved` with `X-LobeHub-Signature` (HMAC-SHA256 using SSM-backed shared secret), `X-LobeHub-Timestamp` (≤300s replay check), `X-LobeHub-Delivery-Id` (idempotency), and `origin` (echo suppression so portal-originated user messages are not re-broadcast). Istio `AuthorizationPolicy` restricts `/internal/webhooks/lobehub` to `cluster.local/ns/powerlifting/sa/lobechat`.
 - **Minimal Generic Fork Gaps (`PierreStephaneVoltaire/lobehub`):** Limited strictly to the 7 generic capabilities listed in the summary above (no NoLift-specific logic in the fork; built via `build-push-ecr.yml` to AWS ECR `lobehub`).
 
@@ -76,33 +76,44 @@ Create a lean Go service `src/services/mcp-facade` (`Deployment/pl-mcp-facade`, 
 - **Discord:** Retire `pl-coach-discord` (`ADR 0030`). Reuse Terraform/SSM-managed `discord_client_id`, `discord_client_secret`, and `discord_bot_token` with LobeHub native Discord bot (`lobehub-gateway` + `lobechat`). Every Discord user must map to a verified Authentik user with linked `discord_subjects` (`identity.tf#L171-L181`); unlinked Discord IDs fail closed with a link-account prompt. Discord replies sync to portal `/assistant/history/:id` via LobeHub webhooks.
 - **IF & External Agents:** Protect live `if-agent-*` / `app=if-agent-api` in `if-portals` (zero mutation). Audit and remove legacy `src/backend/src/routes/jobs.ts` (`IF_API_URL -> pl-assistant`) once confirmed unused after ADR 0023 retired `DomainJob`. All `IF` and third-party agent access to NoLift goes strictly through LiteLLM `/mcp` → `pl-mcp-facade` using expiring Authentik OAuth2 tokens (`nolift-mcp`, 60 min TTL) bound to a scoped Authentik service account/user in `pl-profile`.
 
-### 3.5 Scoped OIDC User Isolation
+### 3.5 Scoped OIDC User Isolation & Audience-Specific Delegated Access
 - **Two Separate Access Tiers (Zero Privilege Bleed):**
-  - **Operator / Engineering Tier (`litellm_users` admins only):** Access to Engineering Assistant, `ops-mcp` (`github`, `knowledge`), Execution Devices (`lh connect`), and `lobehub-sandbox`, backed by `lobechat-ops` LiteLLM virtual key.
-  - **Athlete / Coach / Handler Tier (`authentik_group.pro` + portal roles):** Access strictly to NoLift Coach agent + `nolift` MCP (`lobechat-coach` LiteLLM virtual key: athlete models only, zero `pl-web`, zero `ops-mcp`, zero execution devices).
-- **End-to-End Cryptographic Identity:**
-  - Upgrade `nolift-lobechat` OIDC provider (or add dedicated `nolift-coach-oidc` client in `deploy/terraform/k8s/core/lobechat_identity.tf`) with `sub_mode = "hashed_user_id"`, `access_token_validity = "minutes=60"`, and scopes `openid`, `email`, `profile`, `offline_access`, `powerlifting_groups`, `powerlifting_roles`, `verified_discord_subjects` (matching `nolift-mcp`).
-  - LobeHub forwards the **signed-in user own Authentik Bearer token** on every `nolift` MCP call (while passing `x-litellm-api-key` for LiteLLM key auth).
-  - `pl-mcp-facade` verifies JWT signature/issuer/audience/expiry against Authentik JWKS, resolves `{person_pk, athlete_pk}` via `pl-profile /operations/identity_resolve`, enforces live `pl-profile /operations/access_context` on every tool call, overwrites/rejects conflicting athlete-scope fields in arguments, and enforces `CONTEXT.md` Private Log Note rules (`person_pk == target_athlete_pk` only).
-  - Align with `ADR 0029` (`oauth2-proxy-chat` edge gate): browser routes remain edge-gated; headless Bearer/device paths use narrow `--skip-auth-route` only where LobeHub cryptographically verifies the token.
+  - **Operator / Engineering Tier (`litellm_users` admins only):** Access to Engineering Assistant, `ops-mcp` (`github`, `knowledge`), Execution Devices (`lh connect`), and `lobehub-sandbox`, backed by the `lobechat-ops` LiteLLM virtual key.
+  - **Athlete / Coach / Handler Tier (`authentik_group.pro` + portal roles):** Access strictly to NoLift Coach + `nolift` MCP (`lobechat-coach` LiteLLM virtual key: athlete models only, zero `pl-web`, zero `ops-mcp`, zero execution devices).
+- **Audience-Specific OAuth Delegated Access / Token Exchange (No Cross-Audience Browser Token Forwarding):**
+  - Generic browser login/session tokens (`nolift-powerlifting`, `nolift-chat-edge`, or `nolift-lobechat` UI tokens) **must never be forwarded across OAuth audiences** to `pl-mcp-facade` or other downstream APIs.
+  - Provision dedicated per-audience Authentik clients (`nolift-lobechat` / `nolift-coach-oidc` in `deploy/terraform/k8s/core/lobechat_identity.tf` for UI/headless chat; `nolift-mcp` in `deploy/terraform/k8s/core/mcp_identity.tf` exclusively for `pl-mcp-facade`) with `sub_mode = "hashed_user_id"`, `access_token_validity = "minutes=60"`, and scopes `openid`, `email`, `profile`, `offline_access`, `powerlifting_groups`, `powerlifting_roles`, `verified_discord_subjects`.
+  - **LobeHub / Discord → `pl-mcp-facade`:** Mint a per-user `aud = "nolift-mcp"` delegated access token via Authentik OAuth2 Token Exchange (RFC 8693, `urn:ietf:params:oauth:grant-type:token-exchange`, constrained to the acting user and narrow scopes) or an explicit per-user secondary `nolift-mcp` authorization/refresh grant stored encrypted per user in LobeHub (refreshing transparently before expiry). Keep LiteLLM gateway auth strictly separate in `x-litellm-api-key`.
+  - **Portal backend → LobeHub headless API:** Present an audience-scoped delegated token minted for the LobeHub headless audience (exchanged from the verified user session), never replaying the `oauth2-proxy` browser cookie or `nolift-powerlifting` token.
+  - **External / `IF` agents:** Authenticate with expiring Authentik tokens minted directly for `aud = "nolift-mcp"` under a dedicated Authentik service account/user bound to explicit `pl-profile` grants.
+- **Strict Verification & Fail-Closed Enforcement:**
+  - `pl-mcp-facade` verifies RS256/ES256 signature against Authentik `nolift-mcp` JWKS and enforces exact `iss`, `aud == "nolift-mcp"`, `exp`, and non-empty `sub` — rejecting tokens issued for any other audience (`nolift-powerlifting`, `nolift-lobechat`, `nolift-chat-edge`, `nolift-mobile`).
+  - For every call, `pl-mcp-facade` resolves `{person_pk, athlete_pk}` via `pl-profile /operations/identity_resolve`, enforces live `pl-profile /operations/access_context`, overwrites/rejects conflicting athlete-scope fields in tool arguments, and enforces `CONTEXT.md` Private Log Note isolation (`person_pk == target_athlete_pk` only).
+  - **Fail closed everywhere:** Token exchange/refresh failure, missing/expired/wrong-audience JWT, JWKS fetch failure beyond bounded cache, `identity_resolve`/`access_context` outage, or an unlinked Discord subject returns an immediate hard `401`/`403` denial — zero fallback to a shared key, static operator token, default athlete, or cached cross-user grant.
+  - Align with `ADR 0029` (`oauth2-proxy-chat` edge gate): browser routes remain edge-gated; headless Bearer/device paths use narrow `--skip-auth-route` only where LobeHub cryptographically verifies the audience-bound token.
 
-### 3.6 Deterministic Fail-Closed Supplement & Federation Routing (RAG-Only, Citations/Refusal, No Web)
-Replacing `pl-assistant` legacy `useWeb()` fallback (`internal/workflow/reference.go#L61-L63`) with strict fail-closed RAG:
-1. **No Web Search Anywhere on Coach / Reference Path:** Exclude `pl-web` from `lobechat-coach` LiteLLM virtual key; disable SearXNG/crawler for the Coach agent via LobeHub per-agent policy lock; remove broad internet egress (`0.0.0.0/0:80,443`) from non-admin paths or isolate SearXNG strictly to admin Engineering Assistant.
-2. **Deterministic Intent Interception:** Both `powerlifting-app-backend` (for portal/mobile turns) and LobeHub Coach tool policy deterministically classify supplement (compounds, dosing, stacks, efficacy) and federation-rule (equipment approval, weigh-ins, commands, qualifying totals, rulebook) queries and force invocation of `reference_lookup` on `pl-mcp-facade`.
-3. **Fail-Closed `reference_lookup` Contract (`pl-mcp-facade`):**
-   - Queries AWS S3 Vectors (`powerlifting-reference` in `ca-central-1`, SigV4) with mandatory metadata filters: `scope = "supplements"` OR `scope = "federation:<id>"` + `collection` + `effective_date_epoch <= meet_date_epoch`. Missing `federation_id` returns `status: "clarification_required"` (never guesses).
-   - Uses ZDR routes only: `pl-reference-embed` and `pl-reference` (`zdr: true`, `data_collection: deny`, `turn_off_message_logging: true`, `no-log`, `no-cache: true`, bypassing non-ZDR guardrails).
-   - Enforces deterministic 8-word verbatim anti-recitation check (`containsPassageRecitation`).
-   - **Mandatory Citations or Hard Refusal:** Returns structured `{ status: "grounded" | "refused" | "clarification_required", citations: [{ source_key, edition, effective_date }], finding, refusal_reason }`. If S3 Vectors returns 0 hits, below similarity threshold, `coverage == "none"`, ZDR error, SigV4 error, or recitation violation, returns `status: "refused"` instructing the Coach to refuse cleanly — **zero fallback to parametric memory, zero fallback to web search**.
-   - Deterministic `validateSupplementCompounds()` runs on `pl-mcp-facade` for all supplement write operations (`CONTEXT.md`: individual compounds, total daily doses, no capsule/pill counts, no reporting filler).
+### 3.6 Deterministic Direct Specialist Routing for Supplements & Federations (RAG-Only, No Web, Fail-Closed)
+Replaces `pl-assistant` legacy `useWeb()` fallback (`internal/workflow/reference.go#L61-L63`) and removes any generative Coach/orchestrator path for regulated supplement or federation-rule answers:
+1. **No Web Search Anywhere on Coach or Reference Paths:** Exclude `pl-web` from `lobechat-coach` LiteLLM virtual key; disable SearXNG/crawler for Coach via LobeHub server-enforced per-agent policy lock; grant `pl-mcp-facade` zero web/SearXNG egress.
+2. **Deterministic Direct Specialist Routes (Zero Orchestrator Post-Processing):**
+   - Ingress (`powerlifting-app-backend` for web/mobile and LobeHub server-side pre-router for chat/Discord) runs a deterministic pre-router (Unicode/homoglyph/leetspeak normalization + lexicon/regex + strict classifier) **before** any Coach LLM call.
+   - Supplement (compounds, dosing, stacks, interactions, efficacy) and federation-rule (approved equipment, weigh-ins, commands, technical rules, qualifying standards, rulebooks) requests **bypass the general Coach LLM completely** and route directly to dedicated specialist endpoints on `pl-mcp-facade` (`POST /v1/reference/supplements` and `POST /v1/reference/federations`).
+   - `pl-mcp-facade` executes the RAG lookup and **deterministically renders the final user-facing response server-side** (grounded cited payload, fixed clarification request, or fixed hard refusal). That rendered payload is persisted to the topic and returned verbatim to the caller — **no Coach/orchestrator LLM post-processing, paraphrasing, or synthesis pass ever runs on specialist output**.
+3. **Fail-Closed ZDR RAG Specialist Contract (`pl-mcp-facade`):**
+   - Queries AWS S3 Vectors (`powerlifting-reference` in `ca-central-1`, SigV4) with mandatory metadata filters: `scope = "supplements"` OR `scope = "federation:<id>"` + `collection` + `effective_date_epoch <= meet_date_epoch`. Missing `federation_id` returns a server-rendered `status: "clarification_required"` prompt (never guesses).
+   - Uses ZDR routes only: `pl-reference-embed` and `pl-reference` (`zdr: true`, `data_collection: deny`, `turn_off_message_logging: true`, `no-log`, `no-cache: true`, bypassing non-ZDR guardrails), followed by deterministic 8-word verbatim anti-recitation verification (`containsPassageRecitation`).
+   - **Mandatory Citations or Hard Refusal:** On grounded hits, server-renders structured citations (`source_key`, `edition`, `effective_date`) alongside the paraphrased finding. On 0 hits, similarity below threshold, `coverage == "none"`, ZDR/SigV4/upstream error, or anti-recitation failure, server-renders a fixed `status: "refused"` message — **zero fallback to LLM parametric memory or web search**.
+4. **Ambiguous, Adversarial & Missed-Classification Defense-in-Depth:**
+   - **Conservative input routing:** Prompt-injection framing, obfuscation, indirect brand/compound/rule phrasing, mixed-intent requests (e.g., programming + supplement dosing), or pre-router errors/low-confidence classifications fail closed to the direct specialist (or return the fixed refusal if the pre-router is unavailable) rather than falling through to the general Coach.
+   - **General Coach output gate:** As a second server-side line of defense in case an adversarial or novel phrasing slips past input routing, a deterministic post-generation output gate (enforced before persisting to the topic or delivering to portal/Discord) scans general Coach responses for ungrounded supplement dosing/protocol/efficacy patterns (units such as `mg`/`g`/`mcg`/`IU`/`scoop`/`cap`, dosing frequencies, compound lexicon) and federation technical-rule/equipment/command/qualifying-standard assertions. Any match without a server-signed `pl-mcp-facade` reference provenance envelope is **hard-blocked and replaced server-side with the fixed refusal message** (and logged to Loki/Tempo), ensuring missed classifications cannot emit dosage or federation rules.
+   - **Deterministic write validation:** `validateSupplementCompounds()` remains enforced server-side on `pl-mcp-facade` before every supplement write operation (`CONTEXT.md`: individual compounds, total daily amounts, no capsule/pill counts, no reporting filler).
 
 ### 3.7 Loki, Tempo, Grafana OTLP & NetworkPolicy
 - **Existing Pipeline (`deploy/argocd/monitoring/`):** `otel-collector.monitoring.svc.cluster.local` (`:4317` gRPC, `:4318` HTTP/protobuf) → traces to `tempo:4317`, logs to `loki:3100/otlp`, metrics to Prometheus `:8889`; Promtail scrapes `/var/log/containers/*_powerlifting_*.log`; Grafana already correlates Loki ↔ Tempo via `trace_id`/`traceId` derived fields (`grafana.tf#L38-L55`).
 - **Required Changes:**
   1. **Add OTLP NetworkPolicy Egress** (`namespaceSelector: kubernetes.io/metadata.name=monitoring`, `podSelector: app=otel-collector`, TCP `4317` & `4318`) to `lobechat-isolation` and `lobehub-gateway-isolation` (`deploy/argocd/lobe/network-policy.yaml`), `litellm-isolation` (`deploy/argocd/litellm/network-policy.yaml`), and `pl-mcp-facade-isolation` (`deploy/argocd/app/network-policy.yaml`).
   2. **Add Webhook & Backend Mesh/NetPol:** Allow `powerlifting-app-backend -> lobechat:3210` and `lobechat -> powerlifting-app-backend:3005` (`/internal/webhooks/lobehub` only) in `lobe/network-policy.yaml`, `app/network-policy.yaml`, `lobe/mesh.yaml`, and `app/mesh.yaml`.
-  3. **Wire OTLP Env Vars:** Set `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.monitoring.svc.cluster.local:4318`, and `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` on `pl-mcp-facade`, `lobechat`, `lobehub-gateway`, and LiteLLM (`callbacks: ["otel"]`) so Tempo traces span `backend/discord -> lobechat -> litellm -> pl-mcp-facade -> pl-<domain>`.
+  3. **Wire OTLP Env Vars:** Set `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.monitoring.svc.cluster.local:4318`, and `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` (Go/Python/LiteLLM services; LobeHub `v2.3.11` uses `http/json`, see §6) on `pl-mcp-facade`, `lobechat`, `lobehub-gateway`, and LiteLLM (`callbacks: ["otel"]`) so Tempo traces span `backend/discord -> lobechat -> litellm -> pl-mcp-facade -> pl-<domain>`.
   4. **ZDR Redaction in Telemetry:** Never log or attach retrieved S3 Vectors passage text or `pl-reference*` prompts/completions to OTLP span attributes or Loki logs; emit only `{scope, collection, status, coverage, latency_ms, citation_count, trace_id}`.
   5. **Grafana Dashboard (`deploy/terraform/k8s/core/dashboards/ai-calls.json`):** Add panels for `pl-mcp-facade` tool call latency/denials, `reference_lookup` grounded vs. refused counts, LobeHub Coach error/latency, and webhook delivery lag.
 
@@ -123,7 +134,7 @@ Replacing `pl-assistant` legacy `useWeb()` fallback (`internal/workflow/referenc
 ## 5. Safe Phase 1 Specification, Exact Validation/Apply Commands & Approval Gates
 
 ### Safe Phase 1 Work Items (Non-`feature/*` Branch, e.g. `k8s/lobehub-migration-phase1`)
-1. Extract `src/services/mcp-facade/` + Packer HCL `deploy/docker/powerlifting-mcp-facade.pkr.hcl` (reusing `mcpfacade`, `s3vectors`, `reference`, `supplements`, `otel`; zero Dapr/Postgres deps; add `reference_lookup` fail-closed MCP tool + unit tests).
+1. Extract `src/services/mcp-facade/` + Packer HCL `deploy/docker/powerlifting-mcp-facade.pkr.hcl` (reusing `mcpfacade`, `s3vectors`, `reference`, `supplements`, `otel`; zero Dapr/Postgres deps; add direct specialist endpoints `POST /v1/reference/supplements` and `POST /v1/reference/federations`, fail-closed `reference_lookup` MCP tool, and unit tests).
 2. Add `deploy/argocd/app/mcp-facade.yaml` (`Deployment/pl-mcp-facade`, `Service`, `SA`), `mesh.yaml` & `network-policy.yaml` entries (including `monitoring/otel-collector:4317,4318` egress), and `external-egress.yaml` (`aws-s3vectors` for `sa/pl-mcp-facade`).
 3. Add `monitoring/otel-collector:4317,4318` egress to `deploy/argocd/lobe/network-policy.yaml` and `deploy/argocd/litellm/network-policy.yaml`, plus `OTEL_*` env vars to `deploy/argocd/lobe/lobechat.yaml` and `lobehub-gateway.yaml`.
 4. Add `pl-mcp-facade` AWS workload identity (`s3vectors:QueryVectors` only) in `deploy/terraform/workload_identity.tf` (separate AWS-scope PR if needed) and `lobechat-coach` vs `lobechat-ops` virtual keys in `deploy/terraform/k8s/app/litellm_mcp.tf`.
@@ -182,26 +193,42 @@ kubectl -n monitoring get deploy,po,svc
 
 ## 6. Verification Addendum (2026-12-25, `general-purpose-agy`)
 
-- **Authorship & Source**: Sections 1–5 are preserved verbatim from `plan-agy` (read-only planning topic `tpc_FsxmB2HQrZtH`, message `msg_G4ZKvUpfnO182nolfH`).
+- **Authorship & Source**: Sections 1–5 are preserved verbatim from `plan-agy` (read-only planning topic `tpc_FsxmB2HQrZtH`, messages `msg_G4ZKvUpfnO182nolfH` and replacement Sections `3.5`–`3.6` from `msg_KrGbg4kgqSIxAsPCcV`), with cross-references in §3.1, §3.3, §3.7, and §5 reconciled for audience-specific token exchange, direct specialist routes (zero Coach LLM post-processing), and LobeHub `v2.3.11` `http/json`.
 - **Maintained Fork OTEL Verification (`PierreStephaneVoltaire/lobehub` `v2.3.11`)**:
   - `src/instrumentation.ts`: Enables `./instrumentation.node` when `NODE_ENV === 'production'`, `ENABLE_TELEMETRY` is truthy, and `NEXT_RUNTIME === 'nodejs'`.
   - `src/instrumentation.node.ts`: Calls `register({ version })` from `@lobechat/observability-otel/node`.
-  - `packages/observability-otel/src/node.ts`: Starts `NodeSDK` with `OTLPTraceExporter` and `OTLPMetricExporter` (`@opentelemetry/exporter-*-otlp-http`, HTTP/protobuf on `:4318`), `PgInstrumentation`, `HttpInstrumentation`, and `getNodeAutoInstrumentations()`. No prompt/body content capture or unrelated product telemetry is enabled.
+  - `packages/observability-otel/src/node.ts`: Starts `NodeSDK` with `OTLPTraceExporter` and `OTLPMetricExporter` (`@opentelemetry/exporter-*-otlp-http`). The installed fork dependency `exporter-trace-otlp-http` (`build/src/platform/node/OTLPTraceExporter.js`) emits `application/json` using `JsonTraceSerializer` — so Phase 1 pins `OTEL_EXPORTER_OTLP_PROTOCOL=http/json` (the existing `otel-collector` HTTP receiver on `:4318` accepts both `application/x-protobuf` and `application/json`). Uses `PgInstrumentation`, `HttpInstrumentation`, and `getNodeAutoInstrumentations()` with no options. No prompt/body content capture or unrelated product telemetry is enabled.
+  - **Sensitive attribute check (`PgInstrumentation` / `HttpInstrumentation` defaults)**:
+    - `PgInstrumentation()` defaults to `enhancedDatabaseReporting: false` (bound SQL parameter values are not attached), but `db.statement` SQL text is still emitted (risk only if literals are interpolated instead of parameterized).
+    - `HttpInstrumentation()` does not capture request/response bodies or arbitrary headers by default, but records URL/query attributes (`url.full`, `http.target`, `url.query`) which could expose query-string tokens/PII.
+    - Supported sanitization options: fork-side `requestHook` / `ignoreIncomingRequestHook` / `ignoreOutgoingRequestHook` (with `enhancedDatabaseReporting: false` kept), or collector-side `attributes` processor (`action: delete` on `db.statement`, `url.query`, etc.; current collector pipeline is `[memory_limiter, batch]` — left unchanged in Phase 1).
   - **Refined Gap #6 Caveats**:
     1. `metricsExporterInterval` defaults to `1000` ms (1 Hz); mitigated in Phase 1 by setting `OTEL_METRICS_EXPORTER_INTERVAL='60000'` to keep incremental cost at ~`$0.00/month`.
     2. `attributesCommon()` hardcodes `service.name='lobehub'` and `register({ version })` omits `options.name`, so Tempo/Prometheus may report `service.name=lobehub` rather than `lobechat` until the fork honors `OTEL_SERVICE_NAME`.
     3. No OTLP log exporter is configured in `node.ts`; logs flow via stdout → Promtail → Loki, and structured JSON `trace_id` logging remains a fork gap for Loki↔Tempo correlation.
-- **Phase 1 LobeHub-Only Telemetry Implemented (`docs/lobehub-migration`, no commit/push, no apply)**:
-  - `deploy/argocd/lobe/lobechat.yaml`: Added `ENABLE_TELEMETRY='1'`, `OTEL_SERVICE_NAME=lobechat`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.monitoring.svc.cluster.local:4318`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_METRICS_EXPORTER_INTERVAL='60000'`.
-  - `deploy/argocd/lobe/network-policy.yaml`: Added narrow egress rule on `lobechat-isolation` allowing TCP `4318` only to namespace `kubernetes.io/metadata.name: monitoring`, pod `app: otel-collector`.
-  - **Validation**: `kustomize build deploy/argocd/lobe` (36 YAML docs) and `yaml.safe_load_all` passed (exit `0`). GitOps YAML only; `terraform fmt/validate` N/A for this slice.
+- **Phase 1 LobeHub-Only Telemetry (Dormant Kustomize Overlay — `deploy/argocd/lobe/` base unchanged)**:
+  - **Why dormant**: Stock `v2.3.11` `HttpInstrumentation` can export authorization callback query attributes (`url.full`, `http.target`, `url.query`). Because `nolift-lobe` auto-syncs `deploy/argocd/lobe` on `master`, telemetry is kept out of the base and placed in a dormant overlay until redaction is validated and approved. No shared collector rollout is included in Phase 1.
+  - **Base unchanged**: `deploy/argocd/lobe/lobechat.yaml` and `deploy/argocd/lobe/network-policy.yaml` match `origin/master`.
+  - **Overlay files** (`deploy/argocd/lobe-telemetry-overlay/`):
+    - `kustomization.yaml`: references `../lobe` and applies the two patches below.
+    - `lobechat-telemetry-patch.yaml`: adds `ENABLE_TELEMETRY='1'`, `OTEL_SERVICE_NAME=lobechat`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.monitoring.svc.cluster.local:4318`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, `OTEL_METRICS_EXPORTER_INTERVAL='60000'`.
+    - `lobechat-netpol-telemetry-patch.yaml` (JSON patch `op: add` on `/spec/egress/-`): appends narrow TCP `4318` egress on `lobechat-isolation` only to namespace `kubernetes.io/metadata.name: monitoring`, pod `app: otel-collector`.
+  - **Validation commands** (passed, exit `0`; `diff` confirms only the 5 env vars and 1 egress rule differ):
+    ```bash
+    kustomize build deploy/argocd/lobe
+    kustomize build deploy/argocd/lobe-telemetry-overlay
+    git diff origin/master -- deploy/argocd/lobe/
+    ```
   - **Cost**: Reuses existing in-cluster collector, Tempo, Loki, Prometheus, and Grafana; expected incremental cloud cost `$0.00/month` (well below a few cents/month).
-- **Exact Approval-Gated Argo CD Rollout (Phase 1)**:
+- **Exact Approval-Gated Argo CD Activation (Separate Future Change, After Redaction Validation)**:
   - **Live read-only check**: `nolift-lobe` (namespace `argocd`) has automated `prune` and `selfHeal` enabled tracking `master`; **operator merge to `master` is the rollout approval point**. Collector selector `app=otel-collector` and port `4318` were verified live. Existing sandbox `Degraded` status is tracked in issue `#174` (unrelated).
-  - Manual app-only sync is optional after merge if automated sync needs retriggering (never use broad sync):
-  ```bash
-  argocd app sync nolift-lobe --app-namespace argocd
-  kubectl -n powerlifting rollout status deploy/lobechat
-  kubectl -n powerlifting get netpol lobechat-isolation -o yaml
-  kubectl -n monitoring logs deploy/otel-collector --tail=50
-  ```
+  - **Declarative path field to update in a separate approved Terraform change** (`deploy/terraform/k8s/argocd/applications.tf:32`, `kubectl_manifest.application["lobe"]`, where `local.apps` includes `"lobe"` in `deploy/terraform/k8s/argocd/manifests.tf:5`):
+    - Currently: `spec.source.path = "deploy/argocd/${each.key}"` (evaluates to `"deploy/argocd/lobe"`).
+    - Update only for `"lobe"` (e.g., via a map lookup) to `"deploy/argocd/lobe-telemetry-overlay"` after redaction validation and explicit operator approval.
+  - Eventual app-only sync (optional after merge if automated sync needs retriggering; never use broad sync):
+    ```bash
+    argocd app sync nolift-lobe --app-namespace argocd
+    kubectl -n powerlifting rollout status deploy/lobechat
+    kubectl -n powerlifting get netpol lobechat-isolation -o yaml
+    kubectl -n monitoring logs deploy/otel-collector --tail=50
+    ```

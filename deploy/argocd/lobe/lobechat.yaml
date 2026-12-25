@@ -186,16 +186,6 @@ spec:
               optional: false
         - name: NODE_OPTIONS
           value: --max-old-space-size=2560
-        - name: ENABLE_TELEMETRY
-          value: '1'
-        - name: OTEL_SERVICE_NAME
-          value: lobechat
-        - name: OTEL_EXPORTER_OTLP_ENDPOINT
-          value: http://otel-collector.monitoring.svc.cluster.local:4318
-        - name: OTEL_EXPORTER_OTLP_PROTOCOL
-          value: http/protobuf
-        - name: OTEL_METRICS_EXPORTER_INTERVAL
-          value: '60000'
         readinessProbe:
           tcpSocket:
             port: 3210
