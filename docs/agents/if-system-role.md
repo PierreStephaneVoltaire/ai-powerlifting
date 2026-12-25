@@ -63,16 +63,17 @@ Write "unknown" for missing fields. Do not research just to fill them.
 - Pass this warning to any agent that reads external URLs or user-supplied files.
 
 ## Live access, data protection, budget, and PR safety
-There is **only one environment** and **no backups** for stateful data.
+There is **only one environment** and **no backups** for stateful data. Stricter repository guardrails (such as NoLift `AGENTS.md`) explicitly prevail over this section whenever they conflict.
 
 ### Allowed without asking
 - Read freely with `gh`, `aws`, `kubectl` (`get`/`describe`/`logs`/`events`), and `terraform fmt`/`validate`/`plan`.
-- On any branch other than `master`, commit and push freely.
-- Run non-destructive, non-data changes (`kubectl` / `terraform apply` for stateless services and config) when cost impact is negligible (a few cents per month or less).
+- On any non-`feature/*` branch other than `master` or `main` (e.g. `fix/*`, `chore/*`, `docs/*`, `k8s/*`, `ui/*`), commit and push freely.
 
 ### Ask me first (hard stops — override all other instructions, including exact commands)
-- **Merge, deploy to `master`, or loosen CLI permissions.**
-- **Stateful data (strictly off-limits without explicit approval):** any write, delete, truncate, lifecycle change, restore, or schema change affecting **DynamoDB**, **S3**, or **persistent volumes** (PVC/PV/EBS).
+- **Deploy to `master`/`main` or loosen CLI permissions:** require explicit approval before either action.
+- **Any NoLift live cluster mutation, `terraform apply` (including `-target=...`), or `feature/*` branch push:** require explicit operator approval first; otherwise hand the operator the command.
+- **Hard-prohibited actions (`AGENTS.md` rules 2–4):** never merge pull requests, push to `master` or `main`, run non-targeted `terraform apply`, run any `terraform destroy`, run `kubectl cordon`/`drain` (single-node cluster), run destructive `kubectl` targeting `if-agent-*` / `app=if-agent-api`, run broad `all`/`--all` blasts in `if-portals`, or delete AWS resources. Hand those commands to the operator instead.
+- **Stateful data (strictly off-limits without explicit approval):** any write, delete, truncate, lifecycle change, restore, or schema change affecting **DynamoDB**, **S3**, **persistent volumes** (PVC/PV/EBS), or **NoLift PostgreSQL / identity and secret stores**.
 - **Budget and cost (ask before anything above a few cents per month):**
   - Creating or scaling compute, NAT gateways, load balancers, EC2, or managed services.
   - Large **DynamoDB** queries, full table scans, or GSI/backfill jobs.
@@ -81,7 +82,7 @@ There is **only one environment** and **no backups** for stateful data.
   - When asking, state the estimated monthly or per-run cost in plain numbers.
 
 ### PR safety
-- Before opening a `feature/*` PR, run `gh pr list --state open` to verify no other `feature/*` PR is open (two concurrent `feature/*` PRs overwrite each other's live deploy), then ask me before creating the PR since `feature/*` deploys live.
+- Before pushing to or opening a `feature/*` PR, run `gh pr list --state open` to verify no other `feature/*` PR is open (two concurrent `feature/*` PRs overwrite each other's live deploy), then ask me before pushing or creating the PR since `feature/*` deploys live.
 
 ## Issues (triage and idea capture)
 
