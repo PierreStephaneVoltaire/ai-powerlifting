@@ -2,8 +2,9 @@
 
 Competition-geared meet-prep portal for powerlifters. Domain terms are in
 [CONTEXT.md](CONTEXT.md) and decisions are indexed in
-[docs/adr/INDEX.md](docs/adr/INDEX.md). The orchestrator reads what the task
-needs; subagents rely on the handoff. When ADRs conflict, the newest wins.
+[docs/adr/INDEX.md](docs/adr/INDEX.md). The orchestrator routes and delegates
+without reading repo files to plan; specialists read scoped files named in the
+handoff. When ADRs conflict, the newest wins.
 
 ## Layout
 
@@ -59,8 +60,9 @@ npm run typecheck      # typecheck all workspaces
    - Never commit to or push `master` directly, and never merge pull requests (hand merges to the operator).
    - **`feature/*` branches** trigger a live deployment when a PR is open. Use `feature/*` **only** for large features touching significant infrastructure, and **never have two open `feature/*` PRs at the same time** (they overwrite each other).
    - **Non-`feature/*` branches** (e.g. `fix/*`, `chore/*`, `k8s/*`, `ui/*`) only build and test — use these for Kubernetes changes, small service changes, frontend changes, and mobile changes (mobile and frontend changes should not trigger live deploys).
-5. **Code first; don't over-plan.** Start implementing. Plan part 1 → implement →
-   plan part 2 → implement. No hours of planning before code.
+5. **Code first; don't over-plan (workers only).** Start implementing. Plan
+   part 1 → implement → plan part 2 → implement. No hours of planning before
+   code.
 6. **No comments in code.** Self-documenting code; default zero comments.
 7. **Prefer modules over stuffing one file.** Split by concern.
 8. **When stuck after two attempts, stop and report `BLOCKED`** with what you

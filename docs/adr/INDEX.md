@@ -34,3 +34,4 @@ Historical decision log in order. Older ADRs are kept intact for context; when t
 | [0028](0028-lobehub-engineering-assistant-and-execution-devices.md) | Accepted (amended by `0029`) | `deploy/`, `src/services/` | Self-hosted LobeHub operator chat, LiteLLM model & MCP access, Authentik SSO, and execution devices. |
 | [0029](0029-lobechat-edge-sso-gate.md) | Proposed (amends `0028`) | `deploy/terraform/k8s/`, `deploy/argocd/` | Edge SSO gate for `chat.nolift.training`. |
 | [0030](0030-unified-mcp-facade-and-authentik-tokens.md) | Proposed | `src/services/`, `deploy/` | Unified thin MCP facade, LiteLLM proxy, and expiring Authentik token auth for external & LobeHub MCP callers. |
+| [0031](0031-lobehub-migration-and-dapr-retirement.md) | Proposed | `deploy/`, `src/services/`, `docs/adr/` | LobeHub migration, Dapr/`pl-assistant` retirement, D1–D7 decisions, fork `v2.3.11` OTEL verification, and Phase 1 telemetry proof. |
