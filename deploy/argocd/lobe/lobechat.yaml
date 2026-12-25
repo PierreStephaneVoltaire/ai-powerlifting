@@ -64,6 +64,8 @@ spec:
           value: '1'
         - name: OPENAI_MODEL_LIST
           value: nolift:private:lobechat_model_list
+        - name: DEBUG
+          value: lobe-server:bot:*
         - name: ENABLED_OLLAMA
           value: '0'
         - name: FTS_SEARCH_PROVIDER
