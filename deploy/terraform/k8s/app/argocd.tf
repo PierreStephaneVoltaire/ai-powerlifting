@@ -1,8 +1,8 @@
 locals {
-  lobechat_model_list = join(",", concat(["-all"], [
+  lobechat_model_list = join(",", distinct(concat(["-all"], [
     for alias in sort(keys(var.litellm_models)) : alias
     if !startswith(alias, "pl-") && anytrue([for deployment in var.litellm_models[alias] : contains(["chat", "responses"], coalesce(try(deployment.mode, null), "responses"))])
-  ]))
+  ], ["gpt-6-luna:decision"])))
 }
 
 output "manifest_inputs" {
