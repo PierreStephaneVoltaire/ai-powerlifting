@@ -22,7 +22,8 @@ locals {
     nolift = {
       url           = "http://pl-assistant.${var.namespace}.svc.cluster.local:8000/mcp"
       transport     = "http"
-      auth_type     = "none"
+      auth_type     = "oauth_delegate"
+      client_id     = "nolift-mcp"
       extra_headers = ["authorization"]
       access_groups = ["nolift-mcp"]
     }
