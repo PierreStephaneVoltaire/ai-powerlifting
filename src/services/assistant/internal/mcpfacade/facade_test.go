@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -127,6 +128,22 @@ func TestToolsListUnauthenticatedAndProtectedResource(t *testing.T) {
 	}
 	if wkResp["resource"] != testResourceURL {
 		t.Fatalf("expected resource=%q, got %v", testResourceURL, wkResp["resource"])
+	}
+	rawScopes, ok := wkResp["scopes_supported"].([]any)
+	if !ok {
+		t.Fatalf("expected scopes_supported array, got %T (%v)", wkResp["scopes_supported"], wkResp["scopes_supported"])
+	}
+	gotScopes := make([]string, 0, len(rawScopes))
+	for _, s := range rawScopes {
+		str, ok := s.(string)
+		if !ok {
+			t.Fatalf("expected string scope, got %T (%v)", s, s)
+		}
+		gotScopes = append(gotScopes, str)
+	}
+	wantScopes := []string{"openid", "profile", "email", "offline_access", "groups", "roles", "powerlifting_identity"}
+	if !slices.Equal(gotScopes, wantScopes) {
+		t.Fatalf("expected scopes_supported=%v, got %v", wantScopes, gotScopes)
 	}
 
 	rec := callRPC(t, handler, "", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
