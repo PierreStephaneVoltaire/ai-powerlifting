@@ -187,7 +187,15 @@ func (s *Server) handleProtectedResource(w http.ResponseWriter, _ *http.Request)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"resource":              resource,
 		"authorization_servers": []string{s.cfg.AuthentikIssuer},
-		"scopes_supported":      []string{"openid", "profile", "email", "powerlifting_groups", "powerlifting_roles", "powerlifting_identity"},
+		"scopes_supported": []string{
+			"openid",
+			"profile",
+			"email",
+			"offline_access",
+			"groups",
+			"roles",
+			"powerlifting_identity",
+		},
 	})
 }
 
