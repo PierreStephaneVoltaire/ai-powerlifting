@@ -25,6 +25,11 @@ resource "authentik_provider_oauth2" "mcp" {
       redirect_uri_type = "authorization"
     },
     {
+      matching_mode     = "strict"
+      url               = "https://${local.lobechat_domain}/oauth/connector/callback"
+      redirect_uri_type = "authorization"
+    },
+    {
       matching_mode     = "regex"
       url               = "^http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/.*$"
       redirect_uri_type = "authorization"
