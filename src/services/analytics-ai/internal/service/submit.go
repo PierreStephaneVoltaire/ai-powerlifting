@@ -182,7 +182,7 @@ func (s *Service) runReport(ctx context.Context, call request) (Response, error)
 
 func (s *Service) execute(ctx context.Context, call request) (map[string]any, []string, error) {
 	name := call.operation.Name
-	ctx = promptgate.WithScope(ctx, call.caller.Athlete, truthy(call.arguments["refresh"]))
+	ctx = promptgate.WithCallerScope(ctx, call.caller.Person, call.caller.Athlete, truthy(call.arguments["refresh"]))
 	env := reports.Env{
 		Principal: call.principal(), Source: s.Source, Infer: s.Infer, Now: s.Now, Args: call.arguments,
 		Saved: s.saved(call),
