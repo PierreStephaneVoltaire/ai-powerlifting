@@ -57,6 +57,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/edge-istio
         - cluster.local/ns/powerlifting/sa/lobehub-gateway
         - cluster.local/ns/keda/sa/keda-add-ons-http-interceptor
+        - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
     to:
     - operation:
         ports:

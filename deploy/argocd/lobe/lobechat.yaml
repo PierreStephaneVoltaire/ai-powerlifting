@@ -48,6 +48,8 @@ spec:
           value: nolift:private:chat_url
         - name: INTERNAL_APP_URL
           value: http://lobechat.powerlifting.svc.cluster.local:3210
+        - name: SSRF_ALLOW_PRIVATE_IP_ADDRESS
+          value: '1'
         - name: DATABASE_DRIVER
           value: node
         - name: AUTH_SSO_PROVIDERS

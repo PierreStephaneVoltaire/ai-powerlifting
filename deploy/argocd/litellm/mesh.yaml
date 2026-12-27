@@ -22,6 +22,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-export
         - cluster.local/ns/powerlifting/sa/reference-ingest
         - cluster.local/ns/powerlifting/sa/lobechat
+        - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
     to:
     - operation:
         ports:

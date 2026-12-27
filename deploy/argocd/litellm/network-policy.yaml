@@ -69,6 +69,15 @@ spec:
     - port: 4000
       protocol: TCP
   - from:
+    - podSelector:
+        matchLabels:
+          app: powerlifting-app-backend
+    ports:
+    - port: 4000
+      protocol: TCP
+    - port: 15008
+      protocol: TCP
+  - from:
     - ipBlock:
         cidr: 169.254.7.127/32
   podSelector:
