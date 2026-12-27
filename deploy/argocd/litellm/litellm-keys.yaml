@@ -174,7 +174,7 @@ spec:
           sync_consumer exports nolift-exports "$KEY_EXPORT" '["pl-export-designer"]' '[]' '[]' '[]' 60 200000
           sync_consumer reference-ingest nolift-reference-ingest "$KEY_REFERENCE_INGEST" '["pl-reference-embed"]' '[]' '[]' '[]' 120 400000
           sync_consumer pl-mcp-facade nolift-pl-mcp-facade "$KEY_PL_MCP_FACADE" '["pl-reference","pl-reference-embed"]' '[]' '[]' '[]' 120 400000
-          sync_consumer backend-guardrails nolift-backend-guardrails "$KEY_BACKEND_GUARDRAILS" '["pl-light"]' '[]' '[]' '[]' 120 400000 '' '' '["llm_api_routes","/guardrails/apply_guardrail","/apply_guardrail"]'
+          sync_consumer backend-guardrails nolift-backend-guardrails "$KEY_BACKEND_GUARDRAILS" '["gpt-6-luna"]' '[]' '[]' '[]' 120 400000 '' '' '["llm_api_routes","/guardrails/apply_guardrail","/apply_guardrail"]'
           sync_consumer fable-validator nolift-fable-validator "$KEY_FABLE_VALIDATOR" '["openrouter/fable-5.2"]' '[]' '[]' '[]' 10 100000 50 30d
         env:
         - name: HOME

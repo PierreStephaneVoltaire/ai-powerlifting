@@ -62,7 +62,7 @@ locals {
         access_groups       = ["nolift-coding-harness"]
       }
       backend-guardrails = {
-        models              = ["pl-light"]
+        models              = [var.litellm_guardrails.decision_model]
         mcp_servers         = []
         allowed_routes      = ["llm_api_routes", "/guardrails/apply_guardrail", "/apply_guardrail"]
         agents              = []
