@@ -31,6 +31,11 @@ if [[ ! "$MAX_ATTEMPTS" =~ ^[1-9][0-9]*$ ]]; then
   exit 1
 fi
 
+if [ ! -d "$ARTIFACT_DIR" ]; then
+  echo "::error::missing ARTIFACT_DIR directory: ${ARTIFACT_DIR}" >&2
+  exit 1
+fi
+
 REV_FILE="${ARTIFACT_DIR}/SOURCE_REVISION"
 if [ ! -f "$REV_FILE" ]; then
   echo "::error::missing SOURCE_REVISION in ${ARTIFACT_DIR}" >&2

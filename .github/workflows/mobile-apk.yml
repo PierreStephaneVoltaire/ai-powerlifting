@@ -8,15 +8,15 @@ on:
     paths:
       - 'src/mobile/**'
       - 'src/dependencies/types/**'
+      - 'utils/scripts/publish-mobile-release.sh'
       - '.github/workflows/mobile-apk.yml'
-      - '.github/image-filters.yml'
       - '!**/*.md'
   pull_request:
     paths:
       - 'src/mobile/**'
       - 'src/dependencies/types/**'
+      - 'utils/scripts/publish-mobile-release.sh'
       - '.github/workflows/mobile-apk.yml'
-      - '.github/image-filters.yml'
       - '!**/*.md'
   workflow_dispatch:
 
