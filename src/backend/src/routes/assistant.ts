@@ -1,7 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import { AppError } from '../middleware/errorHandler'
-import { serviceHeaders } from '../utils/serviceHeaders'
-import { assistantUrl } from '../utils/coachUrl'
+import { defaultLobeHubAdapter } from '../utils/lobehubClient'
 
 const SCOPES = ['general', 'session-design', 'template-phase', 'goals', 'supplements', 'biometrics', 'research']
 const AREAS = ['program']
@@ -17,9 +16,13 @@ function identity(req: Request): { athlete: string; person: string } {
   return { athlete, person }
 }
 
-function conversationId(req: Request, athlete: string, person: string): string {
+function conversationScope(req: Request): string {
   const scope = String(req.params.scope)
   if (!SCOPES.includes(scope)) throw new AppError('Unknown assistant scope', 422, 'VALIDATION')
+  return scope
+}
+
+function conversationId(scope: string, athlete: string, person: string): string {
   return `powerlifting:${athlete}:web:${person}:${scope}`
 }
 
@@ -27,13 +30,16 @@ function optionalInt(value: unknown): number | undefined {
   return Number.isInteger(value) && (value as number) >= 0 ? (value as number) : undefined
 }
 
-function turnBody(req: Request, athlete: string) {
+function parseTurnBody(req: Request, scope: string) {
   const { messages, surface, context, model, reasoning_effort } = req.body || {}
   if (!Array.isArray(messages) || messages.length === 0) throw new AppError('messages are required', 422, 'VALIDATION')
-  const scope = String(req.params.scope)
   if (surface !== undefined && surface !== scope) throw new AppError('surface must match the scope', 422, 'VALIDATION')
-  if (model !== undefined && model !== '' && (typeof model !== 'string' || !MODELS.includes(model))) throw new AppError('Unsupported model override', 422, 'VALIDATION')
-  if (reasoning_effort !== undefined && reasoning_effort !== '' && (typeof reasoning_effort !== 'string' || !REASONING_EFFORTS.includes(reasoning_effort))) throw new AppError('Unsupported thinking level', 422, 'VALIDATION')
+  if (model !== undefined && model !== '' && (typeof model !== 'string' || !MODELS.includes(model))) {
+    throw new AppError('Unsupported model override', 422, 'VALIDATION')
+  }
+  if (reasoning_effort !== undefined && reasoning_effort !== '' && (typeof reasoning_effort !== 'string' || !REASONING_EFFORTS.includes(reasoning_effort))) {
+    throw new AppError('Unsupported thinking level', 422, 'VALIDATION')
+  }
   const source = context && typeof context === 'object' ? context : {}
   const clean: Record<string, unknown> = {}
   if (typeof source.session_date === 'string') clean.session_date = source.session_date
@@ -43,68 +49,102 @@ function turnBody(req: Request, athlete: string) {
   const exerciseIndex = optionalInt(source.exercise_index)
   if (sessionIndex !== undefined) clean.session_index = sessionIndex
   if (exerciseIndex !== undefined) clean.exercise_index = exerciseIndex
-  return { athlete, messages, surface: scope, context: clean, model: model || undefined, reasoning_effort: reasoning_effort || undefined }
+  return {
+    messages,
+    context: clean,
+    model: model || undefined,
+    reasoning_effort: reasoning_effort || undefined,
+  }
 }
 
-function proxy(path: (req: Request, athlete: string, person: string) => string, method: 'GET' | 'POST', body?: (req: Request, athlete: string) => unknown) {
+function wrap(handler: (req: Request, res: Response) => Promise<void> | void) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { athlete, person } = identity(req)
-      const target = path(req, athlete, person)
-      const response = await fetch(`${assistantUrl()}${target}`, {
-        method,
-        headers: serviceHeaders({ athlete, person }),
-        ...(body ? { body: JSON.stringify(body(req, athlete)) } : {}),
-      })
-      const text = await response.text()
-      let result: unknown
-      try { result = JSON.parse(text) } catch { result = { error: text } }
-      res.status(response.status).json(result)
-    } catch (error) { next(error) }
+      await handler(req, res)
+    } catch (error) {
+      next(error)
+    }
   }
 }
 
-function historyQuery(req: Request): string {
-  const params = new URLSearchParams()
-  for (const key of ['limit', 'before', 'expand']) {
-    const value = req.query[key]
-    if (typeof value === 'string' && value) params.set(key, value)
-  }
-  const query = params.toString()
-  return query ? `?${query}` : ''
-}
+router.get('/conversations', wrap((req, res) => {
+  const { athlete, person } = identity(req)
+  res.json(defaultLobeHubAdapter.listConversations(athlete, person))
+}))
 
-router.get('/conversations', proxy(() => '/v1/conversations', 'GET'))
-router.get('/history/:id', proxy((req, athlete) => {
-  const id = String(req.params.id)
-  if (!id.startsWith(`powerlifting:${athlete}:discord:`)) throw new AppError('Unknown conversation', 404, 'NOT_FOUND')
-  return `/v1/conversations/${encodeURIComponent(id)}/history${historyQuery(req)}`
-}, 'GET'))
-router.post('/conversations/:scope/clear', proxy(
-  (req, athlete, person) => `/v1/conversations/${encodeURIComponent(conversationId(req, athlete, person))}/clear`,
-  'POST',
-))
-router.post('/conversations/:scope/turns', proxy(
-  (req, athlete, person) => `/v1/conversations/${encodeURIComponent(conversationId(req, athlete, person))}/turns`,
-  'POST',
-  turnBody,
-))
-router.get('/conversations/:scope/history', proxy(
-  (req, athlete, person) => `/v1/conversations/${encodeURIComponent(conversationId(req, athlete, person))}/history${historyQuery(req)}`,
-  'GET',
-))
-router.get('/jobs/:id/result', proxy(req => `/v1/jobs/${encodeURIComponent(req.params.id as string)}/result`, 'GET'))
-router.get('/jobs/:id', proxy(req => `/v1/jobs/${encodeURIComponent(req.params.id as string)}`, 'GET'))
-router.post('/jobs/:id/cancel', proxy(req => `/v1/jobs/${encodeURIComponent(req.params.id as string)}/cancel`, 'POST', () => ({})))
-router.post('/proposals/:id/approve', proxy(
-  req => `/v1/proposals/${encodeURIComponent(req.params.id as string)}/approve`,
-  'POST',
-  req => (typeof req.body?.target === 'string' ? { target: req.body.target } : {}),
-))
-router.post('/proposals/:id/reject', proxy(
-  req => `/v1/proposals/${encodeURIComponent(req.params.id as string)}/reject`,
-  'POST',
-  () => ({}),
-))
+router.post('/conversations/:scope/clear', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  const scope = conversationScope(req)
+  const result = await defaultLobeHubAdapter.clearTopic(conversationId(scope, athlete, person), { athlete, person, scope })
+  res.json(result)
+}))
+
+router.post('/conversations/:scope/compact', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  const scope = conversationScope(req)
+  const instructions = typeof req.body?.instructions === 'string' ? req.body.instructions : undefined
+  const job = await defaultLobeHubAdapter.compactTopic(conversationId(scope, athlete, person), {
+    athlete,
+    person,
+    scope,
+    instructions,
+  })
+  res.status(202).json(job)
+}))
+
+router.post('/conversations/:scope/turns', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  const scope = conversationScope(req)
+  const turn = parseTurnBody(req, scope)
+  const outcome = await defaultLobeHubAdapter.submitTurn({
+    conversationId: conversationId(scope, athlete, person),
+    athlete,
+    person,
+    scope,
+    ...turn,
+  })
+  res.status(outcome.statusCode).json(outcome.body)
+}))
+
+router.get('/conversations/:scope/history', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  const scope = conversationScope(req)
+  const limit = typeof req.query.limit === 'string' && req.query.limit ? req.query.limit : undefined
+  const before = typeof req.query.before === 'string' && req.query.before ? req.query.before : undefined
+  const history = await defaultLobeHubAdapter.fetchTopicHistory(conversationId(scope, athlete, person), {
+    athlete,
+    person,
+    limit,
+    before,
+  })
+  res.json(history)
+}))
+
+router.get('/jobs/:id/result', wrap((req, res) => {
+  const { athlete } = identity(req)
+  const outcome = defaultLobeHubAdapter.getJobResult(String(req.params.id), athlete)
+  res.status(outcome.statusCode).json(outcome.body)
+}))
+
+router.get('/jobs/:id', wrap((req, res) => {
+  const { athlete } = identity(req)
+  res.json(defaultLobeHubAdapter.getJob(String(req.params.id), athlete))
+}))
+
+router.post('/jobs/:id/cancel', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  res.json(await defaultLobeHubAdapter.cancelJob(String(req.params.id), athlete, person))
+}))
+
+router.post('/proposals/:id/approve', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  const target = typeof req.body?.target === 'string' ? req.body.target : undefined
+  res.json(await defaultLobeHubAdapter.decideProposal(String(req.params.id), 'approved', athlete, person, target))
+}))
+
+router.post('/proposals/:id/reject', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  res.json(await defaultLobeHubAdapter.decideProposal(String(req.params.id), 'rejected', athlete, person))
+}))
 
 export const assistantRouter = router

@@ -29,6 +29,7 @@ import { setupRouter } from './routes/setup'
 import { grantsRouter } from './routes/grants'
 import { jobsRouter } from './routes/jobs'
 import { assistantRouter } from './routes/assistant'
+import { lobehubWebhookRouter } from './routes/lobehubWebhook'
 import { onboardingRouter } from './routes/onboarding'
 import { customFramesRouter } from './routes/customFrames'
 import { errorHandler } from './middleware/errorHandler'
@@ -89,6 +90,7 @@ function createWebApp(): Express {
     origin: FRONTEND_URL,
     credentials: true,
   }))
+  app.use('/internal/webhooks/lobehub', lobehubWebhookRouter)
   app.use(express.json())
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() })
