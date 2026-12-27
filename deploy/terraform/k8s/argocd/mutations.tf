@@ -40,9 +40,6 @@ locals {
     dataset_bucket            = var.dataset_bucket
     reference_bucket          = "powerlifting-reference-documents-${data.aws_caller_identity.current.account_id}-${var.region}"
     reference_vector_bucket   = "powerlifting-reference-vectors-${data.aws_caller_identity.current.account_id}-${var.region}"
-    job_token_public_key      = var.app_inputs.job_token_public_key
-    mcp_aliases               = var.app_inputs.mcp_aliases
-    mcp_aliases_json          = var.app_inputs.mcp_aliases_json
     llm_url                   = "https://${var.llm_domain}"
     authorization_endpoint    = "https://${var.auth_domain}/application/o/authorize/"
     token_endpoint            = "https://${var.auth_domain}/application/o/token/"

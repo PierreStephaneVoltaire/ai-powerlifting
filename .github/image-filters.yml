@@ -109,12 +109,6 @@ powerlifting-glossary:
   - 'src/services/glossary/**'
   - 'src/services/otel/**'
   - 'deploy/docker/powerlifting-glossary.pkr.hcl'
-powerlifting-assistant:
-  - 'src/services/assistant/**'
-  - 'src/services/otel/**'
-  - 'src/services/operations/**'
-  - 'src/services/runtime/permissions.json'
-  - 'deploy/docker/powerlifting-assistant.pkr.hcl'
 powerlifting-mcp-facade:
   - 'src/services/mcp-facade/**'
   - 'src/services/otel/**'

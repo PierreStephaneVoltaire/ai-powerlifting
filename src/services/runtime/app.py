@@ -15,7 +15,6 @@ from .authorization import check_context
 from .access import permission_map
 from .access_store import current_context
 from .mesh import caller
-from .job_token import JobTokenRejected, MeshIdentity, resolve_mcp_identity
 from .otel import configure_otel
 
 
@@ -77,9 +76,7 @@ async def mcp(request: Request, x_athlete_pk: str = Header(default=""), x_person
     method, request_id = body.get("method"), body.get("id")
     if request_id is None:
         return JSONResponse({}, status_code=202)
-    try:
-        identity, _ = resolve_mcp_identity(authorization, MeshIdentity(x_person_pk, x_athlete_pk, x_pl_source_principal), method or "", body.get("params") or {})
-    except JobTokenRejected:
+    if authorization.strip():
         return JSONResponse({"jsonrpc": "2.0", "id": request_id, "error": {"code": -32001, "message": "Job token rejected"}}, status_code=401)
     result: dict[str, Any]
     if method == "initialize":
@@ -91,7 +88,7 @@ async def mcp(request: Request, x_athlete_pk: str = Header(default=""), x_person
     elif method == "tools/call":
         params = body.get("params") or {}
         try:
-            value = jsonable_encoder(await call(params.get("name", ""), params.get("arguments", {}), identity.athlete, identity.person, source=identity.source))
+            value = jsonable_encoder(await call(params.get("name", ""), params.get("arguments", {}), x_athlete_pk, x_person_pk, source=x_pl_source_principal))
             result = {"content": [{"type": "text", "text": json.dumps(value)}], "isError": False}
             if isinstance(value, dict):
                 result["structuredContent"] = value

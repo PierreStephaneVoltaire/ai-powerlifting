@@ -19,7 +19,6 @@ rules:
   - pl-analytics
   - pl-analytics-ai
   - pl-analytics-export
-  - pl-assistant
   - pl-calculations
   - pl-competition
   - pl-export
@@ -126,38 +125,6 @@ spec:
         - deployment/pl-templates
         - deployment/pl-videos
         - deployment/pl-weight-log
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-            - ALL
-          readOnlyRootFilesystem: true
-          runAsGroup: 65532
-          runAsNonRoot: true
-          runAsUser: 65532
-          seccompProfile:
-            type: RuntimeDefault
-        resources:
-          requests:
-            cpu: 50m
-            memory: 64Mi
-          limits:
-            cpu: 200m
-            memory: 128Mi
-        volumeMounts:
-        - name: kubernetes-api
-          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-          readOnly: true
-      - name: wait-spec-2
-        image: registry.k8s.io/kubectl:v1.34.5
-        command:
-        - /bin/kubectl
-        args:
-        - --namespace=powerlifting
-        - wait
-        - --for=jsonpath={.spec.replicas}=2
-        - --timeout=110s
-        - deployment/pl-assistant
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:

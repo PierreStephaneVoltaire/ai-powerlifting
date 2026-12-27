@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::identity::Identity;
+use crate::server::Identity;
 
 pub struct DomainClient {
     client: reqwest::Client,

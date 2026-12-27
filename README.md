@@ -111,9 +111,9 @@ Highlights (full math and reasoning in [`docs/FORMULAS.md`](docs/FORMULAS.md)):
 ## AI components
 
 The AI is narrow and tool-scoped. Neither the browser nor the domain services
-talk to a model directly — conversational chat and domain AI jobs go through the
-**Assistant** (`pl-assistant`, Go on Dapr durable workflows) and **LiteLLM**,
-where model aliases and provider fallbacks live as config rather than app code.
+talk to a model directly — conversational chat and domain AI jobs route through
+**LiteLLM** (guardrails and model routing) and **LobeHub** via Custom Webhook,
+with athlete data tools exposed through the stateless **`pl-mcp-facade`**.
 
 Where AI shows up:
 
@@ -131,7 +131,7 @@ Where AI shows up:
 
 - **Model routing** — logical aliases (`pl-coordinator`, `pl-strong`, `pl-light`, etc.) with weighted routing and automatic fallbacks across ChatGPT, OpenRouter, and OpenAI-compatible providers.
 - **Centralized control** — SSM-backed provider keys, MCP tool registration, and Authentik SSO for the admin UI.
-- **Reference knowledge base** — daily `reference-ingest` job embeds powerlifting reference docs from S3 into **AWS S3 Vectors** (`powerlifting-reference`) for assistant retrieval, alongside self-hosted **SearXNG** for web search.
+- **Reference knowledge base** — daily `reference-ingest` job embeds powerlifting reference docs from S3 into **AWS S3 Vectors** (`powerlifting-reference`) for `pl-mcp-facade` reference retrieval, alongside self-hosted **SearXNG** for web search.
 
 ### Keeping it honest
 
@@ -171,7 +171,7 @@ Valid JSON still doesn't mean good advice, so I keep a few hard rules:
   **EC2 Spot** workers over **Tailscale**, scheduled Auto Scaling, and graceful
   interruption draining.
 - **Scale-to-zero** — **KEDA** + HTTP Add-on scales idle services to zero and
-  wakes them on HTTP traffic or queued assistant jobs.
+  wakes them on HTTP traffic.
 - **Service mesh & edge** — **Istio Ambient** (sidecarless STRICT mTLS + L7
   waypoint authorization), Kubernetes `NetworkPolicy`, **Cloudflare Tunnel**,
   and **NGINX Gateway Fabric**.
@@ -201,9 +201,10 @@ flowchart LR
     Auth["Authentik + OAuth2 Proxy<br/>CNPG Postgres"]
     BE["Express API"]
     Valkey[("Valkey<br/>sessions + cache")]
-    Services["19 Domain Services<br/>Rust · Go · Python<br/>HTTP + MCP"]
-    Assistant["pl-assistant<br/>Go · Dapr · pgvector"]
-    LLM["LiteLLM<br/>model aliases + MCP gateway"]
+    Services["18 Domain Services<br/>Rust · Go · Python<br/>HTTP + MCP"]
+    Facade["pl-mcp-facade<br/>Go · stateless MCP facade"]
+    Lobe["LobeHub<br/>Custom Webhook agent runtime"]
+    LLM["LiteLLM<br/>model aliases + guardrails + MCP gateway"]
     Obs["Prometheus · Loki · Tempo · Grafana"]
   end
 
@@ -217,9 +218,10 @@ flowchart LR
   UI & Mobile --> CF
   NGX --> FE & Auth & BE
   Auth --> BE --> Valkey
-  BE --> Services & Assistant
-  Discord <--> Assistant
-  Assistant --> LLM
+  BE --> Services & LLM & Lobe
+  Lobe --> LLM
+  LLM --> Facade
+  Facade --> Services
   Services --> DDB & S3
   BE --> Lambdas & Spark
   S3 --> UI
@@ -231,21 +233,23 @@ What tech I'm using and where it fits:
   caching, and a lightweight Node server for server-rendered public pages and
   dynamic sitemaps, plus an **Expo / React Native** mobile app authenticating
   via Authentik OIDC PKCE.
-- **API & Microservices** — Express gateway over 19 domain services split by
+- **API & Microservices** — Express gateway over 18 domain services split by
   concern: **Rust** for compute-heavy services (`analytics`, `rankings`,
-  `imports`), **Go** for 15 domain, export, and AI-orchestration services, and
-  **Python** for `videos` (plus the Discord gateway bot). Every domain service
-  exposes typed HTTP and MCP operations over an **Istio Ambient** mTLS mesh.
+  `imports`), **Go** for 14 domain and export services (plus the stateless
+  `pl-mcp-facade`), and **Python** for `videos` (plus the Discord gateway bot).
+  Every domain service exposes typed HTTP operations over an **Istio Ambient**
+  mTLS mesh.
 - **Auth, Secrets & Caching** — **Authentik** (with Discord as an identity
   source) and **OAuth2 Proxy** for browser login, **OpenBao + Vault Secrets
   Operator** for dynamic secrets, and **Valkey** for sessions, deterministic
   analytics caching, and AI report pointers.
-- **AI & Durable Workflows** — `pl-assistant` in **Go** on **Dapr Workflows**
-  backed by **CNPG Postgres + pgvector**, calling models and MCP tools through
-  **LiteLLM**.
+- **AI & Tooling** — **LobeHub** (Custom Webhook) executes chat turns and
+  domain AI jobs using per-user `nolift-mcp` OAuth tokens, routing guardrails,
+  model calls, and MCP traffic through **LiteLLM** to `pl-mcp-facade`
+  (backed by **CNPG Postgres + pgvector** for LobeHub state).
 - **Data & AWS** — **DynamoDB** for training records and saved Custom Analytics
   Frames, **S3 + CloudFront** for videos/reports/datasets, **S3 Vectors** for
-  the assistant's reference knowledge base, **AWS Lambdas** (Rust for custom
+  the reference knowledge base, **AWS Lambdas** (Rust for custom
   formula previews, Go for glossary catalog sync, Python/FFmpeg for video
   thumbnails and directory sync), and **EMR Serverless (Apache Spark)** for
   batch backtests.

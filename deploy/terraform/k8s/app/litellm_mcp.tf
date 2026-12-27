@@ -1,23 +1,4 @@
-variable "litellm_mcp_servers" {
-  type = map(object({
-    url           = string
-    extra_headers = optional(list(string), ["authorization"])
-  }))
-  default = {}
-}
-
 locals {
-  litellm_mcp_domains = ["sessions", "program", "competition", "profile", "glossary", "templates", "goals", "performance", "lift-profiles", "weight-log", "federation", "calculations"]
-  litellm_mcp_registry = merge(
-    {
-      for domain in local.litellm_mcp_domains : replace(domain, "-", "_") => {
-        url           = "http://pl-${domain}.${var.namespace}.svc.cluster.local:8000/mcp"
-        extra_headers = ["authorization"]
-      }
-    },
-    var.litellm_mcp_servers,
-  )
-
   litellm_facade_mcp_servers = {
     nolift = {
       url           = "http://pl-mcp-facade.${var.namespace}.svc.cluster.local:8000/mcp"
@@ -48,15 +29,6 @@ locals {
   }
 
   litellm_mcp_servers = merge(
-    {
-      for alias, server in local.litellm_mcp_registry : alias => {
-        url           = server.url
-        transport     = "http"
-        auth_type     = "none"
-        extra_headers = server.extra_headers
-        access_groups = ["pl-domain-mcp"]
-      }
-    },
     local.litellm_facade_mcp_servers,
     local.litellm_ops_mcp_servers,
   )
@@ -75,13 +47,6 @@ locals {
 
   litellm_virtual_key_consumers = merge(
     {
-      assistant = {
-        models              = ["pl-coordinator", "pl-responder-fast", "pl-embed", "pl-light", "pl-strong", "pl-web", "pl-analysis", "pl-standard", "pl-documents", "pl-background", "pl-reference", "pl-reference-embed"]
-        mcp_servers         = sort(keys(local.litellm_mcp_registry))
-        agents              = []
-        agent_access_groups = []
-        access_groups       = ["nolift-assistant", "pl-domain-mcp"]
-      }
       lobechat = {
         models              = sort(keys(var.litellm_models))
         mcp_servers         = sort(concat(keys(local.litellm_facade_mcp_servers), keys(local.litellm_ops_mcp_servers)))

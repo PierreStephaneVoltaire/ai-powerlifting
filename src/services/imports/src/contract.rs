@@ -4,7 +4,7 @@ use jsonschema::Validator;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::identity::Identity;
+use crate::server::Identity;
 
 #[derive(Deserialize)]
 struct Record {

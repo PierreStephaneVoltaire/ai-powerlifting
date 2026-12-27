@@ -17,11 +17,17 @@ use uuid::Uuid;
 use crate::{
     contract::{self, Registry},
     domain::DomainClient,
-    identity::{self, Identity},
     inference, inventory, parse,
     source::Source,
     store::ImportStore,
 };
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    pub person: String,
+    pub athlete: String,
+    pub source: String,
+}
 
 type ApiResult<T> = Result<T, ApiError>;
 
@@ -70,7 +76,6 @@ pub struct Service {
     domain: DomainClient,
     a2a: crate::a2a::A2A,
     source: Source,
-    public_key: String,
 }
 
 impl Service {
@@ -80,7 +85,6 @@ impl Service {
         table: String,
         domain_url: String,
         lobehub_url: String,
-        public_key: String,
     ) -> Result<Self, String> {
         let http = reqwest::Client::new();
         let source = Source {
@@ -99,7 +103,6 @@ impl Service {
             db,
             profile_url,
             table,
-            public_key,
         })
     }
 
@@ -610,10 +613,10 @@ async fn mcp(
         .cloned()
         .unwrap_or_default();
     let name = string(&params, "name");
-    let identity = match identity::resolve(header(&headers,"authorization"), caller(&headers), method, name, &service.public_key) {
-        Ok(identity) => identity,
-        Err(_) => return (StatusCode::UNAUTHORIZED, Json(json!({"jsonrpc":"2.0", "id":id, "error":{"code":-32001,"message":"Job token rejected"}}))).into_response(),
-    };
+    if !header(&headers, "authorization").trim().is_empty() {
+        return (StatusCode::UNAUTHORIZED, Json(json!({"jsonrpc":"2.0", "id":id, "error":{"code":-32001,"message":"Job token rejected"}}))).into_response();
+    }
+    let identity = caller(&headers);
     let result = match method {
         "initialize" => {
             json!({"protocolVersion":"2025-03-26", "capabilities":{"tools":{}}, "serverInfo":{"name":"powerlifting-imports","version":"1.0.0"}})
@@ -674,7 +677,6 @@ mod tests {
                 "test".into(),
                 "http://pl-{domain}:8000".into(),
                 "http://127.0.0.1:1".into(),
-                "".into(),
             )
             .unwrap(),
         );
@@ -780,7 +782,6 @@ mod tests {
                 "test".into(),
                 format!("{fake_url}/{{domain}}"),
                 fake_url.clone(),
-                "".into(),
             )
             .unwrap()
             .with_webhook(crate::a2a::A2A::new(

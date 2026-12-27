@@ -5,30 +5,33 @@ Software and technical deep-dive for the powerlifting portal. For the math, see
 
 ## Current request flow
 
-Powerlifting runs in the `powerlifting` namespace as nineteen domain
+Powerlifting runs in the `powerlifting` namespace as eighteen domain
 Services/Deployments, one per operation manifest in
-`src/services/operations/*.json`. Each manifest defines typed HTTP and MCP
-operations. The Express gateway calls them over the cluster network, and the
-Assistant (`pl-assistant`) runs conversational turns and calls them as tools.
-The Assistant also serves the `/v1/jobs` domain job contract for analytics
-reports and imports. DynamoDB and S3 hold the training data.
+`src/services/operations/*.json`, plus the stateless `pl-mcp-facade` service.
+The Express gateway calls domain services over the cluster network and routes
+conversational turns through LiteLLM guardrails to LobeHub Custom Webhook,
+which calls domain operations through `pl-mcp-facade` using per-user
+`nolift-mcp` OAuth tokens. Domain AI jobs also dispatch to LobeHub Custom
+Webhook. DynamoDB and S3 hold the training data.
 
 The AI workflow (use cases, models, request flow, concurrency, output
 validation and hallucination controls) is in the README's
 [AI components](../README.md#ai-components) section.
 
 `pl-videos` runs on the shared Python `if-powerlifting-fns` image. The other
-eighteen domain services use their own native images (fifteen in Go, three in
-Rust).
+seventeen domain services and `pl-mcp-facade` use their own native images
+(fifteen in Go including `pl-mcp-facade`, three in Rust).
 
 ```mermaid
 flowchart LR
   Browser["Browser"] --> Gateway["Express gateway"]
-  Gateway --> Service["19 typed HTTP/MCP services"]
-  Gateway --> Assistant["pl-assistant"]
-  Service <-->|"inference continuations"| Assistant
-  Assistant -->|"MCP tools via LiteLLM"| Service
-  Assistant --> AssistantDB[("assistant-postgres")]
+  Gateway --> Service["18 typed HTTP/MCP services"]
+  Gateway --> Guardrails["LiteLLM guardrails"]
+  Guardrails --> Lobe["LobeHub Custom Webhook"]
+  Service <-->|"domain AI jobs"| Lobe
+  Lobe -->|"MCP tools via LiteLLM"| Facade["pl-mcp-facade"]
+  Facade --> Service
+  Lobe --> AssistantDB[("assistant-postgres (lobechat DB)")]
   Service --> Store[("DynamoDB and S3")]
   Gateway --> Profile["Profile permission evaluator"]
   Service --> Profile
@@ -72,9 +75,9 @@ flowchart TB
     Auth["authentik-server<br/>OIDC identity authority"]
     AuthWorker["authentik-worker<br/>background tasks"]
     Postgres[("CNPG Postgres<br/>Authentik data")]
-    Assistant["pl-assistant<br/>Dapr workflows"]
-    AssistantDB[("assistant-postgres<br/>CNPG + pgvector")]
-    LiteLLM["litellm<br/>model aliases"]
+    Lobe["LobeHub<br/>Custom Webhook"]
+    AssistantDB[("assistant-postgres<br/>CNPG + pgvector (lobechat DB)")]
+    LiteLLM["litellm<br/>model aliases + guardrails"]
   end
 
   UI & Mobile --> CF --> Tunnel --> Gateway
@@ -90,11 +93,11 @@ flowchart TB
   AuthWorker --> Postgres
   Proxy -->|"login sessions"| Valkey
   BE -->|"application cache"| Valkey
-  BE -->|"chat and jobs"| Assistant
-  Bot -->|"chat"| Assistant
-  Assistant --> AssistantDB
+  BE -->|"guardrails"| LiteLLM
+  BE -->|"chat"| Lobe
+  Lobe --> AssistantDB
   Gateway -->|"llm hostname"| LiteLLM
-  Assistant -->|"model calls + MCP"| LiteLLM
+  Lobe -->|"model calls + MCP"| LiteLLM
 ```
 
 Authentik is the only login authority; Discord is an Authentik identity source.
@@ -112,7 +115,7 @@ by purpose; they are not shared processes or extra routing layers.
 ```mermaid
 flowchart TB
   BE["Express backend<br/>HTTP operations"]
-  Coach["pl-assistant<br/>MCP tools"]
+  Coach["pl-mcp-facade<br/>MCP tools"]
 
   subgraph Training["Training"]
     direction TB
@@ -181,12 +184,12 @@ flowchart LR
   AI["pl-analytics-ai"]
   Export["pl-analytics-export"]
   Features["AI-enabled domain operations<br/>pl-templates, pl-glossary, pl-imports,<br/>pl-lift-profiles"]
-  Jobs["pl-assistant<br/>Dapr domain jobs"]
+  Jobs["LobeHub Custom Webhook<br/>domain AI jobs"]
   RefIngest["reference-ingest<br/>daily CronJob"]
   Valkey[("pl-valkey<br/>analysis + report pointers")]
   Reports[("S3 analysis-reports/<br/>finished AI reports")]
   RefVectors[("AWS S3 Vectors<br/>powerlifting-reference")]
-  State[("assistant-postgres<br/>jobs + checkpoints + pgvector")]
+  State[("assistant-postgres<br/>lobechat DB + pgvector")]
 
   subgraph LLM["LiteLLM layer"]
     direction TB
@@ -219,14 +222,14 @@ flowchart LR
   Jobs --> State
 ```
 
-AI-capable operations hand inference to the Dapr workflow and resume with its
-validated response. The analytics services also exchange computed data over
+AI-capable operations dispatch inference to LobeHub Custom Webhook and validate
+the structured response before continuing. The analytics services also exchange computed data over
 gRPC; report generation and export run outside the deterministic analytics
 process. Valkey caches deterministic analysis sections and holds fast pointers
 and in-flight reservations for AI reports, while S3 holds finished AI reports.
 A daily `reference-ingest` CronJob embeds powerlifting reference material from
 S3 via LiteLLM (`pl-reference-embed`) into an **AWS S3 Vectors** index
-(`powerlifting-reference`) that `pl-assistant` queries for grounded reference
+(`powerlifting-reference`) that `pl-mcp-facade` queries for grounded reference
 retrieval.
 
 ### Storage and media
@@ -273,7 +276,7 @@ flowchart LR
 ```
 
 Application data stays in DynamoDB and S3; CNPG Postgres clusters serve
-Authentik, `pl-assistant` (with `pgvector`, also hosting the `lobechat`
+Authentik, `assistant-postgres` (with `pgvector`, hosting the `lobechat`
 database), and LiteLLM. Thumbnails are served unsigned through CloudFront. Full
 videos require an authorized redirect to a signed CDN URL; avatars use their
 authorized API endpoints. AWS Lambdas handle video thumbnails
@@ -335,7 +338,7 @@ only its webhook parameter prefix.
 
 **OpenBao** and **Vault Secrets Operator** (`deploy/argocd/platform/openbao`,
 `deploy/argocd/app/openbao-auth.yaml`) issue dynamic database and service
-credentials to cluster workloads (including `pl-assistant` and `litellm`) via
+credentials to cluster workloads (including `litellm` and `authentik`) via
 Kubernetes `VaultAuth` and `VaultDynamicSecret` resources. OpenBao's UI is
 routed at the `secrets` hostname through the edge gateway.
 
@@ -363,7 +366,7 @@ namespaces, Secrets, ConfigMaps, PVCs, StorageClass, and external API
 configuration (AWS, Authentik, Tailscale). Every other Kubernetes resource —
 application workloads, app CNPG PostgreSQL clusters (`assistant-postgres`,
 `litellm-postgres`), ServiceAccounts, RBAC, NetworkPolicies, Istio policies,
-Gateway resources, Gateway API CRDs, Dapr, KEDA + HTTP Add-on, NGINX Gateway
+Gateway resources, Gateway API CRDs, KEDA + HTTP Add-on, NGINX Gateway
 Fabric, OpenBao + Vault Secrets Operator, monitoring workloads, and worker node
 utilities — lives in `deploy/argocd/` and is reconciled by Argo CD with
 Terraform override injection.
@@ -765,191 +768,28 @@ they are written down here.
 
 ## Assistant
 
-`pl-assistant` (`src/services/assistant`) is a Go service on Dapr durable
-workflows (`durabletask-go`, Dapr 1.18 control plane). Each conversation turn
-is a `ConversationTurn` workflow. Every model call, tool call, proposal and
-delivery is a checkpointed activity, stored in the pgvector-enabled CNPG
-cluster `assistant-postgres`, next to the assistant's own schema
-(conversations, turns, participants, embeddings, proposals, audit,
-orchestration events). The same Dapr worker executes domain jobs using the
-service-issued inference challenge and LiteLLM client. Discord
-uses the Assistant's conversation endpoint.
-
-Models are only ever named by LiteLLM alias, with providers registered once:
-`pl-coordinator` (ChatGPT subscription, OpenRouter fallback),
-`pl-responder-fast` and `pl-strong` (the low and higher delegation tiers),
-`pl-web` (web research subagent only), `pl-embed`, `pl-reference` and
-`pl-reference-embed` (S3 Vectors reference retrieval), and `pl-light`
-(security). The concrete models are tfvars configuration.
-
-### Turn flow
-
-The client only sends the new message; history is held on the server. The
-workflow resolves who is asking, screens the message, builds context, then
-runs the coordinator model. The coordinator either answers or delegates to
-child workflows; there is no classifier gate in front of it. Writes can only
-be proposals, which wait for a person.
-
-Private web conversations support two history commands. After confirmation,
-`/clear` archives the turns for the selected Person, Athlete, and scope.
-`/compact` runs a tool-free summary workflow over pages of accessible history.
-The summary inherits the permissions of its sources. PostgreSQL publishes the
-summary and archives those sources in one transaction. The transcript, sidebar
-labels, and future model history exclude archived turns. Audit records and
-training data are retained. Shared Discord history remains read-only in the portal.
-
-```mermaid
-sequenceDiagram
-  participant C as Drawer or Discord
-  participant BE as Express backend
-  participant A as pl-assistant HTTP
-  participant W as ConversationTurn workflow
-  participant P as Profile
-  participant DB as assistant-postgres
-  participant L as LiteLLM
-  participant G as LiteLLM MCP gateway
-  participant S as Domain services
-
-  C->>BE: new message (surface + context)
-  BE->>A: POST /v1/conversations/{id}/turns
-  A->>DB: store turn, schedule workflow
-  A-->>C: job id
-  W->>P: ResolveIdentity (access_context, fail closed)
-  W->>W: Guard (length, injection, rate, risk signals)
-  opt guard signals
-    W->>W: SecurityAssessment child workflow (pl-light)
-  end
-  W->>DB: Retrieve snippets (authorization filter, then pgvector ranking)
-  W->>DB: Load recent turns (permission-filtered)
-  W->>W: MintToken (scope from live permissions)
-  W->>G: list tools (job token)
-  loop agent loop on pl-coordinator
-    W->>L: ModelCall (streams text into progress buffer)
-    L-->>W: reply or tool calls
-    alt delegate_subagent
-      W->>W: SubagentTask child workflow (tier, or pl-web if needs_web)
-      W->>L: ModelCall for the subagent
-      W->>G: tool calls (fresh job token each call)
-      G->>S: tools/call with token
-      W->>W: review_delegation, escalate_from if failed
-    else read tool
-      W->>G: tool call (fresh job token)
-      G->>S: tools/call with token
-    else propose_change
-      W->>W: validate arguments against the operation's MCP input schema
-      W->>G: read the target (captures version)
-      W->>DB: store proposal with structured diff
-      Note over W: WaitForExternalEvent, 24 h timeout
-      C->>A: approve or reject
-      A->>W: RaiseEvent
-      W->>P: re-check requester and approver permissions
-      W->>G: re-read target, compare version
-      W->>G: apply the write (fresh job token)
-    end
-  end
-  W->>P: Deliver gate (every participant's live permissions, shared channels)
-  W->>DB: complete turn, store embeddings
-  C->>A: poll job (progress text, then result)
-  A-->>C: reply or withheld notice
-```
-
-The order inside the workflow is fixed: identity, guard, optional security
-assessment, retrieval, history, then the agent loop (`internal/workflow/turn.go`
-and `agent.go`). A delegation is a child workflow at the chosen tier; a failed
-or empty result is recorded as a failed review and the coordinator can retry
-with `escalate_from` on a stronger tier. Model text is streamed into a per-turn
-progress buffer in Postgres, which the drawer polls alongside the job status.
-Stop terminates the workflow and its children.
-
-### Security
-
-No step trusts the model to say who it is acting for. Identity is resolved
-outside the model, narrowed to a scope, and checked again by every service the
-tools reach.
-
-```mermaid
-flowchart TB
-  User["User session<br/>oauth2-proxy + Authentik"] --> BE["Express backend"]
-  BE -->|"mesh headers:<br/>person, athlete, SPIFFE source principal"| API["pl-assistant HTTP<br/>caller must be an allowed ServiceAccount"]
-  API --> Access["Profile access_context<br/>no permissions = deny, error = fail closed"]
-  Access --> Scope["Scope = operations the live<br/>permissions allow"]
-  Scope --> Mint["Per-call ES256 job token<br/>person, athlete, conversation, workflow, scope<br/>aud pl-domain-mcp, 5 min exp, jti"]
-  Mint --> Key["LiteLLM virtual key<br/>models + object_permission.mcp_servers"]
-  Key --> Gateway["LiteLLM MCP gateway<br/>forwards the token header per server"]
-  Gateway --> Verify["Domain service verifies<br/>signature, issuer, audience, expiry,<br/>operation in scope"]
-  Verify --> Reject["Bearer plus identity headers = rejected"]
-  Verify --> Same["Then the same access_context and<br/>argument scoping as a human caller"]
-  Same --> Audit[("Append-only audit<br/>+ orchestration_events<br/>+ LiteLLM metadata and tags")]
-```
-
-- **Default deny.** No permissions, no scope, an unmapped operation or an
-  unverifiable token all end in a denial. A mutating operation is never callable
-  from the agent loop; it only runs through an approved proposal.
-- **The model never chooses identity or scope.** Person, athlete and scope come
-  from Profile; the model only picks among tools already in scope.
-- **The security subagent can only tighten.** Its verdict is merged with the
-  existing floor (allow, require approval, block) and never grants access.
-- **Shared channels.** A result is delivered to a shared Discord conversation
-  only if every participant's live permissions cover everything it used;
-  otherwise a withheld notice is posted and the event is audited.
-- **Approval is re-checked.** Commit re-validates both requester and approver
-  permissions, re-reads the target, and refuses a stale version.
-- **Audit.** Access decisions, token scope, tool calls, proposals, commits and
-  visibility decisions go to the append-only audit table; delegation, review,
-  escalation and security decisions go to `orchestration_events`; LiteLLM
-  carries per-request metadata and tags. The mesh-header path for non-AI
-  callers is unchanged.
-
-### High availability and durability
-
-The service keeps no state of its own. Replicas can be killed, rescheduled or
-rolled without losing a turn.
-
-```mermaid
-flowchart LR
-  Client["Client polls the job"] --> Svc["pl-assistant Service"]
-  Svc --> R1["replica 1"] & R2["replica 2"] & R3["replica 3"] & R4["replica 4"]
-  R1 & R2 & R3 & R4 <--> Dapr["Dapr 1.18 control plane<br/>scheduler + placement"]
-  R1 & R2 & R3 & R4 -->|"workflow history,<br/>one row per completed activity"| PG[("assistant-postgres<br/>CNPG + pgvector")]
-  PG --- Data["conversations, turns, proposals,<br/>audit, orchestration_events, embeddings"]
-```
-
-- **Four stateless replicas**, no PVC and no node pinning (2 GiB limit each,
-  with a Dapr sidecar).
-- **Checkpointed activities.** Each activity result is written to the workflow
-  history in Postgres. If a replica is killed or OOMs mid-turn, another replica
-  picks the workflow up and replays it to the last completed activity; a model
-  call in flight is repeated.
-- **Durable approvals.** A pending proposal is a `WaitForExternalEvent` with a
-  24 hour timeout, so waiting survives restarts and deploys. On timeout the
-  proposal expires and nothing is changed.
-- **Dapr control plane.** The scheduler and placement services coordinate where
-  workflows run. If they are unhealthy, workflows sit in PENDING.
-- **One database.** Workflow state and the assistant's own tables share the
-  CNPG cluster, so a conversation, its proposals and its audit trail survive
-  pod loss together.
-- **Tokens are never stored.** A job token is minted inside the activity that
-  uses it and lives for five minutes; workflow history holds only the subject
-  (person, athlete, scope), not the token.
+`pl-assistant` and the Dapr control plane are retired. Conversational chat and
+domain AI jobs route through **LiteLLM** (`POST /guardrails/apply_guardrail`
+and model aliases) to **LobeHub** via Custom Webhook. Per-user tool access runs
+through the stateless **`pl-mcp-facade`** service (`nolift-mcp` OAuth via
+LiteLLM), which forwards verified mesh identity headers to the eighteen domain
+services. Legacy domain `/mcp` servers in LiteLLM and ES256 `JobToken` signing
+have been removed.
 
 ## AI execution model
 
-This section covers domain AI jobs (analytics reports, imports); chat is the
-Assistant above.
+This section covers domain AI jobs (analytics reports, imports); chat runs
+through LobeHub Custom Webhook as described above.
 
-The gateway calls the typed domain operation. AI operations submit a domain job
-through `/v1/jobs`. The Assistant schedules a Dapr workflow with the job ID.
-PostgreSQL holds payloads and checkpoints, including large imports. The domain
-service yields a structured inference challenge, the workflow calls LiteLLM,
-and `domain_resume` validates the answer before the handler continues. A replay
-uses the saved checkpoint. An ambiguous domain-write outcome becomes `uncertain`.
+The gateway calls the typed domain operation. AI operations invoke LobeHub
+Custom Webhook directly and validate the returned structured answer before
+continuing. An ambiguous domain-write outcome becomes `uncertain`.
 
 ```mermaid
 flowchart LR
   Browser --> Gateway
   Gateway --> Domain[Typed domain operation]
-  Domain --> Job[Domain job API]
-  Job --> Worker[Assistant Dapr workflow]
+  Domain --> Worker[LobeHub Custom Webhook]
   Worker --> Model[LiteLLM model alias]
   Model --> Resume[Validated domain continuation]
   Resume --> Result[Persisted result and reference]
@@ -989,13 +829,10 @@ AWS SSM Parameter Store and pulled by Terraform into Kubernetes Secrets; no
 secret is created manually.
 
 LobeHub calls LiteLLM through a dedicated `lobechat` virtual key. The key holds
-every configured LiteLLM model alias, the `pl-domain-mcp` group (the domain
-MCP services) and the `ops-mcp` group, which exposes `github` only.
-`pl-assistant` has narrower access and is scoped strictly to `pl-domain-mcp`. Domain MCP services still accept only short-lived ES256
-`JobToken` JWTs (`iss = pl-assistant`, `aud = pl-domain-mcp`); the assistant
-mints their token read-only, scoped to `*:read` operations for the operator,
-and presents it on LiteLLM `/mcp` calls. No shell, filesystem or repo-edit MCP
-server is registered, so the chat interface cannot write code.
+every configured LiteLLM model alias, the `nolift-mcp` group (`pl-mcp-facade`,
+which uses per-user Authentik OAuth delegation) and the `ops-mcp` group, which
+exposes `github` and `knowledge`. No shell, filesystem or repo-edit MCP server
+is registered, so the chat interface cannot write code.
 
 Gateway Mode runs through an always-on single-replica `lobehub-gateway`
 (`ghcr.io/lobehub/lobehub-gateway`, agent gateway `:8787`, device gateway
@@ -1044,7 +881,7 @@ flowchart LR
   Lobe <--> Auth["Authentik OIDC<br/>admin-gated"]
   Lobe <--> PG[("assistant-postgres<br/>lobechat + pgvector")]
   Lobe -->|"lobechat virtual key"| LLM["LiteLLM"]
-  LLM --> Domain["pl-domain-mcp<br/>read-only ES256 JobToken"]
+  LLM --> Domain["nolift-mcp (pl-mcp-facade)<br/>per-user OAuth delegation"]
   LLM --> Ops["ops-mcp<br/>github only"]
   Lobe <-->|"AGENT_GATEWAY_URL<br/>DEVICE_GATEWAY_URL"| Gateway["lobehub-gateway<br/>agent :8787 · device :8788<br/>always on"]
   Gateway <-->|"lh connect"| Device["lh CLI systemd user service<br/>nolift-k3s-server"]

@@ -43,8 +43,6 @@ spec:
         - name: AWS_WEB_IDENTITY_TOKEN_FILE
         - name: IF_SUPPLEMENTS_TABLE_NAME
           value: if-supplements
-        - name: PL_JOB_TOKEN_PUBLIC_KEY
-          value: nolift:private:job_token_public_key
         envFrom:
         - configMapRef:
             name: powerlifting-app-config

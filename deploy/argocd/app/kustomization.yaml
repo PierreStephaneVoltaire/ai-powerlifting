@@ -4,7 +4,6 @@ resources:
 - analytics-ai.yaml
 - analytics-export.yaml
 - analytics.yaml
-- assistant.yaml
 - mcp-facade.yaml
 - openbao-auth.yaml
 - calculations.yaml
@@ -90,24 +89,6 @@ replacements:
   targets:
   - select: {kind: Deployment, name: pl-analytics}
     fieldPaths: ['spec.template.spec.containers.[name=analytics].image']
-    options: {delimiter: '@', index: 0}
-- source:
-    kind: Deployment
-    name: pl-assistant
-    fieldPath: spec.template.spec.containers.[name=assistant].image
-    options: {delimiter: ':latest@', index: 0}
-  targets:
-  - select: {kind: Deployment, name: pl-assistant}
-    fieldPaths: ['metadata.annotations.[nolift.io/assistant-image-base]']
-    options: {create: true}
-- source:
-    kind: Deployment
-    name: pl-assistant
-    fieldPath: metadata.annotations.[nolift.io/assistant-image-base]
-    options: {delimiter: '@', index: 0}
-  targets:
-  - select: {kind: Deployment, name: pl-assistant}
-    fieldPaths: ['spec.template.spec.containers.[name=assistant].image']
     options: {delimiter: '@', index: 0}
 - source:
     kind: Deployment

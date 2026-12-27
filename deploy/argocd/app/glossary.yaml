@@ -61,8 +61,6 @@ spec:
         - name: AWS_ROLE_ARN
         - name: AWS_STS_REGIONAL_ENDPOINTS
         - name: AWS_WEB_IDENTITY_TOKEN_FILE
-        - name: PL_JOB_TOKEN_PUBLIC_KEY
-          value: nolift:private:job_token_public_key
         envFrom:
         - configMapRef:
             name: powerlifting-app-config

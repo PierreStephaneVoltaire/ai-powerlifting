@@ -42,14 +42,3 @@ spec:
   selector:
     matchLabels:
       app: pl-export
----
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: pl-assistant
-  namespace: powerlifting
-spec:
-  minAvailable: 1
-  selector:
-    matchLabels:
-      app: pl-assistant

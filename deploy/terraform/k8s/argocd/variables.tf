@@ -64,9 +64,6 @@ variable "core_inputs" {
 }
 variable "app_inputs" {
   type = object({
-    job_token_public_key             = string
-    mcp_aliases                      = string
-    mcp_aliases_json                 = string
     litellm_checksum                 = string
     litellm_skills_checksum          = optional(string, "")
     litellm_keys_checksum            = string
