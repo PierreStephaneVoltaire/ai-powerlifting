@@ -97,7 +97,7 @@ locals {
     "pl-analytics-export" = "lifetime/*"
     "pl-coach"            = "lifetime/*/latest.md"
   }
-  workload_identity_accounts = toset(concat(keys(local.workload_identity_tables), keys(local.workload_identity_s3), ["pl-assistant", "ecr-refresher", "reference-ingest", "litellm"]))
+  workload_identity_accounts = toset(concat(keys(local.workload_identity_tables), keys(local.workload_identity_s3), ["pl-assistant", "pl-mcp-facade", "ecr-refresher", "reference-ingest", "litellm"]))
 }
 
 resource "aws_s3_bucket" "workload_identity" {
@@ -240,6 +240,10 @@ resource "aws_iam_role_policy" "workload_identity" {
         Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::powerlifting-session-videos/videos/*"
       }] : [],
       each.key == "pl-assistant" ? [{
+        Effect   = "Allow", Action = ["s3vectors:QueryVectors"]
+        Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
+      }] : [],
+      each.key == "pl-mcp-facade" ? [{
         Effect   = "Allow", Action = ["s3vectors:QueryVectors"]
         Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
       }] : [],
