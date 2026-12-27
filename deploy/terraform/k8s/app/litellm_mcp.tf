@@ -20,7 +20,7 @@ locals {
 
   litellm_facade_mcp_servers = {
     nolift = {
-      url           = "http://pl-assistant.${var.namespace}.svc.cluster.local:8000/mcp"
+      url           = "http://pl-mcp-facade.${var.namespace}.svc.cluster.local:8000/mcp"
       transport     = "http"
       auth_type     = "oauth_delegate"
       client_id     = "nolift-mcp"
@@ -69,6 +69,7 @@ locals {
     templates        = { models = [], agents = ["pl-templates"], agent_access_groups = ["nolift-templates"] }
     exports          = { models = ["pl-export-designer"], agents = [], agent_access_groups = [] }
     reference-ingest = { models = ["pl-reference-embed"], agents = [], agent_access_groups = [] }
+    pl-mcp-facade    = { models = ["pl-reference", "pl-reference-embed"], agents = [], agent_access_groups = [] }
     fable-validator  = { models = ["openrouter/fable-5.2"], agents = [], agent_access_groups = [] }
   }
 
@@ -94,6 +95,14 @@ locals {
         agents              = []
         agent_access_groups = []
         access_groups       = ["nolift-coding-harness"]
+      }
+      backend-guardrails = {
+        models              = ["pl-light"]
+        mcp_servers         = []
+        allowed_routes      = ["llm_api_routes", "/guardrails/apply_guardrail", "/apply_guardrail"]
+        agents              = []
+        agent_access_groups = []
+        access_groups       = ["nolift-backend-guardrails"]
       }
     },
     { for consumer, cfg in local.litellm_domain_key_consumers : consumer => {
