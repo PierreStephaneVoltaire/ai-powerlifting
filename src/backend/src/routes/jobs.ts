@@ -1,9 +1,16 @@
 import { Router, Request, Response, NextFunction } from 'express'
 import { AppError } from '../middleware/errorHandler'
-import { serviceHeaders } from '../utils/serviceHeaders'
-import { coachUrl } from '../utils/coachUrl'
+import { defaultLobeHubAdapter } from '../utils/lobehubClient'
 
 const router = Router()
+
+function identity(req: Request): { athlete: string; person: string } {
+  if (!req.user) throw new AppError('Sign in required', 401, 'AUTH_REQUIRED')
+  const athlete = req.mapped_pk || ''
+  const person = req.actor_mapped_pk || ''
+  if (!athlete || !person) throw new AppError('Authenticated Person and Athlete scope required', 401, 'AUTH_REQUIRED')
+  return { athlete, person }
+}
 
 function checkScope(value: unknown, athlete: string): void {
   if (!value || typeof value !== 'object') return
@@ -15,41 +22,50 @@ function checkScope(value: unknown, athlete: string): void {
   }
 }
 
-function forward(path: (req: Request) => string, method: string) {
+function wrap(handler: (req: Request, res: Response) => Promise<void> | void) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      if (!req.user) throw new AppError('Sign in required', 401, 'AUTH_REQUIRED')
-      const athlete = req.mapped_pk || ''
-      const person = req.actor_mapped_pk || ''
-      if (!athlete || !person) throw new AppError('Authenticated Person and Athlete scope required', 401, 'AUTH_REQUIRED')
-      let body = req.body || {}
-      if (method === 'POST' && path(req) === '/v1/jobs') {
-        if (body.kind !== 'domain' || !body.payload || typeof body.payload.operation !== 'string' || typeof body.payload.domain !== 'string') {
-          throw new AppError('A domain operation is required', 422)
-        }
-        checkScope(body.payload.arguments, athlete)
-        body = {
-          kind: 'domain', conversation_id: `powerlifting:${athlete}`,
-          priority: 0,
-          payload: { domain: body.payload.domain, operation: body.payload.operation, arguments: body.payload.arguments || {}, athlete },
-        }
-      }
-      const response = await fetch(`${coachUrl()}${path(req)}`, {
-        method,
-        headers: serviceHeaders({ athlete, person }),
-        ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
-      })
-      const text = await response.text()
-      let result: unknown
-      try { result = JSON.parse(text) } catch { result = { error: text } }
-      res.status(response.status).json(result)
-    } catch (error) { next(error) }
+      await handler(req, res)
+    } catch (error) {
+      next(error)
+    }
   }
 }
 
-router.post('/', forward(() => '/v1/jobs', 'POST'))
-router.get('/:jobId/result', forward(req => `/v1/jobs/${encodeURIComponent(req.params.jobId)}/result`, 'GET'))
-router.get('/:jobId', forward(req => `/v1/jobs/${encodeURIComponent(req.params.jobId)}`, 'GET'))
-router.post('/:jobId/cancel', forward(req => `/v1/jobs/${encodeURIComponent(req.params.jobId)}/cancel`, 'POST'))
+router.post('/', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  const body = req.body || {}
+  if (body.kind !== 'domain' || !body.payload || typeof body.payload.operation !== 'string' || typeof body.payload.domain !== 'string') {
+    throw new AppError('A domain operation is required', 422)
+  }
+  const args = body.payload.arguments && typeof body.payload.arguments === 'object'
+    ? (body.payload.arguments as Record<string, unknown>)
+    : {}
+  checkScope(args, athlete)
+  const job = await defaultLobeHubAdapter.submitDomainJob({
+    athlete,
+    person,
+    domain: body.payload.domain,
+    operation: body.payload.operation,
+    arguments: args,
+  })
+  res.status(202).json(job)
+}))
+
+router.get('/:jobId/result', wrap((req, res) => {
+  const { athlete } = identity(req)
+  const outcome = defaultLobeHubAdapter.getJobResult(String(req.params.jobId), athlete)
+  res.status(outcome.statusCode).json(outcome.body)
+}))
+
+router.get('/:jobId', wrap((req, res) => {
+  const { athlete } = identity(req)
+  res.json(defaultLobeHubAdapter.getJob(String(req.params.jobId), athlete))
+}))
+
+router.post('/:jobId/cancel', wrap(async (req, res) => {
+  const { athlete, person } = identity(req)
+  res.json(await defaultLobeHubAdapter.cancelJob(String(req.params.jobId), athlete, person))
+}))
 
 export const jobsRouter = router

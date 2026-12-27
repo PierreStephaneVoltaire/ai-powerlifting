@@ -25,6 +25,42 @@ spec:
       - env:
         - name: IF_API_URL
           value: http://pl-assistant.powerlifting.svc.cluster.local:8000
+        - name: LITELLM_BASE_URL
+          value: http://litellm.powerlifting.svc.cluster.local:4000
+        - name: LITELLM_GUARDRAIL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: LITELLM_API_KEY
+              name: litellm-virtual-key-backend-guardrails
+              optional: true
+        - name: LOBEHUB_BASE_URL
+          value: http://lobechat.powerlifting.svc.cluster.local:3210
+        - name: LOBEHUB_BOT_ID
+          valueFrom:
+            secretKeyRef:
+              key: LOBEHUB_BOT_ID
+              name: powerlifting-app-backend-lobehub
+              optional: true
+        - name: LOBEHUB_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: LOBEHUB_WEBHOOK_SECRET
+              name: powerlifting-app-backend-lobehub
+              optional: true
+        - name: LOBEHUB_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: LOBEHUB_API_KEY
+              name: powerlifting-app-backend-lobehub
+              optional: true
+        - name: LOBEHUB_AGENT_ID
+          valueFrom:
+            secretKeyRef:
+              key: LOBEHUB_AGENT_ID
+              name: powerlifting-app-backend-lobehub
+              optional: true
+        - name: LOBEHUB_WEBHOOK_MAX_SKEW_SECONDS
+          value: '300'
         - name: MEDIA_SIGNING_PRIVATE_KEY
           valueFrom:
             secretKeyRef:
