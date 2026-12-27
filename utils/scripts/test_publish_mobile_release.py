@@ -373,11 +373,26 @@ class MobileWorkflowContractTests(unittest.TestCase):
                     )
 
             rel = jobs["release"]
-            self.assertEqual(rel["needs"], build_job)
-            self.assertEqual(
-                rel["concurrency"]["group"],
-                f"mobile-release-${{{{ needs.{build_job}.outputs.commit_sha }}}}",
-            )
+            if build_job == "apk":
+                self.assertEqual(rel["needs"], build_job)
+                self.assertEqual(
+                    rel["concurrency"]["group"],
+                    f"mobile-release-${{{{ needs.{build_job}.outputs.commit_sha }}}}",
+                )
+            else:
+                self.assertEqual(rel["needs"], ["ios-preview", "ios-preview-fallback"])
+                self.assertEqual(
+                    rel["concurrency"]["group"],
+                    "mobile-release-${{ needs.ios-preview.outputs.commit_sha || needs.ios-preview-fallback.outputs.commit_sha }}",
+                )
+                fallback = jobs["ios-preview-fallback"]
+                self.assertEqual(fallback["runs-on"], "macos-15-intel")
+                self.assertEqual(fallback["needs"], "ios-preview")
+                fallback_condition = fallback["if"]
+                self.assertIn("always()", fallback_condition)
+                self.assertIn("needs.ios-preview.outputs.build_started != 'true'", fallback_condition)
+                self.assertIn("needs.ios-preview.result == 'cancelled'", fallback_condition)
+                self.assertIn("needs.ios-preview.result == 'failure'", fallback_condition)
             self.assertFalse(rel["concurrency"]["cancel-in-progress"])
             condition = rel["if"]
             self.assertIn("github.ref == 'refs/heads/master'", condition)
