@@ -17,7 +17,6 @@ const LITELLM_BASE = 'http://litellm-jobs.test:4000'
 process.env.LOBEHUB_BASE_URL = LOBE_BASE
 process.env.LOBEHUB_BOT_ID = 'nolift-bot'
 process.env.LOBEHUB_WEBHOOK_SECRET = WEBHOOK_SECRET
-process.env.LOBEHUB_API_KEY = 'lobe-api-key'
 process.env.LITELLM_BASE_URL = LITELLM_BASE
 process.env.LITELLM_GUARDRAIL_API_KEY = 'guardrail-api-key'
 
@@ -71,12 +70,9 @@ test('jobs route submits domain job via signed webhook, blocks cross-athlete sco
     if (request.url.startsWith(LITELLM_BASE)) {
       return Response.json({ response_text: 'ok' }, { status: 200 })
     }
-    if (request.url.startsWith(LOBE_BASE) && request.url.endsWith('/api/v1/topics')) {
-      return Response.json({ id: 'topic-job-1' }, { status: 201 })
-    }
     if (request.url.startsWith(LOBE_BASE) && request.url.includes('/api/agent/webhooks/custom/')) {
       webhookBody = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return Response.json({ ok: true }, { status: 202 })
+      return Response.json({ ok: true, threadId: 'thread-job-1' }, { status: 202 })
     }
     return Response.json({ error: 'unexpected url' }, { status: 404 })
   }) as unknown as typeof fetch
@@ -107,21 +103,31 @@ test('jobs route submits domain job via signed webhook, blocks cross-athlete sco
       }),
     })
     assert.equal(submit.status, 202)
-    const job = await submit.json() as { job_id: string; status: string; topic_id: string }
+    const job = await submit.json() as { job_id: string; status: string; topic_id: string; conversation_id: string }
     assert.equal(job.status, 'queued')
-    assert.equal(job.topic_id, 'topic-job-1')
-    assert.equal((webhookBody?.metadata as Record<string, unknown>)?.domain, 'analytics-ai')
+    assert.equal(job.topic_id, 'thread-job-1')
+    assert.equal(webhookBody?.type, 'message')
+    const sentMessage = webhookBody?.message as Record<string, unknown>
+    assert.equal(sentMessage.isDirect, true)
+    assert.equal(sentMessage.conversationId, job.conversation_id)
+    assert.equal((JSON.parse(String(sentMessage.text)) as Record<string, unknown>).domain, 'analytics-ai')
 
     const pending = await originalFetch(`${started.base}/api/jobs/${job.job_id}/result`, { headers })
     assert.equal(pending.status, 202)
 
     const callbackBody = JSON.stringify({
-      event: 'bot.message.updated',
+      id: 'evt_job_1',
+      type: 'bot.message.updated',
+      botId: 'nolift-bot',
+      createdAt: '2026-12-27T01:00:05Z',
       data: {
-        topicId: 'topic-job-1',
-        status: 'succeeded',
-        metadata: { jobId: job.job_id },
-        message: { id: 'm1', content: '{"summary":"done"}' },
+        attachments: [],
+        conversationId: job.conversation_id,
+        isDirect: true,
+        messageId: 'm1',
+        replyTo: null,
+        text: '{"summary":"done"}',
+        threadId: 'thread-job-1',
       },
     })
     const signed = signLobeHubWebhook(callbackBody, WEBHOOK_SECRET)

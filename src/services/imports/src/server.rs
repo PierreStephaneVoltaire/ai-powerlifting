@@ -743,15 +743,42 @@ mod tests {
             let (expected_sig, _) = crate::a2a::sign_webhook(raw, "whsec_server_test", ts);
             assert_eq!(sig, expected_sig);
             let parsed: Value = serde_json::from_str(raw).unwrap();
-            assert_eq!(parsed["event"], "message.created");
-            assert_eq!(parsed["metadata"]["domain"], "imports");
-            assert_eq!(parsed["metadata"]["auth"]["mode"], "nolift-mcp-oauth");
-            assert_eq!(parsed["metadata"]["auth"]["refresh"], true);
-            assert!(parsed["metadata"].get("caller_assertion").is_none());
+            assert_eq!(parsed["type"], "message");
+            assert_eq!(parsed["message"]["isDirect"], true);
+            assert!(parsed["message"]["id"].as_str().is_some_and(|s| !s.is_empty()));
+            assert!(
+                parsed["message"]["conversationId"]
+                    .as_str()
+                    .is_some_and(|s| s.contains(":domain:imports:"))
+            );
+            assert_eq!(parsed["message"]["user"]["id"], "person");
+            assert_eq!(parsed["message"]["user"]["name"], "athlete");
             Json(json!({
-                "status": "completed",
-                "topicId": "topic-import-1",
-                "reply": "{\"program_name\":null,\"phases\":[],\"sessions\":[{\"date\":\"2026-01-01\",\"exercises\":[{\"name\":\"Squat\",\"notes\":\"invented\"}]}],\"warnings\":[],\"parse_notes\":\"\"}"
+                "ok": true,
+                "threadId": "thread-import-1"
+            }))
+        }
+        async fn messages(
+            headers: HeaderMap,
+            axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
+        ) -> Json<Value> {
+            let sig = header(&headers, "x-lobehub-signature");
+            let ts: i64 = header(&headers, "x-lobehub-timestamp").parse().unwrap();
+            let path_and_query = uri
+                .path_and_query()
+                .map(|pq| pq.as_str())
+                .unwrap_or(uri.path());
+            let (expected_sig, _) =
+                crate::a2a::sign_webhook(path_and_query, "whsec_server_test", ts);
+            assert_eq!(sig, expected_sig);
+            Json(json!({
+                "messages": [
+                    {
+                        "id": "assistant-msg-1",
+                        "role": "assistant",
+                        "text": "{\"program_name\":null,\"phases\":[],\"sessions\":[{\"date\":\"2026-01-01\",\"exercises\":[{\"name\":\"Squat\",\"notes\":\"invented\"}]}],\"warnings\":[],\"parse_notes\":\"\"}"
+                    }
+                ]
             }))
         }
         let items = Arc::new(Mutex::new(Vec::new()));
@@ -761,6 +788,10 @@ mod tests {
             .route("/glossary/operations/exercise_get_glossary", post(glossary))
             .route("/program/operations/program_get", post(program))
             .route("/api/agent/webhooks/custom/nolift-bot", post(inference))
+            .route(
+                "/api/agent/webhooks/custom/nolift-bot/messages",
+                axum::routing::get(messages),
+            )
             .with_state(items.clone());
         let fake_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fake_url = format!("http://{}", fake_listener.local_addr().unwrap());
@@ -784,13 +815,17 @@ mod tests {
                 fake_url.clone(),
             )
             .unwrap()
-            .with_webhook(crate::a2a::A2A::new(
-                fake_url.clone(),
-                "nolift-bot".into(),
-                "whsec_server_test".into(),
-                String::new(),
-                String::new(),
-            )),
+            .with_webhook(
+                crate::a2a::A2A::new(
+                    fake_url.clone(),
+                    "nolift-bot".into(),
+                    "whsec_server_test".into(),
+                )
+                .with_timing(
+                    std::time::Duration::from_millis(10),
+                    std::time::Duration::from_secs(2),
+                ),
+            ),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let root = format!("http://{}", listener.local_addr().unwrap());

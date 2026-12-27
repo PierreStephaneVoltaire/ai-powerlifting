@@ -16,10 +16,30 @@ export type WebhookVerificationResult =
       reason: 'missing_secret' | 'missing_headers' | 'invalid_timestamp' | 'timestamp_out_of_range' | 'invalid_signature'
     }
 
+export interface LobeHubInboundMessagePayload {
+  type: 'message'
+  message: {
+    id: string
+    conversationId: string
+    isDirect: true
+    text: string
+    threadId?: string
+    timestamp?: number
+    user: {
+      id: string
+      name?: string
+    }
+  }
+}
+
 export interface LobeHubCallback {
   event: LobeHubCallbackEvent
+  eventId?: string
+  botId?: string
   topicId?: string
   conversationId?: string
+  threadId?: string
+  replyTo?: string
   jobId?: string
   messageId?: string
   content?: string
@@ -104,10 +124,36 @@ function extractText(value: unknown): string | undefined {
   return parts.length > 0 ? parts.join('\n') : undefined
 }
 
+export function buildInboundWebhookMessage(params: {
+  id: string
+  conversationId: string
+  text: string
+  userId: string
+  userName?: string
+  threadId?: string
+  timestampMs?: number
+}): LobeHubInboundMessagePayload {
+  return {
+    type: 'message',
+    message: {
+      id: params.id,
+      conversationId: params.conversationId,
+      isDirect: true,
+      text: params.text,
+      ...(params.threadId ? { threadId: params.threadId } : {}),
+      ...(params.timestampMs !== undefined ? { timestamp: params.timestampMs } : {}),
+      user: {
+        id: params.userId,
+        ...(params.userName ? { name: params.userName } : {}),
+      },
+    },
+  }
+}
+
 export function parseLobeHubCallback(payload: unknown): LobeHubCallback | null {
   if (!payload || typeof payload !== 'object') return null
   const raw = payload as Record<string, unknown>
-  const event = asString(raw.event) ?? asString(raw.type)
+  const event = asString(raw.type) ?? asString(raw.event)
   if (!event || !(LOBEHUB_CALLBACK_EVENTS as readonly string[]).includes(event)) return null
 
   const data = raw.data && typeof raw.data === 'object' ? (raw.data as Record<string, unknown>) : raw
@@ -134,16 +180,22 @@ export function parseLobeHubCallback(payload: unknown): LobeHubCallback | null {
       }
     : undefined
 
+  const threadId = asString(data.threadId) ?? asString(data.thread_id) ?? asString(raw.threadId)
+
   return {
     event: event as LobeHubCallbackEvent,
-    topicId: asString(data.topicId) ?? asString(data.topic_id) ?? asString(message.topicId) ?? asString(metadata.topicId) ?? asString(raw.topicId),
-    conversationId: asString(metadata.conversationId) ?? asString(metadata.conversation_id) ?? asString(data.conversationId) ?? asString(data.conversation_id),
+    eventId: asString(raw.id),
+    botId: asString(raw.botId),
+    topicId: asString(data.topicId) ?? asString(data.topic_id) ?? asString(message.topicId) ?? asString(metadata.topicId) ?? asString(raw.topicId) ?? threadId,
+    conversationId: asString(data.conversationId) ?? asString(data.conversation_id) ?? asString(metadata.conversationId) ?? asString(metadata.conversation_id),
+    threadId,
+    replyTo: asString(data.replyTo) ?? asString(data.reply_to),
     jobId: asString(metadata.jobId) ?? asString(metadata.job_id) ?? asString(data.jobId) ?? asString(data.job_id) ?? asString(data.correlationId) ?? asString(raw.jobId),
-    messageId: asString(message.id) ?? asString(data.messageId) ?? asString(data.message_id),
-    content: extractText(message.content ?? data.content ?? raw.content),
+    messageId: asString(data.messageId) ?? asString(data.message_id) ?? asString(message.id),
+    content: extractText(data.text ?? message.text ?? raw.text ?? message.content ?? data.content ?? raw.content),
     status: asString(data.status) ?? asString(message.status) ?? asString(raw.status),
     error,
-    createdAt: asString(message.createdAt) ?? asString(message.created_at) ?? asString(data.createdAt) ?? asString(raw.timestamp),
+    createdAt: asString(raw.createdAt) ?? asString(message.createdAt) ?? asString(message.created_at) ?? asString(data.createdAt) ?? asString(raw.timestamp),
     compact: metadata.compact === true || data.compact === true || raw.compact === true ? true : undefined,
     proposals: Array.isArray(data.proposals) ? data.proposals : Array.isArray(metadata.proposals) ? metadata.proposals : undefined,
     activity: Array.isArray(data.activity) ? data.activity : Array.isArray(metadata.activity) ? metadata.activity : undefined,
@@ -156,7 +208,7 @@ export async function postSignedLobeHubWebhook(params: {
   baseUrl: string
   botId: string
   secret: string
-  payload: Record<string, unknown>
+  payload: LobeHubInboundMessagePayload | Record<string, unknown>
   timestampSeconds?: number
   fetchImpl?: typeof fetch
   timeoutMs?: number
@@ -183,4 +235,44 @@ export async function postSignedLobeHubWebhook(params: {
     body = { error: text }
   }
   return { status: response.status, body, rawBody, headers }
+}
+
+export async function getSignedLobeHubWebhook(params: {
+  baseUrl: string
+  botId: string
+  secret: string
+  conversationId: string
+  isDirect?: boolean
+  limit?: string
+  before?: string
+  timestampSeconds?: number
+  fetchImpl?: typeof fetch
+  timeoutMs?: number
+}): Promise<{ status: number; body: unknown; headers: SignedWebhookHeaders; url: string }> {
+  const fetchImpl = params.fetchImpl ?? globalThis.fetch
+  const pathname = `/api/agent/webhooks/custom/${encodeURIComponent(params.botId)}/messages`
+  const query = new URLSearchParams()
+  query.set('conversationId', params.conversationId)
+  query.set('isDirect', String(params.isDirect ?? true))
+  if (params.limit) query.set('limit', params.limit)
+  if (params.before) query.set('before', params.before)
+  const search = `?${query.toString()}`
+  const headers = signLobeHubWebhook(`${pathname}${search}`, params.secret, params.timestampSeconds)
+  const url = `${params.baseUrl.replace(/\/+$/, '')}${pathname}${search}`
+  const response = await fetchImpl(url, {
+    method: 'GET',
+    headers: {
+      'x-lobehub-signature': headers.signature,
+      'x-lobehub-timestamp': headers.timestamp,
+    },
+    signal: AbortSignal.timeout(params.timeoutMs ?? 30_000),
+  })
+  const text = await response.text().catch(() => '')
+  let body: unknown
+  try {
+    body = text ? JSON.parse(text) : {}
+  } catch {
+    body = { error: text }
+  }
+  return { status: response.status, body, headers, url }
 }

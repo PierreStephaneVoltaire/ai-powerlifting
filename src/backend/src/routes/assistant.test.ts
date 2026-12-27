@@ -17,7 +17,6 @@ const LITELLM_BASE = 'http://litellm.test:4000'
 process.env.LOBEHUB_BASE_URL = LOBE_BASE
 process.env.LOBEHUB_BOT_ID = 'nolift-bot'
 process.env.LOBEHUB_WEBHOOK_SECRET = WEBHOOK_SECRET
-process.env.LOBEHUB_API_KEY = 'lobe-api-key'
 process.env.LITELLM_BASE_URL = LITELLM_BASE
 process.env.LITELLM_GUARDRAIL_API_KEY = 'guardrail-api-key'
 
@@ -66,11 +65,10 @@ function accessContext() {
   return Response.json({ is_self: false, permissions: ['settings:read', 'settings:write'] })
 }
 
-test('turns runs guardrails, forwards valid model and reasoning_effort via signed Custom Webhook', async () => {
+test('turns runs guardrails and forwards valid payload via signed Custom Webhook', async () => {
   const originalFetch = globalThis.fetch
   let webhookBody: Record<string, unknown> | undefined
   let webhookSig = ''
-  let topicCounter = 0
 
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -78,14 +76,10 @@ test('turns runs guardrails, forwards valid model and reasoning_effort via signe
     if (request.url.startsWith(LITELLM_BASE) && request.url.endsWith('/guardrails/apply_guardrail')) {
       return Response.json({ response_text: 'ok' }, { status: 200 })
     }
-    if (request.url.startsWith(LOBE_BASE) && request.url.endsWith('/api/v1/topics')) {
-      topicCounter += 1
-      return Response.json({ id: `topic-route-${topicCounter}` }, { status: 201 })
-    }
     if (request.url.startsWith(LOBE_BASE) && request.url.includes('/api/agent/webhooks/custom/nolift-bot')) {
       webhookSig = request.headers.get('x-lobehub-signature') || ''
       if (init?.body) webhookBody = JSON.parse(String(init.body)) as Record<string, unknown>
-      return Response.json({ ok: true }, { status: 202 })
+      return Response.json({ ok: true, threadId: 'thread-route-1' }, { status: 202 })
     }
     return Response.json({ error: 'unexpected url' }, { status: 404 })
   }) as unknown as typeof fetch
@@ -103,12 +97,12 @@ test('turns runs guardrails, forwards valid model and reasoning_effort via signe
     assert.equal(res.status, 202)
     assert.ok(webhookSig.startsWith('v1='))
     assert.ok(webhookBody)
-    const metadata = webhookBody.metadata as Record<string, unknown>
-    assert.equal(metadata.model, 'pl-strong')
-    assert.equal(metadata.reasoning_effort, 'high')
-    assert.equal(metadata.athlete, 'person-1')
-    assert.equal(metadata.surface, 'general')
-    assert.deepEqual(metadata.messages, [{ role: 'user', content: 'hello' }])
+    assert.equal(webhookBody.type, 'message')
+    const message = webhookBody.message as Record<string, unknown>
+    assert.equal(message.conversationId, 'powerlifting:person-1:web:person-1:general')
+    assert.equal(message.isDirect, true)
+    assert.equal(message.text, 'hello')
+    assert.deepEqual(message.user, { id: 'person-1', name: 'person-1' })
   } finally {
     server?.closeAllConnections()
     if (server) {
@@ -127,12 +121,9 @@ test('turns omits empty or absent model and reasoning_effort', async () => {
     const request = new Request(input, init)
     if (request.url.endsWith('/operations/access_context')) return accessContext()
     if (request.url.startsWith(LITELLM_BASE)) return Response.json({ response_text: 'ok' }, { status: 200 })
-    if (request.url.startsWith(LOBE_BASE) && request.url.endsWith('/api/v1/topics')) {
-      return Response.json({ id: 'topic-route-empty' }, { status: 201 })
-    }
     if (request.url.startsWith(LOBE_BASE) && request.url.includes('/api/agent/webhooks/custom/')) {
       if (init?.body) webhookBody = JSON.parse(String(init.body)) as Record<string, unknown>
-      return Response.json({ ok: true }, { status: 202 })
+      return Response.json({ ok: true, threadId: 'thread-route-empty' }, { status: 202 })
     }
     return Response.json({ error: 'unexpected url' }, { status: 404 })
   }) as unknown as typeof fetch
@@ -149,9 +140,8 @@ test('turns omits empty or absent model and reasoning_effort', async () => {
     })
     assert.equal(res.status, 202)
     assert.ok(webhookBody)
-    const metadata = webhookBody.metadata as Record<string, unknown>
-    assert.equal(metadata.model, undefined)
-    assert.equal(metadata.reasoning_effort, undefined)
+    assert.equal(webhookBody.type, 'message')
+    assert.equal((webhookBody.message as Record<string, unknown>).text, 'hello')
   } finally {
     server?.closeAllConnections()
     if (server) {
@@ -313,23 +303,18 @@ test('internal webhook verifies HMAC signatures and rejects stale replays withou
 test('assistant route exposes clear, compact, history, job result, and cancel contracts', async () => {
   const originalFetch = globalThis.fetch
   const webhookCommands: string[] = []
-  let topicCounter = 0
 
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
     if (request.url.endsWith('/operations/access_context')) return accessContext()
     if (request.url.startsWith(LITELLM_BASE)) return Response.json({ response_text: 'ok' }, { status: 200 })
-    if (request.url.startsWith(LOBE_BASE) && request.url.endsWith('/api/v1/topics')) {
-      topicCounter += 1
-      return Response.json({ id: `topic-lifecycle-${topicCounter}` }, { status: 201 })
+    if (request.url.startsWith(LOBE_BASE) && request.url.includes('/api/agent/webhooks/custom/') && request.url.includes('/messages') && request.method === 'GET') {
+      return Response.json({ messages: [{ id: 'u1', role: 'user', text: 'Hi' }, { id: 'a1', role: 'assistant', text: 'Hello' }] })
     }
-    if (request.url.startsWith(LOBE_BASE) && request.url.includes('/messages')) {
-      return Response.json({ messages: [{ id: 'u1', role: 'user', content: 'Hi' }, { id: 'a1', role: 'assistant', content: 'Hello' }] })
-    }
-    if (request.url.startsWith(LOBE_BASE) && request.url.includes('/api/agent/webhooks/custom/')) {
-      const body = JSON.parse(String(init?.body)) as { command?: string; text?: string }
-      webhookCommands.push(body.command || body.text || '')
-      return Response.json({ ok: true }, { status: 202 })
+    if (request.url.startsWith(LOBE_BASE) && request.url.includes('/api/agent/webhooks/custom/') && request.method === 'POST') {
+      const body = JSON.parse(String(init?.body)) as { message?: { text?: string } }
+      webhookCommands.push(body.message?.text || '')
+      return Response.json({ ok: true, threadId: 'thread-lifecycle-1' }, { status: 202 })
     }
     return Response.json({ error: 'unexpected url' }, { status: 404 })
   }) as unknown as typeof fetch

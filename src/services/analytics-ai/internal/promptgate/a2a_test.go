@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,7 +20,6 @@ import (
 const (
 	testBotID  = "bot/analytics"
 	testSecret = "whsec_analytics_test"
-	testAPIKey = "lh_api_test"
 )
 
 func expectedSignature(raw []byte, timestamp, secret string) string {
@@ -28,12 +28,11 @@ func expectedSignature(raw []byte, timestamp, secret string) string {
 	return "v1=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-func gatewayFor(server *httptest.Server, apiKey string) *AgentGateway {
+func gatewayFor(server *httptest.Server) *AgentGateway {
 	return NewAgentGateway(Config{
 		BaseURL:        server.URL,
 		BotID:          testBotID,
 		WebhookSecret:  testSecret,
-		APIKey:         apiKey,
 		AgentID:        "agt_nolift",
 		RequestTimeout: 2 * time.Second,
 		RunTimeout:     2 * time.Second,
@@ -63,7 +62,7 @@ func TestAgentGatewaySignsAndDispatchesSyncWebhook(t *testing.T) {
 	defer server.Close()
 
 	ctx := WithCallerScope(context.Background(), "person_1", "athlete_1", true)
-	object, err := gatewayFor(server, "").Prompt(ctx, "analytics-block-eval", `{"block":"current"}`, map[string]any{"name": "report_block_evaluation"})
+	object, err := gatewayFor(server).Prompt(ctx, "analytics-block-eval", `{"block":"current"}`, map[string]any{"name": "report_block_evaluation"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,56 +75,73 @@ func TestAgentGatewaySignsAndDispatchesSyncWebhook(t *testing.T) {
 	if gotTS != "1700000000" {
 		t.Fatalf("timestamp = %q", gotTS)
 	}
-	if gotPayload["event"] != "message.created" || gotPayload["botId"] != testBotID {
-		t.Fatalf("payload = %+v", gotPayload)
+	if gotPayload["type"] != "message" || len(gotPayload) != 2 {
+		t.Fatalf("payload envelope = %+v", gotPayload)
 	}
-	meta, _ := gotPayload["metadata"].(map[string]any)
-	if meta["domain"] != "analytics" || meta["scope"] != "analytics" || meta["kind"] != "domain" {
-		t.Fatalf("metadata routing = %+v", meta)
+	msg, ok := gotPayload["message"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing message: %+v", gotPayload)
 	}
-	if meta["person"] != "person_1" || meta["athlete"] != "athlete_1" || meta["task"] != "analytics-block-eval" {
-		t.Fatalf("metadata caller = %+v", meta)
+	if msg["isDirect"] != true {
+		t.Fatalf("isDirect = %+v", msg["isDirect"])
 	}
-	if meta["agentId"] != "agt_nolift" {
-		t.Fatalf("metadata agentId = %+v", meta["agentId"])
+	convID, _ := msg["conversationId"].(string)
+	if !strings.HasPrefix(convID, "powerlifting:athlete_1:domain:analytics:") || len(convID) > maxInboundIDLen {
+		t.Fatalf("conversationId = %q", convID)
 	}
-	cache, _ := meta["cache"].(map[string]any)
-	if cache["no-store"] != true || cache["no-cache"] != true {
-		t.Fatalf("metadata cache = %+v", cache)
+	msgID, _ := msg["id"].(string)
+	if msgID == "" || len(msgID) > maxInboundIDLen {
+		t.Fatalf("id = %q", msgID)
 	}
-	oauth, _ := meta["oauth"].(map[string]any)
-	if oauth["provider"] != "nolift-mcp" || oauth["refresh"] != true {
-		t.Fatalf("metadata oauth = %+v", oauth)
+	user, _ := msg["user"].(map[string]any)
+	if user["id"] != "person_1" || user["name"] != "person_1" {
+		t.Fatalf("user = %+v", user)
+	}
+	var text map[string]any
+	if err := json.Unmarshal([]byte(msg["text"].(string)), &text); err != nil {
+		t.Fatal(err)
+	}
+	if text["task"] != "analytics-block-eval" {
+		t.Fatalf("text = %+v", text)
 	}
 }
 
-func TestAgentGatewayHandlesAsyncTopicPollingWithTransientRetry(t *testing.T) {
+func TestAgentGatewayHandlesAsyncMessagePollingWithSignedGET(t *testing.T) {
 	var polls atomic.Int32
-	var createdTopic bool
-	var sentJobID string
-	var authSeen string
+	var sentMsgID, sentConvID string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/topics":
-			createdTopic = true
-			authSeen = r.Header.Get("Authorization")
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"topicId": "tpc_123"}})
-		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.EscapedPath(), "/api/agent/webhooks/custom/"):
+		case r.Method == http.MethodPost && r.URL.EscapedPath() == "/api/agent/webhooks/custom/bot%2Fanalytics":
+			raw, _ := io.ReadAll(r.Body)
 			var payload map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&payload)
-			if payload["topicId"] != "tpc_123" {
-				t.Errorf("topicId = %+v, want tpc_123", payload["topicId"])
+			_ = json.Unmarshal(raw, &payload)
+			msg := payload["message"].(map[string]any)
+			sentMsgID, _ = msg["id"].(string)
+			sentConvID, _ = msg["conversationId"].(string)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok":       true,
+				"threadId": "webhook:direct:" + url.QueryEscape(sentConvID),
+			})
+		case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/agent/webhooks/custom/bot%2Fanalytics/messages":
+			if auth := r.Header.Get("Authorization"); auth != "" {
+				t.Errorf("unexpected Authorization header: %q", auth)
 			}
-			meta, _ := payload["metadata"].(map[string]any)
-			sentJobID, _ = meta["jobId"].(string)
-			w.WriteHeader(http.StatusAccepted)
-			_ = json.NewEncoder(w).Encode(map[string]any{"topicId": "tpc_123", "status": "queued"})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/topics/tpc_123/messages":
+			ts := r.Header.Get("X-LobeHub-Timestamp")
+			sig := r.Header.Get("X-LobeHub-Signature")
+			search := "?" + r.URL.RawQuery
+			wantSig := expectedSignature([]byte(r.URL.EscapedPath()+search), ts, testSecret)
+			if sig != wantSig {
+				t.Errorf("GET signature = %q, want %q (signed %q)", sig, wantSig, r.URL.EscapedPath()+search)
+			}
+			if r.URL.Query().Get("conversationId") != sentConvID || r.URL.Query().Get("isDirect") != "true" {
+				t.Errorf("GET query = %q", r.URL.RawQuery)
+			}
 			n := polls.Add(1)
 			if n == 1 {
 				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
-					map[string]any{"role": "assistant", "status": "running", "content": "working...", "metadata": map[string]any{"jobId": sentJobID}},
+					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+					map[string]any{"role": "assistant", "status": "running", "text": "working..."},
 				}})
 				return
 			}
@@ -134,27 +150,48 @@ func TestAgentGatewayHandlesAsyncTopicPollingWithTransientRetry(t *testing.T) {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
-				map[string]any{"role": "user", "content": "prompt"},
-				map[string]any{"role": "assistant", "status": "succeeded", "content": "```json\n{\"summary\":\"ok\"}\n```", "metadata": map[string]any{"jobId": sentJobID}},
+				map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+				map[string]any{"id": "out_1", "sender": "bot", "isBot": true, "text": "```json\n{\"summary\":\"ok\"}\n```"},
 			}})
 		default:
-			http.Error(w, "unexpected", http.StatusNotFound)
+			http.Error(w, "unexpected "+r.Method+" "+r.URL.String(), http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
 
 	ctx := WithScope(context.Background(), "athlete_async", false)
-	object, err := gatewayFor(server, testAPIKey).Prompt(ctx, "analytics-correlation", "{}", nil)
+	object, err := gatewayFor(server).Prompt(ctx, "analytics-correlation", "{}", nil)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !createdTopic || authSeen != "Bearer "+testAPIKey {
-		t.Fatalf("createdTopic=%v authSeen=%q", createdTopic, authSeen)
 	}
 	if polls.Load() != 3 {
 		t.Fatalf("polls = %d, want 3", polls.Load())
 	}
 	if object["summary"] != "ok" {
+		t.Fatalf("object = %+v", object)
+	}
+}
+
+func TestAgentGatewayParsesArrayMessagesResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "threadId": "webhook:direct:1"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]any{
+			map[string]any{"role": "user", "content": "prompt"},
+			map[string]any{"role": "assistant", "content": `{"ok":true}`},
+		})
+	}))
+	defer server.Close()
+
+	object, err := gatewayFor(server).Prompt(context.Background(), "p", "{}", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if object["ok"] != true {
 		t.Fatalf("object = %+v", object)
 	}
 }
@@ -168,7 +205,7 @@ func TestAgentGatewayUnwrapsResultContentAndFencedReply(t *testing.T) {
 	}))
 	defer server.Close()
 
-	object, err := gatewayFor(server, "").Prompt(context.Background(), "p", "{}", nil)
+	object, err := gatewayFor(server).Prompt(context.Background(), "p", "{}", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,29 +221,13 @@ func TestAgentGatewayFailsClosedWhenUnconfigured(t *testing.T) {
 	}
 }
 
-func TestAgentGatewayRejectsAsyncWithoutAPIKey(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusAccepted)
-		_ = json.NewEncoder(w).Encode(map[string]any{"topicId": "tpc_1", "status": "queued"})
-	}))
-	defer server.Close()
-
-	if _, err := gatewayFor(server, "").Prompt(context.Background(), "p", "{}", nil); !errors.Is(err, ErrAsyncUnavailable) {
-		t.Fatalf("err = %v, want ErrAsyncUnavailable", err)
-	}
-}
-
 func TestAgentGatewaySurfacesPollAuthFailureImmediately(t *testing.T) {
 	var polls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/topics":
-			_ = json.NewEncoder(w).Encode(map[string]any{"topicId": "tpc_auth"})
 		case r.Method == http.MethodPost:
-			w.WriteHeader(http.StatusAccepted)
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "running"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "threadId": "webhook:direct:auth"})
 		case r.Method == http.MethodGet:
 			polls.Add(1)
 			w.WriteHeader(http.StatusUnauthorized)
@@ -214,7 +235,7 @@ func TestAgentGatewaySurfacesPollAuthFailureImmediately(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := gatewayFor(server, testAPIKey).Prompt(context.Background(), "p", "{}", nil)
+	_, err := gatewayFor(server).Prompt(context.Background(), "p", "{}", nil)
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("err = %v, want ErrUnavailable", err)
 	}
@@ -243,7 +264,7 @@ func TestAgentGatewayRejectsNonJSONAndEmptyAndFailedReplies(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(tc.body)
 			}))
 			defer server.Close()
-			_, err := gatewayFor(server, "").Prompt(context.Background(), "p", "{}", nil)
+			_, err := gatewayFor(server).Prompt(context.Background(), "p", "{}", nil)
 			if err == nil {
 				t.Fatalf("want error for %s", tc.name)
 			}
@@ -257,13 +278,10 @@ func TestAgentGatewayRejectsNonJSONAndEmptyAndFailedReplies(t *testing.T) {
 func TestAgentGatewayTimesOutAsyncRun(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/topics":
-			_ = json.NewEncoder(w).Encode(map[string]any{"topicId": "tpc_slow"})
-		case r.Method == http.MethodPost:
-			w.WriteHeader(http.StatusAccepted)
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "queued"})
-		case r.Method == http.MethodGet:
+		switch r.Method {
+		case http.MethodPost:
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "threadId": "webhook:direct:slow"})
+		case http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{}})
 		}
 	}))
@@ -273,7 +291,6 @@ func TestAgentGatewayTimesOutAsyncRun(t *testing.T) {
 		BaseURL:       server.URL,
 		BotID:         testBotID,
 		WebhookSecret: testSecret,
-		APIKey:        testAPIKey,
 		RunTimeout:    20 * time.Millisecond,
 		PollInterval:  2 * time.Millisecond,
 	})

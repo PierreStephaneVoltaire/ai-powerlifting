@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -50,6 +51,7 @@ func gatewayFor(server *httptest.Server) *AgentGateway {
 		BotID:         testBotID,
 		WebhookSecret: testSecret,
 		Timeout:       time.Second,
+		PollInterval:  time.Millisecond,
 		Now:           func() time.Time { return fixedNow },
 	})
 }
@@ -81,23 +83,89 @@ func TestSendPostsSignedWebhookAndReturnsStructuredOutput(t *testing.T) {
 	if err := json.Unmarshal(captured.body, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload["event"] != "message.created" || payload["botId"] != testBotID {
-		t.Fatalf("payload = %+v", payload)
+	if payload["type"] != "message" || len(payload) != 2 {
+		t.Fatalf("payload envelope = %+v", payload)
 	}
-	metadata, _ := payload["metadata"].(map[string]any)
-	if metadata["domain"] != "templates" || metadata["kind"] != "domain" || metadata["task"] != "template-evaluate" || metadata["athlete"] != "athlete_1" || metadata["person"] != "athlete_1" {
-		t.Fatalf("metadata = %+v", metadata)
+	msg, ok := payload["message"].(map[string]any)
+	if !ok {
+		t.Fatalf("message missing: %+v", payload)
 	}
-	if _, hasTools := payload["tools"]; hasTools {
-		t.Fatalf("webhook payload must leave tools attached to LobeHub agent: %+v", payload)
+	if msg["isDirect"] != true {
+		t.Fatalf("isDirect = %+v", msg["isDirect"])
+	}
+	convID, _ := msg["conversationId"].(string)
+	if !strings.HasPrefix(convID, "templates:athlete_1:template-evaluate:") || len(convID) > maxInboundIDLen {
+		t.Fatalf("conversationId = %q", convID)
+	}
+	msgID, _ := msg["id"].(string)
+	if msgID == "" || len(msgID) > maxInboundIDLen {
+		t.Fatalf("id = %q", msgID)
+	}
+	user, _ := msg["user"].(map[string]any)
+	if user["id"] != "athlete_1" || user["name"] != "athlete_1" {
+		t.Fatalf("user = %+v", user)
 	}
 	var prompt map[string]any
-	text, _ := payload["text"].(string)
+	text, _ := msg["text"].(string)
 	if err := json.Unmarshal([]byte(text), &prompt); err != nil {
 		t.Fatalf("prompt text not JSON: %v", err)
 	}
 	if prompt["task"] != "template-evaluate" {
 		t.Fatalf("prompt = %+v", prompt)
+	}
+}
+
+func TestSendPollsMessagesAfterAsyncAckWithSignedGET(t *testing.T) {
+	var polls atomic.Int32
+	var sentMsgID, sentConvID string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.EscapedPath() == "/api/agent/webhooks/custom/bot%2Ftemplates":
+			raw, _ := io.ReadAll(r.Body)
+			var payload map[string]any
+			_ = json.Unmarshal(raw, &payload)
+			msg := payload["message"].(map[string]any)
+			sentMsgID, _ = msg["id"].(string)
+			sentConvID, _ = msg["conversationId"].(string)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "threadId": "webhook:direct:tpl"})
+		case r.Method == http.MethodGet && r.URL.EscapedPath() == "/api/agent/webhooks/custom/bot%2Ftemplates/messages":
+			if auth := r.Header.Get("Authorization"); auth != "" {
+				t.Errorf("unexpected Authorization header: %q", auth)
+			}
+			search := "?" + r.URL.RawQuery
+			wantSig, wantTS := SignWebhook([]byte(r.URL.EscapedPath()+search), testSecret, fixedNow)
+			if r.Header.Get(signatureHeader) != wantSig || r.Header.Get(timestampHeader) != wantTS {
+				t.Errorf("GET headers = (%q, %q), want (%q, %q)", r.Header.Get(signatureHeader), r.Header.Get(timestampHeader), wantSig, wantTS)
+			}
+			if r.URL.Query().Get("conversationId") != sentConvID || r.URL.Query().Get("isDirect") != "true" {
+				t.Errorf("GET query = %q", r.URL.RawQuery)
+			}
+			if polls.Add(1) == 1 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
+					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+				}})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
+				map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+				map[string]any{"id": "out_tpl", "sender": "assistant", "text": `{"stance":"approve"}`},
+			}})
+		default:
+			http.Error(w, "unexpected", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	object, err := gatewayFor(server).Send(context.Background(), "athlete_1", "template-evaluate", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if polls.Load() != 2 {
+		t.Fatalf("polls = %d, want 2", polls.Load())
+	}
+	if object["stance"] != "approve" {
+		t.Fatalf("object = %+v", object)
 	}
 }
 
@@ -147,31 +215,43 @@ func TestSendRejectsNonJSONAndInvalidBodies(t *testing.T) {
 	if _, err := gatewayFor(empty).Send(context.Background(), "a", "p", nil); !errors.Is(err, ErrNoToolCall) {
 		t.Fatalf("want ErrNoToolCall for empty body, got %v", err)
 	}
-
-	ackOnly := webhookServer(t, http.StatusAccepted, `{"ok":true,"topicId":"topic-42"}`, nil)
-	defer ackOnly.Close()
-	if _, err := gatewayFor(ackOnly).Send(context.Background(), "a", "p", nil); !errors.Is(err, ErrNoToolCall) {
-		t.Fatalf("want ErrNoToolCall for ack-only body, got %v", err)
-	}
 }
 
-func TestSendRejectsFailedNonTerminalAndHTTPErrors(t *testing.T) {
+func TestSendRejectsFailedAndHTTPErrors(t *testing.T) {
 	failed := webhookServer(t, http.StatusOK, `{"status":"failed","error":"down"}`, nil)
 	defer failed.Close()
 	if _, err := gatewayFor(failed).Send(context.Background(), "a", "p", nil); err == nil || !strings.Contains(err.Error(), "down") {
 		t.Fatalf("want failure error containing 'down', got %v", err)
 	}
 
-	pending := webhookServer(t, http.StatusAccepted, `{"status":"queued"}`, nil)
-	defer pending.Close()
-	if _, err := gatewayFor(pending).Send(context.Background(), "a", "p", nil); err == nil {
-		t.Fatal("want error for non-terminal status")
-	}
-
 	badStatus := webhookServer(t, http.StatusBadGateway, `{"error":"gateway unavailable"}`, nil)
 	defer badStatus.Close()
 	if _, err := gatewayFor(badStatus).Send(context.Background(), "a", "p", nil); err == nil || !strings.Contains(err.Error(), "502") {
 		t.Fatalf("want HTTP 502 error, got %v", err)
+	}
+}
+
+func TestSendTimesOutWhenAsyncReplyNeverArrives(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "queued"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]any{})
+	}))
+	defer server.Close()
+
+	gateway := NewAgentGateway(Config{
+		BaseURL:       server.URL,
+		BotID:         testBotID,
+		WebhookSecret: testSecret,
+		Timeout:       20 * time.Millisecond,
+		PollInterval:  2 * time.Millisecond,
+	})
+	if _, err := gateway.Send(context.Background(), "a", "p", nil); !errors.Is(err, ErrRunTimedOut) {
+		t.Fatalf("err = %v, want ErrRunTimedOut", err)
 	}
 }
 
@@ -188,9 +268,10 @@ func TestNewAgentGatewayFromEnv(t *testing.T) {
 		"LOBEHUB_BOT_ID":             "coach-bot",
 		"LOBEHUB_WEBHOOK_SECRET":     "env-secret",
 		"LOBEHUB_REQUEST_TIMEOUT_MS": "2500",
+		"LOBEHUB_POLL_INTERVAL_MS":   "350",
 	}
 	gateway := NewAgentGatewayFromEnv(func(key string) string { return envMap[key] })
-	if gateway.baseURL != "http://lobechat.local:3210" || gateway.botID != "coach-bot" || gateway.secret != "env-secret" || gateway.timeout != 2500*time.Millisecond {
+	if gateway.baseURL != "http://lobechat.local:3210" || gateway.botID != "coach-bot" || gateway.secret != "env-secret" || gateway.timeout != 2500*time.Millisecond || gateway.pollInterval != 350*time.Millisecond {
 		t.Fatalf("unexpected gateway config: %+v", gateway)
 	}
 }

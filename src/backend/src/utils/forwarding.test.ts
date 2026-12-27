@@ -9,7 +9,6 @@ process.env.LITELLM_GUARDRAIL_API_KEY = 'guardrail-test-key'
 process.env.LOBEHUB_BASE_URL = 'http://lobechat.test:3210'
 process.env.LOBEHUB_BOT_ID = 'nolift-bot'
 process.env.LOBEHUB_WEBHOOK_SECRET = 'whsec_forwarding_test'
-process.env.LOBEHUB_API_KEY = 'lobe-api-key'
 
 let callOperation: typeof import('./operations').callOperation
 let invokeSpecialistJson: typeof import('./agent').invokeSpecialistJson
@@ -120,7 +119,6 @@ test('fails terminal jobs and submits inference once', async () => {
     const url = String(input)
     if (url.startsWith('http://service/')) return new Response(JSON.stringify({ job_id: 'failed-job', status: 'queued' }), { status: 200 })
     if (url.startsWith('http://litellm.test:4000/guardrails/apply_guardrail')) return new Response(JSON.stringify({ response_text: 'ok' }), { status: 200 })
-    if (url.startsWith('http://lobechat.test:3210/api/v1/topics')) return new Response(JSON.stringify({ id: 'topic-forwarding' }), { status: 201 })
     if (url.includes('/api/agent/webhooks/custom/')) {
       submissions += 1
       return new Response(JSON.stringify({ status: 'failed', error: 'cancelled' }), { status: 202 })

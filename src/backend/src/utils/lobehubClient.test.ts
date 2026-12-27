@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createLobeHubAdapter } from './lobehubClient'
-import { signLobeHubWebhook } from './lobehubWebhook'
+import { signLobeHubWebhook, verifyLobeHubWebhook } from './lobehubWebhook'
 
 const NOW = 1_800_000_000
 const WEBHOOK_SECRET = 'whsec_adapter_test'
@@ -9,12 +9,10 @@ const WEBHOOK_SECRET = 'whsec_adapter_test'
 function makeHarness(options?: {
   guardrailStatus?: number
   guardrailBody?: unknown
-  onTopicCreate?: (body: Record<string, unknown>) => Response
   onWebhook?: (body: Record<string, unknown>) => Response
-  onHistory?: (url: URL) => Response
+  onHistory?: (url: URL, headers: Headers) => Response
 }) {
   const calls: Array<{ url: string; method: string; body?: Record<string, unknown>; headers: Headers }> = []
-  let topicCounter = 0
 
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -29,25 +27,19 @@ function makeHarness(options?: {
       )
     }
 
-    if (request.url.endsWith('/api/v1/topics') && request.method === 'POST') {
-      if (options?.onTopicCreate) return options.onTopicCreate(body || {})
-      topicCounter += 1
-      return Response.json({ id: `topic-${topicCounter}` }, { status: 201 })
-    }
-
-    if (request.url.includes('/api/v1/topics/') && request.url.includes('/messages') && request.method === 'GET') {
-      if (options?.onHistory) return options.onHistory(new URL(request.url))
+    if (request.url.includes('/api/agent/webhooks/custom/') && request.url.includes('/messages') && request.method === 'GET') {
+      if (options?.onHistory) return options.onHistory(new URL(request.url), request.headers)
       return Response.json({
         messages: [
-          { id: 'u1', role: 'user', content: 'Review my squat', createdAt: '2026-12-27T01:00:00Z' },
-          { id: 'a1', role: 'assistant', content: 'Keep brace tight', createdAt: '2026-12-27T01:00:05Z' },
+          { messageId: 'u1', sender: 'user', text: 'Review my squat', createdAt: '2026-12-27T01:00:00Z' },
+          { messageId: 'a1', sender: 'assistant', text: 'Keep brace tight', createdAt: '2026-12-27T01:00:05Z' },
         ],
       })
     }
 
-    if (request.url.includes('/api/agent/webhooks/custom/')) {
+    if (request.url.includes('/api/agent/webhooks/custom/') && request.method === 'POST') {
       if (options?.onWebhook) return options.onWebhook(body || {})
-      return Response.json({ accepted: true }, { status: 202 })
+      return Response.json({ ok: true, threadId: 'thread-1' }, { status: 202 })
     }
 
     return Response.json({ error: `unexpected ${request.url}` }, { status: 404 })
@@ -58,7 +50,6 @@ function makeHarness(options?: {
       baseUrl: 'http://lobechat.test:3210',
       botId: 'nolift-bot',
       webhookSecret: WEBHOOK_SECRET,
-      apiKey: 'lobe-api-key',
       agentId: 'agt_coach',
       maxSkewSeconds: 300,
       timeoutMs: 5000,
@@ -75,7 +66,7 @@ function makeHarness(options?: {
   return { adapter, calls }
 }
 
-test('maps each conversation scope to the same LobeHub topic and syncs history', async () => {
+test('maps each conversation scope to a stable topic and fetches HMAC-signed history', async () => {
   const { adapter, calls } = makeHarness()
   const conversationId = 'powerlifting:athlete-1:web:person-1:general'
 
@@ -96,25 +87,46 @@ test('maps each conversation scope to the same LobeHub topic and syncs history',
 
   assert.equal(first.statusCode, 202)
   assert.equal(second.statusCode, 202)
-  assert.equal(first.body.topic_id, 'topic-1')
-  assert.equal(second.body.topic_id, 'topic-1')
-  assert.equal(calls.filter((call) => call.url.endsWith('/api/v1/topics')).length, 1)
+  assert.equal(first.body.topic_id, 'thread-1')
+  assert.equal(second.body.topic_id, 'thread-1')
+
+  const firstPost = calls.find((call) => call.method === 'POST' && call.url.endsWith('/api/agent/webhooks/custom/nolift-bot'))
+  assert.ok(firstPost)
+  assert.equal(firstPost.body?.type, 'message')
+  const postedMessage = firstPost.body?.message as Record<string, unknown>
+  assert.equal(postedMessage.conversationId, conversationId)
+  assert.equal(postedMessage.isDirect, true)
+  assert.equal(postedMessage.text, 'First prompt')
+  assert.deepEqual(postedMessage.user, { id: 'person-1', name: 'athlete-1' })
 
   const history = await adapter.fetchTopicHistory(conversationId, {
     athlete: 'athlete-1',
     person: 'person-1',
     limit: '20',
   })
-  assert.equal(history.topic_id, 'topic-1')
+  assert.equal(history.topic_id, 'thread-1')
   assert.equal(history.turns.length, 1)
   assert.deepEqual(history.turns[0].content, {
     request: 'Review my squat',
     reply: 'Keep brace tight',
   })
-  const historyCall = calls.find((call) => call.url.includes('/api/v1/topics/topic-1/messages'))
+  const historyCall = calls.find((call) => call.method === 'GET' && call.url.includes('/api/agent/webhooks/custom/nolift-bot/messages'))
   assert.ok(historyCall)
-  assert.equal(historyCall.headers.get('authorization'), 'Bearer lobe-api-key')
-  assert.equal(new URL(historyCall.url).searchParams.get('limit'), '20')
+  assert.equal(historyCall.headers.get('authorization'), null)
+  const historyUrl = new URL(historyCall.url)
+  assert.equal(historyUrl.searchParams.get('conversationId'), conversationId)
+  assert.equal(historyUrl.searchParams.get('isDirect'), 'true')
+  assert.equal(historyUrl.searchParams.get('limit'), '20')
+  assert.deepEqual(
+    verifyLobeHubWebhook(
+      `${historyUrl.pathname}${historyUrl.search}`,
+      historyCall.headers.get('x-lobehub-signature') || undefined,
+      historyCall.headers.get('x-lobehub-timestamp') || undefined,
+      WEBHOOK_SECRET,
+      { nowSeconds: NOW },
+    ),
+    { ok: true, timestamp: NOW },
+  )
 })
 
 test('blocked guardrail message never creates a topic or wakes LobeHub', async () => {
@@ -138,8 +150,14 @@ test('blocked guardrail message never creates a topic or wakes LobeHub', async (
   assert.equal(calls.filter((call) => call.url.includes('lobechat.test')).length, 0)
 })
 
-test('/clear sends /new to the mapped topic and rotates to a fresh topic on the next turn', async () => {
-  const { adapter, calls } = makeHarness()
+test('/clear sends /new and updates thread when LobeHub returns a new threadId', async () => {
+  let turnCount = 0
+  const { adapter, calls } = makeHarness({
+    onWebhook: () => {
+      turnCount += 1
+      return Response.json({ ok: true, threadId: `thread-${turnCount}` }, { status: 202 })
+    },
+  })
   const conversationId = 'powerlifting:athlete-1:web:person-1:general'
 
   const first = await adapter.submitTurn({
@@ -149,7 +167,7 @@ test('/clear sends /new to the mapped topic and rotates to a fresh topic on the 
     scope: 'general',
     messages: [{ role: 'user', content: 'Start here' }],
   })
-  assert.equal(first.body.topic_id, 'topic-1')
+  assert.equal(first.body.topic_id, 'thread-1')
 
   const cleared = await adapter.submitTurn({
     conversationId,
@@ -161,10 +179,11 @@ test('/clear sends /new to the mapped topic and rotates to a fresh topic on the 
   assert.equal(cleared.statusCode, 200)
   assert.equal(cleared.body.status, 'succeeded')
 
-  const clearWebhook = calls.find((call) => call.body?.command === '/new')
+  const clearWebhook = calls.find((call) => (call.body?.message as Record<string, unknown> | undefined)?.text === '/new')
   assert.ok(clearWebhook)
-  assert.equal(clearWebhook.body?.topicId, 'topic-1')
-  assert.equal(clearWebhook.body?.text, '/new')
+  assert.equal(clearWebhook.body?.type, 'message')
+  assert.equal((clearWebhook.body?.message as Record<string, unknown>)?.conversationId, conversationId)
+  assert.equal((clearWebhook.body?.message as Record<string, unknown>)?.isDirect, true)
 
   const afterClear = await adapter.submitTurn({
     conversationId,
@@ -173,10 +192,10 @@ test('/clear sends /new to the mapped topic and rotates to a fresh topic on the 
     scope: 'general',
     messages: [{ role: 'user', content: 'Fresh start' }],
   })
-  assert.equal(afterClear.body.topic_id, 'topic-2')
+  assert.equal(afterClear.body.topic_id, 'thread-3')
 })
 
-test('/compact sends /compact to the same mapped topic and marks job compact', async () => {
+test('/compact sends /compact to the same mapped conversation and marks job compact', async () => {
   const { adapter, calls } = makeHarness()
   const conversationId = 'powerlifting:athlete-1:web:person-1:general'
 
@@ -195,21 +214,23 @@ test('/compact sends /compact to the same mapped topic and marks job compact', a
     messages: [{ role: 'user', content: '/compact' }],
   })
 
-  assert.equal(first.body.topic_id, 'topic-1')
+  assert.equal(first.body.topic_id, 'thread-1')
   assert.equal(compacted.statusCode, 202)
-  assert.equal(compacted.body.topic_id, 'topic-1')
+  assert.equal(compacted.body.topic_id, 'thread-1')
   assert.equal(compacted.body.compact, true)
 
-  const compactWebhook = calls.find((call) => (call.body?.metadata as Record<string, unknown> | undefined)?.command === '/compact')
+  const compactWebhook = calls.find((call) => (call.body?.message as Record<string, unknown> | undefined)?.text === '/compact')
   assert.ok(compactWebhook)
-  assert.equal(compactWebhook.body?.topicId, 'topic-1')
-  assert.equal(compactWebhook.body?.text, '/compact')
+  assert.equal(compactWebhook.body?.type, 'message')
+  assert.equal((compactWebhook.body?.message as Record<string, unknown>)?.conversationId, conversationId)
+  assert.equal((compactWebhook.body?.message as Record<string, unknown>)?.isDirect, true)
 })
 
-test('outbound callbacks update job state, reject >300s replays, and preserve cancel/result contract', async () => {
+test('outbound callbacks match active job by conversationId, reject >300s replays, and preserve cancel/result contract', async () => {
   const { adapter } = makeHarness()
+  const conversationId = 'powerlifting:athlete-1:web:person-1:general'
   const turn = await adapter.submitTurn({
-    conversationId: 'powerlifting:athlete-1:web:person-1:general',
+    conversationId,
     athlete: 'athlete-1',
     person: 'person-1',
     scope: 'general',
@@ -220,7 +241,7 @@ test('outbound callbacks update job state, reject >300s replays, and preserve ca
   assert.equal(adapter.getJobResult(jobId, 'athlete-1').statusCode, 202)
   assert.throws(() => adapter.getJob(jobId, 'athlete-2'), /Job not found/)
 
-  const pingBody = JSON.stringify({ event: 'bot.ping' })
+  const pingBody = JSON.stringify({ type: 'bot.ping' })
   const pingSig = signLobeHubWebhook(pingBody, WEBHOOK_SECRET, NOW)
   const pingRes = adapter.handleWebhookCallback({
     rawBody: pingBody,
@@ -240,11 +261,18 @@ test('outbound callbacks update job state, reject >300s replays, and preserve ca
   assert.equal(staleRes.body.error, 'timestamp_out_of_range')
 
   const createdBody = JSON.stringify({
-    event: 'bot.message.created',
+    id: 'evt_1',
+    type: 'bot.message.created',
+    botId: 'nolift-bot',
+    createdAt: '2026-12-27T01:00:00Z',
     data: {
-      topicId: 'topic-1',
-      metadata: { jobId },
-      message: { id: 'msg-1', content: 'Drafting...' },
+      attachments: [],
+      conversationId,
+      isDirect: true,
+      messageId: 'out-1',
+      replyTo: null,
+      text: 'Drafting...',
+      threadId: 'thread-1',
     },
   })
   const createdSig = signLobeHubWebhook(createdBody, WEBHOOK_SECRET, NOW)
@@ -254,15 +282,22 @@ test('outbound callbacks update job state, reject >300s replays, and preserve ca
     timestampHeader: createdSig.timestamp,
   })
   assert.equal(createdRes.statusCode, 200)
+  assert.equal(createdRes.body.job_id, jobId)
   assert.equal(adapter.getJob(jobId, 'athlete-1').status, 'running')
 
   const updatedBody = JSON.stringify({
-    event: 'bot.message.updated',
+    id: 'evt_2',
+    type: 'bot.message.updated',
+    botId: 'nolift-bot',
+    createdAt: '2026-12-27T01:00:05Z',
     data: {
-      topicId: 'topic-1',
-      status: 'succeeded',
-      metadata: { jobId },
-      message: { id: 'msg-1', content: 'Week looks solid.' },
+      attachments: [],
+      conversationId,
+      isDirect: true,
+      messageId: 'out-1',
+      replyTo: null,
+      text: 'Week looks solid.',
+      threadId: 'thread-1',
     },
   })
   const updatedSig = signLobeHubWebhook(updatedBody, WEBHOOK_SECRET, NOW)
@@ -272,6 +307,7 @@ test('outbound callbacks update job state, reject >300s replays, and preserve ca
     timestampHeader: updatedSig.timestamp,
   })
   assert.equal(updatedRes.statusCode, 200)
+  assert.equal(updatedRes.body.job_id, jobId)
 
   const finished = adapter.getJobResult(jobId, 'athlete-1')
   assert.equal(finished.statusCode, 200)
@@ -279,7 +315,7 @@ test('outbound callbacks update job state, reject >300s replays, and preserve ca
   assert.deepEqual(finished.body.result, { content: 'Week looks solid.' })
 
   const second = await adapter.submitTurn({
-    conversationId: 'powerlifting:athlete-1:web:person-1:general',
+    conversationId,
     athlete: 'athlete-1',
     person: 'person-1',
     scope: 'general',
@@ -289,7 +325,7 @@ test('outbound callbacks update job state, reject >300s replays, and preserve ca
   assert.equal(cancelled.status, 'cancelled')
 })
 
-test('submitDomainJob posts signed domain task to LobeHub Custom Webhook', async () => {
+test('submitDomainJob posts signed BotWebhookInboundSchema task to LobeHub Custom Webhook', async () => {
   const { adapter, calls } = makeHarness()
   const job = await adapter.submitDomainJob({
     athlete: 'athlete-1',
@@ -300,13 +336,18 @@ test('submitDomainJob posts signed domain task to LobeHub Custom Webhook', async
   })
 
   assert.equal(job.status, 'queued')
-  assert.equal(job.topic_id, 'topic-1')
+  assert.equal(job.topic_id, 'thread-1')
   const webhookCall = calls.find((call) => call.url.includes('/api/agent/webhooks/custom/nolift-bot'))
   assert.ok(webhookCall)
   assert.ok(webhookCall.headers.get('x-lobehub-signature')?.startsWith('v1='))
   assert.equal(webhookCall.headers.get('x-lobehub-timestamp'), String(NOW))
-  const metadata = webhookCall.body?.metadata as Record<string, unknown>
-  assert.equal(metadata.kind, 'domain')
-  assert.equal(metadata.domain, 'imports')
-  assert.equal(metadata.operation, 'import_parse')
+  assert.equal(webhookCall.body?.type, 'message')
+  const msg = webhookCall.body?.message as Record<string, unknown>
+  assert.equal(msg.id, job.job_id)
+  assert.equal(msg.isDirect, true)
+  assert.deepEqual(msg.user, { id: 'person-1', name: 'athlete-1' })
+  const textPayload = JSON.parse(String(msg.text)) as Record<string, unknown>
+  assert.equal(textPayload.kind, 'domain')
+  assert.equal(textPayload.domain, 'imports')
+  assert.equal(textPayload.operation, 'import_parse')
 })

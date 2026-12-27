@@ -3,6 +3,8 @@ import { AppError } from '../middleware/errorHandler'
 import { assertPromptAllowed, type GuardrailConfig } from './litellmGuardrails'
 import {
   DEFAULT_WEBHOOK_MAX_SKEW_SECONDS,
+  buildInboundWebhookMessage,
+  getSignedLobeHubWebhook,
   parseLobeHubCallback,
   postSignedLobeHubWebhook,
   verifyLobeHubWebhook,
@@ -87,7 +89,6 @@ export interface LobeHubConfig {
   baseUrl: string
   botId: string
   webhookSecret: string
-  apiKey: string
   agentId?: string
   maxSkewSeconds: number
   timeoutMs: number
@@ -101,6 +102,7 @@ export interface LobeHubStore {
   getJob(jobId: string): AssistantJobRecord | undefined
   setJob(record: AssistantJobRecord): void
   listJobs(athlete: string): AssistantJobRecord[]
+  findLatestJobByConversation(conversationId: string): AssistantJobRecord | undefined
   findLatestJobByTopic(topicId: string): AssistantJobRecord | undefined
   findConversationByTopic(topicId: string): TopicMappingRecord | undefined
 }
@@ -119,13 +121,12 @@ export function readLobeHubConfig(env: NodeJS.ProcessEnv = process.env): LobeHub
   const baseUrl = (env.LOBEHUB_BASE_URL || DEFAULT_LOBEHUB_BASE_URL).trim().replace(/\/+$/, '')
   const botId = (env.LOBEHUB_BOT_ID || '').trim()
   const webhookSecret = (env.LOBEHUB_WEBHOOK_SECRET || '').trim()
-  const apiKey = (env.LOBEHUB_API_KEY || '').trim()
   const agentId = (env.LOBEHUB_AGENT_ID || '').trim() || undefined
   const parsedSkew = Number(env.LOBEHUB_WEBHOOK_MAX_SKEW_SECONDS)
   const maxSkewSeconds = Number.isFinite(parsedSkew) && parsedSkew > 0 ? parsedSkew : DEFAULT_WEBHOOK_MAX_SKEW_SECONDS
   const parsedTimeout = Number(env.LOBEHUB_REQUEST_TIMEOUT_MS)
   const timeoutMs = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : DEFAULT_TIMEOUT_MS
-  return { baseUrl, botId, webhookSecret, apiKey, agentId, maxSkewSeconds, timeoutMs }
+  return { baseUrl, botId, webhookSecret, agentId, maxSkewSeconds, timeoutMs }
 }
 
 export class InMemoryLobeHubStore implements LobeHubStore {
@@ -162,11 +163,18 @@ export class InMemoryLobeHubStore implements LobeHubStore {
     return Array.from(this.jobs.values()).filter((job) => job.athlete === athlete)
   }
 
+  findLatestJobByConversation(conversationId: string): AssistantJobRecord | undefined {
+    const matches = Array.from(this.jobs.values())
+      .filter((job) => job.conversation_id === conversationId)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    return matches.find((job) => !isTerminalJobStatus(job.status)) ?? matches[0]
+  }
+
   findLatestJobByTopic(topicId: string): AssistantJobRecord | undefined {
     const matches = Array.from(this.jobs.values())
       .filter((job) => job.topic_id === topicId)
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-    return matches[0]
+    return matches.find((job) => !isTerminalJobStatus(job.status)) ?? matches[0]
   }
 
   findConversationByTopic(topicId: string): TopicMappingRecord | undefined {
@@ -210,9 +218,11 @@ function extractTopicId(body: unknown): string | undefined {
   return (
     asString(record.topicId) ??
     asString(record.topic_id) ??
+    asString(record.threadId) ??
     asString(record.id) ??
     asString(nested?.topicId) ??
     asString(nested?.topic_id) ??
+    asString(nested?.threadId) ??
     asString(nested?.id) ??
     asString(topic?.id)
   )
@@ -244,10 +254,10 @@ function extractMessages(body: unknown): { messages: Array<Record<string, unknow
 }
 
 function messageContentText(message: Record<string, unknown>): string {
-  const content = message.content
-  if (typeof content === 'string') return content
-  if (Array.isArray(content)) {
-    return content
+  const value = message.text ?? message.content
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) {
+    return value
       .map((part) => {
         if (typeof part === 'string') return part
         if (part && typeof part === 'object' && typeof (part as Record<string, unknown>).text === 'string') {
@@ -261,21 +271,37 @@ function messageContentText(message: Record<string, unknown>): string {
   return ''
 }
 
+function normalizeMessageRole(message: Record<string, unknown>): string {
+  const raw = (asString(message.role) ?? asString(message.sender) ?? 'assistant').toLowerCase()
+  if (raw === 'bot' || raw === 'agent') return 'assistant'
+  return raw
+}
+
+function messageId(message: Record<string, unknown>): string {
+  return asString(message.id) ?? asString(message.messageId) ?? randomUUID()
+}
+
+function messageCreatedAt(message: Record<string, unknown>): string {
+  const raw = message.createdAt ?? message.created_at ?? message.timestamp
+  if (typeof raw === 'number' && Number.isFinite(raw)) return new Date(raw).toISOString()
+  return asString(raw) ?? new Date().toISOString()
+}
+
 function mapMessagesToTurns(messages: Array<Record<string, unknown>>): AssistantHistoryTurnRecord[] {
   const turns: AssistantHistoryTurnRecord[] = []
   let pendingUser: Record<string, unknown> | undefined
   for (const message of messages) {
-    const role = asString(message.role) || 'assistant'
+    const role = normalizeMessageRole(message)
     const text = messageContentText(message)
-    const createdAt = asString(message.createdAt) ?? asString(message.created_at) ?? new Date().toISOString()
-    const id = asString(message.id) ?? randomUUID()
+    const createdAt = messageCreatedAt(message)
+    const id = messageId(message)
     if (role === 'user') {
       if (pendingUser) {
         const prevText = messageContentText(pendingUser)
         turns.push({
-          id: asString(pendingUser.id) ?? randomUUID(),
+          id: messageId(pendingUser),
           status: 'succeeded',
-          created_at: asString(pendingUser.createdAt) ?? asString(pendingUser.created_at) ?? createdAt,
+          created_at: messageCreatedAt(pendingUser),
           summary: prevText.slice(0, 120),
           content: { request: prevText, reply: '' },
         })
@@ -285,7 +311,7 @@ function mapMessagesToTurns(messages: Array<Record<string, unknown>>): Assistant
     }
     if (role === 'assistant') {
       const request = pendingUser ? messageContentText(pendingUser) : ''
-      const turnId = pendingUser ? asString(pendingUser.id) ?? id : id
+      const turnId = pendingUser ? messageId(pendingUser) : id
       turns.push({
         id: turnId,
         status: asString(message.status) || 'succeeded',
@@ -299,9 +325,9 @@ function mapMessagesToTurns(messages: Array<Record<string, unknown>>): Assistant
   if (pendingUser) {
     const prevText = messageContentText(pendingUser)
     turns.push({
-      id: asString(pendingUser.id) ?? randomUUID(),
+      id: messageId(pendingUser),
       status: 'running',
-      created_at: asString(pendingUser.createdAt) ?? asString(pendingUser.created_at) ?? new Date().toISOString(),
+      created_at: messageCreatedAt(pendingUser),
       summary: prevText.slice(0, 120),
       content: { request: prevText, reply: '' },
     })
@@ -366,68 +392,21 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     return config
   }
 
-  function apiHeaders(config: LobeHubConfig, extra?: Record<string, string>): Record<string, string> {
-    return {
-      'content-type': 'application/json',
-      ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
-      ...extra,
-    }
-  }
-
   async function ensureTopic(conversationId: string, scope: { athlete: string; person: string; scope: string; label?: string }): Promise<string> {
     const existing = store.getTopic(conversationId)
     if (existing?.topicId) return existing.topicId
 
-    const config = getConfig()
-    const fetchImpl = getFetch()
     const now = new Date().toISOString()
-    if (config.apiKey) {
-      const response = await fetchImpl(`${config.baseUrl}/api/v1/topics`, {
-        method: 'POST',
-        headers: apiHeaders(config),
-        body: JSON.stringify({
-          title: scope.label || scopeLabel(scope.scope),
-          ...(config.agentId ? { agentId: config.agentId } : {}),
-          metadata: {
-            conversationId,
-            athlete: scope.athlete,
-            person: scope.person,
-            scope: scope.scope,
-          },
-        }),
-        signal: AbortSignal.timeout(config.timeoutMs),
-      })
-      if (!response.ok) {
-        throw new AppError(`Failed to create LobeHub topic (${response.status})`, 502, 'LOBEHUB_TOPIC_ERROR')
-      }
-      const body = await response.json().catch(() => ({}))
-      const topicId = extractTopicId(body)
-      if (!topicId) {
-        throw new AppError('LobeHub topic creation did not return a topic id', 502, 'LOBEHUB_TOPIC_ERROR')
-      }
-      store.setTopic({
-        conversationId,
-        topicId,
-        athlete: scope.athlete,
-        person: scope.person,
-        scope: scope.scope,
-        label: scope.label || scopeLabel(scope.scope),
-        updatedAt: now,
-      })
-      return topicId
-    }
-
-    const fallbackTopicId = `topic_${conversationId}`
     store.setTopic({
       conversationId,
-      topicId: fallbackTopicId,
+      topicId: conversationId,
       athlete: scope.athlete,
       person: scope.person,
       scope: scope.scope,
       label: scope.label || scopeLabel(scope.scope),
       updatedAt: now,
     })
-    return fallbackTopicId
+    return conversationId
   }
 
   async function dispatchWebhook(params: {
@@ -449,23 +428,13 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
       timestampSeconds: getNowSeconds(),
       fetchImpl: getFetch(),
       timeoutMs: params.config.timeoutMs,
-      payload: {
-        event: 'message.created',
-        botId: params.config.botId,
+      payload: buildInboundWebhookMessage({
+        id: params.jobId,
         conversationId: params.conversationId,
-        topicId: params.topicId,
         text: params.text,
-        metadata: {
-          jobId: params.jobId,
-          conversationId: params.conversationId,
-          topicId: params.topicId,
-          athlete: params.athlete,
-          person: params.person,
-          scope: params.scope,
-          kind: params.kind,
-          ...(params.payload ? params.payload : {}),
-        },
-      },
+        userId: params.person,
+        userName: params.athlete,
+      }),
     })
     if (response.status < 200 || response.status >= 300) {
       throw new AppError(`LobeHub webhook rejected request (${response.status})`, 502, 'LOBEHUB_WEBHOOK_ERROR', response.body)
@@ -524,22 +493,13 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
         timestampSeconds: getNowSeconds(),
         fetchImpl: getFetch(),
         timeoutMs: config.timeoutMs,
-        payload: {
-          event: 'message.created',
-          botId: config.botId,
+        payload: buildInboundWebhookMessage({
+          id: randomUUID(),
           conversationId,
-          topicId: existing.topicId,
-          command: '/new',
           text: '/new',
-          metadata: {
-            action: 'clear',
-            conversationId,
-            topicId: existing.topicId,
-            athlete: scope.athlete,
-            person: scope.person,
-            scope: scope.scope,
-          },
-        },
+          userId: scope.person,
+          userName: scope.athlete,
+        }),
       })
       if (response.status < 200 || response.status >= 300) {
         throw new AppError(`LobeHub topic reset failed (${response.status})`, 502, 'LOBEHUB_WEBHOOK_ERROR', response.body)
@@ -773,24 +733,23 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     if (topic.athlete !== params.athlete) {
       throw new AppError('Unknown conversation', 404, 'NOT_FOUND')
     }
-    const config = getConfig()
-    const query = new URLSearchParams()
-    if (params.limit) query.set('limit', params.limit)
-    if (params.before) query.set('before', params.before)
-    const suffix = query.toString() ? `?${query.toString()}` : ''
-    const response = await getFetch()(
-      `${config.baseUrl}/api/v1/topics/${encodeURIComponent(topic.topicId)}/messages${suffix}`,
-      {
-        method: 'GET',
-        headers: apiHeaders(config),
-        signal: AbortSignal.timeout(config.timeoutMs),
-      },
-    )
-    if (!response.ok) {
+    const config = requireWebhookConfig()
+    const response = await getSignedLobeHubWebhook({
+      baseUrl: config.baseUrl,
+      botId: config.botId,
+      secret: config.webhookSecret,
+      conversationId,
+      isDirect: true,
+      limit: params.limit,
+      before: params.before,
+      timestampSeconds: getNowSeconds(),
+      fetchImpl: getFetch(),
+      timeoutMs: config.timeoutMs,
+    })
+    if (response.status < 200 || response.status >= 300) {
       throw new AppError(`Failed to load LobeHub topic history (${response.status})`, 502, 'LOBEHUB_TOPIC_ERROR')
     }
-    const body = await response.json().catch(() => ({}))
-    const { messages, nextBefore } = extractMessages(body)
+    const { messages, nextBefore } = extractMessages(response.body)
     return {
       conversation_id: conversationId,
       topic_id: topic.topicId,
@@ -847,19 +806,13 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
           timestampSeconds: getNowSeconds(),
           fetchImpl: getFetch(),
           timeoutMs: config.timeoutMs,
-          payload: {
-            event: 'message.created',
-            botId: config.botId,
+          payload: buildInboundWebhookMessage({
+            id: randomUUID(),
             conversationId: job.conversation_id,
-            topicId: job.topic_id,
-            command: '/stop',
-            metadata: {
-              action: 'cancel',
-              jobId: job.job_id,
-              athlete,
-              person,
-            },
-          },
+            text: '/stop',
+            userId: person,
+            userName: athlete,
+          }),
         }).catch(() => undefined)
       }
     }
@@ -912,6 +865,8 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     }
 
     const job = (callback.jobId ? store.getJob(callback.jobId) : undefined)
+      ?? (callback.replyTo ? store.getJob(callback.replyTo) : undefined)
+      ?? (callback.conversationId ? store.findLatestJobByConversation(callback.conversationId) : undefined)
       ?? (callback.topicId ? store.findLatestJobByTopic(callback.topicId) : undefined)
 
     if (!job) {
@@ -994,20 +949,15 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
         timestampSeconds: getNowSeconds(),
         fetchImpl: getFetch(),
         timeoutMs: config.timeoutMs,
-        payload: {
-          event: 'message.created',
-          botId: config.botId,
+        payload: buildInboundWebhookMessage({
+          id: randomUUID(),
           conversationId: matchedJob.conversation_id,
-          topicId: matchedJob.topic_id,
-          metadata: {
-            action: decision === 'approved' ? 'proposal.approve' : 'proposal.reject',
-            proposalId,
-            target,
-            jobId: matchedJob.job_id,
-            athlete,
-            person,
-          },
-        },
+          text: decision === 'approved'
+            ? `/proposal approve ${proposalId}${target ? ` ${target}` : ''}`
+            : `/proposal reject ${proposalId}`,
+          userId: person,
+          userName: athlete,
+        }),
       }).catch(() => undefined)
     }
     return matchedProposal

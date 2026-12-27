@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import test from 'node:test'
 import {
+  buildInboundWebhookMessage,
+  getSignedLobeHubWebhook,
   parseLobeHubCallback,
   postSignedLobeHubWebhook,
   signLobeHubWebhook,
@@ -80,21 +82,55 @@ test('verifyLobeHubWebhook rejects tampered body, wrong secret, invalid header, 
   )
 })
 
-test('parseLobeHubCallback accepts supported events and rejects unknown events', () => {
+test('buildInboundWebhookMessage emits BotWebhookInboundSchema payload', () => {
+  const payload = buildInboundWebhookMessage({
+    id: 'msg-1',
+    conversationId: 'conv-1',
+    text: 'hello coach',
+    userId: 'person-1',
+    userName: 'athlete-1',
+  })
+  assert.deepEqual(payload, {
+    type: 'message',
+    message: {
+      id: 'msg-1',
+      conversationId: 'conv-1',
+      isDirect: true,
+      text: 'hello coach',
+      user: {
+        id: 'person-1',
+        name: 'athlete-1',
+      },
+    },
+  })
+})
+
+test('parseLobeHubCallback accepts BotWebhookOutboundEvent and legacy content fallback', () => {
   const created = parseLobeHubCallback({
-    event: 'bot.message.created',
+    id: 'evt_1',
+    type: 'bot.message.created',
+    botId: 'nolift-bot',
+    createdAt: '2026-12-27T01:00:00Z',
     data: {
-      topicId: 'topic-1',
-      metadata: { jobId: 'job-1', conversationId: 'conv-1' },
-      message: { id: 'msg-1', content: 'working on it' },
+      attachments: [],
+      conversationId: 'conv-1',
+      isDirect: true,
+      messageId: 'out_1',
+      replyTo: 'msg-1',
+      text: 'working on it',
+      threadId: 'thread-1',
     },
   })
   assert.equal(created?.event, 'bot.message.created')
-  assert.equal(created?.topicId, 'topic-1')
-  assert.equal(created?.jobId, 'job-1')
+  assert.equal(created?.eventId, 'evt_1')
+  assert.equal(created?.botId, 'nolift-bot')
+  assert.equal(created?.threadId, 'thread-1')
+  assert.equal(created?.topicId, 'thread-1')
+  assert.equal(created?.replyTo, 'msg-1')
   assert.equal(created?.conversationId, 'conv-1')
-  assert.equal(created?.messageId, 'msg-1')
+  assert.equal(created?.messageId, 'out_1')
   assert.equal(created?.content, 'working on it')
+  assert.equal(created?.createdAt, '2026-12-27T01:00:00Z')
 
   const updated = parseLobeHubCallback({
     event: 'bot.message.updated',
@@ -107,8 +143,44 @@ test('parseLobeHubCallback accepts supported events and rejects unknown events',
   assert.equal(updated?.status, 'succeeded')
   assert.equal(updated?.content, 'final plan')
 
-  assert.equal(parseLobeHubCallback({ event: 'bot.ping' })?.event, 'bot.ping')
+  assert.equal(parseLobeHubCallback({ type: 'bot.ping' })?.event, 'bot.ping')
   assert.equal(parseLobeHubCallback({ event: 'bot.unknown' }), null)
+})
+
+test('getSignedLobeHubWebhook signs timestamp.pathname+search for /messages GET', async () => {
+  let capturedUrl = ''
+  let capturedSig = ''
+  let capturedTs = ''
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init)
+    capturedUrl = request.url
+    capturedSig = request.headers.get('x-lobehub-signature') || ''
+    capturedTs = request.headers.get('x-lobehub-timestamp') || ''
+    return Response.json({ messages: [] }, { status: 200 })
+  }) as typeof fetch
+
+  const result = await getSignedLobeHubWebhook({
+    baseUrl: 'http://lobechat.test:3210/',
+    botId: 'bot/coach',
+    secret: SECRET,
+    conversationId: 'powerlifting:athlete-1:web:person-1:general',
+    limit: '20',
+    before: 'msg-5',
+    timestampSeconds: NOW,
+    fetchImpl,
+  })
+
+  assert.equal(result.status, 200)
+  const parsed = new URL(capturedUrl)
+  assert.equal(parsed.pathname, '/api/agent/webhooks/custom/bot%2Fcoach/messages')
+  assert.equal(parsed.searchParams.get('conversationId'), 'powerlifting:athlete-1:web:person-1:general')
+  assert.equal(parsed.searchParams.get('isDirect'), 'true')
+  assert.equal(parsed.searchParams.get('limit'), '20')
+  assert.equal(parsed.searchParams.get('before'), 'msg-5')
+  assert.deepEqual(
+    verifyLobeHubWebhook(`${parsed.pathname}${parsed.search}`, capturedSig, capturedTs, SECRET, { nowSeconds: NOW }),
+    { ok: true, timestamp: NOW },
+  )
 })
 
 test('postSignedLobeHubWebhook posts signed raw body to /api/agent/webhooks/custom/<botId>', async () => {
