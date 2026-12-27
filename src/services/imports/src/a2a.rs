@@ -1,90 +1,30 @@
 use chrono::Utc;
-use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use serde::Serialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-const CALLER_AUDIENCE: &str = "pl-assistant-a2a";
-const CALLER_ISSUER_PREFIX: &str = "pl-domain-";
-const CALLER_TTL_SECS: i64 = 300;
-const CALLER_LEEWAY_SECS: i64 = 30;
-
-pub struct AssertionSigner {
-    key: EncodingKey,
-}
-
-#[derive(Serialize)]
-struct CallerClaims<'a> {
-    domain: &'a str,
-    #[serde(skip_serializing_if = "str::is_empty")]
-    athlete: &'a str,
-    iss: String,
-    aud: &'static str,
-    sub: &'a str,
-    iat: i64,
-    exp: i64,
-    nbf: i64,
-    jti: String,
-}
-
-impl AssertionSigner {
-    pub fn from_pem(pem: &str) -> Result<Self, String> {
-        let key = EncodingKey::from_ec_pem(pem.as_bytes())
-            .map_err(|error| format!("Invalid caller assertion private key: {error}"))?;
-        Ok(Self { key })
-    }
-
-    pub fn from_env() -> Result<Option<Self>, String> {
-        let raw = std::env::var("PL_CALLER_ASSERTION_PRIVATE_KEY").unwrap_or_default();
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            let has_api_key = !std::env::var("LITELLM_API_KEY")
-                .unwrap_or_default()
-                .trim()
-                .is_empty();
-            if has_api_key {
-                return Err("PL_CALLER_ASSERTION_PRIVATE_KEY is required".to_owned());
-            }
-            return Ok(None);
-        }
-        Self::from_pem(trimmed).map(Some)
-    }
-
-    pub fn sign(&self, domain: &str, person: &str, athlete: &str) -> Result<String, String> {
-        if domain.is_empty() || person.is_empty() {
-            return Err("Caller domain and person are required".to_owned());
-        }
-        let now = Utc::now().timestamp();
-        let claims = CallerClaims {
-            domain,
-            athlete,
-            iss: format!("{CALLER_ISSUER_PREFIX}{domain}"),
-            aud: CALLER_AUDIENCE,
-            sub: person,
-            iat: now,
-            exp: now + CALLER_TTL_SECS,
-            nbf: now - CALLER_LEEWAY_SECS,
-            jti: Uuid::new_v4().simple().to_string(),
-        };
-        encode(&Header::new(Algorithm::ES256), &claims, &self.key)
-            .map_err(|error| format!("Failed to sign caller assertion: {error}"))
-    }
-}
+const DEFAULT_TIMEOUT_SECS: u64 = 30;
+const DEFAULT_POLL_MS: u64 = 250;
+const DEFAULT_BUDGET_SECS: u64 = 60;
+const HMAC_BLOCK_SIZE: usize = 64;
 
 pub struct A2A {
     client: reqwest::Client,
     url: String,
-    key: String,
+    bot_id: String,
+    webhook_secret: String,
+    api_key: String,
+    agent_id: String,
     poll: Duration,
     budget: Duration,
 }
 
 pub struct Caller<'a> {
     pub domain: &'a str,
+    pub operation: &'a str,
     pub person: &'a str,
     pub athlete: &'a str,
-    pub assertion: &'a str,
 }
 
 pub struct Outcome {
@@ -93,15 +33,207 @@ pub struct Outcome {
     pub task_id: String,
 }
 
-impl A2A {
-    pub fn new(url: String, key: String) -> Self {
-        Self {
-            client: reqwest::Client::new(),
-            url: url.trim_end_matches('/').to_owned(),
-            key,
-            poll: Duration::from_millis(250),
-            budget: Duration::from_secs(60),
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    let mut padded = [0u8; HMAC_BLOCK_SIZE];
+    if key.len() > HMAC_BLOCK_SIZE {
+        let hashed = Sha256::digest(key);
+        padded[..32].copy_from_slice(&hashed);
+    } else {
+        padded[..key.len()].copy_from_slice(key);
+    }
+    let mut inner_pad = [0x36u8; HMAC_BLOCK_SIZE];
+    let mut outer_pad = [0x5cu8; HMAC_BLOCK_SIZE];
+    for i in 0..HMAC_BLOCK_SIZE {
+        inner_pad[i] ^= padded[i];
+        outer_pad[i] ^= padded[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(inner_pad);
+    inner.update(message);
+    let inner_hash = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(outer_pad);
+    outer.update(inner_hash);
+    outer.finalize().into()
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+pub fn sign_webhook(raw_body: &str, secret: &str, timestamp_secs: i64) -> (String, String) {
+    let timestamp = timestamp_secs.to_string();
+    let signed_payload = format!("{timestamp}.{raw_body}");
+    let digest = hmac_sha256(secret.as_bytes(), signed_payload.as_bytes());
+    (format!("v1={}", hex_lower(&digest)), timestamp)
+}
+
+fn encode_path_segment(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push('%');
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            encoded.push(HEX[(byte >> 4) as usize] as char);
+            encoded.push(HEX[(byte & 0x0f) as usize] as char);
         }
+    }
+    encoded
+}
+
+fn non_empty_str(value: Option<&Value>) -> Option<String> {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+fn text_from_value(value: Option<&Value>) -> String {
+    let Some(value) = value else {
+        return String::new();
+    };
+    if let Some(s) = value.as_str() {
+        return s.to_owned();
+    }
+    if let Some(parts) = value.as_array() {
+        let mut out = Vec::new();
+        for part in parts {
+            if let Some(s) = part.as_str() {
+                if !s.is_empty() {
+                    out.push(s.to_owned());
+                }
+            } else if let Some(s) = part.get("text").and_then(Value::as_str) {
+                if !s.is_empty() {
+                    out.push(s.to_owned());
+                }
+            }
+        }
+        return out.join("\n");
+    }
+    String::new()
+}
+
+fn extract_topic_id(body: &Value) -> Option<String> {
+    let nested = body.get("data").filter(|v| v.is_object());
+    let topic = body.get("topic").filter(|v| v.is_object());
+    non_empty_str(body.get("topicId"))
+        .or_else(|| non_empty_str(body.get("topic_id")))
+        .or_else(|| non_empty_str(body.get("id")))
+        .or_else(|| nested.and_then(|d| non_empty_str(d.get("topicId"))))
+        .or_else(|| nested.and_then(|d| non_empty_str(d.get("topic_id"))))
+        .or_else(|| nested.and_then(|d| non_empty_str(d.get("id"))))
+        .or_else(|| topic.and_then(|t| non_empty_str(t.get("id"))))
+}
+
+fn extract_error(body: &Value) -> Option<String> {
+    let raw = body
+        .get("error")
+        .or_else(|| body.pointer("/data/error"))
+        .or_else(|| body.pointer("/result/error"));
+    match raw {
+        Some(Value::String(s)) if !s.trim().is_empty() => Some(format!("Agent error: {}", s.trim())),
+        Some(Value::Object(map)) => map
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("Agent error: {s}")),
+        _ => None,
+    }
+}
+
+fn normalize_status(raw: Option<&str>) -> Option<&'static str> {
+    match raw.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        Some("completed" | "succeeded" | "done" | "ok") => Some("completed"),
+        Some("failed" | "error" | "errored") => Some("failed"),
+        Some("canceled" | "cancelled" | "aborted") => Some("canceled"),
+        Some("queued" | "starting" | "running" | "working") => Some("working"),
+        _ => None,
+    }
+}
+
+fn extract_reply_text(body: &Value) -> String {
+    let candidates = [
+        body.get("reply"),
+        body.get("content"),
+        body.get("text"),
+        body.pointer("/result/reply"),
+        body.pointer("/result/content"),
+        body.pointer("/result/text"),
+        body.pointer("/data/reply"),
+        body.pointer("/data/content"),
+        body.pointer("/data/text"),
+    ];
+    for candidate in candidates {
+        let text = text_from_value(candidate);
+        if !text.is_empty() {
+            return text;
+        }
+    }
+    String::new()
+}
+
+fn extract_messages(body: &Value) -> Vec<&Value> {
+    if let Some(arr) = body.as_array() {
+        return arr.iter().collect();
+    }
+    let candidates = [
+        body.get("messages"),
+        body.get("items"),
+        body.pointer("/data/messages"),
+        body.pointer("/data/items"),
+        body.get("data"),
+    ];
+    for candidate in candidates {
+        if let Some(arr) = candidate.and_then(Value::as_array) {
+            return arr.iter().collect();
+        }
+    }
+    Vec::new()
+}
+
+impl A2A {
+    pub fn new(
+        url: String,
+        bot_id: String,
+        webhook_secret: String,
+        api_key: String,
+        agent_id: String,
+    ) -> Self {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            client,
+            url: url.trim().trim_end_matches('/').to_owned(),
+            bot_id: bot_id.trim().to_owned(),
+            webhook_secret: webhook_secret.trim().to_owned(),
+            api_key: api_key.trim().to_owned(),
+            agent_id: agent_id.trim().to_owned(),
+            poll: Duration::from_millis(DEFAULT_POLL_MS),
+            budget: Duration::from_secs(DEFAULT_BUDGET_SECS),
+        }
+    }
+
+    pub fn from_env(url: String) -> Self {
+        Self::new(
+            url,
+            std::env::var("LOBEHUB_BOT_ID").unwrap_or_default(),
+            std::env::var("LOBEHUB_WEBHOOK_SECRET").unwrap_or_default(),
+            std::env::var("LOBEHUB_API_KEY").unwrap_or_default(),
+            std::env::var("LOBEHUB_AGENT_ID").unwrap_or_default(),
+        )
     }
 
     pub fn with_timing(mut self, poll: Duration, budget: Duration) -> Self {
@@ -110,111 +242,130 @@ impl A2A {
         self
     }
 
-    fn endpoint(&self, domain: &str) -> String {
-        let agent = domain.strip_prefix("pl-").unwrap_or(domain);
-        format!("{}/a2a/pl-{}", self.url, agent)
+    fn endpoint(&self) -> String {
+        format!(
+            "{}/api/agent/webhooks/custom/{}",
+            self.url,
+            encode_path_segment(&self.bot_id)
+        )
     }
 
-    async fn post(&self, url: &str, payload: &Value) -> std::result::Result<Value, String> {
+    fn payload(
+        &self,
+        caller: &Caller<'_>,
+        conversation_id: &str,
+        topic_id: &str,
+        job_id: &str,
+        text: &str,
+    ) -> Value {
+        json!({
+            "event": "message.created",
+            "botId": self.bot_id,
+            "conversationId": conversation_id,
+            "topicId": topic_id,
+            "text": text,
+            "metadata": {
+                "jobId": job_id,
+                "conversationId": conversation_id,
+                "topicId": topic_id,
+                "athlete": caller.athlete,
+                "person": caller.person,
+                "scope": caller.domain,
+                "kind": "domain",
+                "domain": caller.domain,
+                "operation": caller.operation,
+                "auth": {
+                    "mode": "nolift-mcp-oauth",
+                    "refresh": true,
+                    "person": caller.person,
+                    "athlete": caller.athlete,
+                },
+            },
+        })
+    }
+
+    async fn ensure_topic(&self, caller: &Caller<'_>, conversation_id: &str) -> Result<String, String> {
+        if self.api_key.is_empty() {
+            return Ok(format!("topic_{conversation_id}"));
+        }
+        let mut body = json!({
+            "title": format!("{}:{}", caller.domain, caller.operation),
+            "metadata": {
+                "conversationId": conversation_id,
+                "athlete": caller.athlete,
+                "person": caller.person,
+                "scope": caller.domain,
+            },
+        });
+        if !self.agent_id.is_empty() {
+            body["agentId"] = json!(self.agent_id);
+        }
         let response = self
             .client
-            .post(url)
-            .bearer_auth(&self.key)
-            .header("A2A-Version", "1.0")
-            .json(payload)
+            .post(format!("{}/api/v1/topics", self.url))
+            .bearer_auth(&self.api_key)
+            .json(&body)
             .send()
             .await
             .map_err(|_| "Agent unavailable".to_owned())?;
         if !response.status().is_success() {
-            return Err("Agent unavailable".to_owned());
+            return Err(format!("Failed to create LobeHub topic ({})", response.status().as_u16()));
         }
-        response
+        let json_body = response
             .json::<Value>()
             .await
-            .map_err(|_| "Invalid agent response".to_owned())
+            .map_err(|_| "Invalid LobeHub topic response".to_owned())?;
+        extract_topic_id(&json_body)
+            .ok_or_else(|| "LobeHub topic creation did not return a topic id".to_owned())
     }
 
-    fn envelope_error(envelope: &Value) -> Option<String> {
-        envelope
-            .get("error")
-            .and_then(|error| error.get("message"))
-            .and_then(|message| message.as_str())
-            .map(|message| format!("Agent error: {message}"))
-    }
-
-    fn metadata(caller: &Caller<'_>) -> Value {
-        json!({
-            "domain": caller.domain,
-            "person": caller.person,
-            "athlete": caller.athlete,
-            "caller_assertion": caller.assertion,
-        })
-    }
-
-    pub async fn send(&self, caller: &Caller<'_>, text: &str) -> std::result::Result<Value, String> {
-        let payload = json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "SendMessage",
-            "params": {
-                "message": {
-                    "role": "user",
-                    "parts": [{"kind": "text", "text": text}],
-                },
-                "metadata": Self::metadata(caller),
-            },
-        });
-        let envelope = self.post(&self.endpoint(caller.domain), &payload).await?;
-        if let Some(message) = Self::envelope_error(&envelope) {
-            return Err(message);
-        }
-        let task_id = envelope
-            .pointer("/result/task/id")
-            .or_else(|| envelope.pointer("/result/id"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let result = envelope.get("result").cloned().unwrap_or(Value::Null);
-        let initial_text = Self::extract_text(&result);
-        let initial_state = result
-            .pointer("/task/status/state")
-            .or_else(|| result.pointer("/status/state"))
-            .and_then(Value::as_str)
-            .unwrap_or("completed");
-        if task_id.is_empty() || (!initial_text.is_empty() && matches!(initial_state, "completed" | "failed" | "canceled" | "rejected" | "input-required")) {
-            return Ok(json!({"state": initial_state, "text": initial_text, "task_id": task_id}));
-        }
-        self.poll_task(caller, &task_id).await
-    }
-
-    async fn poll_task(&self, caller: &Caller<'_>, task_id: &str) -> std::result::Result<Value, String> {
+    async fn poll_topic(
+        &self,
+        topic_id: &str,
+        job_id: &str,
+    ) -> Result<Value, String> {
         let deadline = Instant::now() + self.budget;
+        let url = format!(
+            "{}/api/v1/topics/{}/messages",
+            self.url,
+            encode_path_segment(topic_id)
+        );
         loop {
-            let payload = json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "GetTask",
-                "params": {"id": task_id},
-            });
-            let envelope = self.post(&self.endpoint(caller.domain), &payload).await?;
-            if let Some(message) = Self::envelope_error(&envelope) {
-                return Err(message);
+            let response = self
+                .client
+                .get(&url)
+                .bearer_auth(&self.api_key)
+                .send()
+                .await
+                .map_err(|_| "Agent unavailable".to_owned())?;
+            if !response.status().is_success() {
+                return Err("Agent unavailable".to_owned());
             }
-            let task = envelope.get("result").cloned().unwrap_or(Value::Null);
-            let state = task
-                .pointer("/status/state")
-                .and_then(Value::as_str)
-                .unwrap_or("working")
-                .to_owned();
-            match state.as_str() {
-                "completed" | "failed" | "canceled" | "rejected" | "input-required" => {
+            let body = response
+                .json::<Value>()
+                .await
+                .map_err(|_| "Invalid agent response".to_owned())?;
+            if let Some(message) = extract_messages(&body).into_iter().rev().find(|msg| {
+                msg.get("role")
+                    .and_then(Value::as_str)
+                    .is_some_and(|role| role.eq_ignore_ascii_case("assistant"))
+            }) {
+                if let Some(err) = extract_error(message) {
+                    return Err(err);
+                }
+                let status = normalize_status(message.get("status").and_then(Value::as_str));
+                if matches!(status, Some("failed" | "canceled")) {
+                    return Err(format!("Agent {}", status.unwrap_or("failed")));
+                }
+                let text = text_from_value(message.get("content"));
+                if !text.is_empty() && !matches!(status, Some("working")) {
                     return Ok(json!({
-                        "state": state,
-                        "text": Self::extract_text(&task),
-                        "task_id": task_id,
+                        "state": status.unwrap_or("completed"),
+                        "text": text,
+                        "task_id": topic_id,
+                        "job_id": job_id,
                     }));
                 }
-                _ => {}
             }
             if Instant::now() >= deadline {
                 return Err("Agent did not finish in time".to_owned());
@@ -223,65 +374,63 @@ impl A2A {
         }
     }
 
-    fn parts_text(parts: Option<&Vec<Value>>) -> String {
-        let mut text = String::new();
-        if let Some(parts) = parts {
-            for part in parts {
-                if let Some(part_text) = part.get("text").and_then(Value::as_str) {
-                    text.push_str(part_text);
-                }
-            }
+    pub async fn send(&self, caller: &Caller<'_>, text: &str) -> Result<Value, String> {
+        if self.url.is_empty() || self.bot_id.is_empty() || self.webhook_secret.is_empty() {
+            return Err("LobeHub Custom Webhook is not configured".to_owned());
         }
-        text
-    }
+        let job_id = Uuid::new_v4().to_string();
+        let conversation_id = format!(
+            "powerlifting:{}:domain:{}:{}",
+            caller.athlete, caller.domain, job_id
+        );
+        let initial_topic_id = self.ensure_topic(caller, &conversation_id).await?;
+        let payload = self.payload(caller, &conversation_id, &initial_topic_id, &job_id, text);
+        let raw_body = serde_json::to_string(&payload)
+            .map_err(|_| "Failed to serialize webhook payload".to_owned())?;
+        let (signature, timestamp) =
+            sign_webhook(&raw_body, &self.webhook_secret, Utc::now().timestamp());
 
-    fn extract_text(value: &Value) -> String {
-        if let Some(task) = value.get("task") {
-            let nested = Self::extract_text(task);
-            if !nested.is_empty() {
-                return nested;
-            }
+        let response = self
+            .client
+            .post(self.endpoint())
+            .header("content-type", "application/json")
+            .header("x-lobehub-signature", signature)
+            .header("x-lobehub-timestamp", timestamp)
+            .body(raw_body)
+            .send()
+            .await
+            .map_err(|_| "Agent unavailable".to_owned())?;
+        if !response.status().is_success() {
+            return Err(format!(
+                "LobeHub webhook rejected request ({})",
+                response.status().as_u16()
+            ));
         }
-        let artifacts = Self::artifact_text(value);
-        if !artifacts.is_empty() {
-            return artifacts;
+        let body = response
+            .json::<Value>()
+            .await
+            .map_err(|_| "Invalid agent response".to_owned())?;
+        if let Some(err) = extract_error(&body) {
+            return Err(err);
         }
-        let status_msg = Self::parts_text(value.pointer("/status/message/parts").and_then(Value::as_array));
-        if !status_msg.is_empty() {
-            return status_msg;
+        let topic_id = extract_topic_id(&body).unwrap_or(initial_topic_id);
+        let state = normalize_status(body.get("status").and_then(Value::as_str));
+        if matches!(state, Some("failed" | "canceled")) {
+            return Err(format!("Agent {}", state.unwrap_or("failed")));
         }
-        if let Some(history) = value.get("history").and_then(Value::as_array) {
-            for msg in history.iter().rev() {
-                let role = msg.get("role").and_then(Value::as_str).unwrap_or_default();
-                if matches!(role, "agent" | "model" | "assistant") {
-                    let msg_text = Self::parts_text(msg.get("parts").and_then(Value::as_array));
-                    if !msg_text.is_empty() {
-                        return msg_text;
-                    }
-                }
-            }
+        let reply = extract_reply_text(&body);
+        if !reply.is_empty() {
+            return Ok(json!({
+                "state": state.unwrap_or("completed"),
+                "text": reply,
+                "task_id": topic_id,
+                "job_id": job_id,
+            }));
         }
-        let direct_msg = Self::parts_text(value.pointer("/message/parts").and_then(Value::as_array));
-        if !direct_msg.is_empty() {
-            return direct_msg;
+        if matches!(state, Some("completed")) || self.api_key.is_empty() {
+            return Err("Agent returned no reply".to_owned());
         }
-        Self::parts_text(value.get("parts").and_then(Value::as_array))
-    }
-
-    fn artifact_text(task: &Value) -> String {
-        let mut text = String::new();
-        if let Some(artifacts) = task.get("artifacts").and_then(Value::as_array) {
-            for artifact in artifacts {
-                if let Some(parts) = artifact.get("parts").and_then(Value::as_array) {
-                    for part in parts {
-                        if let Some(part_text) = part.get("text").and_then(Value::as_str) {
-                            text.push_str(part_text);
-                        }
-                    }
-                }
-            }
-        }
-        text
+        self.poll_topic(&topic_id, &job_id).await
     }
 
     pub fn failure() -> Value {
@@ -292,62 +441,215 @@ impl A2A {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use axum::{
+        Json, Router,
+        body::Bytes,
+        http::HeaderMap,
+        routing::{get, post},
+    };
+    use std::sync::{Arc, Mutex};
 
     #[test]
-    fn endpoint_ensures_the_pl_prefix() {
-        let client = A2A::new("http://litellm:4000/".to_owned(), "sk".to_owned());
-        assert_eq!(client.endpoint("pl-analytics"), "http://litellm:4000/a2a/pl-analytics");
-        assert_eq!(client.endpoint("imports"), "http://litellm:4000/a2a/pl-imports");
-    }
-
-    #[test]
-    fn extract_text_handles_status_message_and_direct_parts() {
-        let task = json!({"status":{"state":"completed","message":{"role":"agent","parts":[{"text":"{\"ok\":true}"}]}}});
-        assert_eq!(A2A::extract_text(&task), "{\"ok\":true}");
-        let direct = json!({"role":"agent","parts":[{"text":"inline"}]});
-        assert_eq!(A2A::extract_text(&direct), "inline");
-    }
-
-    #[test]
-    fn metadata_carries_the_caller_assertion() {
-        let caller = Caller {
-            domain: "imports",
-            person: "person_1",
-            athlete: "athlete_1",
-            assertion: "signed-jwt",
-        };
-        let metadata = A2A::metadata(&caller);
-        assert_eq!(metadata["caller_assertion"], "signed-jwt");
-        assert_eq!(metadata["person"], "person_1");
-        assert_eq!(metadata["athlete"], "athlete_1");
-    }
-
-    #[test]
-    fn artifact_text_joins_every_part() {
-        let task = json!({"artifacts":[{"parts":[{"text":"hello "},{"text":"world"}]}]});
-        assert_eq!(A2A::artifact_text(&task), "hello world");
-    }
-
-    #[test]
-    fn artifact_text_handles_a_missing_artifact() {
-        assert_eq!(A2A::artifact_text(&json!({})), "");
-    }
-
-    #[test]
-    fn envelope_error_is_surfaced() {
-        let envelope = json!({"error":{"code":-32603,"message":"upstream down"}});
+    fn signature_matches_rfc4231_and_v1_prefix() {
+        let key = vec![0x0bu8; 20];
+        let digest = hmac_sha256(&key, b"Hi There");
         assert_eq!(
-            A2A::envelope_error(&envelope),
+            hex_lower(&digest),
+            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+        );
+        let (sig, ts) = sign_webhook("{\"hello\":\"world\"}", "whsec_test", 1_700_000_000);
+        assert_eq!(ts, "1700000000");
+        assert_eq!(
+            sig,
+            "v1=f592bbf3951cfc94e560eecfb5d9dd4da6b0fff2e626235f8ab4b54860925d0b"
+        );
+    }
+
+    #[test]
+    fn endpoint_encodes_bot_id_and_trims_url() {
+        let client = A2A::new(
+            "http://lobechat:3210///".to_owned(),
+            "bot/alpha".to_owned(),
+            "secret".to_owned(),
+            String::new(),
+            String::new(),
+        );
+        assert_eq!(
+            client.endpoint(),
+            "http://lobechat:3210/api/agent/webhooks/custom/bot%2Falpha"
+        );
+    }
+
+    #[test]
+    fn extract_reply_and_error_cover_webhook_shapes() {
+        assert_eq!(
+            extract_reply_text(&json!({"reply": "{\"ok\":true}"})),
+            "{\"ok\":true}"
+        );
+        assert_eq!(
+            extract_reply_text(&json!({"result": {"content": [{"text": "a"}, {"text": "b"}]}})),
+            "a\nb"
+        );
+        assert_eq!(
+            extract_error(&json!({"error": {"message": "upstream down"}})),
             Some("Agent error: upstream down".to_owned())
         );
-        assert_eq!(A2A::envelope_error(&json!({"result":{}})), None);
+        assert_eq!(extract_error(&json!({"status": "queued"})), None);
     }
 
     #[test]
-    fn base_url_is_trimmed() {
-        let client = A2A::new("http://litellm:4000///".to_owned(), "sk".to_owned());
-        assert_eq!(client.url, "http://litellm:4000");
+    fn payload_includes_oauth_metadata_without_caller_assertion() {
+        let client = A2A::new(
+            "http://lobechat:3210".to_owned(),
+            "bot-1".to_owned(),
+            "secret".to_owned(),
+            String::new(),
+            String::new(),
+        );
+        let caller = Caller {
+            domain: "imports",
+            operation: "import_parse_file",
+            person: "person_1",
+            athlete: "athlete_1",
+        };
+        let payload = client.payload(&caller, "conv-1", "topic-1", "job-1", "parse me");
+        assert_eq!(payload["event"], "message.created");
+        assert_eq!(payload["botId"], "bot-1");
+        assert_eq!(payload["topicId"], "topic-1");
+        assert_eq!(payload["text"], "parse me");
+        assert_eq!(payload["metadata"]["domain"], "imports");
+        assert_eq!(payload["metadata"]["operation"], "import_parse_file");
+        assert_eq!(payload["metadata"]["person"], "person_1");
+        assert_eq!(payload["metadata"]["athlete"], "athlete_1");
+        assert_eq!(payload["metadata"]["auth"]["mode"], "nolift-mcp-oauth");
+        assert_eq!(payload["metadata"]["auth"]["refresh"], true);
+        assert!(payload["metadata"].get("caller_assertion").is_none());
+    }
+
+    #[tokio::test]
+    async fn send_fails_closed_when_webhook_unconfigured() {
+        let client = A2A::new(
+            "http://127.0.0.1:1".to_owned(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+        );
+        let caller = Caller {
+            domain: "imports",
+            operation: "import_parse_file",
+            person: "person_1",
+            athlete: "athlete_1",
+        };
+        let err = client.send(&caller, "{}").await.unwrap_err();
+        assert_eq!(err, "LobeHub Custom Webhook is not configured");
+    }
+
+    #[tokio::test]
+    async fn send_signs_body_creates_topic_and_polls_messages() {
+        #[derive(Default)]
+        struct Captured {
+            topic_auth: String,
+            webhook_sig: String,
+            webhook_ts: String,
+            webhook_raw: String,
+            polls: usize,
+        }
+        let captured = Arc::new(Mutex::new(Captured::default()));
+        let secret = "whsec_unit_test";
+
+        let app = Router::new()
+            .route(
+                "/api/v1/topics",
+                post({
+                    let captured = captured.clone();
+                    move |headers: HeaderMap, Json(body): Json<Value>| async move {
+                        captured.lock().unwrap().topic_auth = headers
+                            .get("authorization")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned();
+                        assert_eq!(body["agentId"], "agent-1");
+                        Json(json!({"id": "topic-99"}))
+                    }
+                }),
+            )
+            .route(
+                "/api/agent/webhooks/custom/bot-1",
+                post({
+                    let captured = captured.clone();
+                    move |headers: HeaderMap, body: Bytes| async move {
+                        let mut guard = captured.lock().unwrap();
+                        guard.webhook_sig = headers
+                            .get("x-lobehub-signature")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned();
+                        guard.webhook_ts = headers
+                            .get("x-lobehub-timestamp")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned();
+                        guard.webhook_raw = String::from_utf8(body.to_vec()).unwrap();
+                        (
+                            axum::http::StatusCode::ACCEPTED,
+                            Json(json!({"status": "queued", "topicId": "topic-99"})),
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/api/v1/topics/topic-99/messages",
+                get({
+                    let captured = captured.clone();
+                    move || async move {
+                        let mut guard = captured.lock().unwrap();
+                        guard.polls += 1;
+                        if guard.polls == 1 {
+                            Json(json!({"messages": [{"role": "user", "content": "parse"}]}))
+                        } else {
+                            Json(json!({"messages": [
+                                {"role": "user", "content": "parse"},
+                                {"role": "assistant", "status": "completed", "content": "{\"sessions\":[{}]}"}
+                            ]}))
+                        }
+                    }
+                }),
+            );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let client = A2A::new(
+            format!("http://{addr}"),
+            "bot-1".to_owned(),
+            secret.to_owned(),
+            "lobe-key".to_owned(),
+            "agent-1".to_owned(),
+        )
+        .with_timing(Duration::from_millis(10), Duration::from_secs(2));
+        let caller = Caller {
+            domain: "imports",
+            operation: "import_parse_file",
+            person: "person_1",
+            athlete: "athlete_1",
+        };
+        let outcome = client.send(&caller, "{\"task\":\"import-parse\"}").await.unwrap();
+        assert_eq!(outcome["state"], "completed");
+        assert_eq!(outcome["task_id"], "topic-99");
+        assert_eq!(outcome["text"], "{\"sessions\":[{}]}");
+
+        let guard = captured.lock().unwrap();
+        assert_eq!(guard.topic_auth, "Bearer lobe-key");
+        let ts: i64 = guard.webhook_ts.parse().unwrap();
+        let (expected_sig, _) = sign_webhook(&guard.webhook_raw, secret, ts);
+        assert_eq!(guard.webhook_sig, expected_sig);
+        assert_eq!(guard.polls, 2);
+        drop(guard);
+        task.abort();
     }
 
     #[test]

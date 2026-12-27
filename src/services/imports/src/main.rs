@@ -21,7 +21,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         setting("PL_PROFILE_URL", "http://pl-profile:8000"),
         setting("IF_HEALTH_TABLE_NAME", "if-health"),
         setting("PL_SERVICE_URL_TEMPLATE", "http://pl-{domain}:8000"),
-        setting("LITELLM_BASE_URL", "http://litellm:4000"),
+        setting(
+            "LOBEHUB_BASE_URL",
+            "http://lobechat.powerlifting.svc.cluster.local:3210",
+        ),
         setting("PL_JOB_TOKEN_PUBLIC_KEY", ""),
     )?);
     let listener =
