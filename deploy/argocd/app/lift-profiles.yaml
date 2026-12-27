@@ -54,11 +54,26 @@ spec:
             secretKeyRef:
               name: litellm-virtual-key-lift-profile
               key: LITELLM_API_KEY
-        - name: PL_CALLER_ASSERTION_PRIVATE_KEY
+        - name: LOBEHUB_BASE_URL
+          value: http://lobechat.powerlifting.svc.cluster.local:3210
+        - name: LOBEHUB_BOT_ID
           valueFrom:
             secretKeyRef:
-              name: domain-caller-key-lift-profiles
-              key: PL_CALLER_ASSERTION_PRIVATE_KEY
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_BOT_ID
+              optional: true
+        - name: LOBEHUB_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_WEBHOOK_SECRET
+              optional: true
+        - name: LOBEHUB_AGENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_AGENT_ID
+              optional: true
         - name: VALKEY_URL
           value: redis://pl-valkey.powerlifting.svc.cluster.local:6379
         - name: AWS_DEFAULT_REGION
