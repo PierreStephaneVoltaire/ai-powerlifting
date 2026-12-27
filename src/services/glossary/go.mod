@@ -63,11 +63,6 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-require (
-	powerlifting/a2acall v0.0.0-00010101000000-000000000000
-	powerlifting/otel v0.0.0
-)
+require powerlifting/otel v0.0.0
 
 replace powerlifting/otel => ../otel
-
-replace powerlifting/a2acall => ../a2acall

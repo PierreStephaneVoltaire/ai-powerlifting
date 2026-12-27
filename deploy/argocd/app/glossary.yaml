@@ -37,11 +37,20 @@ spec:
             secretKeyRef:
               name: litellm-virtual-key-glossary
               key: LITELLM_API_KEY
-        - name: PL_CALLER_ASSERTION_PRIVATE_KEY
+        - name: LOBEHUB_BASE_URL
+          value: http://lobechat.powerlifting.svc.cluster.local:3210
+        - name: LOBEHUB_BOT_ID
           valueFrom:
             secretKeyRef:
-              name: domain-caller-key-glossary
-              key: PL_CALLER_ASSERTION_PRIVATE_KEY
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_BOT_ID
+              optional: true
+        - name: LOBEHUB_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_WEBHOOK_SECRET
+              optional: true
         - name: GLOSSARY_GENERIC_INTERVAL
           value: 5m
         - name: GOMEMLIMIT
