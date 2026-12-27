@@ -44,19 +44,20 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
       (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/feature/')))
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       build_started: ${{ steps.build_start.outputs.started }}
       commit_sha: ${{ steps.publish_meta.outputs.commit_sha }}
       signing_mode: ${{ steps.publish_meta.outputs.signing_mode }}
     env:
       SIGNING_MODE: ${{ inputs.signing_mode || 'unsigned' }}
-      APPLE_DIST_CERT_P12_B64: ${{ secrets.APPLE_DIST_CERT_P12_B64 }}
-      APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
-      APPLE_ADHOC_PROFILE_B64: ${{ secrets.APPLE_ADHOC_PROFILE_B64 }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
+      - name: Simulate pre-build runner acquisition failure
+        run: |
+          echo "::notice::Simulating runner failure before build_start to exercise ios-preview-fallback on macos-26-intel"
+          exit 1
+
       - name: Mark build started
         id: build_start
         run: echo "started=true" >> "$GITHUB_OUTPUT"
@@ -289,7 +290,7 @@ jobs:
 
       - name: Publish artifact
         id: publish_meta
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/fix/ios-fallback-live-probe'
         run: |
           set -euo pipefail
           IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
@@ -309,7 +310,7 @@ jobs:
           } > "$RUNNER_TEMP/summary.md"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/fix/ios-fallback-live-probe'
         with:
           name: nolift-preview-ios
           path: |
@@ -344,7 +345,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.target_ref || github.sha }}
+          ref: 14664f3b96c8898f8f2f25d3256db0fe2900d45c
 
       - name: Select Xcode 26 (Swift 6.2+)
         run: |
@@ -586,7 +587,7 @@ jobs:
 
       - name: Publish artifact
         id: publish_meta
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/fix/ios-fallback-live-probe'
         run: |
           set -euo pipefail
           IPA="$(find "$RUNNER_TEMP/export" -name '*.ipa' -print -quit)"
@@ -606,7 +607,7 @@ jobs:
           } > "$RUNNER_TEMP/summary.md"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/fix/ios-fallback-live-probe'
         with:
           name: nolift-preview-ios
           path: |
@@ -625,7 +626,7 @@ jobs:
     if: >-
       always() &&
       (needs.ios-preview.result == 'success' || needs.ios-preview-fallback.result == 'success') &&
-      github.ref == 'refs/heads/master' &&
+      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/fix/ios-fallback-live-probe') &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
