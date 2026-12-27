@@ -8,9 +8,6 @@ locals {
 output "manifest_inputs" {
   sensitive = true
   value = {
-    job_token_public_key             = local.job_token_public_key
-    mcp_aliases                      = join(",", sort(keys(local.litellm_mcp_registry)))
-    mcp_aliases_json                 = jsonencode(sort(keys(local.litellm_mcp_registry)))
     lobechat_models_json             = jsonencode(sort(keys(var.litellm_models)))
     lobechat_model_list              = local.lobechat_model_list
     lobechat_mcp_aliases_json        = jsonencode(local.litellm_virtual_key_consumers.lobechat.mcp_servers)
@@ -39,7 +36,7 @@ output "manifest_inputs" {
     error_message = "Enable external ServiceEntries before isolating egress."
   }
   precondition {
-    condition     = length(setintersection(var.network_policy_egress_workloads, ["ecr-token-refresher", "pl-assistant"])) == 0 || length(var.kubernetes_api_cidrs) > 0
+    condition     = length(setintersection(var.network_policy_egress_workloads, ["ecr-token-refresher"])) == 0 || length(var.kubernetes_api_cidrs) > 0
     error_message = "Set kubernetes_api_cidrs before isolating API clients."
   }
 }

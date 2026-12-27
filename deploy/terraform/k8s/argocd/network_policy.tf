@@ -24,7 +24,7 @@ locals {
             contains(local.isolation[app].ingress, d.metadata.annotations["nolift.io/isolation"]) ? { ingress = d.spec.ingress } : {},
             contains(local.isolation[app].egress, d.metadata.annotations["nolift.io/isolation"]) ? { egress = concat(
               [for rule in d.spec.egress : rule if !contains(["app", "litellm", "lobe", "shared"], app) || !can(rule.to[0].podSelector.matchLabels["gateway.networking.k8s.io/gateway-name"]) || contains(var.app_inputs.waypoint_callers, d.metadata.annotations["nolift.io/isolation"])],
-              contains(["pl-assistant", "ecr-token-refresher", "assistant-postgres", "litellm-postgres"], d.metadata.annotations["nolift.io/isolation"]) ? local.api_egress : []
+              contains(["ecr-token-refresher", "assistant-postgres", "litellm-postgres"], d.metadata.annotations["nolift.io/isolation"]) ? local.api_egress : []
           ) } : {})
         }
       ]) : yamlencode({ apiVersion = d.apiVersion, kind = d.kind, metadata = { name = d.metadata.name }, "$patch" = "delete" })

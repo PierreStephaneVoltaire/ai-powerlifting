@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from services.runtime.access import evaluate_facts
 
 BACKEND = 'spiffe://cluster.local/ns/powerlifting/sa/powerlifting-app-backend'
-COACH = 'spiffe://cluster.local/ns/powerlifting/sa/pl-coach'
+UNTRUSTED = 'spiffe://cluster.local/ns/powerlifting/sa/pl-sessions'
 
 
 def services_app(monkeypatch, domain):
@@ -56,7 +56,7 @@ def test_internal_operations_are_backend_only():
     from services.runtime.mesh import caller
     context = {'permissions': []}
     assert check_context('identity_resolve', {}, {'caller': caller(BACKEND)}, context) == context
-    for source in (COACH, ''):
+    for source in (UNTRUSTED, ''):
         with pytest.raises(OperationError) as denied:
             check_context('identity_resolve', {}, {'caller': caller(source)}, context)
         assert denied.value.status == 403

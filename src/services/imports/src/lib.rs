@@ -1,7 +1,6 @@
 pub mod a2a;
 pub mod contract;
 pub mod domain;
-pub mod identity;
 pub mod inference;
 pub mod inventory;
 pub mod litellm;

@@ -25,7 +25,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "LOBEHUB_BASE_URL",
             "http://lobechat.powerlifting.svc.cluster.local:3210",
         ),
-        setting("PL_JOB_TOKEN_PUBLIC_KEY", ""),
     )?);
     let listener =
         tokio::net::TcpListener::bind(format!("0.0.0.0:{}", setting("PORT", "8000"))).await?;

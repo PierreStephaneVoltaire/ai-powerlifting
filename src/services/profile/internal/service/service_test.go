@@ -161,7 +161,6 @@ func TestAccessContextInternalOnlyAllowsOwningDomainWorkloadOnly(t *testing.T) {
 		{"program_apply_session_import", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-program"},
 		{"video_upload_presign", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-videos"},
 		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/powerlifting-app-backend"},
-		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-assistant"},
 		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-mcp-facade"},
 	}
 	for _, tc := range allowed {
@@ -175,7 +174,6 @@ func TestAccessContextInternalOnlyAllowsOwningDomainWorkloadOnly(t *testing.T) {
 		arguments map[string]any
 		source    string
 	}{
-		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-assistant"},
 		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-mcp-facade"},
 		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-program"},
 		{"template_delete", map[string]any{"sk": "template#1"}, ""},

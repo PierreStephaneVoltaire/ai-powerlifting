@@ -30,6 +30,6 @@ locals {
   required_external_callers = concat(
     ["oauth2-proxy", "litellm", "lobechat", "pl-profile"],
     tolist(local.aws_workload_accounts),
-    ["pl-analytics", "pl-program", "pl-sessions", "pl-competition", "pl-glossary", "pl-federation", "pl-goals", "pl-performance", "pl-weight-log", "pl-export", "pl-imports", "pl-lift-profiles", "pl-templates", "pl-videos", "ecr-refresher", "pl-analytics-ai", "pl-analytics-export", "pl-rankings", "pl-assistant", "powerlifting-app-backend"]
+    ["pl-analytics", "pl-program", "pl-sessions", "pl-competition", "pl-glossary", "pl-federation", "pl-goals", "pl-performance", "pl-weight-log", "pl-export", "pl-imports", "pl-lift-profiles", "pl-templates", "pl-videos", "ecr-refresher", "pl-analytics-ai", "pl-analytics-export", "pl-rankings", "powerlifting-app-backend"]
   )
 }

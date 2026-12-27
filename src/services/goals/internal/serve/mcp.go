@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -27,7 +28,7 @@ type mcpCallInput struct {
 	Authorization string `header:"Authorization" required:"false" doc:"Bearer job token issued by the assistant."`
 }
 
-func registerMCP(api huma.API, svc *service.Service, verifier *auth.JobVerifier) {
+func registerMCP(api huma.API, svc *service.Service) {
 	huma.Register(api, huma.Operation{
 		OperationID:      "mcp",
 		Method:           http.MethodPost,
@@ -46,10 +47,10 @@ func registerMCP(api huma.API, svc *service.Service, verifier *auth.JobVerifier)
 		if len(request.ID) == 0 || string(request.ID) == "null" {
 			return encoded(http.StatusAccepted, map[string]any{})
 		}
-		caller, _, err := verifier.Resolve(auth.Presented{Authorization: input.Authorization, Person: input.PersonPk, Athlete: input.AthletePk, Source: input.SourcePrincipal}, request.Method, request.Params)
-		if err != nil {
+		if strings.TrimSpace(input.Authorization) != "" {
 			return nil, &apperr.Error{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "Job token rejected"}
 		}
+		caller := input.caller()
 		result, known := rpcResult(ctx, svc, request, caller)
 		if !known {
 			return encoded(http.StatusOK, map[string]any{

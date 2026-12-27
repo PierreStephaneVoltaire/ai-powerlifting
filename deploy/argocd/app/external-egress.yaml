@@ -479,7 +479,6 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-analytics-ai
         - cluster.local/ns/powerlifting/sa/pl-analytics-export
-        - cluster.local/ns/powerlifting/sa/pl-assistant
         - cluster.local/ns/powerlifting/sa/pl-rankings
 ---
 apiVersion: networking.istio.io/v1
@@ -609,7 +608,6 @@ spec:
     - source:
         principals:
         - cluster.local/ns/powerlifting/sa/litellm
-        - cluster.local/ns/powerlifting/sa/pl-assistant
         - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/reference-ingest
 ---

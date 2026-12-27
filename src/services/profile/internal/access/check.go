@@ -47,8 +47,7 @@ func (c *Checker) internalCallerAllowed(operation string, claims Claims) bool {
 		return true
 	}
 	if operation == "identity_resolve" && c.ServiceAccount != nil {
-		switch c.ServiceAccount(claims.Source) {
-		case "pl-assistant", "pl-mcp-facade":
+		if c.ServiceAccount(claims.Source) == "pl-mcp-facade" {
 			return true
 		}
 	}

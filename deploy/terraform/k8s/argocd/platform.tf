@@ -1,35 +1,5 @@
 locals {
   platform_helm_apps = {
-    dapr = {
-      namespace       = "dapr-system"
-      repo_url        = "https://dapr.github.io/helm-charts/"
-      chart           = "dapr"
-      version         = "1.18.10"
-      release_name    = "dapr"
-      prune           = true
-      values_file     = "values.yaml"
-      values_override = {}
-      ignore_differences = [
-        {
-          kind         = "Secret"
-          name         = "dapr-trust-bundle"
-          namespace    = "dapr-system"
-          jsonPointers = ["/data"]
-        },
-        {
-          kind         = "ConfigMap"
-          name         = "dapr-trust-bundle"
-          namespace    = "dapr-system"
-          jsonPointers = ["/data"]
-        },
-        {
-          group             = "admissionregistration.k8s.io"
-          kind              = "MutatingWebhookConfiguration"
-          name              = "dapr-sidecar-injector"
-          jqPathExpressions = [".webhooks[]?.clientConfig.caBundle"]
-        }
-      ]
-    }
     keda = {
       namespace       = "keda"
       repo_url        = "https://kedacore.github.io/charts"
@@ -187,23 +157,6 @@ locals {
                     }
                   }
 
-                  request "assistant-connection" {
-                    operation = "update"
-                    path      = "database/config/assistant"
-                    data = {
-                      plugin_name    = "postgresql-database-plugin"
-                      allowed_roles  = ["assistant-app", "assistant-keda-ro"]
-                      verify_connection = false
-                      connection_url = "postgresql://{{ "{{username}}" }}:{{ "{{password}}" }}@assistant-postgres-rw.powerlifting.svc:5432/assistant?sslmode=require"
-                      username       = "vault_admin"
-                      password = {
-                        eval_type   = "string"
-                        eval_source = "file"
-                        path        = "/openbao/userconfig/vault-admin/assistant-postgres-vault-admin/password"
-                      }
-                    }
-                  }
-
                   request "litellm-connection" {
                     operation = "update"
                     path      = "database/config/litellm"
@@ -240,30 +193,6 @@ locals {
                 }
 
                 initialize "database-roles" {
-                  request "assistant-app-role" {
-                    operation = "update"
-                    path      = "database/roles/assistant-app"
-                    data = {
-                      db_name               = "assistant"
-                      creation_statements   = ["CREATE ROLE \"{{ "{{name}}" }}\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}' IN ROLE assistant INHERIT;", "ALTER ROLE \"{{ "{{name}}" }}\" SET ROLE assistant;"]
-                      revocation_statements = ["REASSIGN OWNED BY \"{{ "{{name}}" }}\" TO assistant;", "DROP OWNED BY \"{{ "{{name}}" }}\";", "DROP ROLE IF EXISTS \"{{ "{{name}}" }}\";"]
-                      default_ttl           = "1h"
-                      max_ttl               = "24h"
-                    }
-                  }
-
-                  request "assistant-keda-ro-role" {
-                    operation = "update"
-                    path      = "database/roles/assistant-keda-ro"
-                    data = {
-                      db_name               = "assistant"
-                      creation_statements   = ["CREATE ROLE \"{{ "{{name}}" }}\" LOGIN PASSWORD '{{ "{{password}}" }}' VALID UNTIL '{{ "{{expiration}}" }}';", "GRANT CONNECT ON DATABASE assistant TO \"{{ "{{name}}" }}\";", "GRANT USAGE ON SCHEMA public TO \"{{ "{{name}}" }}\";", "GRANT SELECT ON turns, domain_jobs TO \"{{ "{{name}}" }}\";"]
-                      revocation_statements = ["REVOKE SELECT ON turns, domain_jobs FROM \"{{ "{{name}}" }}\";", "REVOKE USAGE ON SCHEMA public FROM \"{{ "{{name}}" }}\";", "REVOKE CONNECT ON DATABASE assistant FROM \"{{ "{{name}}" }}\";", "DROP ROLE IF EXISTS \"{{ "{{name}}" }}\";"]
-                      default_ttl           = "1h"
-                      max_ttl               = "24h"
-                    }
-                  }
-
                   request "litellm-app-role" {
                     operation = "update"
                     path      = "database/roles/litellm-app"
@@ -290,46 +219,6 @@ locals {
                 }
 
                 initialize "kubernetes-auth" {
-                  request "keda-policy" {
-                    operation = "update"
-                    path      = "sys/policies/acl/openbao-keda"
-                    data = {
-                      policy = "path \"database/creds/assistant-keda-ro\" { capabilities = [\"read\"] }"
-                    }
-                  }
-
-                  request "keda-role" {
-                    operation = "update"
-                    path      = "auth/kubernetes/role/keda"
-                    data = {
-                      bound_service_account_names      = ["keda-operator"]
-                      bound_service_account_namespaces = ["keda"]
-                      policies                         = ["openbao-keda"]
-                      ttl                              = "1h"
-                      max_ttl                          = "24h"
-                    }
-                  }
-
-                  request "assistant-policy" {
-                    operation = "update"
-                    path      = "sys/policies/acl/openbao-assistant"
-                    data = {
-                      policy = "path \"database/creds/assistant-app\" { capabilities = [\"read\"] }"
-                    }
-                  }
-
-                  request "assistant-role" {
-                    operation = "update"
-                    path      = "auth/kubernetes/role/pl-assistant"
-                    data = {
-                      bound_service_account_names      = ["pl-assistant"]
-                      bound_service_account_namespaces = ["powerlifting"]
-                      policies                         = ["openbao-assistant"]
-                      ttl                              = "1h"
-                      max_ttl                          = "24h"
-                    }
-                  }
-
                   request "litellm-policy" {
                     operation = "update"
                     path      = "sys/policies/acl/openbao-litellm"
@@ -403,7 +292,6 @@ resource "kubectl_manifest" "platform_project" {
       sourceRepos = distinct(concat([local.repo], [for app in values(local.platform_helm_apps) : app.repo_url]))
       destinations = distinct([
         { server = "https://kubernetes.default.svc", namespace = var.namespace },
-        { server = "https://kubernetes.default.svc", namespace = "dapr-system" },
         { server = "https://kubernetes.default.svc", namespace = "keda" },
         { server = "https://kubernetes.default.svc", namespace = "argocd" },
         { server = "https://kubernetes.default.svc", namespace = "openbao" },
