@@ -22,6 +22,8 @@ import (
 const (
 	analyticsDomain       = "analytics"
 	maxResponseBytes      = 8 << 20
+	maxInboundIDLen       = 255
+	maxInboundTextLen     = 32000
 	DefaultBaseURL        = "http://lobechat.powerlifting.svc.cluster.local:3210"
 	DefaultRequestTimeout = 30 * time.Second
 	DefaultRunTimeout     = 15 * time.Minute
@@ -29,18 +31,16 @@ const (
 )
 
 var (
-	ErrNoToolCall       = errors.New("promptgate: the agent returned no structured output")
-	ErrNotConfigured    = errors.New("promptgate: lobehub webhook is not configured")
-	ErrAsyncUnavailable = errors.New("promptgate: cannot poll async lobehub run without topicId and LOBEHUB_API_KEY")
-	ErrUnavailable      = errors.New("promptgate: lobehub webhook is unavailable")
-	ErrRunTimedOut      = errors.New("promptgate: lobehub analytics run timed out")
+	ErrNoToolCall    = errors.New("promptgate: the agent returned no structured output")
+	ErrNotConfigured = errors.New("promptgate: lobehub webhook is not configured")
+	ErrUnavailable   = errors.New("promptgate: lobehub webhook is unavailable")
+	ErrRunTimedOut   = errors.New("promptgate: lobehub analytics run timed out")
 )
 
 type Config struct {
 	BaseURL        string
 	BotID          string
 	WebhookSecret  string
-	APIKey         string
 	AgentID        string
 	RequestTimeout time.Duration
 	RunTimeout     time.Duration
@@ -54,7 +54,6 @@ func ConfigFromEnv() Config {
 		BaseURL:        strings.TrimSpace(os.Getenv("LOBEHUB_BASE_URL")),
 		BotID:          strings.TrimSpace(os.Getenv("LOBEHUB_BOT_ID")),
 		WebhookSecret:  strings.TrimSpace(os.Getenv("LOBEHUB_WEBHOOK_SECRET")),
-		APIKey:         strings.TrimSpace(os.Getenv("LOBEHUB_API_KEY")),
 		AgentID:        strings.TrimSpace(os.Getenv("LOBEHUB_AGENT_ID")),
 		RequestTimeout: envDuration("LOBEHUB_REQUEST_TIMEOUT_MS", time.Millisecond, DefaultRequestTimeout),
 		RunTimeout:     envDuration("LOBEHUB_RUN_TIMEOUT_SECONDS", time.Second, DefaultRunTimeout),
@@ -86,7 +85,6 @@ func NewAgentGateway(cfg Config) *AgentGateway {
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 	cfg.BotID = strings.TrimSpace(cfg.BotID)
 	cfg.WebhookSecret = strings.TrimSpace(cfg.WebhookSecret)
-	cfg.APIKey = strings.TrimSpace(cfg.APIKey)
 	cfg.AgentID = strings.TrimSpace(cfg.AgentID)
 	if cfg.RequestTimeout <= 0 {
 		cfg.RequestTimeout = DefaultRequestTimeout
@@ -125,56 +123,31 @@ func (g AgentGateway) Prompt(ctx context.Context, promptID, payload string, tool
 	if person == "" {
 		person = athlete
 	}
+	if person == "" {
+		person = "unknown"
+	}
 	jobID := newJobID()
 	convAthlete := athlete
 	if convAthlete == "" {
 		convAthlete = "unknown"
 	}
-	conversationID := fmt.Sprintf("powerlifting:%s:domain:%s:%s", convAthlete, g.domain, jobID)
-
-	var topicID string
-	if g.cfg.APIKey != "" {
-		created, err := g.createTopic(ctx, promptID, conversationID, jobID, person, athlete)
-		if err != nil {
-			return nil, err
-		}
-		topicID = created
-	}
-
-	metadata := map[string]any{
-		"jobId":          jobID,
-		"conversationId": conversationID,
-		"athlete":        athlete,
-		"person":         person,
-		"domain":         g.domain,
-		"scope":          g.domain,
-		"kind":           "domain",
-		"task":           promptID,
-		"cache": map[string]any{
-			"no-store": scope.Refresh,
-			"no-cache": scope.Refresh,
-		},
-		"oauth": map[string]any{
-			"provider": "nolift-mcp",
-			"refresh":  true,
-		},
-	}
-	if topicID != "" {
-		metadata["topicId"] = topicID
-	}
-	if g.cfg.AgentID != "" {
-		metadata["agentId"] = g.cfg.AgentID
-	}
+	conversationID := boundedConversationID(fmt.Sprintf("powerlifting:%s:domain:%s:%s", convAthlete, g.domain, jobID), jobID)
+	messageID := truncateRunes(jobID, maxInboundIDLen)
+	userID := truncateRunes(person, maxInboundIDLen)
+	text := truncateRunes(promptRequest(promptID, payload, tool), maxInboundTextLen)
 
 	webhookPayload := map[string]any{
-		"event":          "message.created",
-		"botId":          g.cfg.BotID,
-		"conversationId": conversationID,
-		"text":           promptRequest(promptID, payload, tool),
-		"metadata":       metadata,
-	}
-	if topicID != "" {
-		webhookPayload["topicId"] = topicID
+		"type": "message",
+		"message": map[string]any{
+			"id":             messageID,
+			"conversationId": conversationID,
+			"isDirect":       true,
+			"text":           text,
+			"user": map[string]any{
+				"id":   userID,
+				"name": userID,
+			},
+		},
 	}
 
 	statusCode, body, err := g.postWebhook(ctx, webhookPayload)
@@ -186,9 +159,6 @@ func (g AgentGateway) Prompt(ctx context.Context, promptID, payload string, tool
 	}
 
 	outcome := parseWebhookOutcome(body)
-	if outcome.topicID != "" {
-		topicID = outcome.topicID
-	}
 	if isFailureStatus(outcome.status) {
 		return nil, fmt.Errorf("promptgate: %s", firstNonEmpty(outcome.errText, outcome.status))
 	}
@@ -201,54 +171,11 @@ func (g AgentGateway) Prompt(ctx context.Context, promptID, payload string, tool
 	if statusCode != http.StatusAccepted && outcome.status == "" && outcome.text != "" {
 		return decodeOutput(outcome.text)
 	}
-	if topicID == "" || g.cfg.APIKey == "" {
-		return nil, ErrAsyncUnavailable
-	}
-	reply, err := g.pollTopic(ctx, topicID, jobID)
+	reply, err := g.pollMessages(ctx, conversationID, messageID)
 	if err != nil {
 		return nil, err
 	}
 	return decodeOutput(reply)
-}
-
-func (g AgentGateway) createTopic(ctx context.Context, promptID, conversationID, jobID, person, athlete string) (string, error) {
-	body := map[string]any{
-		"title": fmt.Sprintf("%s:%s", g.domain, promptID),
-		"metadata": map[string]any{
-			"conversationId": conversationID,
-			"jobId":          jobID,
-			"athlete":        athlete,
-			"person":         person,
-			"domain":         g.domain,
-			"scope":          g.domain,
-			"task":           promptID,
-		},
-	}
-	if g.cfg.AgentID != "" {
-		body["agentId"] = g.cfg.AgentID
-	}
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return "", err
-	}
-	statusCode, respBody, err := g.doRequest(ctx, http.MethodPost, g.cfg.BaseURL+"/api/v1/topics", raw, map[string]string{
-		"Authorization": "Bearer " + g.cfg.APIKey,
-	})
-	if err != nil {
-		return "", fmt.Errorf("%w: create topic: %v", ErrUnavailable, err)
-	}
-	if statusCode < 200 || statusCode >= 300 {
-		return "", fmt.Errorf("%w: create topic status %d", ErrUnavailable, statusCode)
-	}
-	var parsed any
-	if err := json.Unmarshal(respBody, &parsed); err != nil {
-		return "", fmt.Errorf("%w: invalid topic response", ErrUnavailable)
-	}
-	topicID := extractTopicID(parsed)
-	if topicID == "" {
-		return "", fmt.Errorf("%w: topic response missing id", ErrUnavailable)
-	}
-	return topicID, nil
 }
 
 func (g AgentGateway) postWebhook(ctx context.Context, payload map[string]any) (int, any, error) {
@@ -274,11 +201,17 @@ func (g AgentGateway) postWebhook(ctx context.Context, payload map[string]any) (
 	return statusCode, parsed, nil
 }
 
-func (g AgentGateway) pollTopic(ctx context.Context, topicID, jobID string) (string, error) {
+func (g AgentGateway) pollMessages(ctx context.Context, conversationID, sentMessageID string) (string, error) {
 	deadline := g.cfg.Now().Add(g.cfg.RunTimeout)
-	endpoint := g.cfg.BaseURL + "/api/v1/topics/" + url.PathEscape(topicID) + "/messages"
-	headers := map[string]string{"Authorization": "Bearer " + g.cfg.APIKey}
+	pathname := "/api/agent/webhooks/custom/" + url.PathEscape(g.cfg.BotID) + "/messages"
+	search := "?conversationId=" + url.QueryEscape(conversationID) + "&isDirect=true"
+	endpoint := g.cfg.BaseURL + pathname + search
 	for {
+		signature, timestamp := SignWebhook([]byte(pathname+search), g.cfg.WebhookSecret, g.cfg.Now().Unix())
+		headers := map[string]string{
+			"X-LobeHub-Signature": signature,
+			"X-LobeHub-Timestamp": timestamp,
+		}
 		statusCode, respBody, err := g.doRequest(ctx, http.MethodGet, endpoint, nil, headers)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -310,7 +243,7 @@ func (g AgentGateway) pollTopic(ctx context.Context, topicID, jobID string) (str
 
 		var parsed any
 		if err := json.Unmarshal(respBody, &parsed); err == nil {
-			if reply, done, pollErr := extractAssistantReply(parsed, jobID); pollErr != nil {
+			if reply, done, pollErr := extractAssistantReply(parsed, sentMessageID); pollErr != nil {
 				return "", pollErr
 			} else if done {
 				return reply, nil
@@ -348,7 +281,9 @@ func (g AgentGateway) doRequest(ctx context.Context, method, endpoint string, bo
 	if err != nil {
 		return 0, nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
@@ -368,7 +303,6 @@ func (g AgentGateway) doRequest(ctx context.Context, method, endpoint string, bo
 }
 
 type webhookOutcome struct {
-	topicID string
 	status  string
 	text    string
 	errText string
@@ -385,7 +319,6 @@ func parseWebhookOutcome(body any) webhookOutcome {
 		resultObj = asMap(data["result"])
 	}
 	outcome := webhookOutcome{
-		topicID: extractTopicID(body),
 		status:  strings.ToLower(firstNonEmpty(asString(root["status"]), mapString(data, "status"))),
 		errText: firstNonEmpty(extractError(root["error"]), extractError(mapValue(data, "error")), extractError(mapValue(resultObj, "error"))),
 		text: firstNonEmpty(
@@ -412,24 +345,20 @@ func parseWebhookOutcome(body any) webhookOutcome {
 	return outcome
 }
 
-func extractAssistantReply(body any, jobID string) (string, bool, error) {
+func extractAssistantReply(body any, sentMessageID string) (string, bool, error) {
 	messages := extractMessages(body)
 	var candidate map[string]any
 	for i := len(messages) - 1; i >= 0; i-- {
 		msg := messages[i]
-		role := strings.ToLower(asString(msg["role"]))
-		if role != "assistant" && role != "agent" && role != "model" {
+		msgID := firstNonEmpty(asString(msg["id"]), asString(msg["messageId"]), asString(msg["message_id"]))
+		if sentMessageID != "" && msgID == sentMessageID {
 			continue
 		}
-		meta := asMap(msg["metadata"])
-		msgJobID := firstNonEmpty(asString(msg["jobId"]), asString(msg["job_id"]), mapString(meta, "jobId"), mapString(meta, "job_id"))
-		if jobID != "" && msgJobID == jobID {
-			candidate = msg
-			break
+		if !isAssistantMessage(msg) {
+			continue
 		}
-		if candidate == nil && (jobID == "" || msgJobID == "") {
-			candidate = msg
-		}
+		candidate = msg
+		break
 	}
 	if candidate == nil {
 		return "", false, nil
@@ -442,9 +371,9 @@ func extractAssistantReply(body any, jobID string) (string, bool, error) {
 	if isPendingStatus(status) {
 		return "", false, nil
 	}
-	text := extractText(candidate["content"])
+	text := extractText(candidate["text"])
 	if text == "" {
-		text = extractText(candidate["text"])
+		text = extractText(candidate["content"])
 	}
 	if strings.TrimSpace(text) == "" {
 		if isSuccessStatus(status) {
@@ -453,6 +382,26 @@ func extractAssistantReply(body any, jobID string) (string, bool, error) {
 		return "", false, nil
 	}
 	return text, true, nil
+}
+
+func isAssistantMessage(msg map[string]any) bool {
+	if isBot, ok := msg["isBot"].(bool); ok && isBot {
+		return true
+	}
+	role := strings.ToLower(asString(msg["role"]))
+	sender := strings.ToLower(asString(msg["sender"]))
+	if role == "user" || sender == "user" {
+		return false
+	}
+	switch role {
+	case "assistant", "agent", "model", "bot":
+		return true
+	}
+	switch sender {
+	case "assistant", "agent", "model", "bot":
+		return true
+	}
+	return false
 }
 
 func extractMessages(body any) []map[string]any {
@@ -486,24 +435,6 @@ func filterMaps(items []any) []map[string]any {
 		}
 	}
 	return out
-}
-
-func extractTopicID(body any) string {
-	root := asMap(body)
-	if root == nil {
-		return ""
-	}
-	nested := asMap(root["data"])
-	topic := asMap(root["topic"])
-	return firstNonEmpty(
-		asString(root["topicId"]),
-		asString(root["topic_id"]),
-		asString(root["id"]),
-		mapString(nested, "topicId"),
-		mapString(nested, "topic_id"),
-		mapString(nested, "id"),
-		mapString(topic, "id"),
-	)
 }
 
 func extractError(value any) string {
@@ -595,6 +526,26 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func boundedConversationID(raw, suffix string) string {
+	if len([]rune(raw)) <= maxInboundIDLen {
+		return raw
+	}
+	tail := ":" + suffix
+	keep := maxInboundIDLen - len([]rune(tail))
+	if keep <= 0 {
+		return truncateRunes(suffix, maxInboundIDLen)
+	}
+	return truncateRunes(raw, keep) + tail
+}
+
+func truncateRunes(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
+		return value
+	}
+	return string(runes[:max])
 }
 
 func newJobID() string {

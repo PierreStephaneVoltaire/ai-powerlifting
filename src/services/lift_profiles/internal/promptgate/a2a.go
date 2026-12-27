@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,7 +25,10 @@ const (
 	domain              = "lift_profiles"
 	defaultBaseURL      = "http://lobechat.powerlifting.svc.cluster.local:3210"
 	defaultTimeout      = 15 * time.Minute
+	defaultPollInterval = 2 * time.Second
 	maxResponseBodySize = 4 << 20
+	maxInboundIDLen     = 255
+	maxInboundTextLen   = 32000
 	headerSignature     = "X-LobeHub-Signature"
 	headerTimestamp     = "X-LobeHub-Timestamp"
 )
@@ -32,6 +36,7 @@ const (
 var (
 	ErrNoToolCall      = errors.New("promptgate: the agent returned no structured output")
 	ErrWebhookDisabled = errors.New("promptgate: lobehub custom webhook is not configured")
+	ErrRunTimedOut     = errors.New("promptgate: lobehub lift_profiles run timed out")
 )
 
 type Config struct {
@@ -41,17 +46,19 @@ type Config struct {
 	AgentID       string
 	HTTPClient    *http.Client
 	Timeout       time.Duration
+	PollInterval  time.Duration
 	Now           func() time.Time
 }
 
 type AgentGateway struct {
-	baseURL    string
-	botID      string
-	secret     string
-	agentID    string
-	httpClient *http.Client
-	timeout    time.Duration
-	now        func() time.Time
+	baseURL      string
+	botID        string
+	secret       string
+	agentID      string
+	httpClient   *http.Client
+	timeout      time.Duration
+	pollInterval time.Duration
+	now          func() time.Time
 }
 
 func NewAgentGateway(cfg Config) *AgentGateway {
@@ -63,6 +70,10 @@ func NewAgentGateway(cfg Config) *AgentGateway {
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
+	pollInterval := cfg.PollInterval
+	if pollInterval <= 0 {
+		pollInterval = defaultPollInterval
+	}
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: timeout}
@@ -72,13 +83,14 @@ func NewAgentGateway(cfg Config) *AgentGateway {
 		now = time.Now
 	}
 	return &AgentGateway{
-		baseURL:    baseURL,
-		botID:      strings.TrimSpace(cfg.BotID),
-		secret:     strings.TrimSpace(cfg.WebhookSecret),
-		agentID:    strings.TrimSpace(cfg.AgentID),
-		httpClient: client,
-		timeout:    timeout,
-		now:        now,
+		baseURL:      baseURL,
+		botID:        strings.TrimSpace(cfg.BotID),
+		secret:       strings.TrimSpace(cfg.WebhookSecret),
+		agentID:      strings.TrimSpace(cfg.AgentID),
+		httpClient:   client,
+		timeout:      timeout,
+		pollInterval: pollInterval,
+		now:          now,
 	}
 }
 
@@ -94,12 +106,19 @@ func NewAgentGatewayFromEnv(getenv func(string) string) *AgentGateway {
 			timeout = time.Duration(ms) * time.Millisecond
 		}
 	}
+	pollInterval := defaultPollInterval
+	if raw := strings.TrimSpace(getenv("LOBEHUB_POLL_INTERVAL_MS")); raw != "" {
+		if ms, err := strconv.Atoi(raw); err == nil && ms > 0 {
+			pollInterval = time.Duration(ms) * time.Millisecond
+		}
+	}
 	return NewAgentGateway(Config{
 		BaseURL:       getenv("LOBEHUB_BASE_URL"),
 		BotID:         getenv("LOBEHUB_BOT_ID"),
 		WebhookSecret: getenv("LOBEHUB_WEBHOOK_SECRET"),
 		AgentID:       getenv("LOBEHUB_AGENT_ID"),
 		Timeout:       timeout,
+		PollInterval:  pollInterval,
 	})
 }
 
@@ -127,28 +146,25 @@ func (g *AgentGateway) Send(ctx context.Context, athlete, promptID string, varia
 	if err != nil {
 		return nil, fmt.Errorf("promptgate: encode prompt: %w", err)
 	}
-	conversationID := fmt.Sprintf("domain:%s:%s:%s", domain, subject, promptID)
-	metadata := map[string]any{
-		"conversationId": conversationID,
-		"topicId":        conversationID,
-		"scope":          domain,
-		"domain":         domain,
-		"kind":           "domain",
-		"task":           promptID,
-		"athlete":        subject,
-		"person":         subject,
-		"variables":      variables,
+	jobID, err := newJobID()
+	if err != nil {
+		return nil, fmt.Errorf("promptgate: generate job id: %w", err)
 	}
-	if g.agentID != "" {
-		metadata["agentId"] = g.agentID
-	}
+	conversationID := boundedConversationID(fmt.Sprintf("domain:%s:%s:%s:%s", domain, subject, promptID, jobID), jobID)
+	messageID := truncateRunes(jobID, maxInboundIDLen)
+	userID := truncateRunes(subject, maxInboundIDLen)
 	body, err := json.Marshal(map[string]any{
-		"event":          "message.created",
-		"botId":          g.botID,
-		"conversationId": conversationID,
-		"topicId":        conversationID,
-		"text":           string(promptJSON),
-		"metadata":       metadata,
+		"type": "message",
+		"message": map[string]any{
+			"id":             messageID,
+			"conversationId": conversationID,
+			"isDirect":       true,
+			"text":           truncateRunes(string(promptJSON), maxInboundTextLen),
+			"user": map[string]any{
+				"id":   userID,
+				"name": userID,
+			},
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("promptgate: encode webhook payload: %w", err)
@@ -176,72 +192,314 @@ func (g *AgentGateway) Send(ctx context.Context, athlete, promptID string, varia
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("promptgate: webhook returned HTTP %d: %s", resp.StatusCode, summarizeError(rawResp))
 	}
-	return decodeWebhookResponse(rawResp)
+	output, shouldPoll, err := decodeWebhookResponse(rawResp)
+	if err != nil {
+		return nil, err
+	}
+	if !shouldPoll {
+		return output, nil
+	}
+	reply, err := g.pollMessages(reqCtx, conversationID, messageID)
+	if err != nil {
+		return nil, err
+	}
+	return decodeOutput(reply)
 }
 
-func decodeWebhookResponse(raw []byte) (map[string]any, error) {
+func (g *AgentGateway) pollMessages(ctx context.Context, conversationID, sentMessageID string) (string, error) {
+	deadline := g.now().Add(g.timeout)
+	pathname := "/api/agent/webhooks/custom/" + url.PathEscape(g.botID) + "/messages"
+	search := "?conversationId=" + url.QueryEscape(conversationID) + "&isDirect=true"
+	endpoint := g.baseURL + pathname + search
+	for {
+		signature, timestamp := SignWebhook([]byte(pathname+search), g.secret, g.now())
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return "", fmt.Errorf("promptgate: build poll request: %w", err)
+		}
+		req.Header.Set(headerSignature, signature)
+		req.Header.Set(headerTimestamp, timestamp)
+		resp, err := g.httpClient.Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return "", ErrRunTimedOut
+			}
+			if !g.now().Before(deadline) {
+				return "", ErrRunTimedOut
+			}
+			if waitErr := g.waitPoll(ctx); waitErr != nil {
+				return "", waitErr
+			}
+			continue
+		}
+		rawResp, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodySize))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return "", fmt.Errorf("promptgate: read poll response: %w", readErr)
+		}
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			return "", fmt.Errorf("promptgate: poll messages returned HTTP %d", resp.StatusCode)
+		}
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError {
+			if !g.now().Before(deadline) {
+				return "", ErrRunTimedOut
+			}
+			if waitErr := g.waitPoll(ctx); waitErr != nil {
+				return "", waitErr
+			}
+			continue
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return "", fmt.Errorf("promptgate: poll messages returned HTTP %d: %s", resp.StatusCode, summarizeError(rawResp))
+		}
+
+		var parsed any
+		if err := json.Unmarshal(rawResp, &parsed); err == nil {
+			if reply, done, pollErr := extractAssistantReply(parsed, sentMessageID); pollErr != nil {
+				return "", pollErr
+			} else if done {
+				return reply, nil
+			}
+		}
+
+		if !g.now().Before(deadline) {
+			return "", ErrRunTimedOut
+		}
+		if waitErr := g.waitPoll(ctx); waitErr != nil {
+			return "", waitErr
+		}
+	}
+}
+
+func (g *AgentGateway) waitPoll(ctx context.Context) error {
+	timer := time.NewTimer(g.pollInterval)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ErrRunTimedOut
+	}
+}
+
+func decodeWebhookResponse(raw []byte) (map[string]any, bool, error) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" {
-		return nil, ErrNoToolCall
+		return nil, false, ErrNoToolCall
 	}
 	var object map[string]any
 	if err := json.Unmarshal([]byte(trimmed), &object); err != nil {
-		return nil, fmt.Errorf("promptgate: webhook response is not JSON: %w", err)
+		return nil, false, fmt.Errorf("promptgate: webhook response is not JSON: %w", err)
 	}
 	status := strings.ToLower(strings.TrimSpace(stringField(object, "status")))
 	switch status {
-	case "failed", "error", "errored", "cancelled", "canceled", "aborted":
-		return nil, fmt.Errorf("promptgate: %s", extractFailureMessage(object, status))
-	case "queued", "starting", "running", "working", "pending":
-		return nil, fmt.Errorf("promptgate: webhook returned non-terminal status %q", status)
+	case "failed", "error", "errored", "cancelled", "canceled", "aborted", "uncertain":
+		return nil, false, fmt.Errorf("promptgate: %s", extractFailureMessage(object, status))
 	}
 	if msg := extractErrorField(object); msg != "" {
-		return nil, fmt.Errorf("promptgate: %s", msg)
+		return nil, false, fmt.Errorf("promptgate: %s", msg)
 	}
 	if reply, ok := object["reply"].(string); ok {
-		return decodeOutput(reply)
+		out, err := decodeOutput(reply)
+		return out, false, err
 	}
 	if content, ok := object["content"].(string); ok {
-		return decodeOutput(content)
+		out, err := decodeOutput(content)
+		return out, false, err
 	}
 	if text, ok := object["text"].(string); ok {
-		return decodeOutput(text)
+		out, err := decodeOutput(text)
+		return out, false, err
 	}
 	if result, exists := object["result"]; exists && result != nil {
 		switch typed := result.(type) {
 		case string:
-			return decodeOutput(typed)
+			out, err := decodeOutput(typed)
+			return out, false, err
 		case map[string]any:
 			if content, ok := typed["content"].(string); ok {
-				return decodeOutput(content)
+				out, err := decodeOutput(content)
+				return out, false, err
 			}
 			if reply, ok := typed["reply"].(string); ok {
-				return decodeOutput(reply)
+				out, err := decodeOutput(reply)
+				return out, false, err
 			}
 			if text, ok := typed["text"].(string); ok {
-				return decodeOutput(text)
+				out, err := decodeOutput(text)
+				return out, false, err
 			}
 			if len(typed) == 0 {
-				return nil, ErrNoToolCall
+				return nil, false, ErrNoToolCall
 			}
-			return typed, nil
+			return typed, false, nil
 		}
 	}
-	if len(object) == 0 || isAckOnly(object) {
-		return nil, ErrNoToolCall
+	if len(object) == 0 {
+		return nil, false, ErrNoToolCall
 	}
-	return object, nil
+	if isPendingStatus(status) || isAckOnly(object) {
+		return nil, true, nil
+	}
+	return object, false, nil
 }
 
 func isAckOnly(object map[string]any) bool {
 	for key := range object {
 		switch key {
-		case "ok", "status", "topicId", "topic_id", "conversationId", "conversation_id", "jobId", "job_id", "messageId", "message_id":
+		case "ok", "status", "threadId", "thread_id", "conversationId", "conversation_id", "jobId", "job_id", "messageId", "message_id":
 		default:
 			return false
 		}
 	}
 	return true
+}
+
+func extractAssistantReply(body any, sentMessageID string) (string, bool, error) {
+	messages := extractMessages(body)
+	var candidate map[string]any
+	for i := len(messages) - 1; i >= 0; i-- {
+		msg := messages[i]
+		msgID := firstNonEmpty(stringField(msg, "id"), stringField(msg, "messageId"), stringField(msg, "message_id"))
+		if sentMessageID != "" && msgID == sentMessageID {
+			continue
+		}
+		if !isAssistantMessage(msg) {
+			continue
+		}
+		candidate = msg
+		break
+	}
+	if candidate == nil {
+		return "", false, nil
+	}
+	status := strings.ToLower(strings.TrimSpace(stringField(candidate, "status")))
+	errText := extractErrorField(candidate)
+	if isFailureStatus(status) || (errText != "" && !isPendingStatus(status)) {
+		return "", false, fmt.Errorf("promptgate: %s", firstNonEmpty(errText, status))
+	}
+	if isPendingStatus(status) {
+		return "", false, nil
+	}
+	text := extractText(candidate["text"])
+	if text == "" {
+		text = extractText(candidate["content"])
+	}
+	if strings.TrimSpace(text) == "" {
+		if isSuccessStatus(status) {
+			return "", true, nil
+		}
+		return "", false, nil
+	}
+	return text, true, nil
+}
+
+func isAssistantMessage(msg map[string]any) bool {
+	if isBot, ok := msg["isBot"].(bool); ok && isBot {
+		return true
+	}
+	role := strings.ToLower(strings.TrimSpace(stringField(msg, "role")))
+	sender := strings.ToLower(strings.TrimSpace(stringField(msg, "sender")))
+	if role == "user" || sender == "user" {
+		return false
+	}
+	switch role {
+	case "assistant", "agent", "model", "bot":
+		return true
+	}
+	switch sender {
+	case "assistant", "agent", "model", "bot":
+		return true
+	}
+	return false
+}
+
+func extractMessages(body any) []map[string]any {
+	if list, ok := body.([]any); ok {
+		return filterMaps(list)
+	}
+	root, ok := body.(map[string]any)
+	if !ok {
+		return nil
+	}
+	nested, _ := root["data"].(map[string]any)
+	for _, candidate := range []any{
+		root["messages"],
+		root["items"],
+		mapValue(nested, "messages"),
+		mapValue(nested, "items"),
+		root["data"],
+	} {
+		if list, ok := candidate.([]any); ok {
+			return filterMaps(list)
+		}
+	}
+	return nil
+}
+
+func filterMaps(items []any) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		if m, ok := item.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func mapValue(obj map[string]any, key string) any {
+	if obj == nil {
+		return nil
+	}
+	return obj[key]
+}
+
+func isSuccessStatus(status string) bool {
+	switch status {
+	case "succeeded", "completed", "done", "ok":
+		return true
+	default:
+		return false
+	}
+}
+
+func isFailureStatus(status string) bool {
+	switch status {
+	case "failed", "error", "errored", "cancelled", "canceled", "aborted", "uncertain":
+		return true
+	default:
+		return false
+	}
+}
+
+func isPendingStatus(status string) bool {
+	switch status {
+	case "queued", "starting", "running", "working", "pending", "accepted", "in_progress":
+		return true
+	default:
+		return false
+	}
+}
+
+func extractText(value any) string {
+	if text, ok := value.(string); ok {
+		return text
+	}
+	list, ok := value.([]any)
+	if !ok {
+		return ""
+	}
+	var parts []string
+	for _, item := range list {
+		if text, ok := item.(string); ok && text != "" {
+			parts = append(parts, text)
+		} else if obj, ok := item.(map[string]any); ok {
+			if text, ok := obj["text"].(string); ok && text != "" {
+				parts = append(parts, text)
+			}
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 func extractFailureMessage(object map[string]any, fallback string) string {
@@ -270,6 +528,35 @@ func extractErrorField(object map[string]any) string {
 func stringField(object map[string]any, key string) string {
 	value, _ := object[key].(string)
 	return value
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+func boundedConversationID(raw, suffix string) string {
+	if len([]rune(raw)) <= maxInboundIDLen {
+		return raw
+	}
+	tail := ":" + suffix
+	keep := maxInboundIDLen - len([]rune(tail))
+	if keep <= 0 {
+		return truncateRunes(suffix, maxInboundIDLen)
+	}
+	return truncateRunes(raw, keep) + tail
+}
+
+func truncateRunes(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
+		return value
+	}
+	return string(runes[:max])
 }
 
 func summarizeError(raw []byte) string {
@@ -342,6 +629,14 @@ func indexOf(text, marker string) int {
 		}
 	}
 	return -1
+}
+
+func newJobID() (string, error) {
+	var buf [16]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf[:]), nil
 }
 
 func (g *AgentGateway) For(athlete, operation string) execution.Inferer {

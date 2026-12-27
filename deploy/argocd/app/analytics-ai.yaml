@@ -77,12 +77,6 @@ spec:
               name: powerlifting-app-backend-lobehub
               key: LOBEHUB_WEBHOOK_SECRET
               optional: true
-        - name: LOBEHUB_API_KEY
-          valueFrom:
-            secretKeyRef:
-              name: powerlifting-app-backend-lobehub
-              key: LOBEHUB_API_KEY
-              optional: true
         - name: LOBEHUB_AGENT_ID
           valueFrom:
             secretKeyRef:
