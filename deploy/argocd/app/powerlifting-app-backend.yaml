@@ -23,8 +23,6 @@ spec:
       automountServiceAccountToken: false
       containers:
       - env:
-        - name: IF_API_URL
-          value: http://pl-assistant.powerlifting.svc.cluster.local:8000
         - name: LITELLM_BASE_URL
           value: http://litellm.powerlifting.svc.cluster.local:4000
         - name: LITELLM_GUARDRAIL_API_KEY
