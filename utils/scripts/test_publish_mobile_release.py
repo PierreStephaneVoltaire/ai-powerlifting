@@ -386,7 +386,7 @@ class MobileWorkflowContractTests(unittest.TestCase):
                     "mobile-release-${{ needs.ios-preview.outputs.commit_sha || needs.ios-preview-fallback.outputs.commit_sha }}",
                 )
                 fallback = jobs["ios-preview-fallback"]
-                self.assertEqual(fallback["runs-on"], "macos-15-intel")
+                self.assertEqual(fallback["runs-on"], "macos-26-intel")
                 self.assertEqual(fallback["needs"], "ios-preview")
                 fallback_condition = fallback["if"]
                 self.assertIn("always()", fallback_condition)
