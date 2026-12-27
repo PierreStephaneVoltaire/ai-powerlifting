@@ -138,6 +138,10 @@ class CiMatrixTests(unittest.TestCase):
         changed = matched_filters(self.filters, ["deploy/docker/powerlifting-assistant.pkr.hcl"])
         self.assertEqual(changed, {"powerlifting-assistant"})
 
+    def test_mcp_facade_packer_file_only_builds_mcp_facade(self) -> None:
+        changed = matched_filters(self.filters, ["deploy/docker/powerlifting-mcp-facade.pkr.hcl"])
+        self.assertEqual(changed, {"powerlifting-mcp-facade"})
+
     def test_import_prompt_only_builds_imports_service(self) -> None:
         changed = matched_filters(self.filters, ["src/services/imports/src/inference.rs"])
         self.assertEqual(changed, {"powerlifting-imports"})
@@ -159,6 +163,7 @@ class CiMatrixTests(unittest.TestCase):
                 "powerlifting-services",
                 "powerlifting-imports",
                 "powerlifting-assistant",
+                "powerlifting-mcp-facade",
                 "node",
             },
         )

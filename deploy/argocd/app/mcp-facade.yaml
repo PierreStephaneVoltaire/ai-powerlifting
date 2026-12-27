@@ -1,0 +1,185 @@
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  name: pl-mcp-facade
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pl-mcp-facade
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pl-mcp-facade
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: pl-mcp-facade
+        istio.io/dataplane-mode: ambient
+        nolift.io/aws-workload: 'true'
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: nolift.io/pool
+                operator: In
+                values:
+                - aws-spot
+      tolerations:
+      - key: nolift.io/pool
+        operator: Equal
+        value: aws-spot
+        effect: NoSchedule
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        nodeTaintsPolicy: Honor
+        labelSelector:
+          matchLabels:
+            app: pl-mcp-facade
+        matchLabelKeys:
+        - pod-template-hash
+      automountServiceAccountToken: true
+      containers:
+      - env:
+        - name: HTTP_ADDR
+          value: :8000
+        - name: OTEL_SERVICE_NAME
+          value: pl-mcp-facade
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.monitoring.svc.cluster.local:4318
+        - name: OTEL_EXPORTER_OTLP_PROTOCOL
+          value: http/protobuf
+        - name: GOMEMLIMIT
+          value: 448MiB
+        - name: PL_REFERENCE_VECTOR_BUCKET
+          value: nolift:private:reference_vector_bucket
+        - name: PL_REFERENCE_VECTOR_INDEX
+          value: powerlifting-reference
+        - name: PL_MODEL_REFERENCE_READER
+          value: pl-reference
+        - name: PL_MODEL_REFERENCE_EMBED
+          value: pl-reference-embed
+        - name: AWS_DEFAULT_REGION
+        - name: AWS_EC2_METADATA_DISABLED
+        - name: AWS_REGION
+        - name: AWS_ROLE_ARN
+        - name: AWS_STS_REGIONAL_ENDPOINTS
+        - name: AWS_WEB_IDENTITY_TOKEN_FILE
+        - name: LITELLM_BASE_URL
+          value: http://litellm.powerlifting.svc.cluster.local:4000
+        - name: PL_PROFILE_URL
+          value: http://pl-profile.powerlifting.svc.cluster.local:8000
+        - name: PL_SERVICE_URL_TEMPLATE
+          value: http://pl-{domain}.powerlifting.svc.cluster.local:8000
+        - name: PL_MCP_OPERATIONS_DIR
+          value: /operations
+        - name: PL_MCP_PERMISSIONS_PATH
+          value: /permissions.json
+        - name: PL_MCP_AUTHENTIK_ISSUER
+          value: nolift:private:mcp_authentik_issuer
+        - name: PL_MCP_AUTHENTIK_JWKS_URL
+          value: http://authentik-server.powerlifting.svc.cluster.local/application/o/nolift-mcp/jwks/
+        - name: PL_MCP_AUTHENTIK_AUDIENCE
+          value: nolift-mcp
+        - name: PL_MCP_RESOURCE_URL
+          value: nolift:private:mcp_resource_url
+        - name: POWERLIFTING_WAKE_URL
+          value: http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080/__wake
+        image: if-powerlifting-mcp-facade
+        imagePullPolicy: IfNotPresent
+        name: mcp-facade
+        ports:
+        - containerPort: 8000
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        volumeMounts:
+        - mountPath: /secrets/aws
+          mountPropagation: None
+          name: aws
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsGroup: 65532
+          runAsNonRoot: true
+          runAsUser: 65532
+          seccompProfile:
+            type: RuntimeDefault
+      enableServiceLinks: false
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: pl-mcp-facade
+      shareProcessNamespace: false
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: aws
+        projected:
+          defaultMode: 420
+          sources:
+          - serviceAccountToken:
+              audience: sts.amazonaws.com
+              expirationSeconds: 3600
+              path: web-identity-token
+      - emptyDir: {}
+        name: tmp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pl-mcp-facade
+  namespace: powerlifting
+  labels:
+    istio.io/use-waypoint: nolift-waypoint
+spec:
+  ports:
+  - name: http
+    port: 8000
+    protocol: TCP
+    targetPort: 8000
+  selector:
+    app: pl-mcp-facade
+  type: ClusterIP

@@ -41,6 +41,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/litellm
         - cluster.local/ns/powerlifting/sa/lobechat
         - cluster.local/ns/powerlifting/sa/oauth2-proxy
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
 ---
 apiVersion: networking.istio.io/v1
 kind: ServiceEntry
@@ -609,6 +610,7 @@ spec:
         principals:
         - cluster.local/ns/powerlifting/sa/litellm
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/reference-ingest
 ---
 apiVersion: networking.istio.io/v1
