@@ -3,7 +3,6 @@ import test from 'node:test'
 import { operationScope } from './operationScope'
 
 process.env.POWERLIFTING_SERVICE_BASE_URL = 'http://service'
-process.env.IF_API_URL = 'http://if'
 process.env.LITELLM_BASE_URL = 'http://litellm.test:4000'
 process.env.LITELLM_GUARDRAIL_API_KEY = 'guardrail-test-key'
 process.env.LOBEHUB_BASE_URL = 'http://lobechat.test:3210'
@@ -115,9 +114,14 @@ test('fails terminal jobs and submits inference once', async () => {
   await load()
   const original = globalThis.fetch
   let submissions = 0
+  const pollUrls: string[] = []
   globalThis.fetch = (async (input) => {
     const url = String(input)
-    if (url.startsWith('http://service/')) return new Response(JSON.stringify({ job_id: 'failed-job', status: 'queued' }), { status: 200 })
+    if (url.includes('/v1/jobs/')) {
+      pollUrls.push(url)
+      return new Response(JSON.stringify({ status: 'failed', error: { message: 'cancelled' } }), { status: 200 })
+    }
+    if (url.includes('/operations/')) return new Response(JSON.stringify({ job_id: 'failed-job', status: 'queued' }), { status: 200 })
     if (url.startsWith('http://litellm.test:4000/guardrails/apply_guardrail')) return new Response(JSON.stringify({ response_text: 'ok' }), { status: 200 })
     if (url.includes('/api/agent/webhooks/custom/')) {
       submissions += 1
@@ -127,6 +131,8 @@ test('fails terminal jobs and submits inference once', async () => {
   }) as typeof fetch
   try {
     await assert.rejects(operationScope.run({ athlete: 'athlete-1', person: 'person-1' }, () => callOperation('correlation_analysis', { pk: 'athlete-1' })), /failed/)
+    assert.deepEqual(pollUrls, ['http://service/analytics-ai/v1/jobs/failed-job/result'])
+    assert.equal(!process.env.IF_API_URL, true)
     await assert.rejects(operationScope.run({ athlete: 'athlete-1', person: 'person-1' }, () => invokeSpecialistJson('powerlifting_coach', 'return a result', 'conversation-1')), /failed/)
     assert.equal(submissions, 1)
   } finally { globalThis.fetch = original }
