@@ -11,13 +11,6 @@ on:
       - 'utils/scripts/publish-mobile-release.sh'
       - '.github/workflows/mobile-ios.yml'
       - '!**/*.md'
-  pull_request:
-    paths:
-      - 'src/mobile/**'
-      - 'src/dependencies/types/**'
-      - 'utils/scripts/publish-mobile-release.sh'
-      - '.github/workflows/mobile-ios.yml'
-      - '!**/*.md'
   workflow_dispatch:
     inputs:
       signing_mode:
