@@ -331,7 +331,7 @@ jobs:
       (github.event_name == 'push' &&
       (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/feature/'))))
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     outputs:
       commit_sha: ${{ steps.publish_meta.outputs.commit_sha }}
       signing_mode: ${{ steps.publish_meta.outputs.signing_mode }}
@@ -345,6 +345,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.target_ref || github.sha }}
+
+      - name: Select Xcode 26 (Swift 6.2+)
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(/Applications/Xcode_26*.app)
+          if [ "${#candidates[@]}" -eq 0 ]; then
+            echo '::error::no /Applications/Xcode_26*.app found on runner'
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          XCODE_APP="$(printf '%s\n' "${candidates[@]}" | python3 -c 'import re, sys; paths = [l.strip() for l in sys.stdin if l.strip()]; print(max(paths, key=lambda p: ([int(x) for x in re.findall(r"\d+", p.rsplit("/", 1)[-1])], 0 if "beta" in p.lower() else 1, p)))')"
+          echo "selecting $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          swift --version
 
       - name: Check Apple signing secrets (adhoc only)
         if: env.SIGNING_MODE == 'adhoc'

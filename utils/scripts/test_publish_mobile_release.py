@@ -393,6 +393,12 @@ class MobileWorkflowContractTests(unittest.TestCase):
                 self.assertIn("needs.ios-preview.outputs.build_started != 'true'", fallback_condition)
                 self.assertIn("needs.ios-preview.result == 'cancelled'", fallback_condition)
                 self.assertIn("needs.ios-preview.result == 'failure'", fallback_condition)
+                xcode_steps = [
+                    s for s in fallback["steps"]
+                    if "/Applications/Xcode_26*.app" in s.get("run", "")
+                    and "xcode-select" in s.get("run", "")
+                ]
+                self.assertEqual(len(xcode_steps), 1)
             self.assertFalse(rel["concurrency"]["cancel-in-progress"])
             condition = rel["if"]
             self.assertIn("github.ref == 'refs/heads/master'", condition)
