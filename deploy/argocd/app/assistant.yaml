@@ -136,7 +136,7 @@ spec:
             configMapKeyRef:
               key: PL_CALLER_ASSERTION_PUBLIC_KEYS
               name: assistant-caller-public-keys
-              optional: false
+              optional: true
         - name: PL_ADK_DOMAINS
           value: imports,analytics,templates,glossary,lift_profiles
         - name: PL_ADK_DOMAIN_MODEL

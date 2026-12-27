@@ -62,11 +62,11 @@ locals {
   )
 
   litellm_domain_key_consumers = {
-    analytics-ai     = { models = [], agents = ["pl-analytics"], agent_access_groups = ["nolift-analytics"] }
-    glossary         = { models = [], agents = ["pl-glossary"], agent_access_groups = ["nolift-glossary"] }
-    imports          = { models = [], agents = ["pl-imports"], agent_access_groups = ["nolift-imports"] }
-    lift-profile     = { models = [], agents = ["pl-lift_profiles"], agent_access_groups = ["nolift-lift_profiles"] }
-    templates        = { models = [], agents = ["pl-templates"], agent_access_groups = ["nolift-templates"] }
+    analytics-ai     = { models = [], agents = [], agent_access_groups = [] }
+    glossary         = { models = [], agents = [], agent_access_groups = [] }
+    imports          = { models = [], agents = [], agent_access_groups = [] }
+    lift-profile     = { models = [], agents = [], agent_access_groups = [] }
+    templates        = { models = [], agents = [], agent_access_groups = [] }
     exports          = { models = ["pl-export-designer"], agents = [], agent_access_groups = [] }
     reference-ingest = { models = ["pl-reference-embed"], agents = [], agent_access_groups = [] }
     pl-mcp-facade    = { models = ["pl-reference", "pl-reference-embed"], agents = [], agent_access_groups = [] }

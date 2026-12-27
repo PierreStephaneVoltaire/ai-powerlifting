@@ -257,13 +257,6 @@ locals {
     } : {},
     length(var.litellm_fallbacks) > 0 ? { router_settings = { fallbacks = [for alias, targets in var.litellm_fallbacks : { (alias) = targets }] } } : {},
     length(local.litellm_guardrails) > 0 ? { guardrails = local.litellm_guardrails } : {},
-    length(local.litellm_agents) > 0 ? {
-      agents = [for name, agent in local.litellm_agents : {
-        agent_name        = agent.agent_name
-        agent_card_params = agent.agent_card_params
-        litellm_params    = agent.litellm_params
-      }]
-    } : {},
     {
       litellm_settings = merge(
         {
@@ -321,76 +314,4 @@ resource "kubernetes_config_map_v1" "litellm_skills" {
   }
 
   data = local.litellm_skills
-}
-
-variable "litellm_agent_domains" {
-  type = map(object({
-    description = string
-    skills      = optional(list(string), [])
-    models      = optional(list(string), [])
-  }))
-
-  default = {
-    imports = {
-      description = "NoLift spreadsheet and program import parser"
-      skills      = ["import parse"]
-      models      = ["pl-documents"]
-    }
-    analytics = {
-      description = "NoLift training block evaluation and correlation analyst"
-      skills      = ["block eval", "program eval", "multiblock", "correlation"]
-      models      = ["pl-analysis"]
-    }
-    templates = {
-      description = "NoLift training template evaluator"
-      skills      = ["template evaluate"]
-      models      = ["pl-analysis"]
-    }
-    glossary = {
-      description = "NoLift exercise glossary and fatigue estimator"
-      skills      = ["glossary estimate"]
-      models      = ["pl-light", "pl-background"]
-    }
-    lift_profiles = {
-      description = "NoLift competition lift profile and stimulus estimator"
-      skills      = ["lift profile suggest", "stimulus estimate"]
-      models      = ["pl-light", "pl-standard"]
-    }
-  }
-}
-
-locals {
-  litellm_agent_service = "http://pl-assistant.${var.namespace}.svc.cluster.local:8000"
-
-  litellm_agents = {
-    for domain, config in var.litellm_agent_domains : "pl-${domain}" => {
-      agent_name = "pl-${domain}"
-      agent_card_params = {
-        name               = "pl-${domain}"
-        description        = config.description
-        url                = "${local.litellm_agent_service}/a2a/${domain}"
-        version            = "1.0.0"
-        defaultInputModes  = ["text/plain"]
-        defaultOutputModes = ["text/plain"]
-        protocolBinding    = "JSONRPC"
-        protocolVersion    = "1.0"
-        skills = [
-          for skill in config.skills : {
-            id          = "${domain}-${replace(skill, " ", "-")}"
-            name        = skill
-            description = skill
-            tags        = [domain]
-          }
-        ]
-        supportedInterfaces = [{
-          url             = "${local.litellm_agent_service}/a2a/${domain}"
-          protocolBinding = "JSONRPC"
-          protocolVersion = "1.0"
-        }]
-      }
-      litellm_params = {
-        agent_access_groups = ["nolift-${domain}"]
-      }
-    }
-  }
 }
