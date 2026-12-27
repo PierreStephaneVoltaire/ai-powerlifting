@@ -36,6 +36,7 @@ spec:
         principals:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-analytics-export
     to:
@@ -94,6 +95,7 @@ spec:
         principals:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/pl-analytics-ai
         - cluster.local/ns/powerlifting/sa/pl-analytics-export
         - cluster.local/ns/powerlifting/sa/pl-competition
@@ -126,6 +128,7 @@ spec:
         principals:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/pl-analytics-ai
     to:
     - operation:
@@ -266,6 +269,50 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
+  name: pl-mcp-facade-allowed-callers
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/litellm
+    to:
+    - operation:
+        paths:
+        - /mcp
+        - /.well-known/oauth-protected-resource
+        ports:
+        - '8000'
+  targetRefs:
+  - group: ''
+    kind: Service
+    name: pl-mcp-facade
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: pl-mcp-facade-waypoint-only
+  namespace: powerlifting
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals:
+        - cluster.local/ns/powerlifting/sa/nolift-waypoint
+  selector:
+    matchLabels:
+      app: pl-mcp-facade
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
   name: pl-calculations-allowed-callers
   namespace: powerlifting
   annotations:
@@ -279,6 +326,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -323,6 +371,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -367,6 +416,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
     to:
     - operation:
         ports:
@@ -437,6 +487,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -481,6 +532,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -525,6 +577,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -569,6 +622,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
     to:
     - operation:
         ports:
@@ -693,6 +747,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -737,6 +792,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/pl-export
         - cluster.local/ns/powerlifting/sa/litellm
     to:
@@ -789,6 +845,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/pl-competition
         - cluster.local/ns/powerlifting/sa/pl-glossary
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/pl-calculations
         - cluster.local/ns/powerlifting/sa/pl-federation
         - cluster.local/ns/powerlifting/sa/pl-goals
@@ -842,6 +899,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -886,6 +944,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
     to:
     - operation:
         ports:
@@ -929,6 +988,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -973,6 +1033,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:
@@ -1142,6 +1203,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
     to:
     - operation:
         ports:
@@ -1185,6 +1247,7 @@ spec:
         - cluster.local/ns/powerlifting/sa/powerlifting-app-backend
         - cluster.local/ns/powerlifting/sa/pl-analytics
         - cluster.local/ns/powerlifting/sa/pl-assistant
+        - cluster.local/ns/powerlifting/sa/pl-mcp-facade
         - cluster.local/ns/powerlifting/sa/litellm
     to:
     - operation:

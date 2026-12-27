@@ -41,7 +41,7 @@ spec:
               type: RuntimeDefault
           containers:
           - name: ingest
-            image: if-powerlifting-assistant
+            image: if-powerlifting-mcp-facade
             imagePullPolicy: IfNotPresent
             command:
             - /reference-ingest

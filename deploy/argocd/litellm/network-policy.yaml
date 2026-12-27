@@ -97,6 +97,9 @@ spec:
     - podSelector:
         matchLabels:
           app: pl-assistant
+    - podSelector:
+        matchLabels:
+          app: pl-mcp-facade
     ports:
     - port: 8000
       protocol: TCP

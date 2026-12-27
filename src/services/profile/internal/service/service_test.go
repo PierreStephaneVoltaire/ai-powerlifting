@@ -162,6 +162,7 @@ func TestAccessContextInternalOnlyAllowsOwningDomainWorkloadOnly(t *testing.T) {
 		{"video_upload_presign", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-videos"},
 		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/powerlifting-app-backend"},
 		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-assistant"},
+		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-mcp-facade"},
 	}
 	for _, tc := range allowed {
 		if _, err := callWith("person_a", "person_a", tc.source, tc.operation, tc.arguments); err != nil {
@@ -175,6 +176,7 @@ func TestAccessContextInternalOnlyAllowsOwningDomainWorkloadOnly(t *testing.T) {
 		source    string
 	}{
 		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-assistant"},
+		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-mcp-facade"},
 		{"template_delete", map[string]any{"sk": "template#1"}, "spiffe://cluster.local/ns/powerlifting/sa/pl-program"},
 		{"template_delete", map[string]any{"sk": "template#1"}, ""},
 		{"identity_resolve", map[string]any{}, "spiffe://cluster.local/ns/powerlifting/sa/pl-templates"},
