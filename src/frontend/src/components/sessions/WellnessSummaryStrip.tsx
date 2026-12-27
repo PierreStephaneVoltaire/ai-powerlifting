@@ -99,9 +99,6 @@ export default function WellnessSummaryStrip({
             </Group>
             {wellness ? (
               <Stack gap="sm">
-                <Text size="xs" c="dimmed">
-                  All numeric scores run from 1 (worst) to 5 (best), including soreness and stress.
-                </Text>
                 {WELLNESS_SCORE_FIELDS.map((field) => (
                   <Box key={field.key}>
                     <Group justify="space-between" mb={2}>
@@ -144,7 +141,6 @@ export default function WellnessSummaryStrip({
                     placeholder="Not recorded (blank)"
                     size="sm"
                     allowDeselect={false}
-                    description="Full meal before training (not a snack). Excluded from numeric wellness average."
                     disabled={readOnly}
                     data-testid="session-wellness-last-meal"
                   />

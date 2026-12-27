@@ -136,7 +136,6 @@ function SessionWellnessSheet({ open, wellness, disabled, onDismiss, onToggle, o
             />
           </Host>
         </View>
-        <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t('sessions.wellnessSheetHint')}</Text>
         {wellness ? (
           <View style={{ gap: 10 }}>
             {WELLNESS_SCORE_FIELDS.map(field => {
@@ -185,7 +184,6 @@ function SessionWellnessSheet({ open, wellness, disabled, onDismiss, onToggle, o
                 placeholder={t('sessions.lastMealBlank')}
                 testID="session-wellness-last-meal"
               />
-              <Text style={{ color: colors.textMuted, fontSize: 11 }}>{t('sessions.lastMealSubtitle')}</Text>
             </View>
           </View>
         ) : (
@@ -939,15 +937,13 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
   ].filter(Boolean).join(' · ')
 
   const sessionMenuActions: MenuAction[] = [
-    { id: 'mark', title: localSession.completed ? t('sessions.markIncomplete') : t('sessions.markDone') },
     { id: 'reschedule', title: t('sessions.rowReschedule') },
     { id: 'notes-helper', title: t('sessions.notesHelper') },
     { id: 'delete', title: t('common.delete'), attributes: { destructive: true, disabled: deleting || saving || swapping } },
   ]
 
   const runSessionMenuAction = (id: string) => {
-    if (id === 'mark') toggleComplete()
-    else if (id === 'reschedule') setRescheduleOpen(true)
+    if (id === 'reschedule') setRescheduleOpen(true)
     else if (id === 'notes-helper') setNotesHelperOpen(true)
     else if (id === 'delete') confirmDeleteSession()
   }
@@ -1060,6 +1056,32 @@ export function SessionDetailView({ testID = 'session-detail-view' }: SessionDet
               </Text>
               <AppIcon ios="pencil" android="edit" size={13} color={colors.accent} />
             </Pressable>
+            {!readOnly ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: localSession.completed }}
+                testID="session-toggle-complete"
+                onPress={toggleComplete}
+                style={({ pressed }) => [
+                  styles.completeButton,
+                  {
+                    backgroundColor: localSession.completed ? colors.statusCompletedDim : colors.bgElevated,
+                    borderColor: localSession.completed ? colors.statusCompleted : colors.borderSubtle,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <AppIcon
+                  ios={localSession.completed ? 'checkmark.circle.fill' : 'checkmark'}
+                  android={localSession.completed ? 'check_circle' : 'check'}
+                  size={15}
+                  color={localSession.completed ? colors.statusCompleted : colors.textPrimary}
+                />
+                <Text style={{ color: localSession.completed ? colors.statusCompleted : colors.textPrimary, fontSize: 13, fontWeight: '600' }}>
+                  {localSession.completed ? t('sessions.markIncomplete') : t('sessions.markDone')}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
@@ -1349,6 +1371,18 @@ const styles = StyleSheet.create({
   summaryText: {
     flex: 1,
     fontSize: 12,
+  },
+  completeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   sheetColumn: {
     paddingHorizontal: 20,
