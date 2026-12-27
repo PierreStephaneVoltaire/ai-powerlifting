@@ -330,7 +330,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
       (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/feature/'))))
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 60
     outputs:
       commit_sha: ${{ steps.publish_meta.outputs.commit_sha }}
