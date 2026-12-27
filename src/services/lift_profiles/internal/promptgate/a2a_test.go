@@ -126,7 +126,7 @@ func TestSendSignsWebhookAndReturnsStructuredOutput(t *testing.T) {
 		t.Fatalf("id = %q", msgID)
 	}
 	user, _ := msg["user"].(map[string]any)
-	if user["id"] != "athlete_1" || user["name"] != "athlete_1" {
+	if user["id"] != defaultWebhookOwnerID || user["name"] != "athlete_1" {
 		t.Fatalf("user = %+v", user)
 	}
 }
@@ -159,9 +159,17 @@ func TestSendPollsMessagesAfterAsyncAckWithSignedGET(t *testing.T) {
 			if r.URL.Query().Get("conversationId") != sentConvID || r.URL.Query().Get("isDirect") != "true" {
 				t.Errorf("GET query = %q", r.URL.RawQuery)
 			}
-			if polls.Add(1) == 1 {
+			n := polls.Add(1)
+			if n == 1 {
 				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
 					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+				}})
+				return
+			}
+			if n == 2 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
+					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+					map[string]any{"id": "out_lp", "isBot": true, "content": "..."},
 				}})
 				return
 			}
@@ -179,8 +187,8 @@ func TestSendPollsMessagesAfterAsyncAckWithSignedGET(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if polls.Load() != 2 {
-		t.Fatalf("polls = %d, want 2", polls.Load())
+	if polls.Load() != 3 {
+		t.Fatalf("polls = %d, want 3", polls.Load())
 	}
 	if object["profile"] != "high-bar" {
 		t.Fatalf("object = %+v", object)
@@ -205,7 +213,7 @@ func TestSendUsesSystemSubjectFallbackWhenAthleteEmpty(t *testing.T) {
 	}
 	msg := payload["message"].(map[string]any)
 	user := msg["user"].(map[string]any)
-	if user["id"] != "system:lift_profiles" || user["name"] != "system:lift_profiles" {
+	if user["id"] != defaultWebhookOwnerID || user["name"] != "system:lift_profiles" {
 		t.Fatalf("user = %+v", user)
 	}
 }
@@ -340,9 +348,10 @@ func TestNewAgentGatewayFromEnvDefaultsAndOverrides(t *testing.T) {
 	env["LOBEHUB_AGENT_ID"] = "agt_1"
 	env["LOBEHUB_RUN_TIMEOUT_SECONDS"] = "600"
 	env["LOBEHUB_POLL_INTERVAL_MS"] = "300"
+	env["LOBEHUB_WEBHOOK_OWNER_ID"] = "owner-override"
 	gw = NewAgentGatewayFromEnv(func(k string) string { return env[k] })
-	if gw.baseURL != "http://lobechat.local:3210" || gw.agentID != "agt_1" || gw.timeout != 600*time.Second || gw.pollInterval != 300*time.Millisecond {
-		t.Fatalf("unexpected env config: baseURL=%q agentID=%q timeout=%v poll=%v", gw.baseURL, gw.agentID, gw.timeout, gw.pollInterval)
+	if gw.baseURL != "http://lobechat.local:3210" || gw.agentID != "agt_1" || gw.ownerID != "owner-override" || gw.timeout != 600*time.Second || gw.pollInterval != 300*time.Millisecond {
+		t.Fatalf("unexpected env config: baseURL=%q agentID=%q ownerID=%q timeout=%v poll=%v", gw.baseURL, gw.agentID, gw.ownerID, gw.timeout, gw.pollInterval)
 	}
 
 	env["LOBEHUB_REQUEST_TIMEOUT_MS"] = "4500"

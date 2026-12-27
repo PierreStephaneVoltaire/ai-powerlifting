@@ -120,15 +120,15 @@ router.get('/conversations/:scope/history', wrap(async (req, res) => {
   res.json(history)
 }))
 
-router.get('/jobs/:id/result', wrap((req, res) => {
+router.get('/jobs/:id/result', wrap(async (req, res) => {
   const { athlete } = identity(req)
-  const outcome = defaultLobeHubAdapter.getJobResult(String(req.params.id), athlete)
+  const outcome = await defaultLobeHubAdapter.getJobResult(String(req.params.id), athlete)
   res.status(outcome.statusCode).json(outcome.body)
 }))
 
-router.get('/jobs/:id', wrap((req, res) => {
+router.get('/jobs/:id', wrap(async (req, res) => {
   const { athlete } = identity(req)
-  res.json(defaultLobeHubAdapter.getJob(String(req.params.id), athlete))
+  res.json(await defaultLobeHubAdapter.getJob(String(req.params.id), athlete))
 }))
 
 router.post('/jobs/:id/cancel', wrap(async (req, res) => {

@@ -14,6 +14,7 @@ pub struct A2A {
     url: String,
     bot_id: String,
     webhook_secret: String,
+    webhook_owner_id: String,
     poll: Duration,
     budget: Duration,
 }
@@ -253,6 +254,11 @@ fn extract_message_text(msg: &Value) -> String {
     text_from_value(msg.get("content"))
 }
 
+fn is_placeholder_reply(text: &str) -> bool {
+    let text = text.trim();
+    text.is_empty() || text == "..."
+}
+
 impl A2A {
     pub fn new(url: String, bot_id: String, webhook_secret: String) -> Self {
         let client = reqwest::Client::builder()
@@ -264,6 +270,11 @@ impl A2A {
             url: url.trim().trim_end_matches('/').to_owned(),
             bot_id: bot_id.trim().to_owned(),
             webhook_secret: webhook_secret.trim().to_owned(),
+            webhook_owner_id: std::env::var("LOBEHUB_WEBHOOK_OWNER_ID")
+                .ok()
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| "nolift-portal".to_owned()),
             poll: Duration::from_millis(DEFAULT_POLL_MS),
             budget: Duration::from_secs(DEFAULT_BUDGET_SECS),
         }
@@ -311,11 +322,6 @@ impl A2A {
         conversation_id: &str,
         text: &str,
     ) -> Value {
-        let user_id = if caller.person.is_empty() {
-            caller.athlete
-        } else {
-            caller.person
-        };
         let user_name = if caller.athlete.is_empty() {
             caller.person
         } else {
@@ -329,7 +335,7 @@ impl A2A {
                 "isDirect": true,
                 "text": text,
                 "user": {
-                    "id": user_id,
+                    "id": self.webhook_owner_id,
                     "name": user_name,
                 },
             },
@@ -376,7 +382,7 @@ impl A2A {
                     return Err(format!("Agent {}", status.unwrap_or("failed")));
                 }
                 let text = extract_message_text(message);
-                if !text.is_empty() && !matches!(status, Some("working")) {
+                if !is_placeholder_reply(&text) && !matches!(status, Some("working")) {
                     return Ok(json!({
                         "state": status.unwrap_or("completed"),
                         "text": text,
@@ -540,7 +546,7 @@ mod tests {
         assert_eq!(payload["message"]["conversationId"], "conv-1");
         assert_eq!(payload["message"]["isDirect"], true);
         assert_eq!(payload["message"]["text"], "parse me");
-        assert_eq!(payload["message"]["user"]["id"], "person_1");
+        assert_eq!(payload["message"]["user"]["id"], "nolift-portal");
         assert_eq!(payload["message"]["user"]["name"], "athlete_1");
     }
 
@@ -570,6 +576,14 @@ mod tests {
             extract_message_text(&json!({"content": "from-content"})),
             "from-content"
         );
+    }
+
+    #[test]
+    fn placeholder_assistant_replies_are_ignored() {
+        assert!(is_placeholder_reply("..."));
+        assert!(is_placeholder_reply("  ...  \n"));
+        assert!(is_placeholder_reply(" \n "));
+        assert!(!is_placeholder_reply("final reply"));
     }
 
     #[tokio::test]
@@ -659,6 +673,11 @@ mod tests {
                             Json(json!([
                                 {"id": sent_id, "role": "user", "text": "parse"}
                             ]))
+                        } else if guard.polls == 2 {
+                            Json(json!({"messages": [
+                                {"id": sent_id, "role": "user", "text": "parse"},
+                                {"id": "bot-reply-1", "isBot": true, "text": "..."}
+                            ]}))
                         } else {
                             Json(json!({"messages": [
                                 {"id": sent_id, "role": "user", "text": "parse"},
@@ -700,7 +719,7 @@ mod tests {
         assert_eq!(parsed["type"], "message");
         assert_eq!(parsed["message"]["isDirect"], true);
         assert_eq!(parsed["message"]["text"], "{\"task\":\"import-parse\"}");
-        assert_eq!(parsed["message"]["user"]["id"], "person_1");
+        assert_eq!(parsed["message"]["user"]["id"], "nolift-portal");
         assert_eq!(parsed["message"]["user"]["name"], "athlete_1");
         let ts: i64 = guard.webhook_ts.parse().unwrap();
         let (expected_sig, _) = sign_webhook(&guard.webhook_raw, secret, ts);
@@ -713,7 +732,7 @@ mod tests {
             "/api/agent/webhooks/custom/bot-1/messages?conversationId="
         ));
         assert!(guard.get_target.ends_with("&isDirect=true"));
-        assert_eq!(guard.polls, 2);
+        assert_eq!(guard.polls, 3);
         drop(guard);
         task.abort();
     }

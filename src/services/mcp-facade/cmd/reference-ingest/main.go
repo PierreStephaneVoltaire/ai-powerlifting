@@ -28,7 +28,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	vectorIndex := env("PL_REFERENCE_VECTOR_INDEX", "powerlifting-reference")
 	baseURL := strings.TrimRight(env("LITELLM_BASE_URL", "http://litellm.powerlifting.svc.cluster.local:4000"), "/")
 	apiKey := env("LITELLM_API_KEY", "")
-	embedModel := env("PL_MODEL_REFERENCE_EMBED", "pl-reference-embed")
+	embedModel := env("PL_MODEL_REFERENCE_EMBED", "pl-embed")
 	if bucket == "" || vectorBucket == "" || apiKey == "" {
 		return errors.New("PL_REFERENCE_BUCKET, PL_REFERENCE_VECTOR_BUCKET, and LITELLM_API_KEY are required")
 	}

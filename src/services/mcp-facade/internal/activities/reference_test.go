@@ -3,16 +3,27 @@ package activities
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"powerlifting/mcp-facade/internal/llm"
 	"powerlifting/mcp-facade/internal/s3vectors"
+)
+
+const (
+	testRefBotID  = "If-coach"
+	testRefSecret = "whsec_ref_test"
 )
 
 type stubVectorSearcher struct {
@@ -26,8 +37,14 @@ func (s *stubVectorSearcher) Query(_ context.Context, _ []float32, filter map[st
 	return s.hits, s.err
 }
 
+func expectedRefSig(raw []byte, ts, secret string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(ts + "." + string(raw)))
+	return "v1=" + hex.EncodeToString(mac.Sum(nil))
+}
+
 func TestReferenceLookupRejectsInconsistentCoverageAndRecitation(t *testing.T) {
-	for _, test := range []struct {
+	for _, tc := range []struct {
 		answer string
 		want   string
 	}{
@@ -37,29 +54,60 @@ func TestReferenceLookupRejectsInconsistentCoverageAndRecitation(t *testing.T) {
 		{`{"coverage":"none","finding":"A safe paraphrase.","gap":"unknown"}`, "none"},
 		{`{"coverage":"full","finding":"The secret sentence contains several words that should never appear","gap":""}`, "none"},
 	} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		llmServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			if r.URL.Path == "/v1/embeddings" {
-				if body["model"] != "pl-reference-embed" || body["no-log"] != true {
-					t.Errorf("unexpected embed request: %+v", body)
+			if r.URL.Path != "/v1/embeddings" || body["model"] != "pl-embed" || body["no-log"] != true {
+				t.Errorf("unexpected embed request: %s %+v", r.URL.Path, body)
+			}
+			fmt.Fprint(w, `{"data":[{"index":0,"embedding":[0.1,0.2]}]}`)
+		}))
+		var polls atomic.Int32
+		var sentMsgID, sentConvID string
+		webhookServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.Method {
+			case http.MethodPost:
+				raw, _ := io.ReadAll(r.Body)
+				if want := expectedRefSig(raw, r.Header.Get(headerTimestamp), testRefSecret); r.Header.Get(headerSignature) != want {
+					t.Errorf("bad POST signature")
 				}
-				fmt.Fprint(w, `{"data":[{"index":0,"embedding":[0.1,0.2]}]}`)
-				return
+				var payload map[string]any
+				_ = json.Unmarshal(raw, &payload)
+				msg := payload["message"].(map[string]any)
+				sentMsgID = msg["id"].(string)
+				sentConvID = msg["conversationId"].(string)
+				user := msg["user"].(map[string]any)
+				if user["id"] != "nolift-portal" {
+					t.Errorf("user.id = %v, want nolift-portal", user["id"])
+				}
+				text := msg["text"].(string)
+				if !strings.Contains(text, "rules?") || !strings.Contains(text, "secret sentence") {
+					t.Errorf("unexpected prompt text: %q", text)
+				}
+				w.WriteHeader(http.StatusAccepted)
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "threadId": "t-ref"})
+			case http.MethodGet:
+				search := "?" + r.URL.RawQuery
+				want := expectedRefSig([]byte(r.URL.EscapedPath()+search), r.Header.Get(headerTimestamp), testRefSecret)
+				if r.Header.Get(headerSignature) != want {
+					t.Errorf("bad GET signature")
+				}
+				if r.URL.Query().Get("conversationId") != sentConvID {
+					t.Errorf("conversationId = %q, want %q", r.URL.Query().Get("conversationId"), sentConvID)
+				}
+				if polls.Add(1) == 1 {
+					_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
+						map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+						map[string]any{"id": "out-1", "role": "assistant", "text": "..."},
+					}})
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
+					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+					map[string]any{"id": "out-1", "role": "assistant", "text": "```json\n" + tc.answer + "\n```"},
+				}})
 			}
-			if body["model"] != "pl-reference" || body["prompt_id"] != nil || body["no-log"] != true {
-				t.Errorf("unexpected reader request: %+v", body)
-			}
-			msgs, _ := body["messages"].([]any)
-			if len(msgs) != 2 {
-				t.Errorf("expected system and user messages, got: %+v", msgs)
-			}
-			userMsg, _ := msgs[1].(map[string]any)
-			userContent, _ := userMsg["content"].(string)
-			if !strings.Contains(userContent, "rules?") || !strings.Contains(userContent, "Singlet") && !strings.Contains(userContent, "secret sentence") {
-				t.Errorf("unexpected rendered user content: %q", userContent)
-			}
-			fmt.Fprintf(w, `{"choices":[{"message":{"content":%q}}]}`, test.answer)
 		}))
 		searcher := &stubVectorSearcher{
 			hits: []s3vectors.Hit{{
@@ -69,11 +117,27 @@ func TestReferenceLookupRejectsInconsistentCoverageAndRecitation(t *testing.T) {
 				SourceKey:   "references/federation-rules/ipf/2026.pdf",
 			}},
 		}
-		deps := Deps{LLM: llm.New(server.URL, "key"), Vectors: searcher, Slots: make(chan struct{}, 1)}
+		deps := Deps{
+			Config: Config{
+				LobeHubBaseURL: webhookServer.URL,
+				LobeHubBotID:   testRefBotID,
+				LobeHubSecret:  testRefSecret,
+				PollInterval:   time.Millisecond,
+				RunTimeout:     2 * time.Second,
+				Now:            func() time.Time { return time.Unix(1700000000, 0) },
+			},
+			LLM:     llm.New(llmServer.URL, "key"),
+			Vectors: searcher,
+			Slots:   make(chan struct{}, 1),
+		}
 		result, err := deps.ReferenceLookup(context.Background(), ReferenceLookupInput{Collection: "federations", Scope: "federation:ipf", EffectiveDate: "2026-06-01", Query: "rules?"})
-		server.Close()
-		if err != nil || result.Coverage != test.want {
-			t.Fatalf("result: %+v, %v", result, err)
+		llmServer.Close()
+		webhookServer.Close()
+		if err != nil || result.Coverage != tc.want {
+			t.Fatalf("result: %+v, %v (polls=%d)", result, err, polls.Load())
+		}
+		if polls.Load() != 2 {
+			t.Fatalf("polls = %d, want 2", polls.Load())
 		}
 		encodedFilter, _ := json.Marshal(searcher.lastFilter)
 		if !strings.Contains(string(encodedFilter), `"effective_date_epoch":{"$lte":`) {
@@ -103,19 +167,25 @@ func TestReferenceSearchMissAndReaderFailureDoNotLeakSecrets(t *testing.T) {
 		}
 	})
 
-	t.Run("reader HTTP 500 fails at reader stage without leaking body", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/v1/embeddings" {
-				fmt.Fprint(w, `{"data":[{"index":0,"embedding":[0.1]}]}`)
-				return
-			}
+	t.Run("reader webhook HTTP 500 fails at reader stage without leaking body", func(t *testing.T) {
+		llmServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, `{"data":[{"index":0,"embedding":[0.1]}]}`)
+		}))
+		defer llmServer.Close()
+		webhookServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 			fmt.Fprint(w, "secret-history-marker")
 		}))
-		defer server.Close()
+		defer webhookServer.Close()
 		var logs bytes.Buffer
 		deps := Deps{
-			LLM:     llm.New(server.URL, "key"),
+			Config: Config{
+				LobeHubBaseURL: webhookServer.URL,
+				LobeHubBotID:   testRefBotID,
+				LobeHubSecret:  testRefSecret,
+				LobeHubOwnerID: "custom-owner",
+			},
+			LLM:     llm.New(llmServer.URL, "key"),
 			Vectors: &stubVectorSearcher{hits: []s3vectors.Hit{{Text: "reference text"}}},
 			Slots:   make(chan struct{}, 1),
 			Log:     slog.New(slog.NewJSONHandler(&logs, nil)),

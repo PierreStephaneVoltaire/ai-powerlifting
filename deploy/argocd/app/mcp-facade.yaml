@@ -73,10 +73,26 @@ spec:
           value: nolift:private:reference_vector_bucket
         - name: PL_REFERENCE_VECTOR_INDEX
           value: powerlifting-reference
-        - name: PL_MODEL_REFERENCE_READER
-          value: pl-reference
         - name: PL_MODEL_REFERENCE_EMBED
-          value: pl-reference-embed
+          value: pl-embed
+        - name: LOBEHUB_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_BASE_URL
+              optional: true
+        - name: LOBEHUB_BOT_ID
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_BOT_ID
+              optional: true
+        - name: LOBEHUB_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_WEBHOOK_SECRET
+              optional: true
         - name: AWS_DEFAULT_REGION
         - name: AWS_EC2_METADATA_DISABLED
         - name: AWS_REGION

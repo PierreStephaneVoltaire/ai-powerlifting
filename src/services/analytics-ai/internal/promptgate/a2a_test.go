@@ -94,7 +94,7 @@ func TestAgentGatewaySignsAndDispatchesSyncWebhook(t *testing.T) {
 		t.Fatalf("id = %q", msgID)
 	}
 	user, _ := msg["user"].(map[string]any)
-	if user["id"] != "person_1" || user["name"] != "person_1" {
+	if user["id"] != DefaultWebhookOwnerID || user["name"] != "person_1" {
 		t.Fatalf("user = %+v", user)
 	}
 	var text map[string]any
@@ -146,6 +146,13 @@ func TestAgentGatewayHandlesAsyncMessagePollingWithSignedGET(t *testing.T) {
 				return
 			}
 			if n == 2 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
+					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+					map[string]any{"id": "out_1", "sender": "bot", "isBot": true, "text": "..."},
+				}})
+				return
+			}
+			if n == 3 {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
@@ -164,8 +171,8 @@ func TestAgentGatewayHandlesAsyncMessagePollingWithSignedGET(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if polls.Load() != 3 {
-		t.Fatalf("polls = %d, want 3", polls.Load())
+	if polls.Load() != 4 {
+		t.Fatalf("polls = %d, want 4", polls.Load())
 	}
 	if object["summary"] != "ok" {
 		t.Fatalf("object = %+v", object)
@@ -311,9 +318,35 @@ func TestAgentGatewaySupportsOverTenMinuteDefaultRunTimeout(t *testing.T) {
 	t.Setenv("LOBEHUB_RUN_TIMEOUT_SECONDS", "900")
 	t.Setenv("LOBEHUB_REQUEST_TIMEOUT_MS", "45000")
 	t.Setenv("LOBEHUB_POLL_INTERVAL_MS", "1500")
+	t.Setenv("LOBEHUB_WEBHOOK_OWNER_ID", "custom-owner")
 	cfg = ConfigFromEnv()
-	if cfg.RunTimeout != 15*time.Minute || cfg.RequestTimeout != 45*time.Second || cfg.PollInterval != 1500*time.Millisecond {
+	if cfg.RunTimeout != 15*time.Minute || cfg.RequestTimeout != 45*time.Second || cfg.PollInterval != 1500*time.Millisecond || cfg.WebhookOwnerID != "custom-owner" {
 		t.Fatalf("parsed cfg = %+v", cfg)
+	}
+}
+
+func TestAgentGatewayUsesCustomWebhookOwnerID(t *testing.T) {
+	var user map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		msg := payload["message"].(map[string]any)
+		user, _ = msg["user"].(map[string]any)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "succeeded", "reply": `{"ok":true}`})
+	}))
+	defer server.Close()
+	gw := NewAgentGateway(Config{
+		BaseURL:        server.URL,
+		BotID:          testBotID,
+		WebhookSecret:  testSecret,
+		WebhookOwnerID: "owner-override",
+	})
+	if _, err := gw.Prompt(WithCallerScope(context.Background(), "person_2", "athlete_2", false), "p", "{}", nil); err != nil {
+		t.Fatal(err)
+	}
+	if user["id"] != "owner-override" || user["name"] != "person_2" {
+		t.Fatalf("user = %+v", user)
 	}
 }
 
