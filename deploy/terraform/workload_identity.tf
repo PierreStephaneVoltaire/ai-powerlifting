@@ -43,8 +43,6 @@ locals {
     "pl-analytics-export"      = ["powerlifting-data-2b0f699b"]
     "pl-templates"             = ["powerlifting-data-2b0f699b"]
     "pl-rankings"              = ["powerlifting-data-2b0f699b"]
-    "pl-coach"                 = ["powerlifting-data-2b0f699b"]
-    "pl-assistant"             = ["powerlifting-data-2b0f699b"]
     "pl-export"                = ["powerlifting-data-2b0f699b"]
   }
   workload_identity_dynamo_actions = {
@@ -73,8 +71,6 @@ locals {
     "pl-analytics-export"      = ["GetObject", "PutObject"]
     "pl-templates"             = ["GetObject", "PutObject"]
     "pl-rankings"              = ["GetObject", "PutObject"]
-    "pl-coach"                 = ["GetObject"]
-    "pl-assistant"             = ["GetObject"]
     "pl-export"                = ["GetObject", "PutObject"]
   }
   workload_identity_s3_prefixes = {
@@ -86,8 +82,6 @@ locals {
     "pl-analytics-export"      = "lifetime/*"
     "pl-templates"             = "template-evaluations/*"
     "pl-rankings"              = "datasets/openpowerlifting-*"
-    "pl-coach"                 = "lifetime/*/latest.md"
-    "pl-assistant"             = "lifetime/*/latest.md"
     "pl-export"                = "custom-exports/*"
   }
   workload_identity_list_prefixes = {
@@ -95,9 +89,8 @@ locals {
     "pl-rankings"         = "datasets/openpowerlifting-*"
     "pl-analytics-ai"     = "analysis-reports/*"
     "pl-analytics-export" = "lifetime/*"
-    "pl-coach"            = "lifetime/*/latest.md"
   }
-  workload_identity_accounts = toset(concat(keys(local.workload_identity_tables), keys(local.workload_identity_s3), ["pl-assistant", "pl-mcp-facade", "ecr-refresher", "reference-ingest", "litellm"]))
+  workload_identity_accounts = toset(concat(keys(local.workload_identity_tables), keys(local.workload_identity_s3), ["pl-mcp-facade", "ecr-refresher", "reference-ingest", "litellm"]))
 }
 
 resource "aws_s3_bucket" "workload_identity" {
@@ -238,10 +231,6 @@ resource "aws_iam_role_policy" "workload_identity" {
       }] : [],
       each.key == "pl-export" ? [{
         Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::powerlifting-session-videos/videos/*"
-      }] : [],
-      each.key == "pl-assistant" ? [{
-        Effect   = "Allow", Action = ["s3vectors:QueryVectors"]
-        Resource = "arn:aws:s3vectors:${var.region}:${data.aws_caller_identity.workload_identity.account_id}:bucket/${local.reference_vector_bucket}/*"
       }] : [],
       each.key == "pl-mcp-facade" ? [{
         Effect   = "Allow", Action = ["s3vectors:QueryVectors"]
