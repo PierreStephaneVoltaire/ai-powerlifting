@@ -16,10 +16,8 @@ import {
   type AssistantContext,
   type AssistantHistoryTurn,
   type AssistantJob,
-  type AssistantModelOverride,
   type AssistantProposal,
   type AssistantScope,
-  type AssistantThinkingLevel,
 } from '@/api/assistant'
 import AssistantSurface from './AssistantSurface'
 import AssistantComposer from './AssistantComposer'
@@ -29,31 +27,6 @@ import { refreshAssistantData } from './refreshAssistantData'
 import { requestPartition } from '@/api/context'
 
 const AssistantReply = lazy(() => import('./AssistantReply'))
-
-const OVERRIDE_STORAGE_KEY = 'pl-assistant-overrides'
-
-const MODEL_ALLOWLIST: AssistantModelOverride[] = ['', 'pl-light', 'pl-standard', 'pl-strong']
-const THINKING_ALLOWLIST: AssistantThinkingLevel[] = ['', 'none', 'low', 'medium', 'high']
-
-function loadOverrides(): { model: AssistantModelOverride; thinking: AssistantThinkingLevel } {
-  try {
-    const raw = localStorage.getItem(OVERRIDE_STORAGE_KEY)
-    if (!raw) return { model: '', thinking: '' }
-    const parsed = JSON.parse(raw)
-    return {
-      model: MODEL_ALLOWLIST.includes(parsed?.model) ? parsed.model : '',
-      thinking: THINKING_ALLOWLIST.includes(parsed?.thinking) ? parsed.thinking : '',
-    }
-  } catch {
-    return { model: '', thinking: '' }
-  }
-}
-
-function saveOverrides(model: AssistantModelOverride, thinking: AssistantThinkingLevel): void {
-  try {
-    localStorage.setItem(OVERRIDE_STORAGE_KEY, JSON.stringify({ model, thinking }))
-  } catch {}
-}
 
 interface AssistantChatProps {
   opened?: boolean
@@ -71,9 +44,6 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
   const [loading, setLoading] = useState(true)
   const [historyVersion, setHistoryVersion] = useState(0)
   const [message, setMessage] = useState('')
-  const saved = loadOverrides()
-  const [model, setModel] = useState<AssistantModelOverride>(saved.model)
-  const [thinking, setThinking] = useState<AssistantThinkingLevel>(saved.thinking)
   const [job, setJob] = useState<AssistantJob | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -152,16 +122,6 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
 
   const running = job !== null && !isTerminal(job.status)
 
-  const onModelChange = useCallback((next: AssistantModelOverride) => {
-    setModel(next)
-    saveOverrides(next, thinking)
-  }, [thinking])
-
-  const onThinkingChange = useCallback((next: AssistantThinkingLevel) => {
-    setThinking(next)
-    saveOverrides(model, next)
-  }, [model])
-
   const send = async () => {
     const text = message.trim()
     if (!text || readOnly || conversationId || running || sending || loading) return
@@ -176,10 +136,7 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
         notifyHistoryChanged(scope)
         return
       }
-      const submitted = await submitTurn(scope, text, context, {
-        model: model || undefined,
-        reasoning_effort: thinking || undefined,
-      })
+      const submitted = await submitTurn(scope, text, context)
       setMessage('')
       if (submitted.compact && submitted.status === 'succeeded') {
         notifyHistoryChanged(scope)
@@ -257,8 +214,7 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
         {error && <Alert color="red" role="alert">{error}</Alert>}
       </div>
       {!conversationId && <AssistantComposer value={message} onChange={setMessage} onSend={send} onStop={stop}
-        disabled={readOnly || loading} sending={sending} running={running}
-        model={model} thinking={thinking} onModelChange={onModelChange} onThinkingChange={onThinkingChange} />}
+        disabled={readOnly || loading} sending={sending} running={running} />}
     </AssistantSurface>
   )
 

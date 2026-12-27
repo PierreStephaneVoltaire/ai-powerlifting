@@ -2,15 +2,6 @@ import api from './http'
 
 export type AssistantScope = 'general' | 'session-design' | 'template-phase' | 'goals' | 'supplements' | 'biometrics' | 'research'
 
-export type AssistantModelOverride = '' | 'pl-light' | 'pl-standard' | 'pl-strong'
-
-export type AssistantThinkingLevel = '' | 'none' | 'low' | 'medium' | 'high'
-
-export interface AssistantTurnOptions {
-  model?: AssistantModelOverride
-  reasoning_effort?: AssistantThinkingLevel
-}
-
 export interface AssistantContext {
   session_date?: string
   session_index?: number
@@ -97,13 +88,11 @@ export async function clearConversation(scope: AssistantScope): Promise<void> {
   await api.post(`${scopePath(scope)}/clear`)
 }
 
-export async function submitTurn(scope: AssistantScope, message: string, context: AssistantContext, options?: AssistantTurnOptions): Promise<AssistantJob> {
+export async function submitTurn(scope: AssistantScope, message: string, context: AssistantContext): Promise<AssistantJob> {
   const response = await api.post<AssistantJob>(`${scopePath(scope)}/turns`, {
     messages: [{ role: 'user', content: message }],
     surface: scope,
     context,
-    ...(options?.model ? { model: options.model } : {}),
-    ...(options?.reasoning_effort ? { reasoning_effort: options.reasoning_effort } : {}),
   })
   return response.data
 }
