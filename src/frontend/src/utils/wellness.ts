@@ -41,7 +41,7 @@ export const WELLNESS_SCORE_FIELDS: WellnessScoreField[] = [
 
 export const LAST_MEAL_LABEL = 'Last meal'
 
-export const LAST_MEAL_TOOLTIP = 'Time since your last full meal before this session (excludes snacks, shakes, supplements, and drinks). Excluded from the 1–5 numeric wellness average. Blank means not recorded; None means no full meal in 24+ hours.'
+export const LAST_MEAL_TOOLTIP = 'Time since your last full meal before this session.'
 
 export const LAST_MEAL_OPTIONS: LastMealOption[] = [
   { value: '', label: 'Not recorded (blank)' },

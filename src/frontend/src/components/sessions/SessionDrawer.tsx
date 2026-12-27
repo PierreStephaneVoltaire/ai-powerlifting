@@ -983,17 +983,6 @@ export default function SessionDrawer({
               >
                 {t('session.notesHelper')}
               </Menu.Item>
-              <Box visibleFrom="sm">
-                <Menu.Item
-                  leftSection={<Check size={16} />}
-                  onClick={toggleComplete}
-                  disabled={readOnly}
-                  styles={{ item: { minHeight: 44, paddingInline: 12 } }}
-                  data-testid="session-toggle-complete"
-                >
-                  {localSession.completed ? t('session.markIncomplete') : t('session.markDone')}
-                </Menu.Item>
-              </Box>
               <Menu.Divider />
               <Menu.Item
                 leftSection={<RotateCcw size={16} />}
@@ -1024,17 +1013,6 @@ export default function SessionDrawer({
               </Menu.Item>
             </Menu.Dropdown>
           </Menu>
-          <Button
-            visibleFrom="sm"
-            size="compact-sm"
-            onClick={() => void handleSave()}
-            disabled={!hasChanges || isSaving || readOnly}
-            loading={isSaving}
-            style={{ minHeight: 40 }}
-            data-testid="session-save-top"
-          >
-            {t('common.save')}
-          </Button>
         </Group>
       </div>
 
@@ -1193,18 +1171,16 @@ export default function SessionDrawer({
           <Text size="xs" c={hasChanges ? 'yellow' : 'dimmed'} style={{ alignSelf: 'center' }}>
             {isSaving ? t('common.saving') : hasChanges ? t('common.unsavedChanges') : lastSavedAt ? t('common.saved') : t('common.noChanges')}
           </Text>
-          <Box hiddenFrom="sm">
-            <Button
-              h={44}
-              variant={localSession.completed ? 'filled' : 'default'}
-              onClick={toggleComplete}
-              leftSection={<Check size={16} />}
-              disabled={readOnly}
-              data-testid="session-toggle-complete-mobile"
-            >
-              {localSession.completed ? t('session.markIncomplete') : t('session.markDone')}
-            </Button>
-          </Box>
+          <Button
+            h={44}
+            variant={localSession.completed ? 'filled' : 'default'}
+            onClick={toggleComplete}
+            leftSection={<Check size={16} />}
+            disabled={readOnly}
+            data-testid="session-toggle-complete-mobile"
+          >
+            {localSession.completed ? t('session.markIncomplete') : t('session.markDone')}
+          </Button>
           <Button
             h={44}
             onClick={() => void handleSave()}

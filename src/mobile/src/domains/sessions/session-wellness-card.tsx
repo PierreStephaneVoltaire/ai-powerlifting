@@ -69,7 +69,6 @@ export function SessionWellnessCard({
 
       {wellness ? (
         <View style={styles.fields}>
-          <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t('sessions.wellnessSheetHint')}</Text>
           {WELLNESS_SCORE_FIELDS.map(field => (
             <View key={field.key} style={styles.fieldRow} testID={`session-wellness-row-${field.key}`}>
               <View style={styles.labelGroup}>
@@ -136,7 +135,6 @@ export function SessionWellnessCard({
               placeholder={t('sessions.lastMealBlank')}
               testID="session-wellness-last-meal"
             />
-            <Text style={{ color: colors.textMuted, fontSize: 11 }}>{t('sessions.lastMealSubtitle')}</Text>
           </View>
         </View>
       ) : (
