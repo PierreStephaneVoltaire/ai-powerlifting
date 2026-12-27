@@ -3,7 +3,6 @@ import { AppError } from '../middleware/errorHandler'
 import { operationScope } from './operationScope'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
-import { coachUrl } from './coachUrl'
 
 type Operation = { name: string; domain: string }
 const SERVICE_BASE_URL = process.env.POWERLIFTING_SERVICE_BASE_URL
@@ -85,7 +84,7 @@ export async function pollJob(jobId: string, operation: string, person: string, 
   const deadline = Date.now() + JOB_POLL_TIMEOUT_MS
   for (let remaining = deadline - Date.now(); remaining > 0; remaining = deadline - Date.now()) {
     const scope = operationScope.getStore()
-    const response = await fetch(`${baseUrl || coachUrl()}/v1/jobs/${encodeURIComponent(jobId)}/result`, {
+    const response = await fetch(`${baseUrl || serviceUrl(operations.get(operation)?.domain || 'analytics-ai')}/v1/jobs/${encodeURIComponent(jobId)}/result`, {
       headers: serviceHeaders({ athlete: athlete || scope?.athlete || '', person }),
       signal: AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining)),
     })
