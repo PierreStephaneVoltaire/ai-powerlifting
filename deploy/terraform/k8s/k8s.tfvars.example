@@ -148,7 +148,7 @@ litellm_cache = {
 litellm_guardrails = {
   enabled        = true
   max_chars      = 2000
-  decision_model = "pl-light"
+  decision_model = "gpt-6-luna"
   patterns       = []
 }
 
