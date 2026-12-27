@@ -23,8 +23,9 @@ import (
 
 const (
 	domain              = "lift_profiles"
-	defaultBaseURL      = "http://lobechat.powerlifting.svc.cluster.local:3210"
-	defaultTimeout      = 15 * time.Minute
+	defaultBaseURL        = "http://lobechat.powerlifting.svc.cluster.local:3210"
+	defaultWebhookOwnerID = "nolift-portal"
+	defaultTimeout        = 15 * time.Minute
 	defaultPollInterval = 2 * time.Second
 	maxResponseBodySize = 4 << 20
 	maxInboundIDLen     = 255
@@ -41,9 +42,10 @@ var (
 
 type Config struct {
 	BaseURL       string
-	BotID         string
-	WebhookSecret string
-	AgentID       string
+	BotID          string
+	WebhookSecret  string
+	WebhookOwnerID string
+	AgentID        string
 	HTTPClient    *http.Client
 	Timeout       time.Duration
 	PollInterval  time.Duration
@@ -54,6 +56,7 @@ type AgentGateway struct {
 	baseURL      string
 	botID        string
 	secret       string
+	ownerID      string
 	agentID      string
 	httpClient   *http.Client
 	timeout      time.Duration
@@ -82,10 +85,15 @@ func NewAgentGateway(cfg Config) *AgentGateway {
 	if now == nil {
 		now = time.Now
 	}
+	ownerID := strings.TrimSpace(cfg.WebhookOwnerID)
+	if ownerID == "" {
+		ownerID = defaultWebhookOwnerID
+	}
 	return &AgentGateway{
 		baseURL:      baseURL,
 		botID:        strings.TrimSpace(cfg.BotID),
 		secret:       strings.TrimSpace(cfg.WebhookSecret),
+		ownerID:      ownerID,
 		agentID:      strings.TrimSpace(cfg.AgentID),
 		httpClient:   client,
 		timeout:      timeout,
@@ -114,9 +122,10 @@ func NewAgentGatewayFromEnv(getenv func(string) string) *AgentGateway {
 	}
 	return NewAgentGateway(Config{
 		BaseURL:       getenv("LOBEHUB_BASE_URL"),
-		BotID:         getenv("LOBEHUB_BOT_ID"),
-		WebhookSecret: getenv("LOBEHUB_WEBHOOK_SECRET"),
-		AgentID:       getenv("LOBEHUB_AGENT_ID"),
+		BotID:          getenv("LOBEHUB_BOT_ID"),
+		WebhookSecret:  getenv("LOBEHUB_WEBHOOK_SECRET"),
+		WebhookOwnerID: getenv("LOBEHUB_WEBHOOK_OWNER_ID"),
+		AgentID:        getenv("LOBEHUB_AGENT_ID"),
 		Timeout:       timeout,
 		PollInterval:  pollInterval,
 	})
@@ -161,7 +170,7 @@ func (g *AgentGateway) Send(ctx context.Context, athlete, promptID string, varia
 			"isDirect":       true,
 			"text":           truncateRunes(string(promptJSON), maxInboundTextLen),
 			"user": map[string]any{
-				"id":   userID,
+				"id":   truncateRunes(g.ownerID, maxInboundIDLen),
 				"name": userID,
 			},
 		},
@@ -300,14 +309,23 @@ func decodeWebhookResponse(raw []byte) (map[string]any, bool, error) {
 		return nil, false, fmt.Errorf("promptgate: %s", msg)
 	}
 	if reply, ok := object["reply"].(string); ok {
+		if isEllipsisPlaceholder(reply) {
+			return nil, true, nil
+		}
 		out, err := decodeOutput(reply)
 		return out, false, err
 	}
 	if content, ok := object["content"].(string); ok {
+		if isEllipsisPlaceholder(content) {
+			return nil, true, nil
+		}
 		out, err := decodeOutput(content)
 		return out, false, err
 	}
 	if text, ok := object["text"].(string); ok {
+		if isEllipsisPlaceholder(text) {
+			return nil, true, nil
+		}
 		out, err := decodeOutput(text)
 		return out, false, err
 	}
@@ -385,13 +403,22 @@ func extractAssistantReply(body any, sentMessageID string) (string, bool, error)
 	if text == "" {
 		text = extractText(candidate["content"])
 	}
-	if strings.TrimSpace(text) == "" {
-		if isSuccessStatus(status) {
+	if isPlaceholderText(text) {
+		if strings.TrimSpace(text) == "" && isSuccessStatus(status) {
 			return "", true, nil
 		}
 		return "", false, nil
 	}
 	return text, true, nil
+}
+
+func isPlaceholderText(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	return trimmed == "" || trimmed == "..."
+}
+
+func isEllipsisPlaceholder(text string) bool {
+	return strings.TrimSpace(text) == "..."
 }
 
 func isAssistantMessage(msg map[string]any) bool {

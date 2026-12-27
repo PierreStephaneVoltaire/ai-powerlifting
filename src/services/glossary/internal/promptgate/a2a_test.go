@@ -122,7 +122,7 @@ func TestSendSignsAndDispatchesCustomWebhook(t *testing.T) {
 		t.Fatalf("id = %q", msgID)
 	}
 	user, _ := msg["user"].(map[string]any)
-	if user["id"] != "athlete_1" || user["name"] != "athlete_1" {
+	if user["id"] != defaultWebhookOwnerID || user["name"] != "athlete_1" {
 		t.Fatalf("user = %+v", user)
 	}
 	var text map[string]any
@@ -162,9 +162,17 @@ func TestSendPollsMessagesAfterAsyncAck(t *testing.T) {
 			if r.URL.Query().Get("conversationId") != sentConvID || r.URL.Query().Get("isDirect") != "true" {
 				t.Errorf("GET query = %q", r.URL.RawQuery)
 			}
-			if polls.Add(1) == 1 {
+			n := polls.Add(1)
+			if n == 1 {
 				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
 					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+				}})
+				return
+			}
+			if n == 2 {
+				_ = json.NewEncoder(w).Encode(map[string]any{"messages": []any{
+					map[string]any{"id": sentMsgID, "role": "user", "text": "prompt"},
+					map[string]any{"id": "out_1", "role": "assistant", "text": " ... "},
 				}})
 				return
 			}
@@ -182,8 +190,8 @@ func TestSendPollsMessagesAfterAsyncAck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if polls.Load() != 2 {
-		t.Fatalf("polls = %d, want 2", polls.Load())
+	if polls.Load() != 3 {
+		t.Fatalf("polls = %d, want 3", polls.Load())
 	}
 	if _, ok := object["terms"]; !ok {
 		t.Fatalf("object = %+v", object)
@@ -247,7 +255,7 @@ func TestSendUsesSystemGlossarySubjectWhenAthleteEmpty(t *testing.T) {
 	if _, err := gatewayFor(server).Send(context.Background(), "", "generic", nil); err != nil {
 		t.Fatal(err)
 	}
-	if user["id"] != "system:glossary" || user["name"] != "system:glossary" {
+	if user["id"] != defaultWebhookOwnerID || user["name"] != "system:glossary" {
 		t.Fatalf("user = %+v", user)
 	}
 }
@@ -312,11 +320,12 @@ func TestConfigFromEnvDefaults(t *testing.T) {
 	t.Setenv("LOBEHUB_BOT_ID", "bot_1")
 	t.Setenv("LOBEHUB_WEBHOOK_SECRET", "sec_1")
 	t.Setenv("LOBEHUB_POLL_INTERVAL_MS", "250")
+	t.Setenv("LOBEHUB_WEBHOOK_OWNER_ID", "owner-override")
 	cfg := ConfigFromEnv()
 	if !strings.HasPrefix(cfg.BaseURL, "http://lobechat.powerlifting.svc.cluster.local:3210") {
 		t.Fatalf("baseURL = %q", cfg.BaseURL)
 	}
-	if cfg.BotID != "bot_1" || cfg.WebhookSecret != "sec_1" || cfg.PollInterval != 250*time.Millisecond {
+	if cfg.BotID != "bot_1" || cfg.WebhookSecret != "sec_1" || cfg.PollInterval != 250*time.Millisecond || cfg.WebhookOwnerID != "owner-override" {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 }

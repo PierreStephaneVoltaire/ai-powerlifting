@@ -102,7 +102,7 @@ test('turns runs guardrails and forwards valid payload via signed Custom Webhook
     assert.equal(message.conversationId, 'powerlifting:person-1:web:person-1:general')
     assert.equal(message.isDirect, true)
     assert.equal(message.text, 'hello')
-    assert.deepEqual(message.user, { id: 'person-1', name: 'person-1' })
+    assert.deepEqual(message.user, { id: 'nolift-portal', name: 'person-1' })
   } finally {
     server?.closeAllConnections()
     if (server) {

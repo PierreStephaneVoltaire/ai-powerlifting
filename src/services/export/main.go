@@ -79,15 +79,7 @@ func main() {
 	svc := service.New(registry, auth.NewAccess(strings.TrimRight(profile, "/")), store.Store{DB: db, Table: table, CompetitionTable: competitionTable}, store.Cache{Client: client}, log)
 	svc.Cache = store.Cache{Client: client}
 	svc.States = store.Cache{Client: client}
-	litellmURL := os.Getenv("LITELLM_BASE_URL")
-	if litellmURL == "" {
-		litellmURL = "http://litellm:4000"
-	}
-	designerModel := os.Getenv("PL_EXPORT_DESIGNER_MODEL")
-	if designerModel == "" {
-		designerModel = "pl-export-designer"
-	}
-	svc.Designer = &customexport.DesignerClient{BaseURL: strings.TrimRight(litellmURL, "/"), APIKey: os.Getenv("LITELLM_API_KEY"), Model: designerModel}
+	svc.Designer = customexport.NewDesignerClientFromEnv(os.Getenv)
 	svc.Google = customexport.GoogleOAuthConfig{
 		ClientID:          os.Getenv("GOOGLE_OAUTH_CLIENT_ID"),
 		ClientSecret:      os.Getenv("GOOGLE_OAUTH_CLIENT_SECRET"),

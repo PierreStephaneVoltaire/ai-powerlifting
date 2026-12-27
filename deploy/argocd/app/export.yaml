@@ -62,15 +62,23 @@ spec:
           value: nolift:private:dataset_bucket
         - name: VIDEOS_BUCKET
           value: powerlifting-session-videos
-        - name: LITELLM_BASE_URL
-          value: http://litellm.powerlifting.svc.cluster.local:4000
-        - name: PL_EXPORT_DESIGNER_MODEL
-          value: pl-export-designer
-        - name: LITELLM_API_KEY
+        - name: LOBEHUB_BASE_URL
           valueFrom:
             secretKeyRef:
-              name: litellm-virtual-key-exports
-              key: LITELLM_API_KEY
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_BASE_URL
+              optional: true
+        - name: LOBEHUB_BOT_ID
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_BOT_ID
+              optional: true
+        - name: LOBEHUB_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: powerlifting-app-backend-lobehub
+              key: LOBEHUB_WEBHOOK_SECRET
               optional: true
         - name: GOOGLE_OAUTH_CLIENT_ID
           valueFrom:

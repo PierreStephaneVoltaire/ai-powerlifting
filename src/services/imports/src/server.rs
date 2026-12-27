@@ -751,7 +751,7 @@ mod tests {
                     .as_str()
                     .is_some_and(|s| s.contains(":domain:imports:"))
             );
-            assert_eq!(parsed["message"]["user"]["id"], "person");
+            assert_eq!(parsed["message"]["user"]["id"], "nolift-portal");
             assert_eq!(parsed["message"]["user"]["name"], "athlete");
             Json(json!({
                 "ok": true,

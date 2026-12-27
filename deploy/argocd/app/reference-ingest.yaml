@@ -77,7 +77,7 @@ spec:
                   name: litellm-virtual-key-reference-ingest
                   key: LITELLM_API_KEY
             - name: PL_MODEL_REFERENCE_EMBED
-              value: pl-reference-embed
+              value: pl-embed
             resources:
               requests:
                 cpu: 100m

@@ -97,7 +97,7 @@ test('maps each conversation scope to a stable topic and fetches HMAC-signed his
   assert.equal(postedMessage.conversationId, conversationId)
   assert.equal(postedMessage.isDirect, true)
   assert.equal(postedMessage.text, 'First prompt')
-  assert.deepEqual(postedMessage.user, { id: 'person-1', name: 'athlete-1' })
+  assert.deepEqual(postedMessage.user, { id: 'nolift-portal', name: 'athlete-1' })
 
   const history = await adapter.fetchTopicHistory(conversationId, {
     athlete: 'athlete-1',
@@ -227,7 +227,9 @@ test('/compact sends /compact to the same mapped conversation and marks job comp
 })
 
 test('outbound callbacks match active job by conversationId, reject >300s replays, and preserve cancel/result contract', async () => {
-  const { adapter } = makeHarness()
+  const { adapter } = makeHarness({
+    onHistory: () => Response.json({ messages: [] }),
+  })
   const conversationId = 'powerlifting:athlete-1:web:person-1:general'
   const turn = await adapter.submitTurn({
     conversationId,
@@ -238,8 +240,8 @@ test('outbound callbacks match active job by conversationId, reject >300s replay
   })
   const jobId = turn.body.job_id
 
-  assert.equal(adapter.getJobResult(jobId, 'athlete-1').statusCode, 202)
-  assert.throws(() => adapter.getJob(jobId, 'athlete-2'), /Job not found/)
+  assert.equal((await adapter.getJobResult(jobId, 'athlete-1')).statusCode, 202)
+  await assert.rejects(() => adapter.getJob(jobId, 'athlete-2'), /Job not found/)
 
   const pingBody = JSON.stringify({ type: 'bot.ping' })
   const pingSig = signLobeHubWebhook(pingBody, WEBHOOK_SECRET, NOW)
@@ -271,7 +273,7 @@ test('outbound callbacks match active job by conversationId, reject >300s replay
       isDirect: true,
       messageId: 'out-1',
       replyTo: null,
-      text: 'Drafting...',
+      text: '...',
       threadId: 'thread-1',
     },
   })
@@ -283,7 +285,8 @@ test('outbound callbacks match active job by conversationId, reject >300s replay
   })
   assert.equal(createdRes.statusCode, 200)
   assert.equal(createdRes.body.job_id, jobId)
-  assert.equal(adapter.getJob(jobId, 'athlete-1').status, 'running')
+  assert.equal((await adapter.getJob(jobId, 'athlete-1')).status, 'running')
+  assert.equal((await adapter.getJob(jobId, 'athlete-1')).result, undefined)
 
   const updatedBody = JSON.stringify({
     id: 'evt_2',
@@ -309,7 +312,7 @@ test('outbound callbacks match active job by conversationId, reject >300s replay
   assert.equal(updatedRes.statusCode, 200)
   assert.equal(updatedRes.body.job_id, jobId)
 
-  const finished = adapter.getJobResult(jobId, 'athlete-1')
+  const finished = await adapter.getJobResult(jobId, 'athlete-1')
   assert.equal(finished.statusCode, 200)
   assert.equal(finished.body.status, 'succeeded')
   assert.deepEqual(finished.body.result, { content: 'Week looks solid.' })
@@ -345,9 +348,113 @@ test('submitDomainJob posts signed BotWebhookInboundSchema task to LobeHub Custo
   const msg = webhookCall.body?.message as Record<string, unknown>
   assert.equal(msg.id, job.job_id)
   assert.equal(msg.isDirect, true)
-  assert.deepEqual(msg.user, { id: 'person-1', name: 'athlete-1' })
+  assert.deepEqual(msg.user, { id: 'nolift-portal', name: 'athlete-1' })
   const textPayload = JSON.parse(String(msg.text)) as Record<string, unknown>
   assert.equal(textPayload.kind, 'domain')
   assert.equal(textPayload.domain, 'imports')
   assert.equal(textPayload.operation, 'import_parse')
+})
+
+test('bot.message.created with final text marks job succeeded while placeholder stays running', async () => {
+  const { adapter } = makeHarness({
+    onHistory: () => Response.json({ messages: [] }),
+  })
+  const conversationId = 'powerlifting:athlete-1:web:person-1:general'
+  const turn = await adapter.submitTurn({
+    conversationId,
+    athlete: 'athlete-1',
+    person: 'person-1',
+    scope: 'general',
+    messages: [{ role: 'user', content: 'Final answer test' }],
+  })
+  const jobId = turn.body.job_id
+
+  const placeholder = JSON.stringify({
+    id: 'evt_p',
+    type: 'bot.message.created',
+    botId: 'nolift-bot',
+    data: { conversationId, isDirect: true, messageId: 'out-p', text: ' ... ', threadId: 'thread-1' },
+  })
+  const pSig = signLobeHubWebhook(placeholder, WEBHOOK_SECRET, NOW)
+  adapter.handleWebhookCallback({ rawBody: placeholder, signatureHeader: pSig.signature, timestampHeader: pSig.timestamp })
+  assert.equal((await adapter.getJob(jobId, 'athlete-1')).status, 'running')
+
+  const finalBody = JSON.stringify({
+    id: 'evt_f',
+    type: 'bot.message.created',
+    botId: 'nolift-bot',
+    data: { conversationId, isDirect: true, messageId: 'out-f', text: 'Ready now.', threadId: 'thread-1' },
+  })
+  const fSig = signLobeHubWebhook(finalBody, WEBHOOK_SECRET, NOW)
+  adapter.handleWebhookCallback({ rawBody: finalBody, signatureHeader: fSig.signature, timestampHeader: fSig.timestamp })
+  const done = await adapter.getJobResult(jobId, 'athlete-1')
+  assert.equal(done.statusCode, 200)
+  assert.equal(done.body.status, 'succeeded')
+  assert.deepEqual(done.body.result, { content: 'Ready now.' })
+})
+
+test('fetchTopicHistory queries signed messages without cached topic and caches returned topicId', async () => {
+  const { adapter, calls } = makeHarness({
+    onHistory: () =>
+      Response.json({
+        topicId: 'recovered-topic-1',
+        messages: [
+          { id: 'u1', role: 'user', text: 'Reloaded question' },
+          { id: 'a1', role: 'assistant', text: 'Recovered answer' },
+        ],
+      }),
+  })
+  const conversationId = 'powerlifting:athlete-1:web:person-1:goals'
+  const history = await adapter.fetchTopicHistory(conversationId, {
+    athlete: 'athlete-1',
+    person: 'person-1',
+  })
+  assert.equal(history.topic_id, 'recovered-topic-1')
+  assert.equal(history.turns.length, 1)
+  assert.deepEqual(history.turns[0].content, { request: 'Reloaded question', reply: 'Recovered answer' })
+  assert.equal(adapter.store.getTopic(conversationId)?.topicId, 'recovered-topic-1')
+  const getCall = calls.find((call) => call.method === 'GET' && call.url.includes('/messages'))
+  assert.ok(getCall)
+})
+
+test('getJobResult falls back to signed messages and ignores placeholder replies until final text arrives', async () => {
+  let poll = 0
+  let jobId = ''
+  const { adapter } = makeHarness({
+    onHistory: () => {
+      poll += 1
+      if (poll === 1) {
+        return Response.json({
+          messages: [
+            { id: jobId, role: 'user', text: 'Missed callback' },
+            { id: 'out-placeholder', role: 'assistant', text: '...' },
+          ],
+        })
+      }
+      return Response.json({
+        messages: [
+          { id: jobId, role: 'user', text: 'Missed callback' },
+          { id: 'out-final', role: 'assistant', text: 'Resolved via polling.' },
+        ],
+      })
+    },
+  })
+  const conversationId = 'powerlifting:athlete-1:web:person-1:general'
+  const turn = await adapter.submitTurn({
+    conversationId,
+    athlete: 'athlete-1',
+    person: 'person-1',
+    scope: 'general',
+    messages: [{ role: 'user', content: 'Missed callback' }],
+  })
+  jobId = turn.body.job_id
+
+  const pending = await adapter.getJobResult(jobId, 'athlete-1')
+  assert.equal(pending.statusCode, 202)
+  assert.equal(pending.body.status, 'queued')
+
+  const resolved = await adapter.getJobResult(jobId, 'athlete-1')
+  assert.equal(resolved.statusCode, 200)
+  assert.equal(resolved.body.status, 'succeeded')
+  assert.deepEqual(resolved.body.result, { content: 'Resolved via polling.' })
 })

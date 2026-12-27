@@ -3,6 +3,8 @@ package activities
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"time"
 
 	"powerlifting/mcp-facade/internal/llm"
 )
@@ -10,6 +12,15 @@ import (
 type Config struct {
 	ReferenceEmbedModel  string
 	ReferenceReaderModel string
+	LobeHubBaseURL       string
+	LobeHubBotID         string
+	LobeHubSecret        string
+	LobeHubOwnerID       string
+	PollInterval         time.Duration
+	RunTimeout           time.Duration
+	RequestTimeout       time.Duration
+	HTTPClient           *http.Client
+	Now                  func() time.Time
 }
 
 type Deps struct {
