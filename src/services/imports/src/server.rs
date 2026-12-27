@@ -69,7 +69,6 @@ pub struct Service {
     table: String,
     domain: DomainClient,
     a2a: crate::a2a::A2A,
-    assertion_signer: Option<crate::a2a::AssertionSigner>,
     source: Source,
     public_key: String,
 }
@@ -80,7 +79,7 @@ impl Service {
         profile_url: String,
         table: String,
         domain_url: String,
-        litellm_url: String,
+        lobehub_url: String,
         public_key: String,
     ) -> Result<Self, String> {
         let http = reqwest::Client::new();
@@ -94,8 +93,7 @@ impl Service {
         Ok(Self {
             registry: Registry::load()?,
             domain: DomainClient::new(http.clone(), domain_url)?,
-            a2a: crate::a2a::A2A::new(litellm_url, std::env::var("LITELLM_API_KEY").unwrap_or_default()),
-            assertion_signer: crate::a2a::AssertionSigner::from_env()?,
+            a2a: crate::a2a::A2A::from_env(lobehub_url),
             source,
             http,
             db,
@@ -103,6 +101,12 @@ impl Service {
             table,
             public_key,
         })
+    }
+
+    #[cfg(test)]
+    fn with_webhook(mut self, a2a: crate::a2a::A2A) -> Self {
+        self.a2a = a2a;
+        self
     }
 
     fn store(&self, athlete: &str) -> ImportStore {
@@ -399,17 +403,11 @@ impl Service {
     }
 
     async fn infer(&self, request: &Value, identity: &Identity) -> Result<Value, ApiError> {
-        let assertion = match &self.assertion_signer {
-            Some(signer) => signer
-                .sign("imports", &identity.person, &identity.athlete)
-                .map_err(ApiError::unavailable)?,
-            None => String::new(),
-        };
         let caller = crate::a2a::Caller {
             domain: "imports",
+            operation: "import_parse_file",
             person: &identity.person,
             athlete: &identity.athlete,
-            assertion: &assertion,
         };
         let outcome = self
             .a2a
@@ -736,14 +734,22 @@ mod tests {
         async fn program() -> Json<Value> {
             Json(json!({"sessions":[], "current_maxes":{}}))
         }
-        async fn inference() -> Json<Value> {
+        async fn inference(headers: HeaderMap, body: axum::body::Bytes) -> Json<Value> {
+            let sig = header(&headers, "x-lobehub-signature");
+            let ts: i64 = header(&headers, "x-lobehub-timestamp").parse().unwrap();
+            let raw = std::str::from_utf8(&body).unwrap();
+            let (expected_sig, _) = crate::a2a::sign_webhook(raw, "whsec_server_test", ts);
+            assert_eq!(sig, expected_sig);
+            let parsed: Value = serde_json::from_str(raw).unwrap();
+            assert_eq!(parsed["event"], "message.created");
+            assert_eq!(parsed["metadata"]["domain"], "imports");
+            assert_eq!(parsed["metadata"]["auth"]["mode"], "nolift-mcp-oauth");
+            assert_eq!(parsed["metadata"]["auth"]["refresh"], true);
+            assert!(parsed["metadata"].get("caller_assertion").is_none());
             Json(json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "result": {
-                    "role": "agent",
-                    "parts": [{"kind": "text", "text": "{\"program_name\":null,\"phases\":[],\"sessions\":[{\"date\":\"2026-01-01\",\"exercises\":[{\"name\":\"Squat\",\"notes\":\"invented\"}]}],\"warnings\":[],\"parse_notes\":\"\"}"}]
-                }
+                "status": "completed",
+                "topicId": "topic-import-1",
+                "reply": "{\"program_name\":null,\"phases\":[],\"sessions\":[{\"date\":\"2026-01-01\",\"exercises\":[{\"name\":\"Squat\",\"notes\":\"invented\"}]}],\"warnings\":[],\"parse_notes\":\"\"}"
             }))
         }
         let items = Arc::new(Mutex::new(Vec::new()));
@@ -752,7 +758,7 @@ mod tests {
             .route("/operations/access_context", post(access))
             .route("/glossary/operations/exercise_get_glossary", post(glossary))
             .route("/program/operations/program_get", post(program))
-            .route("/a2a/pl-imports", post(inference))
+            .route("/api/agent/webhooks/custom/nolift-bot", post(inference))
             .with_state(items.clone());
         let fake_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fake_url = format!("http://{}", fake_listener.local_addr().unwrap());
@@ -776,7 +782,14 @@ mod tests {
                 fake_url.clone(),
                 "".into(),
             )
-            .unwrap(),
+            .unwrap()
+            .with_webhook(crate::a2a::A2A::new(
+                fake_url.clone(),
+                "nolift-bot".into(),
+                "whsec_server_test".into(),
+                String::new(),
+                String::new(),
+            )),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let root = format!("http://{}", listener.local_addr().unwrap());
