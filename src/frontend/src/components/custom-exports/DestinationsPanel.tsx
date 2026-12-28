@@ -12,6 +12,9 @@ interface DestinationsPanelProps {
   onConnect: () => void
   onDisconnect: () => void
   onCreateSheet: (title: string) => void
+  onSaveDriveSettings: () => void
+  savingDriveSettings: boolean
+  driveSettingsState: 'saved' | 'error' | null
 }
 
 export function DestinationsPanel({
@@ -23,6 +26,9 @@ export function DestinationsPanel({
   onConnect,
   onDisconnect,
   onCreateSheet,
+  onSaveDriveSettings,
+  savingDriveSettings,
+  driveSettingsState,
 }: DestinationsPanelProps) {
   return (
     <Stack gap="md">
@@ -49,6 +55,9 @@ export function DestinationsPanel({
             onConnect={onConnect}
             onDisconnect={onDisconnect}
             onCreateSheet={onCreateSheet}
+            onSaveDriveSettings={onSaveDriveSettings}
+            savingDriveSettings={savingDriveSettings}
+            driveSettingsState={driveSettingsState}
           />
         </Stack>
       </Paper>

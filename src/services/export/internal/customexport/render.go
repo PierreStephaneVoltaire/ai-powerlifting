@@ -14,14 +14,14 @@ import (
 )
 
 type BundleVideo struct {
-	VideoID       string
-	S3Key         string
-	ProgramName   string
-	Week          int
-	Day           string
-	ExerciseName  string
-	SetNumber     int
-	Filename      string
+	VideoID      string
+	S3Key        string
+	ProgramName  string
+	Week         int
+	Day          string
+	ExerciseName string
+	SetNumber    int
+	Filename     string
 }
 
 type DatasetBundle struct {
@@ -29,8 +29,10 @@ type DatasetBundle struct {
 	Biometrics  []map[string]any `json:"biometrics"`
 	Supplements []map[string]any `json:"supplements"`
 	Logs        []map[string]any `json:"logs"`
+	BlockNotes  []map[string]any `json:"block_notes"`
+	DietNotes   []map[string]any `json:"diet_notes"`
 	WeightLog   []map[string]any `json:"weight_log"`
-	Videos      []BundleVideo      `json:"-"`
+	Videos      []BundleVideo    `json:"-"`
 }
 
 type RenderedExport struct {
@@ -40,13 +42,16 @@ type RenderedExport struct {
 	WeekHashes map[string]string
 	Sheets     map[string][][]string
 	Warnings   []string
+	Conflicts  []string
 }
 
 type PreviewResult struct {
-	Sheets     map[string][][]string `json:"sheets"`
-	WeekHashes map[string]string     `json:"week_hashes"`
-	Truncated  bool                  `json:"truncated"`
-	Warnings   []string              `json:"warnings"`
+	Sheets         map[string][][]string `json:"sheets"`
+	WeekHashes     map[string]string     `json:"week_hashes"`
+	Truncated      bool                  `json:"truncated"`
+	Warnings       []string              `json:"warnings"`
+	Conflicts      []string              `json:"conflicts"`
+	WouldOverwrite int                   `json:"would_overwrite"`
 }
 
 const (
@@ -77,10 +82,12 @@ func Preview(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byte) 
 		return nil, err
 	}
 	return &PreviewResult{
-		Sheets:     rendered.Sheets,
-		WeekHashes: rendered.WeekHashes,
-		Truncated:  true,
-		Warnings:   rendered.Warnings,
+		Sheets:         rendered.Sheets,
+		WeekHashes:     rendered.WeekHashes,
+		Truncated:      true,
+		Warnings:       rendered.Warnings,
+		Conflicts:      rendered.Conflicts,
+		WouldOverwrite: len(rendered.Conflicts),
 	}, nil
 }
 
@@ -108,6 +115,8 @@ func limitBundleForPreview(bundle DatasetBundle) DatasetBundle {
 		"biometrics":  filtered.Biometrics,
 		"supplements": filtered.Supplements,
 		"logs":        filtered.Logs,
+		"block_notes": filtered.BlockNotes,
+		"diet_notes":  filtered.DietNotes,
 		"weight_log":  filtered.WeightLog,
 	} {
 		if len(rows) > maxPreviewRows {
@@ -120,6 +129,10 @@ func limitBundleForPreview(bundle DatasetBundle) DatasetBundle {
 				filtered.Supplements = rows[:maxPreviewRows]
 			case "logs":
 				filtered.Logs = rows[:maxPreviewRows]
+			case "block_notes":
+				filtered.BlockNotes = rows[:maxPreviewRows]
+			case "diet_notes":
+				filtered.DietNotes = rows[:maxPreviewRows]
 			case "weight_log":
 				filtered.WeightLog = rows[:maxPreviewRows]
 			}
@@ -164,6 +177,7 @@ func renderXLSX(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byt
 	weekHashes := make(map[string]string)
 	sheetsData := make(map[string][][]string)
 	warnings := []string{}
+	sheetsConflicts := []string{}
 
 	weeks := extractWeeks(bundle.Sessions)
 	sort.Strings(weeks)
@@ -172,7 +186,17 @@ func renderXLSX(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byt
 		if spec.Layout.Mode == "one_sheet_per_week" {
 			templateSheet := spec.Layout.TemplateWeekSheet
 			for _, week := range weeks {
-				sheetName := strings.Replace(spec.Layout.WeekSheetPattern, "{week}", week, -1)
+				if mapping.Week != "" && mapping.Week != week {
+					continue
+				}
+				sheetName := spec.Layout.WeekSheets[week]
+				if sheetName == "" {
+					if mapping.Week == week && mapping.SheetTarget != "" {
+						sheetName = mapping.SheetTarget
+					} else {
+						sheetName = strings.Replace(spec.Layout.WeekSheetPattern, "{week}", week, -1)
+					}
+				}
 				weekBundle := filterBundleByWeek(bundle, week)
 				weekHashes[week] = computeWeekHash(spec, weekBundle)
 
@@ -194,8 +218,10 @@ func renderXLSX(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byt
 					}
 				}
 
-				formulaCells := getFormulaCells(f, sheetName)
-				w := writeMappingToSheet(f, sheetName, mapping, weekBundle, formulaCells)
+				formulaCells := getProtectedCells(f, sheetName, spec.ProtectedRanges)
+				conflicts := mappingConflictCells(f, sheetName, mapping, weekBundle, formulaCells, spec.ReplaceExisting)
+				sheetsConflicts = append(sheetsConflicts, conflicts...)
+				w := writeMappingToSheet(f, sheetName, mapping, weekBundle, formulaCells, spec.ReplaceExisting)
 				warnings = append(warnings, w...)
 
 				rows, _ := f.GetRows(sheetName)
@@ -203,8 +229,9 @@ func renderXLSX(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byt
 			}
 			for _, summary := range spec.Layout.SummarySheets {
 				if index, _ := f.GetSheetIndex(summary); index >= 0 {
-					formulaCells := getFormulaCells(f, summary)
-					w := writeMappingToSheet(f, summary, mapping, bundle, formulaCells)
+					formulaCells := getProtectedCells(f, summary, spec.ProtectedRanges)
+					sheetsConflicts = append(sheetsConflicts, mappingConflictCells(f, summary, mapping, bundle, formulaCells, spec.ReplaceExisting)...)
+					w := writeMappingToSheet(f, summary, mapping, bundle, formulaCells, spec.ReplaceExisting)
 					warnings = append(warnings, w...)
 					rows, _ := f.GetRows(summary)
 					sheetsData[summary] = rows
@@ -215,8 +242,9 @@ func renderXLSX(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byt
 			if index, _ := f.GetSheetIndex(sheetName); index < 0 {
 				f.NewSheet(sheetName)
 			}
-			formulaCells := getFormulaCells(f, sheetName)
-			w := writeMappingToSheet(f, sheetName, mapping, bundle, formulaCells)
+			formulaCells := getProtectedCells(f, sheetName, spec.ProtectedRanges)
+			sheetsConflicts = append(sheetsConflicts, mappingConflictCells(f, sheetName, mapping, bundle, formulaCells, spec.ReplaceExisting)...)
+			w := writeMappingToSheet(f, sheetName, mapping, bundle, formulaCells, spec.ReplaceExisting)
 			warnings = append(warnings, w...)
 			rows, _ := f.GetRows(sheetName)
 			sheetsData[sheetName] = rows
@@ -241,6 +269,7 @@ func renderXLSX(spec CustomExportSpec, bundle DatasetBundle, templateBytes []byt
 		WeekHashes: weekHashes,
 		Sheets:     sheetsData,
 		Warnings:   warnings,
+		Conflicts:  uniqueStrings(sheetsConflicts),
 	}, nil
 }
 
@@ -267,6 +296,8 @@ func filterBundleByWeeks(bundle DatasetBundle, weeks []string) DatasetBundle {
 		Biometrics:  filter(bundle.Biometrics, "biometrics.week"),
 		Supplements: filter(bundle.Supplements, "supplement.week"),
 		Logs:        filter(bundle.Logs, "log.week"),
+		BlockNotes:  filter(bundle.BlockNotes, "block_note.week"),
+		DietNotes:   filter(bundle.DietNotes, "diet_note.week"),
 		WeightLog:   filter(bundle.WeightLog, "weight_log.week"),
 	}
 }
@@ -292,26 +323,132 @@ func getFormulaCells(f *excelize.File, sheetName string) map[string]bool {
 	return cells
 }
 
-func writeMappingToSheet(f *excelize.File, sheetName string, mapping CustomExportMapping, bundle DatasetBundle, formulaCells map[string]bool) []string {
+func getProtectedCells(f *excelize.File, sheetName string, protected []CustomExportProtectedRange) map[string]bool {
+	cells := getFormulaCells(f, sheetName)
+	addRange := func(start, end string) {
+		startCol, startRow, startErr := excelize.CellNameToCoordinates(start)
+		endCol, endRow, endErr := excelize.CellNameToCoordinates(end)
+		if startErr != nil || endErr != nil {
+			return
+		}
+		for row := startRow; row <= endRow; row++ {
+			for col := startCol; col <= endCol; col++ {
+				cell, err := excelize.CoordinatesToCellName(col, row)
+				if err == nil {
+					cells[cell] = true
+				}
+			}
+		}
+	}
+	merged, _ := f.GetMergeCells(sheetName)
+	for _, area := range merged {
+		addRange(area.GetStartAxis(), area.GetEndAxis())
+	}
+	for _, area := range protected {
+		if area.Sheet != sheetName {
+			continue
+		}
+		parts := strings.Split(strings.TrimSpace(area.Range), ":")
+		if len(parts) == 1 {
+			parts = append(parts, parts[0])
+		}
+		if len(parts) == 2 {
+			addRange(parts[0], parts[1])
+		}
+	}
+	return cells
+}
+
+func mappingConflictCells(f *excelize.File, sheetName string, mapping CustomExportMapping, bundle DatasetBundle, protected map[string]bool, replaceExisting bool) []string {
+	if replaceExisting {
+		return nil
+	}
+	rows := getDatasetRows(bundle, mapping.Dataset)
+	addresses := []string{}
+	appendRow := func(index, start int, row map[string]any) {
+		for _, col := range mapping.Columns {
+			if row[col.Field] == nil {
+				continue
+			}
+			cell := col.Col + strconv.Itoa(start+index)
+			if protected[cell] {
+				continue
+			}
+			value, err := f.GetCellValue(sheetName, cell)
+			if err == nil && strings.TrimSpace(value) != "" {
+				addresses = append(addresses, sheetName+"!"+cell)
+			}
+		}
+	}
+	if mapping.Granularity == "exercise" || mapping.Granularity == "set" {
+		if mapping.GroupBy != "flat" {
+			byDay := groupRowsByBlockDay(rows, mapping.Blocks)
+			for _, block := range mapping.Blocks {
+				for index, row := range byDay[block.Day] {
+					if index >= block.MaxRows {
+						break
+					}
+					appendRow(index, block.StartRow, row)
+				}
+			}
+		} else {
+			for index, row := range rows {
+				if index >= mapping.MaxRows {
+					break
+				}
+				appendRow(index, mapping.StartRow, row)
+			}
+		}
+	} else {
+		start, max := mapping.StartRow, mapping.MaxRows
+		if start <= 0 {
+			start = 1
+		}
+		if max <= 0 {
+			max = len(rows)
+		}
+		for index, row := range rows {
+			if index >= max {
+				break
+			}
+			appendRow(index, start, row)
+		}
+	}
+	return addresses
+}
+
+func uniqueStrings(values []string) []string {
+	seen := map[string]bool{}
+	result := []string{}
+	for _, value := range values {
+		if !seen[value] {
+			seen[value] = true
+			result = append(result, value)
+		}
+	}
+	return result
+}
+
+func writeMappingToSheet(f *excelize.File, sheetName string, mapping CustomExportMapping, bundle DatasetBundle, formulaCells map[string]bool, replaceExisting bool) []string {
 	warnings := []string{}
 	rows := getDatasetRows(bundle, mapping.Dataset)
 
 	if mapping.Granularity == "exercise" || mapping.Granularity == "set" {
 		if mapping.GroupBy == "flat" {
-			w := writeFlat(f, sheetName, mapping, rows, formulaCells)
+			w := writeFlat(f, sheetName, mapping, rows, formulaCells, replaceExisting)
 			warnings = append(warnings, w...)
 		} else {
-			w := writeDayBlocks(f, sheetName, mapping, rows, formulaCells)
+			w := writeDayBlocks(f, sheetName, mapping, rows, formulaCells, replaceExisting)
 			warnings = append(warnings, w...)
 		}
 	} else if mapping.Granularity == "session" {
-		w := writeSessions(f, sheetName, mapping, rows, formulaCells)
+		w := writeSessions(f, sheetName, mapping, rows, formulaCells, replaceExisting)
 		warnings = append(warnings, w...)
 	}
 	return warnings
 }
 
-func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool) []string {
+func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool, replaceExisting bool) []string {
 	warnings := []string{}
 	startRow := mapping.StartRow
 	maxRows := mapping.MaxRows
@@ -327,10 +464,10 @@ func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, 
 		targetRow := startRow + i
 		for _, col := range mapping.Columns {
 			cell := col.Col + strconv.Itoa(targetRow)
-			if formulaCells[cell] {
+			if formulaCells[cell] || !canWriteCell(f, sheetName, cell, replaceExisting) {
 				continue
 			}
-			val := row[col.Field]
+			val := mappedColumnValue(row, col)
 			if val != nil {
 				f.SetCellValue(sheetName, cell, val)
 				if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
@@ -344,10 +481,10 @@ func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, 
 			targetRow := startRow + i
 			for _, col := range mapping.Columns {
 				cell := col.Col + strconv.Itoa(targetRow)
-				if formulaCells[cell] {
+				if formulaCells[cell] || !canWriteCell(f, sheetName, cell, replaceExisting) {
 					continue
 				}
-				val := rows[i][col.Field]
+				val := mappedColumnValue(rows[i], col)
 				if val != nil {
 					f.SetCellValue(sheetName, cell, val)
 					if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
@@ -360,17 +497,30 @@ func writeFlat(f *excelize.File, sheetName string, mapping CustomExportMapping, 
 	return warnings
 }
 
+func mappedColumnValue(row map[string]any, column CustomExportColumnMapping) any {
+	value := row[column.Field]
+	if value == nil || column.Unit != "lb" || !strings.HasSuffix(column.Field, "_kg") && !strings.HasSuffix(column.Field, ".kg") {
+		return value
+	}
+	parsed, err := strconv.ParseFloat(fmt.Sprint(value), 64)
+	if err != nil {
+		return value
+	}
+	return parsed * 2.2046226218
+}
+
 func isHTTPURL(s string) bool {
 	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
 }
 
-func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool) []string {
+func canWriteCell(f *excelize.File, sheetName, cell string, replaceExisting bool) bool {
+	value, err := f.GetCellValue(sheetName, cell)
+	return err == nil && (replaceExisting || strings.TrimSpace(value) == "")
+}
+
+func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool, replaceExisting bool) []string {
 	warnings := []string{}
-	byDay := make(map[string][]map[string]any)
-	for _, row := range rows {
-		day := fmt.Sprint(row["session.day_of_week"])
-		byDay[day] = append(byDay[day], row)
-	}
+	byDay := groupRowsByBlockDay(rows, mapping.Blocks)
 	for _, block := range mapping.Blocks {
 		dayRows := byDay[block.Day]
 		for i, row := range dayRows {
@@ -385,10 +535,10 @@ func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapp
 			targetRow := block.StartRow + i
 			for _, col := range mapping.Columns {
 				cell := col.Col + strconv.Itoa(targetRow)
-				if formulaCells[cell] {
+				if formulaCells[cell] || !canWriteCell(f, sheetName, cell, replaceExisting) {
 					continue
 				}
-				val := row[col.Field]
+				val := mappedColumnValue(row, col)
 				if val != nil {
 					if col.FirstRowOnly && i > 0 {
 						continue
@@ -405,10 +555,10 @@ func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapp
 				targetRow := block.StartRow + i
 				for _, col := range mapping.Columns {
 					cell := col.Col + strconv.Itoa(targetRow)
-					if formulaCells[cell] {
+					if formulaCells[cell] || !canWriteCell(f, sheetName, cell, replaceExisting) {
 						continue
 					}
-					val := dayRows[i][col.Field]
+					val := mappedColumnValue(dayRows[i], col)
 					if val != nil {
 						if col.FirstRowOnly {
 							continue
@@ -423,6 +573,36 @@ func writeDayBlocks(f *excelize.File, sheetName string, mapping CustomExportMapp
 		}
 	}
 	return warnings
+}
+
+func groupRowsByBlockDay(rows []map[string]any, blocks []CustomExportDayBlock) map[string][]map[string]any {
+	byDay := make(map[string][]map[string]any)
+	useProgramDay := false
+	for _, block := range blocks {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(block.Day)), "day ") {
+			useProgramDay = true
+			break
+		}
+	}
+	sessionOrder := make(map[string]int)
+	for _, row := range rows {
+		day := fmt.Sprint(row["session.day_of_week"])
+		if useProgramDay {
+			day = strings.TrimSpace(fmt.Sprint(row["session.day"]))
+			if !strings.HasPrefix(strings.ToLower(day), "day ") {
+				key := strings.TrimSpace(fmt.Sprint(row["session.id"]))
+				if key == "" {
+					key = strings.TrimSpace(fmt.Sprint(row["session.date"])) + "/" + day
+				}
+				if sessionOrder[key] == 0 {
+					sessionOrder[key] = len(sessionOrder) + 1
+				}
+				day = fmt.Sprintf("Day %d", sessionOrder[key])
+			}
+		}
+		byDay[day] = append(byDay[day], row)
+	}
+	return byDay
 }
 
 func renderCSV(spec CustomExportSpec, bundle DatasetBundle) (*RenderedExport, error) {
@@ -442,7 +622,7 @@ func renderCSV(spec CustomExportSpec, bundle DatasetBundle) (*RenderedExport, er
 		for _, row := range rows {
 			record := make([]string, len(mapping.Columns))
 			for i, col := range mapping.Columns {
-				val := row[col.Field]
+				val := mappedColumnValue(row, col)
 				if val != nil {
 					record[i] = escapeCSVFormula(fmt.Sprint(val))
 				}
@@ -509,7 +689,7 @@ func buildMarkdownTable(mapping CustomExportMapping, rows []map[string]any) stri
 	for _, row := range rows {
 		cells := make([]string, len(mapping.Columns))
 		for i, col := range mapping.Columns {
-			val := row[col.Field]
+			val := mappedColumnValue(row, col)
 			if val != nil {
 				cells[i] = fmt.Sprint(val)
 			}
@@ -557,7 +737,7 @@ func buildTextTable(mapping CustomExportMapping, rows []map[string]any) string {
 	for r, row := range rows {
 		allRows[r] = make([]string, len(mapping.Columns))
 		for i, col := range mapping.Columns {
-			val := row[col.Field]
+			val := mappedColumnValue(row, col)
 			if val != nil {
 				s := fmt.Sprint(val)
 				allRows[r][i] = s
@@ -592,7 +772,7 @@ func toInterfaceSlice(s []string) []any {
 	return out
 }
 
-func writeSessions(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool) []string {
+func writeSessions(f *excelize.File, sheetName string, mapping CustomExportMapping, rows []map[string]any, formulaCells map[string]bool, replaceExisting bool) []string {
 	warnings := []string{}
 	startRow := mapping.StartRow
 	if startRow <= 0 {
@@ -614,10 +794,10 @@ func writeSessions(f *excelize.File, sheetName string, mapping CustomExportMappi
 		targetRow := startRow + i
 		for _, col := range mapping.Columns {
 			cell := col.Col + strconv.Itoa(targetRow)
-			if formulaCells[cell] {
+			if formulaCells[cell] || !canWriteCell(f, sheetName, cell, replaceExisting) {
 				continue
 			}
-			val := row[col.Field]
+			val := mappedColumnValue(row, col)
 			if val != nil {
 				f.SetCellValue(sheetName, cell, val)
 				if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
@@ -631,10 +811,10 @@ func writeSessions(f *excelize.File, sheetName string, mapping CustomExportMappi
 			targetRow := startRow + i
 			for _, col := range mapping.Columns {
 				cell := col.Col + strconv.Itoa(targetRow)
-				if formulaCells[cell] {
+				if formulaCells[cell] || !canWriteCell(f, sheetName, cell, replaceExisting) {
 					continue
 				}
-				val := rows[i][col.Field]
+				val := mappedColumnValue(rows[i], col)
 				if val != nil {
 					f.SetCellValue(sheetName, cell, val)
 					if (col.Field == "exercise.video_url" || col.Field == "session.video_folder_url") && isHTTPURL(fmt.Sprint(val)) {
@@ -657,6 +837,10 @@ func getDatasetRows(bundle DatasetBundle, dataset string) []map[string]any {
 		return bundle.Supplements
 	case "logs":
 		return bundle.Logs
+	case "block_notes":
+		return bundle.BlockNotes
+	case "diet_notes":
+		return bundle.DietNotes
 	case "weight_log":
 		return bundle.WeightLog
 	default:

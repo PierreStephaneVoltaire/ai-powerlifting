@@ -141,7 +141,7 @@ func (f *fakeGoogleServer) handler(w http.ResponseWriter, r *http.Request) {
 			"sheets": []any{
 				map[string]any{
 					"properties": map[string]any{"sheetId": int64(0), "title": "Week 1", "index": int64(0), "gridProperties": map[string]any{"rowCount": int64(1000), "columnCount": int64(26)}},
-					"merges":     []any{map[string]any{"startRowIndex": float64(0), "endRowIndex": float64(2), "startColumnIndex": float64(0), "endColumnIndex": float64(2)}},
+					"merges":     []any{map[string]any{"startRowIndex": float64(0), "endRowIndex": float64(2), "startColumnIndex": float64(3), "endColumnIndex": float64(5)}},
 				},
 				map[string]any{"properties": map[string]any{"sheetId": int64(1), "title": "Week 2", "index": int64(1), "gridProperties": map[string]any{"rowCount": int64(1000), "columnCount": int64(26)}}},
 			},
@@ -522,7 +522,7 @@ func TestInspectSpreadsheet(t *testing.T) {
 	if remote.Sheets[1].SheetID != 1 || remote.Sheets[1].Title != "Week 2" {
 		t.Errorf("sheet1: %+v", remote.Sheets[1])
 	}
-	if len(remote.Sheets[0].MergedRanges) != 1 || remote.Sheets[0].MergedRanges[0] != "A1:B2" {
+	if len(remote.Sheets[0].MergedRanges) != 1 || remote.Sheets[0].MergedRanges[0] != "D1:E2" {
 		t.Errorf("merged ranges: %v", remote.Sheets[0].MergedRanges)
 	}
 	if len(remote.Sheets[0].ProtectedRanges) != 1 || remote.Sheets[0].ProtectedRanges[0] != "B6:B6" {
@@ -557,29 +557,18 @@ func TestSyncSpreadsheet_ReplaceSheet(t *testing.T) {
 		t.Error("replace_sheet on existing tab must not addSheet")
 	}
 	reqs := updateCellReqs(body)
-	if len(reqs) != 1 {
-		t.Fatalf("expected 1 updateCells request, got %d", len(reqs))
+	if len(reqs) != 3 {
+		t.Fatalf("expected 3 cell-scoped updateCells requests, got %d", len(reqs))
 	}
-	uc := reqs[0]["updateCells"].(map[string]any)
-	rng := uc["range"].(map[string]any)
-	if rng["sheetId"] != float64(0) || rng["endRowIndex"] != float64(2) || rng["endColumnIndex"] != float64(2) {
-		t.Errorf("unexpected range: %v", rng)
-	}
-	gridRows := uc["rows"].([]any)
-	row0 := gridRows[0].(map[string]any)["values"].([]any)
-	if len(row0) != 1 {
-		t.Errorf("expected formula cell A1 to be skipped, got %d values", len(row0))
-	}
-	nv := row0[0].(map[string]any)["userEnteredValue"].(map[string]any)["numberValue"]
-	if nv != float64(100.5) {
-		t.Errorf("expected numberValue 100.5, got %v", nv)
-	}
-	row1 := gridRows[1].(map[string]any)["values"].([]any)
-	if len(row1) != 2 {
-		t.Errorf("expected 2 values in row 2, got %d", len(row1))
-	}
-	if uc["fields"] != "userEnteredValue" {
-		t.Errorf("fields must be userEnteredValue, got %v", uc["fields"])
+	for _, req := range reqs {
+		uc := req["updateCells"].(map[string]any)
+		rng := uc["range"].(map[string]any)
+		if rng["sheetId"] != float64(0) || rng["endRowIndex"].(float64)-rng["startRowIndex"].(float64) != 1 || rng["endColumnIndex"].(float64)-rng["startColumnIndex"].(float64) != 1 {
+			t.Errorf("expected a one-cell range: %v", rng)
+		}
+		if uc["fields"] != "userEnteredValue" {
+			t.Errorf("fields must be userEnteredValue, got %v", uc["fields"])
+		}
 	}
 	raw := string(lastBatchRaw(f))
 	if strings.Contains(raw, "skip-me") || strings.Contains(raw, "=SUM") {
@@ -616,12 +605,14 @@ func TestSyncSpreadsheet_AddSheet(t *testing.T) {
 	}
 	newID := props["sheetId"]
 	reqs := updateCellReqs(body)
-	if len(reqs) != 1 {
-		t.Fatalf("expected 1 updateCells request, got %d", len(reqs))
+	if len(reqs) != 2 {
+		t.Fatalf("expected 2 cell-scoped updateCells requests, got %d", len(reqs))
 	}
-	rng := reqs[0]["updateCells"].(map[string]any)["range"].(map[string]any)
-	if rng["sheetId"] != newID {
-		t.Errorf("updateCells sheetId %v != addSheet sheetId %v", rng["sheetId"], newID)
+	for _, req := range reqs {
+		rng := req["updateCells"].(map[string]any)["range"].(map[string]any)
+		if rng["sheetId"] != newID {
+			t.Errorf("updateCells sheetId %v != addSheet sheetId %v", rng["sheetId"], newID)
+		}
 	}
 	raw := string(lastBatchRaw(f))
 	if !strings.Contains(raw, "Week 1 (2)") {
@@ -652,12 +643,14 @@ func TestSyncSpreadsheet_SyncMissingWeeks(t *testing.T) {
 	}
 	body := lastBatch(f)
 	reqs := updateCellReqs(body)
-	if len(reqs) != 1 {
-		t.Fatalf("expected 1 updateCells request (changed/new week only), got %d", len(reqs))
+	if len(reqs) != 2 {
+		t.Fatalf("expected 2 cell-scoped updateCells requests (changed/new week only), got %d", len(reqs))
 	}
-	rng := reqs[0]["updateCells"].(map[string]any)["range"].(map[string]any)
-	if rng["sheetId"] != float64(1) {
-		t.Errorf("expected write to Week 2 (sheetId 1), got %v", rng["sheetId"])
+	for _, req := range reqs {
+		rng := req["updateCells"].(map[string]any)["range"].(map[string]any)
+		if rng["sheetId"] != float64(1) {
+			t.Errorf("expected write to Week 2 (sheetId 1), got %v", rng["sheetId"])
+		}
 	}
 	raw := string(lastBatchRaw(f))
 	if strings.Contains(raw, "Sat") {

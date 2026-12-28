@@ -22,6 +22,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/xuri/excelize/v2"
 )
 
 type GoogleOAuthConfig struct {
@@ -47,22 +49,22 @@ type DriveVideoRef struct {
 }
 
 type DestinationConfig struct {
-	Provider             string             `json:"provider"`
-	SpreadsheetID        string             `json:"spreadsheet_id"`
-	SpreadsheetTitle     string             `json:"spreadsheet_title"`
-	SpreadsheetURL       string             `json:"spreadsheet_url"`
-	WriteMode            string             `json:"write_mode"`
-	TemplateSourceSheet  string             `json:"template_source_sheet,omitempty"`
-	WeekHashes           map[string]string  `json:"week_hashes"`
-	LastSyncedAt         string             `json:"last_synced_at,omitempty"`
-	DriveBaseFolderID    string             `json:"drive_base_folder_id,omitempty"`
-	DriveBaseFolderName  string             `json:"drive_base_folder_name,omitempty"`
-	DriveBaseFolderURL   string             `json:"drive_base_folder_url,omitempty"`
-	DriveBasePath        string             `json:"drive_base_path,omitempty"`
-	SyncVideos           bool               `json:"sync_videos,omitempty"`
-	VideoLinkMode        string             `json:"video_link_mode,omitempty"`
-	VideoFolderIDs       map[string]string  `json:"video_folder_ids,omitempty"`
-	VideoLinks           map[string]DriveVideoRef `json:"video_links,omitempty"`
+	Provider            string                   `json:"provider"`
+	SpreadsheetID       string                   `json:"spreadsheet_id"`
+	SpreadsheetTitle    string                   `json:"spreadsheet_title"`
+	SpreadsheetURL      string                   `json:"spreadsheet_url"`
+	WriteMode           string                   `json:"write_mode"`
+	TemplateSourceSheet string                   `json:"template_source_sheet,omitempty"`
+	WeekHashes          map[string]string        `json:"week_hashes"`
+	LastSyncedAt        string                   `json:"last_synced_at,omitempty"`
+	DriveBaseFolderID   string                   `json:"drive_base_folder_id,omitempty"`
+	DriveBaseFolderName string                   `json:"drive_base_folder_name,omitempty"`
+	DriveBaseFolderURL  string                   `json:"drive_base_folder_url,omitempty"`
+	DriveBasePath       string                   `json:"drive_base_path,omitempty"`
+	SyncVideos          bool                     `json:"sync_videos,omitempty"`
+	VideoLinkMode       string                   `json:"video_link_mode,omitempty"`
+	VideoFolderIDs      map[string]string        `json:"video_folder_ids,omitempty"`
+	VideoLinks          map[string]DriveVideoRef `json:"video_links,omitempty"`
 }
 
 type OAuthTokenResult struct {
@@ -625,41 +627,38 @@ func SyncSpreadsheet(ctx context.Context, cfg GoogleOAuthConfig, httpClient *htt
 			continue
 		}
 		sheetID := sheetIDByName[name]
-		maxCols := 0
-		for _, row := range rows {
-			if len(row) > maxCols {
-				maxCols = len(row)
+		var protectedRanges []string
+		for _, remoteSheet := range remote.Sheets {
+			if remoteSheet.Title == name {
+				protectedRanges = append(protectedRanges, remoteSheet.ProtectedRanges...)
+				protectedRanges = append(protectedRanges, remoteSheet.MergedRanges...)
+				break
 			}
 		}
-		gridRows := make([]map[string]any, len(rows))
+		cellRequests := []map[string]any{}
 		for rIdx, row := range rows {
-			values := make([]map[string]any, 0, len(row))
 			for cIdx, cell := range row {
 				ref := colLetter(cIdx+1) + strconv.Itoa(rIdx+1)
-				if remote.FormulaCells[name] != nil && remote.FormulaCells[name][ref] {
+				if remote.FormulaCells[name] != nil && remote.FormulaCells[name][ref] || cellInAnyA1Range(ref, protectedRanges) {
 					continue
 				}
 				ev := extendedValue(cell)
 				if ev == nil {
 					continue
 				}
-				values = append(values, map[string]any{"userEnteredValue": ev})
+				cellRequests = append(cellRequests, map[string]any{
+					"updateCells": map[string]any{
+						"range": map[string]any{
+							"sheetId": sheetID, "startRowIndex": rIdx, "endRowIndex": rIdx + 1,
+							"startColumnIndex": cIdx, "endColumnIndex": cIdx + 1,
+						},
+						"rows":   []map[string]any{{"values": []map[string]any{{"userEnteredValue": ev}}}},
+						"fields": "userEnteredValue",
+					},
+				})
 			}
-			gridRows[rIdx] = map[string]any{"values": values}
 		}
-		requests = append(requests, map[string]any{
-			"updateCells": map[string]any{
-				"range": map[string]any{
-					"sheetId":          sheetID,
-					"startRowIndex":    0,
-					"startColumnIndex": 0,
-					"endRowIndex":      len(rows),
-					"endColumnIndex":   maxCols,
-				},
-				"rows":   gridRows,
-				"fields": "userEnteredValue",
-			},
-		})
+		requests = append(requests, cellRequests...)
 	}
 
 	if len(requests) > 0 {
@@ -686,9 +685,41 @@ func SyncSpreadsheet(ctx context.Context, cfg GoogleOAuthConfig, httpClient *htt
 	return result, nil
 }
 
+func cellInAnyA1Range(cell string, ranges []string) bool {
+	col, row, err := excelize.CellNameToCoordinates(cell)
+	if err != nil {
+		return false
+	}
+	for _, raw := range ranges {
+		parts := strings.Split(strings.ReplaceAll(strings.TrimSpace(raw), "$", ""), ":")
+		if len(parts) == 1 {
+			parts = append(parts, parts[0])
+		}
+		if len(parts) != 2 {
+			continue
+		}
+		startCol, startRow, startErr := excelize.CellNameToCoordinates(parts[0])
+		endCol, endRow, endErr := excelize.CellNameToCoordinates(parts[1])
+		if startErr == nil && endErr == nil && col >= startCol && col <= endCol && row >= startRow && row <= endRow {
+			return true
+		}
+	}
+	return false
+}
+
 func sheetNameForWeek(spec CustomExportSpec, week string) string {
 	if spec.Layout.Mode == "one_sheet_per_week" {
-		return strings.ReplaceAll(spec.Layout.WeekSheetPattern, "{week}", week)
+		if name := spec.Layout.WeekSheets[week]; name != "" {
+			return name
+		}
+		for _, mapping := range spec.Mappings {
+			if mapping.Week == week && mapping.SheetTarget != "" {
+				return mapping.SheetTarget
+			}
+		}
+		if spec.Layout.WeekSheetPattern != "" {
+			return strings.ReplaceAll(spec.Layout.WeekSheetPattern, "{week}", week)
+		}
 	}
 	return "Export"
 }
@@ -834,8 +865,8 @@ func EnsureDriveFolder(ctx context.Context, cfg GoogleOAuthConfig, httpClient *h
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		var result struct {
 			Files []struct {
-				ID           string `json:"id"`
-				WebViewLink  string `json:"webViewLink"`
+				ID          string `json:"id"`
+				WebViewLink string `json:"webViewLink"`
 			} `json:"files"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&result); err == nil && len(result.Files) > 0 {

@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser'
 import type {
   CustomExportDefinition,
   CustomExportDestination,
+  CustomExportMapping,
   CustomExportPreview,
   CustomExportSpec,
   GoogleDriveConnection,
@@ -23,23 +24,37 @@ import {
   runCustomExportDownload,
   runCustomExportSync,
   saveCustomExport,
+  updateCustomExportDestination,
+  validateCustomExportTemplate,
 } from './api'
+import {
+  activeDatasetKeys,
+  addMapping,
+  applyVerdictSpec,
+  buildDestinationPayload,
+  DEFAULT_SPEC,
+  driveSettingsFromDestination,
+  needsOverwriteConfirmation,
+  normalizeSpec,
+  OPTIONAL_DATASET_KEYS,
+  removeMapping,
+  removeWeekSheet,
+  setWeekSheet,
+  summarizeValidationVerdict,
+  toggleDataset,
+  type DatasetKey,
+  type HumanizedValidation,
+  type UploadedTemplateFile,
+  type VideoLinkMode,
+  type WriteMode,
+} from './model'
+import { TemplateUploadSection } from './template-upload-section'
+import { MappingsSection } from './mappings-section'
+import { PreviewCard } from './preview-card'
 
 type ExportTab = 'saved' | 'designer' | 'destinations'
-type DatasetKey = keyof CustomExportSpec['datasets']
 type LayoutMode = CustomExportSpec['layout']['mode']
-type WriteMode = CustomExportDestination['write_mode']
 type ExportFormatOption = CustomExportSpec['format']
-
-const DEFAULT_SPEC: CustomExportSpec = {
-  version: 1,
-  format: 'xlsx',
-  datasets: { sessions: true, biometrics: false, supplements: false, logs: false, weight_log: false },
-  layout: { mode: 'one_sheet_per_week', week_sheet_pattern: 'Week {week}' },
-  protected_ranges: [],
-  mappings: [],
-  text_template: null,
-}
 
 const TABS: { key: ExportTab; labelKey: StringKey }[] = [
   { key: 'saved', labelKey: 'customExports.tabs.saved' },
@@ -49,13 +64,13 @@ const TABS: { key: ExportTab; labelKey: StringKey }[] = [
 
 const FORMATS: ExportFormatOption[] = ['xlsx', 'csv', 'md', 'txt']
 
-const OPTIONAL_DATASETS: DatasetKey[] = ['biometrics', 'supplements', 'logs', 'weight_log']
-
 const DATASET_LABEL_KEYS: Record<DatasetKey, StringKey> = {
   sessions: 'customExports.dataset.sessions',
   biometrics: 'customExports.dataset.biometrics',
   supplements: 'customExports.dataset.supplements',
   logs: 'customExports.dataset.logs',
+  block_notes: 'customExports.dataset.block_notes',
+  diet_notes: 'customExports.dataset.diet_notes',
   weight_log: 'customExports.dataset.weight_log',
 }
 
@@ -69,10 +84,6 @@ const WRITE_MODES: { key: WriteMode; labelKey: StringKey }[] = [
   { key: 'add_sheet', labelKey: 'customExports.drive.writeMode.add_sheet' },
   { key: 'sync_missing_weeks', labelKey: 'customExports.drive.writeMode.sync_missing_weeks' },
 ]
-
-function datasetsFor(spec: CustomExportSpec): DatasetKey[] {
-  return (Object.keys(spec.datasets) as DatasetKey[]).filter((key) => spec.datasets[key])
-}
 
 function recordId(record: CustomExportDefinition): string {
   return record.export_id || record.sk
@@ -97,12 +108,19 @@ export function CustomExportsView() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [spec, setSpec] = useState<CustomExportSpec>(structuredClone(DEFAULT_SPEC))
+  const [spec, setSpec] = useState<CustomExportSpec>(normalizeSpec(DEFAULT_SPEC))
   const [destination, setDestination] = useState<CustomExportDestination | null>(null)
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<CustomExportPreview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [replaceExisting, setReplaceExisting] = useState(false)
+
+  const [templateFile, setTemplateFile] = useState<UploadedTemplateFile | null>(null)
+  const [instructions, setInstructions] = useState('')
+  const [validating, setValidating] = useState(false)
+  const [validation, setValidation] = useState<HumanizedValidation | null>(null)
 
   const [connection, setConnection] = useState<GoogleDriveConnection | null>(null)
   const [connectionLoading, setConnectionLoading] = useState(false)
@@ -111,7 +129,10 @@ export function CustomExportsView() {
   const [writeMode, setWriteMode] = useState<WriteMode>('sync_missing_weeks')
   const [syncVideos, setSyncVideos] = useState(false)
   const [driveBasePath, setDriveBasePath] = useState('')
-  const [videoLinkMode, setVideoLinkMode] = useState<'file' | 'day_folder'>('file')
+  const [videoLinkMode, setVideoLinkMode] = useState<VideoLinkMode>('file')
+  const [savingDrive, setSavingDrive] = useState(false)
+  const [driveNotice, setDriveNotice] = useState<string | null>(null)
+  const [driveError, setDriveError] = useState<string | null>(null)
 
   const describeError = (error: unknown): string =>
     error instanceof Error && error.message ? error.message : t('common.error')
@@ -138,10 +159,24 @@ export function CustomExportsView() {
   }, [])
 
   useEffect(() => {
-    setSyncVideos(destination?.sync_videos ?? false)
-    setDriveBasePath(destination?.drive_base_path ?? '')
-    setVideoLinkMode(destination?.video_link_mode ?? 'file')
+    const next = driveSettingsFromDestination(destination)
+    setWriteMode(next.write_mode)
+    setSyncVideos(next.sync_videos)
+    setDriveBasePath(next.drive_base_path)
+    setVideoLinkMode(next.video_link_mode)
   }, [destination])
+
+  const currentDestinationPayload = (forceCreate = false): CustomExportDestination | null =>
+    buildDestinationPayload(
+      destination,
+      {
+        write_mode: writeMode,
+        sync_videos: syncVideos,
+        drive_base_path: driveBasePath,
+        video_link_mode: videoLinkMode,
+      },
+      forceCreate,
+    )
 
   const refreshExports = useCallback(async () => {
     try {
@@ -151,13 +186,109 @@ export function CustomExportsView() {
     }
   }, [])
 
-  const handleDownload = async (record: CustomExportDefinition) => {
-    if (runningId) return
-    setRunningId(recordId(record))
+  const resetDraft = () => {
+    setEditingId(null)
+    setName('')
+    setSpec(normalizeSpec(DEFAULT_SPEC))
+    setDestination(null)
+    setPreview(null)
+    setReplaceExisting(false)
+    setTemplateFile(null)
+    setInstructions('')
+    setValidation(null)
+    setWriteMode('sync_missing_weeks')
+    setSyncVideos(false)
+    setDriveBasePath('')
+    setVideoLinkMode('file')
+    setDriveNotice(null)
+    setDriveError(null)
+  }
+
+  const loadForEdit = (record: CustomExportDefinition, targetTab: ExportTab = 'designer') => {
+    setEditingId(recordId(record))
+    setName(record.name)
+    setSpec(normalizeSpec(record.spec))
+    setDestination(record.destination ?? null)
+    setReplaceExisting(false)
+    setPreview(null)
+    setValidation(null)
+    setDriveNotice(null)
+    setDriveError(null)
+    setTab(targetTab)
+  }
+
+  const handlePickTemplate = async () => {
+    setErrorMessage(null)
+    try {
+      const { getDocumentAsync } = await import('expo-document-picker')
+      const result = await getDocumentAsync({
+        type: [
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'application/vnd.ms-excel',
+          'text/csv',
+        ],
+        copyToCacheDirectory: true,
+      })
+      if (result.canceled || !result.assets || result.assets.length === 0) return
+      const asset = result.assets[0]
+      setTemplateFile({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType })
+      setValidation(null)
+    } catch {
+      setErrorMessage(t('customExports.template.pickFailed'))
+    }
+  }
+
+  const handleValidateTemplate = async () => {
+    if (!templateFile || validating) return
+    setValidating(true)
     setErrorMessage(null)
     setNotice(null)
     try {
-      const result = await runCustomExportDownload({ id: recordId(record) })
+      const verdict = await validateCustomExportTemplate({
+        file: templateFile,
+        instructions,
+        datasets: spec.datasets,
+        spec,
+        format: spec.format,
+      })
+      const summary = summarizeValidationVerdict(verdict)
+      setValidation(summary)
+      if (verdict.spec) {
+        const nextSpec = applyVerdictSpec(spec, verdict)
+        setSpec(nextSpec)
+        setReplaceExisting(false)
+        setNotice(t('customExports.template.validated'))
+        const result = await previewCustomExport({
+          export_id: editingId ?? undefined,
+          datasets: nextSpec.datasets,
+          spec: nextSpec,
+          destination: currentDestinationPayload(),
+          templateFile,
+          replace_existing: false,
+        })
+        setPreview(result)
+      }
+    } catch (error) {
+      setErrorMessage(describeError(error))
+    } finally {
+      setValidating(false)
+    }
+  }
+
+  const executeDownload = async (payload: {
+    id?: string
+    spec?: CustomExportSpec
+    destination?: CustomExportDestination | null
+    templateFile?: UploadedTemplateFile | null
+    replace_existing: boolean
+  }) => {
+    const busyKey = payload.id || 'draft'
+    if (runningId) return
+    setRunningId(busyKey)
+    setErrorMessage(null)
+    setNotice(null)
+    try {
+      const result = await runCustomExportDownload(payload)
       setNotice(result.status === 'shared'
         ? t('exports.shared', { filename: result.filename })
         : t('exports.saved', { filename: result.filename }))
@@ -168,13 +299,45 @@ export function CustomExportsView() {
     }
   }
 
+  const confirmAndDownload = (payload: {
+    id?: string
+    spec?: CustomExportSpec
+    destination?: CustomExportDestination | null
+    templateFile?: UploadedTemplateFile | null
+    replace_existing: boolean
+  }, previewForCheck: CustomExportPreview | null) => {
+    if (!needsOverwriteConfirmation(previewForCheck, payload.replace_existing)) {
+      void executeDownload(payload)
+      return
+    }
+    const count = previewForCheck?.would_overwrite ?? 0
+    const message = count > 0
+      ? t('customExports.replaceConfirmMessage', { count })
+      : t('customExports.replaceConfirmFallback')
+    Alert.alert(t('customExports.replaceConfirmTitle'), message, [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('customExports.replaceAction'),
+        style: 'destructive',
+        onPress: () => { void executeDownload({ ...payload, replace_existing: true }) },
+      },
+    ])
+  }
+
+  const handleDownload = (record: CustomExportDefinition) => {
+    void executeDownload({ id: recordId(record), replace_existing: false })
+  }
+
   const handleSync = async (record: CustomExportDefinition) => {
     if (runningId) return
     setRunningId(recordId(record))
     setErrorMessage(null)
     setNotice(null)
     try {
-      const result = await runCustomExportSync({ id: recordId(record) })
+      const result = await runCustomExportSync({
+        id: recordId(record),
+        replace_existing: false,
+      })
       setNotice(t('customExports.synced', { sheets: result.sheets, rows: result.rows }))
       await refreshExports()
     } catch (error) {
@@ -190,6 +353,7 @@ export function CustomExportsView() {
     setNotice(null)
     try {
       await deleteCustomExport(recordId(record))
+      if (editingId === recordId(record)) resetDraft()
       setNotice(t('customExports.exportDeleted'))
       await refreshExports()
     } catch (error) {
@@ -216,8 +380,12 @@ export function CustomExportsView() {
     try {
       setPreview(
         await previewCustomExport({
+          export_id: editingId ?? undefined,
+          datasets: spec.datasets,
           spec,
-          destination: destination ? { ...destination, sync_videos: syncVideos, drive_base_path: driveBasePath, video_link_mode: videoLinkMode } : null,
+          destination: currentDestinationPayload(),
+          templateFile,
+          replace_existing: replaceExisting,
         }),
       )
     } catch (error) {
@@ -232,26 +400,50 @@ export function CustomExportsView() {
     setSaving(true)
     setErrorMessage(null)
     try {
-      await saveCustomExport({
+      const saved = await saveCustomExport({
+        id: editingId ?? undefined,
         name: name.trim(),
-        spec,
-        destination: destination ? { ...destination, sync_videos: syncVideos, drive_base_path: driveBasePath, video_link_mode: videoLinkMode } : null,
+        spec: { ...spec, replace_existing: false },
+        destination: currentDestinationPayload(),
+        templateFile,
       })
-      setNotice(t('customExports.exportSaved'))
-      setName('')
-      setSpec(structuredClone(DEFAULT_SPEC))
-      setDestination(null)
-      setPreview(null)
-      setWriteMode('sync_missing_weeks')
-      setSyncVideos(false)
-      setDriveBasePath('')
-      setVideoLinkMode('file')
+      setNotice(editingId ? t('customExports.exportUpdated') : t('customExports.exportSaved'))
+      setDestination(saved.destination ?? currentDestinationPayload())
+      setEditingId(recordId(saved))
       await refreshExports()
       setTab('saved')
     } catch (error) {
       setErrorMessage(describeError(error))
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleSaveDriveSettings = async () => {
+    if (savingDrive) return
+    const nextDestination = currentDestinationPayload(true)
+    setDriveError(null)
+    setDriveNotice(null)
+    if (!editingId) {
+      setDestination(nextDestination)
+      setDriveNotice(t('customExports.video.settingsStaged'))
+      return
+    }
+    setSavingDrive(true)
+    try {
+      const updated = await updateCustomExportDestination(editingId, {
+        name: name.trim() || undefined,
+        spec,
+        destination: nextDestination,
+        templateFile,
+      })
+      setDestination(updated.destination ?? nextDestination)
+      setDriveNotice(t('customExports.video.settingsSaved'))
+      await refreshExports()
+    } catch (error) {
+      setDriveError(describeError(error))
+    } finally {
+      setSavingDrive(false)
     }
   }
 
@@ -299,7 +491,7 @@ export function CustomExportsView() {
         week_hashes: {},
         last_synced_at: '',
         sync_videos: syncVideos,
-        drive_base_path: driveBasePath,
+        drive_base_path: driveBasePath.trim(),
         video_link_mode: videoLinkMode,
       })
       setSheetTitle('')
@@ -327,6 +519,7 @@ export function CustomExportsView() {
   return (
     <ScrollView
       testID="custom-exports-view"
+      keyboardShouldPersistTaps="handled"
       style={[styles.screen, { backgroundColor: colors.bgBase }]}
       contentContainerStyle={styles.content}
     >
@@ -379,7 +572,7 @@ export function CustomExportsView() {
             <Muted>{t('customExports.noSavedExports')}</Muted>
           ) : (
             savedExports.map((record) => {
-              const drive = record.destination?.provider === 'google_sheets'
+              const drive = record.destination?.provider === 'google_sheets' && Boolean(record.destination.spreadsheet_id)
               const syncedWeeks = record.destination ? Object.keys(record.destination.week_hashes ?? {}).length : 0
               const id = recordId(record)
               return (
@@ -391,7 +584,7 @@ export function CustomExportsView() {
                     <Badge label={record.spec.format.toUpperCase()} tone="accent" />
                   </View>
                   <Row>
-                    {datasetsFor(record.spec).map((key) => (
+                    {activeDatasetKeys(record.spec.datasets).map((key) => (
                       <Badge key={key} label={t(DATASET_LABEL_KEYS[key])} />
                     ))}
                   </Row>
@@ -408,10 +601,15 @@ export function CustomExportsView() {
                   </Row>
                   <Row>
                     <LinkButton
+                      label={t('common.edit')}
+                      testID={`custom-exports-edit-${id}`}
+                      onPress={() => loadForEdit(record, 'designer')}
+                    />
+                    <LinkButton
                       label={runningId === id ? t('common.loading') : t('customExports.download')}
                       testID={`custom-exports-download-${id}`}
                       disabled={Boolean(runningId)}
-                      onPress={() => { void handleDownload(record) }}
+                      onPress={() => handleDownload(record)}
                     />
                     {drive ? (
                       <LinkButton
@@ -437,7 +635,20 @@ export function CustomExportsView() {
 
       {tab === 'designer' ? (
         <Card testID="custom-exports-designer">
-          <CardTitle>{t('customExports.tabs.designer')}</CardTitle>
+          <View style={styles.rowBetween}>
+            <CardTitle>{t('customExports.tabs.designer')}</CardTitle>
+            {editingId ? (
+              <LinkButton
+                label={t('customExports.newDraft')}
+                testID="custom-exports-new-draft"
+                onPress={resetDraft}
+              />
+            ) : null}
+          </View>
+          {editingId && name ? (
+            <Muted>{t('customExports.editingExport', { name })}</Muted>
+          ) : null}
+
           <View style={styles.inputRow}>
             <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>{t('customExports.nameLabel')}</Text>
             <TextInput
@@ -471,19 +682,46 @@ export function CustomExportsView() {
               disabled
               testID="custom-exports-dataset-sessions"
             />
-            {OPTIONAL_DATASETS.map((key) => (
+            {OPTIONAL_DATASET_KEYS.map((key) => (
               <Chip
                 key={key}
                 label={t(DATASET_LABEL_KEYS[key])}
-                active={spec.datasets[key]}
+                active={Boolean(spec.datasets[key])}
                 testID={`custom-exports-dataset-${key}`}
                 onPress={() => setSpec((previous) => ({
                   ...previous,
-                  datasets: { ...previous.datasets, [key]: !previous.datasets[key] },
+                  datasets: toggleDataset(previous.datasets, key),
                 }))}
               />
             ))}
+            {spec.datasets.logs ? (
+              <Chip
+                key="logs"
+                label={t(DATASET_LABEL_KEYS.logs)}
+                active={Boolean(spec.datasets.logs)}
+                testID="custom-exports-dataset-logs"
+                onPress={() => setSpec((previous) => ({
+                  ...previous,
+                  datasets: toggleDataset(previous.datasets, 'logs'),
+                }))}
+              />
+            ) : null}
           </Row>
+
+          <TemplateUploadSection
+            templateFile={templateFile}
+            instructions={instructions}
+            validating={validating}
+            disabled={!canWrite}
+            validation={validation}
+            onPickFile={() => { void handlePickTemplate() }}
+            onRemoveFile={() => {
+              setTemplateFile(null)
+              setValidation(null)
+            }}
+            onChangeInstructions={setInstructions}
+            onValidate={() => { void handleValidateTemplate() }}
+          />
 
           <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>{t('customExports.layoutLabel')}</Text>
           <Row>
@@ -518,12 +756,46 @@ export function CustomExportsView() {
             </View>
           ) : null}
 
+          <MappingsSection
+            layout={spec.layout}
+            mappings={spec.mappings}
+            showLegacyLogs={Boolean(spec.datasets.logs)}
+            onAddWeekSheet={(week, sheetName) => setSpec((previous) => ({
+              ...previous,
+              layout: setWeekSheet(previous.layout, week, sheetName),
+            }))}
+            onRemoveWeekSheet={(week) => setSpec((previous) => ({
+              ...previous,
+              layout: removeWeekSheet(previous.layout, week),
+            }))}
+            onAddMapping={(mapping: CustomExportMapping) => setSpec((previous) => ({
+              ...previous,
+              mappings: addMapping(previous.mappings, mapping),
+            }))}
+            onRemoveMapping={(index) => setSpec((previous) => ({
+              ...previous,
+              mappings: removeMapping(previous.mappings, index),
+            }))}
+          />
+
           <Row>
             <LinkButton
               label={previewLoading ? t('common.loading') : t('customExports.preview')}
               testID="custom-exports-preview-trigger"
               disabled={previewLoading}
               onPress={() => { void handlePreview() }}
+            />
+            <LinkButton
+              label={runningId === 'draft' ? t('common.loading') : t('customExports.download')}
+              testID="custom-exports-draft-download"
+              disabled={Boolean(runningId)}
+              onPress={() => confirmAndDownload({
+                id: editingId ?? undefined,
+                spec,
+                destination: currentDestinationPayload(),
+                templateFile,
+                replace_existing: replaceExisting,
+              }, preview)}
             />
             <LinkButton
               label={saving ? t('common.saving') : t('common.save')}
@@ -536,49 +808,11 @@ export function CustomExportsView() {
       ) : null}
 
       {preview && tab === 'designer' ? (
-        <Card testID="custom-exports-preview">
-          <CardTitle>{t('customExports.previewTitle')}</CardTitle>
-          {preview.truncated ? <Muted>{t('customExports.previewTruncated')}</Muted> : null}
-          {preview.warnings.length > 0 ? (
-            <View style={styles.warnings}>
-              <Text style={{ color: colors.statusSkipped, fontSize: 12, fontWeight: '700' }}>
-                {t('customExports.previewWarnings')}
-              </Text>
-              {preview.warnings.map((warning, index) => (
-                <Text key={`${warning}-${index}`} style={{ color: colors.statusSkipped, fontSize: 12 }}>
-                  • {warning}
-                </Text>
-              ))}
-            </View>
-          ) : null}
-          {preview.sheets.length === 0 ? (
-            <Muted>{t('customExports.previewEmpty')}</Muted>
-          ) : (
-            preview.sheets.map((sheet) => (
-              <View key={sheet.name} style={styles.previewSheet}>
-                <Text style={[styles.sheetName, { color: colors.textPrimary }]}>{sheet.name}</Text>
-                {sheet.headers.map((headerRow, index) => (
-                  <Text
-                    key={`header-${index}`}
-                    style={[styles.previewLine, { color: colors.textSecondary, fontWeight: '700' }]}
-                    numberOfLines={1}
-                  >
-                    {headerRow.join(' · ')}
-                  </Text>
-                ))}
-                {sheet.rows.slice(0, 6).map((row, index) => (
-                  <Text
-                    key={`row-${index}`}
-                    style={[styles.previewLine, { color: colors.textSecondary }, tabularNums]}
-                    numberOfLines={1}
-                  >
-                    {row.join(' · ')}
-                  </Text>
-                ))}
-              </View>
-            ))
-          )}
-        </Card>
+        <PreviewCard
+          preview={preview}
+          replaceExisting={replaceExisting}
+          onChangeReplaceExisting={setReplaceExisting}
+        />
       ) : null}
 
       {tab === 'destinations' ? (
@@ -594,6 +828,11 @@ export function CustomExportsView() {
               tone={driveStatusTone(connection?.status ?? 'disconnected')}
             />
           </View>
+          {editingId && name ? (
+            <Muted>{t('customExports.editingExport', { name })}</Muted>
+          ) : (
+            <Muted>{t('customExports.video.scopeHint')}</Muted>
+          )}
           {connection?.status === 'connected' && connection.email ? (
             <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11 }}>
               {connection.email}
@@ -619,7 +858,7 @@ export function CustomExportsView() {
             )}
           </Row>
 
-          {destination ? (
+          {destination?.spreadsheet_title ? (
             <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11 }}>
               {t('customExports.destinationSet', { title: destination.spreadsheet_title })}
             </Text>
@@ -671,17 +910,39 @@ export function CustomExportsView() {
               onPress={() => setSyncVideos((previous) => !previous)}
             />
           </Row>
-          <TextInput
-            testID="custom-exports-input-drive-base-path"
-            value={driveBasePath}
-            onChangeText={setDriveBasePath}
-            placeholder={t('customExports.video.basePathPlaceholder')}
-            placeholderTextColor={colors.textMuted}
-            style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
-          />
+          <Text style={[styles.inputLabelFull, { color: colors.textSecondary }]}>
+            {t('customExports.video.basePathLabel')}
+          </Text>
+          <View style={styles.inputWithAction}>
+            <TextInput
+              testID="custom-exports-input-drive-base-path"
+              value={driveBasePath}
+              onChangeText={setDriveBasePath}
+              placeholder={t('customExports.video.basePathPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, { color: colors.textPrimary, borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated }]}
+            />
+            <LinkButton
+              label={savingDrive ? t('common.saving') : t('customExports.video.saveSettings')}
+              testID="custom-exports-save-drive-settings"
+              disabled={savingDrive}
+              onPress={() => { void handleSaveDriveSettings() }}
+            />
+          </View>
+          {driveError ? (
+            <Text testID="custom-exports-drive-error" style={{ color: colors.statusFailed, fontSize: 12 }}>
+              {driveError}
+            </Text>
+          ) : null}
+          {driveNotice ? (
+            <Text testID="custom-exports-drive-notice" style={{ color: colors.statusCompleted, fontSize: 12 }}>
+              {driveNotice}
+            </Text>
+          ) : null}
           <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>
             {t('customExports.video.linkModeLabel')}
           </Text>
+          <Muted>{t('customExports.video.linkModeHint')}</Muted>
           <Row>
             <Chip
               key="video-link-file"
@@ -766,9 +1027,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  inputWithAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   inputLabel: {
     width: 96,
     fontSize: 13,
+  },
+  inputLabelFull: {
+    fontSize: 12,
   },
   input: {
     flex: 1,
@@ -793,22 +1062,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     flexShrink: 1,
-  },
-  warnings: {
-    gap: 2,
-  },
-  previewSheet: {
-    gap: 2,
-    paddingVertical: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(148, 163, 184, 0.25)',
-  },
-  sheetName: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  previewLine: {
-    fontSize: 11,
-    lineHeight: 15,
   },
 })

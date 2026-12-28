@@ -99,10 +99,10 @@ export function TemplateUploader({
         </Box>
         <Stack gap="xs">
           <Text fz="sm" fw={500}>
-            Formatting instructions
+            Formatting instructions (optional)
           </Text>
           <Textarea
-            placeholder="e.g. preserve existing formulas; name week tabs Week 1, Week 2, ..."
+            placeholder="Add any preferences for the export, such as week tab names. Leave blank to let AI infer the layout."
             value={instructions}
             onChange={(e) => onInstructionsChange(e.currentTarget.value)}
             autosize

@@ -15,7 +15,23 @@ interface RunExportPayload {
   id?: string
   spec?: CustomExportSpec
   destination?: CustomExportDestination | null
+  templateFile?: File | null
+  replaceExisting?: boolean
 }
+
+function multipart(fields: Record<string, unknown>, file?: File | null): FormData {
+  const form = new FormData()
+  if (file) {
+    form.append('file', file)
+    form.append('template_expected', 'true')
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== null) form.append(key, typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  return form
+}
+
+const multipartConfig = { headers: { 'Content-Type': undefined } }
 
 function unwrap<T>(payload: unknown): T {
   if (payload && typeof payload === 'object' && 'data' in payload && (payload as Record<string, unknown>).data !== undefined) {
@@ -89,7 +105,8 @@ export async function getCustomExport(id: string): Promise<CustomExportDefinitio
 }
 
 export async function validateCustomExportTemplate(payload: FormData): Promise<CustomExportVerdict> {
-  const res = await api.post('/custom-exports/validate', payload)
+  if (payload.has('file')) payload.set('template_expected', 'true')
+  const res = await api.post('/custom-exports/validate', payload, multipartConfig)
   const body = unwrap<{ verdict?: CustomExportVerdict } & CustomExportVerdict>(res.data)
   return body.verdict ?? body
 }
@@ -99,13 +116,12 @@ export async function saveCustomExport(payload: {
   name: string
   spec: CustomExportSpec
   destination?: CustomExportDestination | null
+  templateFile?: File | null
 }): Promise<CustomExportDefinition> {
-  const res = await api.post('/custom-exports', {
-    export_id: payload.id,
-    name: payload.name,
-    spec: payload.spec,
-    destination: payload.destination,
-  })
+  const fields = { export_id: payload.id, name: payload.name, spec: payload.spec, destination: payload.destination }
+  const res = payload.templateFile
+    ? await api.post('/custom-exports', multipart(fields, payload.templateFile), multipartConfig)
+    : await api.post('/custom-exports', fields)
   return normalizeRecord(unwrap<CustomExportDefinition>(res.data))
 }
 
@@ -113,8 +129,12 @@ export async function updateCustomExport(id: string, payload: {
   name?: string
   spec?: CustomExportSpec
   destination?: CustomExportDestination | null
+  templateFile?: File | null
 }): Promise<CustomExportDefinition> {
-  const res = await api.put(`/custom-exports/${encodeURIComponent(id)}`, payload)
+  const { templateFile, ...fields } = payload
+  const res = templateFile
+    ? await api.put(`/custom-exports/${encodeURIComponent(id)}`, multipart(fields, templateFile), multipartConfig)
+    : await api.put(`/custom-exports/${encodeURIComponent(id)}`, fields)
   return unwrap<CustomExportDefinition>(res.data)
 }
 
@@ -122,12 +142,17 @@ export async function deleteCustomExport(id: string): Promise<void> {
   await api.delete(`/custom-exports/${encodeURIComponent(id)}`)
 }
 
-export async function previewCustomExport(payload: { spec: CustomExportSpec; destination?: CustomExportDestination | null }): Promise<CustomExportPreview> {
-  const res = await api.post('/custom-exports/preview', payload)
+export async function previewCustomExport(payload: { id?: string; spec: CustomExportSpec; destination?: CustomExportDestination | null; templateFile?: File | null; replaceExisting?: boolean }): Promise<CustomExportPreview> {
+  const fields = { export_id: payload.id, spec: payload.spec, datasets: payload.spec.datasets, destination: payload.destination, replace_existing: payload.replaceExisting ?? false }
+  const res = payload.templateFile
+    ? await api.post('/custom-exports/preview', multipart(fields, payload.templateFile), multipartConfig)
+    : await api.post('/custom-exports/preview', fields)
   const body = unwrap<{
     sheets?: CustomExportPreviewSheet[] | Record<string, string[][]>
     warnings?: string[]
     truncated?: boolean
+    conflicts?: string[]
+    would_overwrite?: number
   }>(res.data)
   let sheets: CustomExportPreviewSheet[] = []
   if (Array.isArray(body.sheets)) {
@@ -147,16 +172,24 @@ export async function previewCustomExport(payload: { spec: CustomExportSpec; des
     sheets,
     warnings: body.warnings ?? [],
     truncated: Boolean(body.truncated),
+    conflicts: body.conflicts ?? [],
+    would_overwrite: body.would_overwrite ?? 0,
   }
 }
 
 export async function runCustomExportDownload(payload: RunExportPayload): Promise<void> {
   const targetId = encodeURIComponent(payload.id || 'draft')
-  const res = await api.post(`/custom-exports/${targetId}/run`, {
+  const fields = {
     mode: 'download',
     spec: payload.spec,
+    datasets: payload.spec?.datasets,
     destination: payload.destination,
-  }, { responseType: 'blob' })
+    replace_existing: payload.replaceExisting ?? false,
+  }
+  const body = payload.templateFile ? multipart(fields, payload.templateFile) : fields
+  const res = await api.post(`/custom-exports/${targetId}/run`, body, payload.templateFile
+    ? { responseType: 'blob', ...multipartConfig }
+    : { responseType: 'blob' })
   const disposition = res.headers['content-disposition']
   const match = typeof disposition === 'string' ? disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i) : null
   const filename = match ? match[1].replace(/['"]/g, '') : 'custom-export.xlsx'
@@ -178,12 +211,16 @@ export async function runCustomExportSync(payload: RunExportPayload): Promise<{
   videosUploaded: number
 }> {
   const targetId = encodeURIComponent(payload.id || 'draft')
-  const res = await api.post(`/custom-exports/${targetId}/run`, {
+  const fields = {
     mode: 'google_sheets',
     spec: payload.spec,
+    datasets: payload.spec?.datasets,
     destination: payload.destination,
-  })
-  const body = unwrap<{
+    replace_existing: payload.replaceExisting ?? false,
+  }
+  const requestBody = payload.templateFile ? multipart(fields, payload.templateFile) : fields
+  const res = await api.post(`/custom-exports/${targetId}/run`, requestBody, payload.templateFile ? multipartConfig : undefined)
+  const responseBody = unwrap<{
     sheets_added?: string[]
     weeks_synced?: string[]
     requests_sent?: number
@@ -193,10 +230,10 @@ export async function runCustomExportSync(payload: RunExportPayload): Promise<{
     videos_uploaded?: number
   }>(res.data)
   return {
-    sheets: (body.weeks_synced?.length ?? 0) + (body.sheets_added?.length ?? 0),
-    rows: body.requests_sent ?? 0,
-    spreadsheetUrl: body.spreadsheet?.spreadsheet_url ?? body.spreadsheet?.url ?? body.spreadsheet_url ?? body.url ?? null,
-    videosUploaded: body.videos_uploaded ?? 0,
+    sheets: (responseBody.weeks_synced?.length ?? 0) + (responseBody.sheets_added?.length ?? 0),
+    rows: responseBody.requests_sent ?? 0,
+    spreadsheetUrl: responseBody.spreadsheet?.spreadsheet_url ?? responseBody.spreadsheet?.url ?? responseBody.spreadsheet_url ?? responseBody.url ?? null,
+    videosUploaded: responseBody.videos_uploaded ?? 0,
   }
 }
 

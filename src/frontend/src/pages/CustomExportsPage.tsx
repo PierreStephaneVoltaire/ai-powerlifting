@@ -42,6 +42,7 @@ import {
   runCustomExportDownload,
   runCustomExportSync,
   saveCustomExport,
+  updateCustomExport,
   validateCustomExportTemplate,
 } from '@/api/customExports'
 import { DatasetSelector } from '@/components/custom-exports/DatasetSelector'
@@ -55,7 +56,7 @@ import { WRITE_MODE_LABELS } from '@/components/custom-exports/labels'
 const DEFAULT_SPEC: CustomExportSpec = {
   version: 1,
   format: 'xlsx',
-  datasets: { sessions: true, biometrics: false, supplements: false, logs: false, weight_log: false },
+  datasets: { sessions: true, biometrics: false, supplements: false, logs: false, block_notes: false, diet_notes: false, weight_log: false },
   layout: { mode: 'one_sheet_per_week', week_sheet_pattern: 'Week {week}' },
   protected_ranges: [],
   mappings: [],
@@ -77,8 +78,9 @@ interface DraftState {
 function extractApiError(err: unknown): string {
   const axiosErr = err as { response?: { data?: { error?: string | { message?: string } } }; message?: string }
   const payload = axiosErr.response?.data?.error
-  if (typeof payload === 'string') return payload
-  if (payload && typeof payload === 'object' && typeof payload.message === 'string') return payload.message
+  const message = typeof payload === 'string' ? payload : payload && typeof payload === 'object' && typeof payload.message === 'string' ? payload.message : axiosErr.message
+  if (message && /template inspection|customexportspec|sheet structure|export instructions/i.test(message)) return 'We could not safely read this workbook. Check that the file opens in Excel or Sheets, then try uploading it again.'
+  if (message) return message
   return axiosErr.message || 'Something went wrong. Please try again.'
 }
 
@@ -100,6 +102,10 @@ export default function CustomExportsPage() {
   const [instructions, setInstructions] = useState('')
   const [verdict, setVerdict] = useState<CustomExportVerdict | null>(null)
   const [verdictLoading, setVerdictLoading] = useState(false)
+  const [suggestedCount, setSuggestedCount] = useState(0)
+  const [replaceExisting, setReplaceExisting] = useState(false)
+  const [driveSaving, setDriveSaving] = useState(false)
+  const [driveSettingsState, setDriveSettingsState] = useState<'saved' | 'error' | null>(null)
   const [preview, setPreview] = useState<{ sheets: Array<{ name: string; headers: string[][]; rows: string[][]; formula_cells: string[] }>; warnings: string[]; truncated: boolean } | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -150,6 +156,9 @@ export default function CustomExportsPage() {
     setInstructions('')
     setVerdict(null)
     setPreview(null)
+    setSuggestedCount(0)
+    setReplaceExisting(false)
+    setDriveSettingsState(null)
   }, [])
 
   const handleNewExport = useCallback(() => {
@@ -168,6 +177,13 @@ export default function CustomExportsPage() {
       setInstructions('')
       setVerdict(null)
       setPreview(null)
+      setSuggestedCount(record.spec.mappings.length)
+      setReplaceExisting(false)
+      try {
+        setPreview(await previewCustomExport({ id: record.export_id || record.sk || id, spec: { ...record.spec, replace_existing: false }, destination: record.destination ?? null }))
+      } catch {
+        setPreview(null)
+      }
       setTab('designer')
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
@@ -224,11 +240,21 @@ export default function CustomExportsPage() {
     formData.append('instructions', instructions)
     formData.append('datasets', JSON.stringify(draft.spec.datasets))
     formData.append('format', draft.spec.format)
+    formData.append('spec', JSON.stringify(draft.spec))
+    formData.append('template_expected', 'true')
     try {
       const result = await validateCustomExportTemplate(formData)
       setVerdict(result)
       if (result.valid && result.spec) {
-        setDraft((prev) => ({ ...prev, spec: result.spec as CustomExportSpec }))
+        const suggestedSpec = { ...(result.spec as CustomExportSpec), replace_existing: false }
+        setSuggestedCount(suggestedSpec.mappings.length)
+        setDraft((prev) => ({ ...prev, spec: suggestedSpec }))
+        try {
+          const previewResult = await previewCustomExport({ id: editingExportId ?? undefined, spec: suggestedSpec, destination, templateFile })
+          setPreview(previewResult)
+        } catch {
+          setPreview(null)
+        }
         notifications.show({ title: t('customExports.valid'), message: 'Template is valid.', color: 'teal' })
       } else {
         notifications.show({ title: t('customExports.needsChanges'), message: 'Fix the blockers above.', color: 'orange' })
@@ -238,9 +264,10 @@ export default function CustomExportsPage() {
     } finally {
       setVerdictLoading(false)
     }
-  }, [templateFile, instructions, draft.spec, t])
+  }, [templateFile, instructions, draft.spec, destination, editingExportId, t])
 
   const handleApplySpec = useCallback((spec: CustomExportSpec) => {
+    setSuggestedCount(spec.mappings.length)
     setDraft((prev) => ({ ...prev, spec }))
   }, [])
 
@@ -248,20 +275,23 @@ export default function CustomExportsPage() {
     setPreviewLoading(true)
     setPreview(null)
     try {
-      const result = await previewCustomExport({ spec: draft.spec, destination })
+      const result = await previewCustomExport({ id: editingExportId ?? undefined, spec: { ...draft.spec, replace_existing: replaceExisting }, destination, templateFile, replaceExisting })
       setPreview(result)
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
     } finally {
       setPreviewLoading(false)
     }
-  }, [draft.spec, t])
+  }, [draft.spec, destination, editingExportId, templateFile, replaceExisting, t])
 
   const handleSave = useCallback(async () => {
     if (!draft.name.trim() || !canWrite) return
     setSaving(true)
     try {
-      const created = await saveCustomExport({ id: editingExportId || undefined, name: draft.name.trim(), spec: draft.spec, destination })
+      const payload = { name: draft.name.trim(), spec: { ...draft.spec, replace_existing: replaceExisting }, destination, templateFile }
+      const created = editingExportId
+        ? await updateCustomExport(editingExportId, payload)
+        : await saveCustomExport(payload)
       notifications.show({ title: t('customExports.exportSaved'), message: created.name, color: 'teal' })
       setEditingExportId(null)
       resetDraft()
@@ -273,7 +303,28 @@ export default function CustomExportsPage() {
     } finally {
       setSaving(false)
     }
-  }, [draft, destination, canWrite, t, resetDraft])
+  }, [draft, destination, templateFile, replaceExisting, editingExportId, canWrite, t, resetDraft])
+
+  const handleSaveDriveSettings = useCallback(async () => {
+    if (!canWrite) return
+    setDriveSaving(true)
+    setDriveSettingsState(null)
+    try {
+      const payload = { name: draft.name.trim() || 'Custom export', spec: { ...draft.spec, replace_existing: replaceExisting }, destination, templateFile }
+      const record = editingExportId
+        ? await updateCustomExport(editingExportId, payload)
+        : await saveCustomExport(payload)
+      const id = record.export_id || record.sk
+      setEditingExportId(id)
+      setDraft((prev) => ({ ...prev, name: record.name }))
+      setDriveSettingsState('saved')
+      setSavedExports(await listCustomExports())
+    } catch {
+      setDriveSettingsState('error')
+    } finally {
+      setDriveSaving(false)
+    }
+  }, [canWrite, draft, destination, templateFile, replaceExisting, editingExportId])
 
   const handleConnect = useCallback(async () => {
     setConnectionLoading(true)
@@ -303,20 +354,20 @@ export default function CustomExportsPage() {
   const handleDraftDownload = useCallback(async () => {
     setRunning('draft')
     try {
-      await runCustomExportDownload({ spec: draft.spec, destination })
+      await runCustomExportDownload({ id: editingExportId ?? undefined, spec: draft.spec, destination, templateFile, replaceExisting })
       notifications.show({ title: t('customExports.downloadStarted'), message: 'Your export file is downloading.', color: 'teal' })
     } catch (err) {
       notifications.show({ title: t('common.error'), message: extractApiError(err), color: 'red' })
     } finally {
       setRunning(null)
     }
-  }, [draft.spec, destination, t])
+  }, [draft.spec, destination, templateFile, editingExportId, replaceExisting, t])
 
   const handleDraftSync = useCallback(async () => {
     if (!destination) return
     setRunning('draft')
     try {
-      const result = await runCustomExportSync({ spec: draft.spec, destination })
+      const result = await runCustomExportSync({ id: editingExportId ?? undefined, spec: draft.spec, destination, templateFile, replaceExisting })
       notifications.show({
         title: t('customExports.synced'),
         message: `Wrote ${result.sheets} sheet${result.sheets !== 1 ? 's' : ''} (${result.rows} rows)` + (result.spreadsheetUrl ? ' to ' + result.spreadsheetUrl : ''),
@@ -327,7 +378,7 @@ export default function CustomExportsPage() {
     } finally {
       setRunning(null)
     }
-  }, [draft.spec, destination, t])
+  }, [draft.spec, destination, templateFile, editingExportId, replaceExisting, t])
 
   if (loading) return <Center mih="20vh"><Loader aria-label="Loading custom exports" /></Center>
 
@@ -460,6 +511,9 @@ export default function CustomExportsPage() {
               preview={preview}
               previewLoading={previewLoading}
               onPreview={() => void handlePreview()}
+              suggestedCount={suggestedCount}
+              replaceExisting={replaceExisting}
+              onReplaceExistingChange={setReplaceExisting}
             />
 
             <Paper withBorder p="md" className="if-card">
@@ -564,6 +618,9 @@ export default function CustomExportsPage() {
                 last_synced_at: '',
               }))
             }}
+            onSaveDriveSettings={() => void handleSaveDriveSettings()}
+            savingDriveSettings={driveSaving}
+            driveSettingsState={driveSettingsState}
           />
         </Tabs.Panel>
       </Tabs>

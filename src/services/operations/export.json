@@ -317,7 +317,7 @@
   {
     "name": "custom_export_validate",
     "domain": "export",
-    "description": "Validate an optional uploaded template with instructions and selected datasets, returning a designer verdict and inspection summary.",
+    "description": "Validate a template upload when provided and infer suggested mappings from the workbook and enabled datasets; instructions are optional.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -326,10 +326,12 @@
           "minLength": 1
         },
         "base64_content": {
-          "type": "string"
+          "type": "string",
+          "description": "Base64 encoded workbook bytes. Used with filename for the same template in validation, preview, save, or run."
         },
         "filename": {
-          "type": "string"
+          "type": "string",
+          "description": "Uploaded template filename; requires base64_content."
         },
         "instructions": {
           "type": "string"
@@ -338,6 +340,10 @@
         "spec": {},
         "format": {
           "type": "string"
+        },
+        "template_expected": {
+          "type": "boolean",
+          "description": "Reject the request if template bytes are missing."
         }
       },
       "required": [
@@ -369,7 +375,7 @@
   {
     "name": "custom_export_save",
     "domain": "export",
-    "description": "Create or update a custom export definition and its compiled spec.",
+    "description": "Create or update a custom export definition, compiled spec, and optional uploaded template bytes.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -392,10 +398,12 @@
           "type": "string"
         },
         "base64_content": {
-          "type": "string"
+          "type": "string",
+          "description": "Base64 encoded workbook bytes. Used with filename for the same template in validation, preview, save, or run."
         },
         "filename": {
-          "type": "string"
+          "type": "string",
+          "description": "Uploaded template filename; requires base64_content."
         },
         "destination": {}
       },
@@ -498,7 +506,7 @@
   {
     "name": "custom_export_preview",
     "domain": "export",
-    "description": "Preview a bounded slice of a custom export against live data.",
+    "description": "Preview a bounded export. Populated cells are preserved by default; reports conflicts and would_overwrite count.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -514,7 +522,19 @@
         },
         "datasets": {},
         "spec": {},
-        "destination": {}
+        "destination": {},
+        "base64_content": {
+          "type": "string",
+          "description": "Base64 encoded workbook bytes. Used with filename for the same template in validation, preview, save, or run."
+        },
+        "filename": {
+          "type": "string",
+          "description": "Uploaded template filename; requires base64_content."
+        },
+        "replace_existing": {
+          "type": "boolean",
+          "description": "Replace populated template cells. Defaults to false; false fills empty cells only."
+        }
       },
       "required": [
         "pk"
@@ -576,7 +596,19 @@
         },
         "destination": {},
         "spec": {},
-        "datasets": {}
+        "datasets": {},
+        "base64_content": {
+          "type": "string",
+          "description": "Base64 encoded workbook bytes. Used with filename for the same template in validation, preview, save, or run."
+        },
+        "filename": {
+          "type": "string",
+          "description": "Uploaded template filename; requires base64_content."
+        },
+        "replace_existing": {
+          "type": "boolean",
+          "description": "Replace populated template cells. Defaults to false; false fills empty cells only."
+        }
       },
       "required": [
         "pk"

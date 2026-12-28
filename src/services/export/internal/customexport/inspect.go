@@ -18,24 +18,28 @@ const (
 )
 
 type TemplateInspection struct {
-	Filename          string              `json:"filename"`
-	Format            string              `json:"format"`
-	Sheets            []SheetInspection   `json:"sheets,omitempty"`
-	Headers           []string            `json:"headers,omitempty"`
-	SampleRows        [][]string          `json:"sample_rows,omitempty"`
-	PlaceholderTokens []string            `json:"placeholder_tokens,omitempty"`
-	LineCount         int                 `json:"line_count,omitempty"`
+	Filename          string            `json:"filename"`
+	Format            string            `json:"format"`
+	Sheets            []SheetInspection `json:"sheets,omitempty"`
+	Headers           []string          `json:"headers,omitempty"`
+	SampleRows        [][]string        `json:"sample_rows,omitempty"`
+	PlaceholderTokens []string          `json:"placeholder_tokens,omitempty"`
+	LineCount         int               `json:"line_count,omitempty"`
 }
 
 type SheetInspection struct {
-	Name          string     `json:"name"`
-	RowCount      int        `json:"row_count"`
-	ColCount      int        `json:"col_count"`
-	HeaderRows    [][]string `json:"header_rows,omitempty"`
-	SampleRows    [][]string `json:"sample_rows,omitempty"`
-	MergedCells   []string   `json:"merged_cells,omitempty"`
-	FormulaCells  []string   `json:"formula_cells,omitempty"`
+	Name              string     `json:"name"`
+	RowCount          int        `json:"row_count"`
+	ColCount          int        `json:"col_count"`
+	HeaderRows        [][]string `json:"header_rows,omitempty"`
+	SampleRows        [][]string `json:"sample_rows,omitempty"`
+	MergedCells       []string   `json:"merged_cells,omitempty"`
+	FormulaCells      []string   `json:"formula_cells,omitempty"`
+	Hyperlinks        []string   `json:"hyperlinks,omitempty"`
+	DayMarkers        []string   `json:"day_markers,omitempty"`
+	CoordinateSummary []string   `json:"coordinate_summary,omitempty"`
 }
+
 var magicBytes = map[string][]byte{
 	"xlsx": {0x50, 0x4B, 0x03, 0x04},
 	"xlsm": {0x50, 0x4B, 0x03, 0x04},
@@ -133,8 +137,7 @@ func inspectSheet(f *excelize.File, name string) (SheetInspection, error) {
 	}
 
 	sampleRows := [][]string{}
-	maxSamples := 12
-	for i := 0; i < rowCount && i < maxSamples; i++ {
+	for i := 0; i < rowCount && i < 12; i++ {
 		sampleRows = append(sampleRows, rows[i])
 	}
 
@@ -148,27 +151,49 @@ func inspectSheet(f *excelize.File, name string) (SheetInspection, error) {
 	}
 
 	formulaCells := []string{}
+	hyperlinks := []string{}
+	dayMarkers := []string{}
+	coordinateSummary := []string{}
 	for rowIdx := 1; rowIdx <= rowCount; rowIdx++ {
 		for colIdx := 1; colIdx <= colCount; colIdx++ {
 			cellName, _ := excelize.CoordinatesToCellName(colIdx, rowIdx)
+			value, _ := f.GetCellValue(name, cellName)
+			if strings.TrimSpace(value) != "" {
+				coordinateSummary = append(coordinateSummary, fmt.Sprintf("%s=%s", cellName, strings.TrimSpace(value)))
+				if regexp.MustCompile(`(?i)^day\s*\d+$`).MatchString(strings.TrimSpace(value)) {
+					dayMarkers = append(dayMarkers, fmt.Sprintf("%s=%s", cellName, strings.TrimSpace(value)))
+				}
+			}
+			if link, target, err := f.GetCellHyperLink(name, cellName); err == nil && link {
+				hyperlinks = append(hyperlinks, fmt.Sprintf("%s=%s", cellName, target))
+			}
 			formula, err := f.GetCellFormula(name, cellName)
 			if err != nil {
 				continue
 			}
 			if formula != "" {
 				formulaCells = append(formulaCells, cellName)
+				if len(coordinateSummary) < 1800 {
+					coordinateSummary = append(coordinateSummary, fmt.Sprintf("%s=FORMULA:%s", cellName, formula))
+				}
 			}
 		}
 	}
+	if len(coordinateSummary) > 400 {
+		coordinateSummary = append(coordinateSummary[:400], fmt.Sprintf("... %d populated cells omitted", len(coordinateSummary)-400))
+	}
 
 	return SheetInspection{
-		Name:         name,
-		RowCount:     rowCount,
-		ColCount:     colCount,
-		HeaderRows:   headerRows,
-		SampleRows:   sampleRows,
-		MergedCells:  mergedRanges,
-		FormulaCells: formulaCells,
+		Name:              name,
+		RowCount:          rowCount,
+		ColCount:          colCount,
+		HeaderRows:        headerRows,
+		SampleRows:        sampleRows,
+		MergedCells:       mergedRanges,
+		FormulaCells:      formulaCells,
+		Hyperlinks:        hyperlinks,
+		DayMarkers:        dayMarkers,
+		CoordinateSummary: coordinateSummary,
 	}, nil
 }
 

@@ -1342,6 +1342,8 @@ export interface CustomExportDatasets {
   biometrics: boolean
   supplements: boolean
   logs: boolean
+  block_notes?: boolean
+  diet_notes?: boolean
   weight_log: boolean
 }
 
@@ -1349,6 +1351,7 @@ export interface CustomExportColumnMapping {
   col: string
   header: string
   field: string
+  unit?: 'kg' | 'lb'
   first_row_only?: boolean
 }
 
@@ -1359,7 +1362,8 @@ export interface CustomExportDayBlock {
 }
 
 export interface CustomExportMapping {
-  dataset: 'sessions' | 'biometrics' | 'supplements' | 'logs' | 'weight_log'
+  dataset: 'sessions' | 'biometrics' | 'supplements' | 'logs' | 'block_notes' | 'diet_notes' | 'weight_log'
+  week?: string
   sheet_target: string
   granularity: 'exercise' | 'set' | 'session'
   group_by: 'day_of_week' | 'session_date' | 'flat'
@@ -1381,6 +1385,7 @@ export interface CustomExportLayout {
   week_sheet_pattern?: string
   template_week_sheet?: string
   summary_sheets?: string[]
+  week_sheets?: Record<string, string>
 }
 
 export interface CustomExportSpec {
@@ -1391,6 +1396,7 @@ export interface CustomExportSpec {
   protected_ranges: CustomExportProtectedRange[]
   mappings: CustomExportMapping[]
   text_template: string | null
+  replace_existing?: boolean
 }
 
 export interface CustomExportVideoLink {
@@ -1441,6 +1447,33 @@ export interface CustomExportDefinition {
   export_id?: string
 }
 
+export interface CustomExportTemplatePayload {
+  file?: Blob
+  filename?: string
+  base64_content?: string
+}
+
+export interface CustomExportValidateRequest extends CustomExportTemplatePayload {
+  instructions?: string
+  template_expected?: boolean
+  datasets?: CustomExportDatasets
+  spec?: CustomExportSpec
+  format?: CustomExportSpec['format']
+}
+
+export interface CustomExportPreviewRequest extends CustomExportTemplatePayload {
+  export_id?: string
+  datasets?: CustomExportDatasets
+  spec?: CustomExportSpec
+  format?: CustomExportSpec['format']
+  destination?: CustomExportDestination
+  replace_existing?: boolean
+}
+
+export interface CustomExportRunRequest extends CustomExportPreviewRequest {
+  mode?: 'download' | 'google_sheets'
+}
+
 export interface CustomExportPreviewSheet {
   name: string
   headers: string[][]
@@ -1452,6 +1485,8 @@ export interface CustomExportPreview {
   sheets: CustomExportPreviewSheet[]
   warnings: string[]
   truncated: boolean
+  conflicts?: string[]
+  would_overwrite?: number
 }
 
 export interface GoogleDriveConnection {
@@ -1470,7 +1505,7 @@ export interface GooglePickerToken {
 }
 
 export interface CustomExportFieldOption {
-  dataset: 'sessions' | 'biometrics' | 'supplements' | 'logs' | 'weight_log'
+  dataset: 'sessions' | 'biometrics' | 'supplements' | 'logs' | 'block_notes' | 'diet_notes' | 'weight_log'
   field: string
   label: string
   type: 'string' | 'number' | 'boolean' | 'date'
