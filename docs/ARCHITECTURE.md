@@ -776,6 +776,23 @@ LiteLLM), which forwards verified mesh identity headers to the eighteen domain
 services. Legacy domain `/mcp` servers in LiteLLM and ES256 `JobToken` signing
 have been removed.
 
+The NoLift connector targets `https://llm.nolift.training/mcp/nolift`. An
+unauthenticated request returns a Bearer challenge pointing to
+`/.well-known/oauth-protected-resource/mcp/nolift`. That document identifies
+the same resource and the LiteLLM authorization server at
+`https://llm.nolift.training/nolift`. The aggregate `/mcp` flow issues a
+gateway session without an athlete grant.
+
+LiteLLM's OAuth bridge requires an SSO user with access to the `nolift`
+server. The existing `litellm_admins` policy gates that sign-in. LiteLLM
+uses the public `nolift-mcp` client with S256 PKCE. Authentik returns to
+`https://llm.nolift.training/callback`, then LiteLLM returns the gateway
+code to LobeHub at `https://chat.nolift.training/oauth/connector/callback`.
+For each tool call, LiteLLM checks the user's current access and forwards
+the enclosed Authentik bearer only to the named facade. The facade verifies
+the signature, issuer, `nolift-mcp` audience, expiry and subject before
+resolving the athlete and checking permissions.
+
 ## AI execution model
 
 This section covers domain AI jobs (analytics reports, imports); chat runs
