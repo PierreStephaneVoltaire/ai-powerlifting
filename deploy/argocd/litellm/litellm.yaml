@@ -38,6 +38,8 @@ spec:
         env:
         - name: PROXY_BASE_URL
           value: nolift:private:llm_url
+        - name: MCP_TRUSTED_REDIRECT_ORIGINS
+          value: nolift:private:chat_url
         - name: GENERIC_AUTHORIZATION_ENDPOINT
           value: nolift:private:authorization_endpoint
         - name: GENERIC_TOKEN_ENDPOINT

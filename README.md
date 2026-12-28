@@ -114,6 +114,9 @@ The AI is narrow and tool-scoped. Neither the browser nor the domain services
 talk to a model directly — conversational chat and domain AI jobs route through
 **LiteLLM** (guardrails and model routing) and **LobeHub** via Custom Webhook,
 with athlete data tools exposed through the stateless **`pl-mcp-facade`**.
+The NoLift coach connector uses OAuth at `https://llm.nolift.training/mcp/nolift`.
+Existing connections to the aggregate `/mcp` endpoint need a new sign-in at
+the named endpoint to obtain a per-user Authentik grant.
 
 Where AI shows up:
 

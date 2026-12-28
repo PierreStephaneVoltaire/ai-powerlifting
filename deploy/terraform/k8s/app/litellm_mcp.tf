@@ -5,7 +5,9 @@ locals {
       transport     = "http"
       auth_type     = "oauth_delegate"
       client_id     = "nolift-mcp"
-      extra_headers = ["authorization"]
+      dcr_bridge    = true
+      issuer        = "https://${var.auth_domain}/application/o/nolift-mcp/"
+      scopes        = ["openid", "profile", "email", "offline_access", "groups", "roles", "powerlifting_identity"]
       access_groups = ["nolift-mcp"]
     }
   }

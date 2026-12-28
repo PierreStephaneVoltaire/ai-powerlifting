@@ -21,6 +21,11 @@ resource "authentik_provider_oauth2" "mcp" {
   allowed_redirect_uris = [
     {
       matching_mode     = "strict"
+      url               = "https://${var.llm_domain}/callback"
+      redirect_uri_type = "authorization"
+    },
+    {
+      matching_mode     = "strict"
       url               = "https://${local.lobechat_domain}/api/auth/callback/authentik"
       redirect_uri_type = "authorization"
     },
