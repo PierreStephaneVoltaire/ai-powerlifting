@@ -67,9 +67,9 @@ function wrap(handler: (req: Request, res: Response) => Promise<void> | void) {
   }
 }
 
-router.get('/conversations', wrap((req, res) => {
+router.get('/conversations', wrap(async (req, res) => {
   const { athlete, person } = identity(req)
-  res.json(defaultLobeHubAdapter.listConversations(athlete, person))
+  res.json(await defaultLobeHubAdapter.listConversations(athlete, person))
 }))
 
 router.post('/conversations/:scope/clear', wrap(async (req, res) => {

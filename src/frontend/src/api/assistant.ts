@@ -51,6 +51,7 @@ export interface AssistantJob {
 
 export interface AssistantHistoryTurn {
   id: string
+  job_id?: string
   status: string
   created_at: string
   summary: string
