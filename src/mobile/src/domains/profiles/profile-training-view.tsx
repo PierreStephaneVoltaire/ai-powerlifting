@@ -11,7 +11,6 @@ import { MuscleWorkloadMap } from '@/ui/muscle-workload-map'
 import { Card, CardTitle } from '@/domains/analysis/ui'
 import {
   AcwrCard,
-  AlertsStrip,
   BanisterCard,
   ComplianceCard,
   CurrentMaxesCard,
@@ -454,8 +453,6 @@ function ReadOnlyAnalysis({ athlete, colors }: ReadOnlyAnalysisProps) {
         </Text>
       ) : (
         <>
-          {data.alerts && data.alerts.length > 0 ? <AlertsStrip alerts={data.alerts} /> : null}
-
           <View
             style={{
               padding: 14,

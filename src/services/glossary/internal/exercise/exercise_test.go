@@ -86,7 +86,14 @@ func TestRuleLiftTransfer(t *testing.T) {
 		{Item{"name": "Spoto Press"}, "bench", 0.85, "Rule spoto_press: bench 0.85"},
 		{Item{"name": "Paused Deadlift"}, "deadlift", 0.9, "Rule paused_variant: deadlift 0.9"},
 		{Item{"name": "Halting Deadlift"}, "deadlift", 0.8, "Rule halting_deadlift: deadlift 0.8"},
+		{Item{"name": "Halting Deadlift Below Knee"}, "deadlift", 0.8, "Rule halting_deadlift: deadlift 0.8"},
+		{Item{"name": "Halting Deads"}, "deadlift", 0.8, "Rule halting_deadlift: deadlift 0.8"},
+		{Item{"name": "Haltin Deads"}, "deadlift", 0.8, "Rule halting_deadlift: deadlift 0.8"},
+		{Item{"name": "Halting DL"}, "deadlift", 0.8, "Rule halting_deadlift: deadlift 0.8"},
 		{Item{"name": "Rack Pull"}, "deadlift", 0.75, "Rule rack_pull: deadlift 0.75"},
+		{Item{"name": "Rack Pull Mid Shin"}, "deadlift", 0.75, "Rule rack_pull: deadlift 0.75"},
+		{Item{"name": "Rack Pulls"}, "deadlift", 0.75, "Rule rack_pull: deadlift 0.75"},
+		{Item{"name": "Ack Pull"}, "deadlift", 0.75, "Rule rack_pull: deadlift 0.75"},
 		{Item{"name": "Romanian Deadlift"}, "deadlift", 0.6, "Rule hinge: deadlift 0.6"},
 		{Item{"name": "Leg Curl", "primary_muscles": []any{"hamstrings"}}, "deadlift", 0.15, "Rule isolation: muscle-based default capped at 0.15"},
 	}
@@ -94,6 +101,15 @@ func TestRuleLiftTransfer(t *testing.T) {
 		got := RuleLiftTransfer(tc.item)
 		if got[tc.lift] != tc.value || got["source"] != "rule" || got["reasoning"] != tc.text {
 			t.Errorf("%v: %v", tc.item["name"], got)
+		}
+	}
+}
+
+func TestRuleLiftTransferDoesNotMatchPartialAccessoryNames(t *testing.T) {
+	for _, name := range []string{"Halting Row", "Rack Pullup", "Acknowledgment Pull"} {
+		got := RuleLiftTransfer(Item{"name": name})
+		if got["deadlift"] == 0.8 || got["deadlift"] == 0.75 {
+			t.Errorf("%q unexpectedly matched deadlift accessory rule: %v", name, got)
 		}
 	}
 }

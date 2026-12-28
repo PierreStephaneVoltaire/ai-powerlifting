@@ -35,7 +35,6 @@ import {
   Button, Center, Select, Menu, SegmentedControl, Box, Loader,
 } from '@mantine/core'
 import { AiAnalysis } from '@/components/analysis/AiAnalysis'
-import { AlertsStrip } from '@/components/analysis/AlertsStrip'
 import { LifetimeComparePanel, PastBlocksPanel } from '@/components/analysis/BlockAnalytics'
 import { AnalysisFlags, CompetitionsSection, FormulaReference, PeakingSection, VolumeLandmarksSection } from '@/components/analysis/WeeklyPeakingSections'
 import { WeeklyData } from '@/components/analysis/WeeklyData'
@@ -686,8 +685,6 @@ export default function AnalysisPage() {
 
       {data && (
         <>
-          <AlertsStrip alerts={data.alerts || []} />
-
           <AnalysisFlags flags={data.flags} />
 
           {/* Top summary cards */}

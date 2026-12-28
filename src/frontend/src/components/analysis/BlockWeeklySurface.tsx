@@ -42,7 +42,6 @@ import {
   fetchBlockCorrelationReport,
 } from '@/api/analytics'
 import { AiAnalysis } from '@/components/analysis/AiAnalysis'
-import { AlertsStrip } from '@/components/analysis/AlertsStrip'
 import { WeeklyData } from '@/components/analysis/WeeklyData'
 import { AnalysisFlags, CompetitionsSection, FormulaReference, PeakingSection, VolumeLandmarksSection } from '@/components/analysis/WeeklyPeakingSections'
 import { AcwrPanel, FatigueDimensionsPanel, InolPanel, SpecificityPanel } from '@/components/analysis/AnalysisPanels'
@@ -298,8 +297,6 @@ export function BlockWeeklySurface({
           ]}
         />
       </Group>
-
-      {viewAthlete && <AlertsStrip alerts={bundle.weekly.alerts || []} />}
 
       {viewAthlete && <AnalysisFlags flags={bundle.weekly.flags ?? []} />}
 

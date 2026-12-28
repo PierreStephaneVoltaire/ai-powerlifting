@@ -685,10 +685,11 @@ impl Glossary {
         if let Some(lift) = Lift::from_name(key) {
             return LiftTransfer::canonical(lift);
         }
+        let normalized = normalize_name(key);
         self.entries
-            .get(key)
+            .get(&normalized)
             .and_then(|entry| entry.lift_transfer)
-            .unwrap_or_default()
+            .unwrap_or_else(|| accessory_transfer(&normalized))
     }
 
     pub fn narrow_lift(&self, key: &str) -> Option<Lift> {
@@ -717,10 +718,35 @@ impl Glossary {
         if key.split_whitespace().any(|word| word == "spoto") {
             return Some((Lift::Bench, 0.85));
         }
-        if key.contains("rack pull") {
-            return Some((Lift::Deadlift, 0.75));
+        let fallback = accessory_transfer(&normalize_name(key));
+        if fallback.deadlift > 0.0 {
+            return Some((Lift::Deadlift, fallback.deadlift));
         }
         Lift::from_name(&entry.category).map(|lift| (lift, 0.85))
+    }
+}
+
+fn accessory_transfer(key: &str) -> LiftTransfer {
+    let words = key.split_whitespace().collect::<Vec<_>>();
+    let halting_pos = words.iter().position(|word| matches!(*word, "halting" | "haltin"));
+    let is_halting = halting_pos.is_some_and(|start| {
+        words[start + 1..]
+            .iter()
+            .any(|word| matches!(*word, "deadlift" | "deadlifts" | "dead" | "deads" | "dl"))
+    });
+    let is_rack_pull = words
+        .windows(2)
+        .any(|pair| matches!(pair, ["rack" | "ack", "pull" | "pulls"]));
+    let deadlift = if is_halting {
+        0.8
+    } else if is_rack_pull {
+        0.75
+    } else {
+        0.0
+    };
+    LiftTransfer {
+        deadlift,
+        ..LiftTransfer::default()
     }
 }
 
@@ -942,7 +968,7 @@ impl ProgramData {
 
 #[cfg(test)]
 mod prescription_tests {
-    use super::Session;
+    use super::{Glossary, Lift, Session};
     use serde_json::json;
 
     #[test]
@@ -957,5 +983,26 @@ mod prescription_tests {
         assert_eq!(session.raw, raw);
         assert_eq!(session.exercises.len(), 1);
         assert_eq!(session.exercises[0].executed_volume(), 1000.0);
+    }
+
+    #[test]
+    fn glossary_fallback_matches_deadlift_accessory_aliases_without_false_positives() {
+        let glossary = Glossary::default();
+        for (key, expected) in [
+            ("halting deadlift", 0.8),
+            ("halting deadlift below knee", 0.8),
+            ("halting deads", 0.8),
+            ("haltin deads", 0.8),
+            ("halting dl", 0.8),
+            ("rack pull", 0.75),
+            ("rack pull mid shin", 0.75),
+            ("rack pulls", 0.75),
+            ("ack pull", 0.75),
+        ] {
+            assert_eq!(glossary.transfer(key).get(Lift::Deadlift), expected, "{key}");
+        }
+        for key in ["halting row", "rack pullup", "acknowledgment pull"] {
+            assert_eq!(glossary.transfer(key).get(Lift::Deadlift), 0.0, "{key}");
+        }
     }
 }
