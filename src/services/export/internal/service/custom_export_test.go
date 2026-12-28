@@ -900,6 +900,7 @@ func videoExportSpec() customexport.CustomExportSpec {
 					{Col: "B", Header: "lift", Field: "exercise.name"},
 					{Col: "C", Header: "video", Field: "exercise.video_url"},
 					{Col: "D", Header: "folder", Field: "session.video_folder_url"},
+					{Col: "E", Header: "video status", Field: "exercise.video_link_status"},
 				},
 			},
 		},
@@ -989,9 +990,12 @@ func TestApplyVideoLinks(t *testing.T) {
 		dest := customexport.DestinationConfig{DriveBasePath: "https://example.com/exports/"}
 		ApplyVideoLinks(bundle, dest)
 		row := bundle.Sessions[0]
-		expected := "https://example.com/exports/MyProgram/Week 1/Sat/squat_set1_vid1.mp4"
+		expected := ""
 		if row["exercise.video_url"] != expected {
 			t.Errorf("video_url: %v", row["exercise.video_url"])
+		}
+		if row["exercise.video_link_status"] != "Video link will appear after sync" {
+			t.Errorf("video_link_status: %v", row["exercise.video_link_status"])
 		}
 		if row["session.video_folder_url"] != "https://example.com/exports/MyProgram/Week 1/Sat" {
 			t.Errorf("session.video_folder_url: %v", row["session.video_folder_url"])
@@ -1006,11 +1010,11 @@ func TestApplyVideoLinks(t *testing.T) {
 			t.Fatalf("open xlsx: %v", err)
 		}
 		ok, link, err := xlsx.GetCellHyperLink("Export", "C1")
-		if !ok || err != nil || link != expected {
+		if ok || err != nil || link != "" {
 			t.Errorf("expected hyperlink %q on C1, got %q ok %v err %v", expected, link, ok, err)
 		}
 		value, _ := xlsx.GetCellValue("Export", "C1")
-		if value != expected {
+		if value != "" {
 			t.Errorf("cell value: %v", value)
 		}
 	})
@@ -1101,7 +1105,7 @@ func TestCustomExportRunDownloadIgnoresSheetsDestination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	expected := "https://example.com/base/MyProgram/Week 1/Sat/squat_set1_vid1.mp4"
+	expected := ""
 	xlsx, err := excelize.OpenReader(bytes.NewReader(content))
 	if err != nil {
 		t.Fatalf("open xlsx: %v", err)
@@ -1111,8 +1115,12 @@ func TestCustomExportRunDownloadIgnoresSheetsDestination(t *testing.T) {
 		t.Errorf("expected cell C1 %q, got %q err %v", expected, value, err)
 	}
 	ok, link, err := xlsx.GetCellHyperLink("Export", "C1")
-	if !ok || err != nil || link != expected {
+	if ok || err != nil || link != "" {
 		t.Errorf("expected hyperlink %q on C1, got %q ok %v err %v", expected, link, ok, err)
+	}
+	status, err := xlsx.GetCellValue("Export", "E1")
+	if err != nil || status != "Video link will appear after sync" {
+		t.Errorf("expected plain-language video link status, got %q err %v", status, err)
 	}
 	if output["mime_type"] != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" {
 		t.Errorf("unexpected mime_type: %v", output["mime_type"])

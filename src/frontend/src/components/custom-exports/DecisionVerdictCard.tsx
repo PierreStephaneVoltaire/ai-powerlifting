@@ -10,6 +10,12 @@ interface DecisionVerdictCardProps {
   onApplySpec: (spec: CustomExportSpec) => void
 }
 
+function userFacingMessage(message: string): string {
+  if (/template inspection|sheet structure|merged cells|formula/i.test(message)) return 'We could not safely read the workbook structure. Check that the file opens correctly, then upload it again.'
+  if (/customexportspec|export instructions/i.test(message)) return 'AI could not infer a layout from this workbook. Add an optional formatting preference and validate again.'
+  return message
+}
+
 export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: DecisionVerdictCardProps) {
   const [specOpen, setSpecOpen] = useState(false)
 
@@ -21,7 +27,7 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
         <Group justify="space-between" wrap="wrap" gap="sm">
           <Group gap="xs" wrap="nowrap">
             {verdict.valid ? <ShieldCheck size={18} /> : <AlertTriangle size={18} />}
-            <Text fw={600}>Decision AI verdict</Text>
+            <Text fw={600}>Template check</Text>
           </Group>
           <Group gap="xs" wrap="wrap">
             <Badge size="sm" variant="light" color={verdict.valid ? 'teal' : 'red'}>
@@ -41,7 +47,7 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
             {verdict.blockers.map((blocker, idx) => (
               <Alert key={idx} color="red" variant="light">
                 <Text fz="xs" style={{ overflowWrap: 'anywhere' }}>
-                  {blocker}
+                  {userFacingMessage(blocker)}
                 </Text>
               </Alert>
             ))}
@@ -56,7 +62,7 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
             {verdict.warnings.map((warning, idx) => (
               <Alert key={idx} color="yellow" variant="light">
                 <Text fz="xs" style={{ overflowWrap: 'anywhere' }}>
-                  {warning}
+                  {userFacingMessage(warning)}
                 </Text>
               </Alert>
             ))}
@@ -108,7 +114,7 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
                 leftSection={<CodeIcon size={14} />}
                 onClick={() => setSpecOpen(!specOpen)}
               >
-                {specOpen ? 'Hide compiled spec' : 'Show compiled spec'}
+                {specOpen ? 'Hide technical details' : 'Show technical details'}
               </Button>
               <Button
                 size="xs"
@@ -117,7 +123,7 @@ export function DecisionVerdictCard({ verdict, spec, applying, onApplySpec }: De
                 loading={applying}
                 onClick={() => onApplySpec(spec)}
               >
-                Apply compiled spec
+                Apply suggested mappings
               </Button>
             </Group>
             <Collapse expanded={specOpen}>

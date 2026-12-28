@@ -26,6 +26,20 @@ function parseMaybeJson(value: unknown): unknown {
   }
 }
 
+function exportPayload(req: Request, base: Record<string, unknown> = {}): Record<string, unknown> {
+  const payload = { ...base, ...req.body }
+  if (req.file) {
+    payload.base64_content = req.file.buffer.toString('base64')
+    payload.filename = req.file.originalname
+  } else if (req.body?.template_expected === 'true' && !req.body?.base64_content) {
+    payload.filename = req.body.filename || 'template.xlsx'
+  }
+  for (const key of ['spec', 'datasets', 'destination']) {
+    if (payload[key] !== undefined) payload[key] = parseMaybeJson(payload[key])
+  }
+  return payload
+}
+
 function isProd(): boolean {
   return process.env.NODE_ENV === 'production'
 }
@@ -87,8 +101,11 @@ export async function validateTemplate(req: Request, res: Response) {
   if (req.file) {
     payload.base64_content = req.file.buffer.toString('base64')
     payload.filename = req.file.originalname
+  } else if (req.body?.template_expected === 'true' || typeof req.body?.filename === 'string') {
+    payload.filename = req.body.filename || 'template.xlsx'
   }
   if (typeof instructions === 'string') payload.instructions = instructions.slice(0, 4000)
+  if (req.body?.template_expected === true || req.body?.template_expected === 'true') payload.template_expected = true
   if (datasets !== undefined) payload.datasets = parseMaybeJson(datasets)
   if (spec !== undefined) payload.spec = parseMaybeJson(spec)
   if (typeof format === 'string') payload.format = format
@@ -97,12 +114,12 @@ export async function validateTemplate(req: Request, res: Response) {
 }
 
 export async function createCustomExport(req: Request, res: Response) {
-  const data = await callOperation('custom_export_save', req.body)
+  const data = await callOperation('custom_export_save', exportPayload(req))
   res.status(201).json(data)
 }
 
 export async function updateCustomExport(req: Request, res: Response) {
-  const data = await callOperation('custom_export_save', { export_id: req.params.id, ...req.body })
+  const data = await callOperation('custom_export_save', exportPayload(req, { export_id: req.params.id }))
   res.json(data)
 }
 
@@ -112,13 +129,13 @@ export async function deleteCustomExport(req: Request, res: Response) {
 }
 
 export async function previewCustomExport(req: Request, res: Response) {
-  const data = await callOperation('custom_export_preview', { pk: athletePk(req), ...req.body })
+  const data = await callOperation('custom_export_preview', exportPayload(req, { pk: athletePk(req) }))
   res.json(data)
 }
 
 export async function runCustomExport(req: Request, res: Response) {
   try {
-    const payload: Record<string, unknown> = { pk: athletePk(req), ...req.body }
+    const payload: Record<string, unknown> = exportPayload(req, { pk: athletePk(req) })
     if (req.params.id && req.params.id !== 'draft') {
       payload.export_id = req.params.id
     }

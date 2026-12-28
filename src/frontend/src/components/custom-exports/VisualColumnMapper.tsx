@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { Badge, Box, Button, Group, Paper, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput } from '@mantine/core'
+import { Alert, Badge, Box, Button, Checkbox, Group, Paper, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea } from '@mantine/core'
 import { ArrowLeft, ArrowRight, Minus, Plus, Table as TableIcon } from 'lucide-react'
 import type {
   CustomExportDatasets,
@@ -20,6 +20,9 @@ interface VisualColumnMapperProps {
   preview: CustomExportPreview | null
   previewLoading: boolean
   onPreview: () => void
+  suggestedCount: number
+  replaceExisting: boolean
+  onReplaceExistingChange: (value: boolean) => void
 }
 
 const GRANULARITY_OPTIONS: Array<{ value: CustomExportMapping['granularity']; label: string }> = [
@@ -66,6 +69,9 @@ export function VisualColumnMapper({
   preview,
   previewLoading,
   onPreview,
+  suggestedCount,
+  replaceExisting,
+  onReplaceExistingChange,
 }: VisualColumnMapperProps) {
   const enabledDatasets = useMemo(
     () =>
@@ -174,18 +180,24 @@ export function VisualColumnMapper({
               onChange={(e) => onLayoutChange({ ...layout, template_week_sheet: e.currentTarget.value || undefined })}
             />
           )}
+          {layout.mode === 'one_sheet_per_week' && (
+            <Textarea
+              label="Week sheet overrides"
+              value={Object.entries(layout.week_sheets ?? {}).map(([week, sheet]) => `${week}=${sheet}`).join('\n')}
+              placeholder={'1=Week 1\n2=Week 2'}
+              onChange={(e) => {
+                const week_sheets = Object.fromEntries(e.currentTarget.value.split('\n').map((line) => line.split('=')).filter(([week, sheet]) => week?.trim() && sheet?.trim()).map(([week, sheet]) => [week.trim(), sheet.trim()]))
+                onLayoutChange({ ...layout, week_sheets })
+              }}
+            />
+          )}
         </SimpleGrid>
 
-        <Group justify="space-between" wrap="wrap" gap="sm">
-          <Text fw={600}>Column mappings</Text>
-          <Button size="compact-xs" variant="light" leftSection={<Plus size={12} />} onClick={handleAddMapping}>
-            Add mapping
-          </Button>
-        </Group>
+        <Text fw={600}>Suggested mappings</Text>
 
         {mappings.length === 0 && (
           <Text fz="sm" c="dimmed">
-            No mappings yet. Add a mapping to map sheet columns to dataset fields.
+            Validate a workbook to get suggested mappings, or add a mapping below.
           </Text>
         )}
 
@@ -194,7 +206,7 @@ export function VisualColumnMapper({
             <Stack gap="md">
               <Group justify="space-between" wrap="wrap" gap="xs">
                 <Text fw={500} fz="sm">
-                  Mapping {index + 1}
+                  {index < suggestedCount ? `Suggested mapping ${index + 1}` : `Additional mapping ${index - suggestedCount + 1}`}
                 </Text>
                 <Group gap={6} wrap="nowrap">
                   {index > 0 && (
@@ -231,6 +243,12 @@ export function VisualColumnMapper({
                   value={mapping.sheet_target}
                   placeholder="Week {week}"
                   onChange={(e) => handleUpdateMapping(index, { sheet_target: e.currentTarget.value })}
+                />
+                <TextInput
+                  label="Week"
+                  value={mapping.week ?? ''}
+                  placeholder="1"
+                  onChange={(e) => handleUpdateMapping(index, { week: e.currentTarget.value || undefined })}
                 />
                 <Select
                   label="Granularity"
@@ -274,7 +292,7 @@ export function VisualColumnMapper({
                       <Text fz="xs" c="dimmed">
                         Column {colIndex + 1}
                       </Text>
-                      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
+                      <SimpleGrid cols={{ base: 1, sm: 4 }} spacing="xs">
                         <TextInput
                           size="xs"
                           label="Col"
@@ -295,6 +313,14 @@ export function VisualColumnMapper({
                           data={fieldsByDataset[mapping.dataset]?.map((f) => ({ value: f.field, label: `${f.label} (${f.type})` })) ?? []}
                           value={column.field}
                           onChange={(val) => val && handleUpdateColumn(index, colIndex, { field: val })}
+                        />
+                        <Select
+                          size="xs"
+                          label="Weight unit"
+                          clearable
+                          data={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]}
+                          value={column.unit ?? null}
+                          onChange={(val) => handleUpdateColumn(index, colIndex, { unit: val as 'kg' | 'lb' | undefined })}
                         />
                       </SimpleGrid>
                       <Group justify="space-between" wrap="wrap" gap="xs">
@@ -322,10 +348,32 @@ export function VisualColumnMapper({
           </Paper>
         ))}
 
+        <Group justify="space-between" wrap="wrap" gap="sm">
+          <Stack gap={0}>
+            <Text fw={600}>Add mapping</Text>
+            <Text fz="xs" c="dimmed">Add fields AI did not include or adjust the suggested layout.</Text>
+          </Stack>
+          <Button size="compact-xs" variant="light" leftSection={<Plus size={12} />} onClick={handleAddMapping}>
+            Add mapping
+          </Button>
+        </Group>
+
         <Stack gap="sm">
           <Text fw={600}>Live preview</Text>
+          <Checkbox
+            checked={replaceExisting}
+            onChange={(event) => onReplaceExistingChange(event.currentTarget.checked)}
+            label="Replace existing entries when syncing"
+            description="Off by default. Turn this on only when you intend to overwrite data already in the destination."
+          />
           {preview ? (
             <Stack gap="sm">
+              {(preview.would_overwrite ?? 0) > 0 && (
+                <Alert color={replaceExisting ? 'orange' : 'yellow'} title={replaceExisting ? 'Existing entries will be replaced' : 'Existing entries are protected'}>
+                  {preview.would_overwrite} existing cell{preview.would_overwrite === 1 ? '' : 's'} would be overwritten.
+                </Alert>
+              )}
+              {preview.conflicts?.map((conflict, index) => <Alert key={`${index}-${conflict}`} color="yellow">{conflict}</Alert>)}
               {preview.sheets.length > 0 ? (
                 <Tabs defaultValue={preview.sheets[0].name}>
                   <Box style={{ overflowX: 'auto' }}>

@@ -40,7 +40,7 @@ func (s *Service) customExportBundle(ctx context.Context, athlete string, datase
 	if !hasPermission(access, "sessions:read") {
 		return bundle, apperr.Forbidden("sessions:read required")
 	}
-	if (datasets.Biometrics || datasets.Supplements || datasets.Logs) && !hasPermission(access, "program:read") {
+	if (datasets.Biometrics || datasets.Supplements || datasets.Logs || datasets.BlockNotes || datasets.DietNotes) && !hasPermission(access, "program:read") {
 		return bundle, apperr.Forbidden("program:read required")
 	}
 	if datasets.WeightLog && !hasPermission(access, "weight-log:read") {
@@ -101,6 +101,12 @@ func (s *Service) customExportBundle(ctx context.Context, athlete string, datase
 	}
 	if datasets.Logs {
 		bundle.Logs = logRows(loaded.Program, self, weeks)
+	}
+	if datasets.BlockNotes {
+		bundle.BlockNotes, _ = splitNoteRows(loaded.Program, self, weeks)
+	}
+	if datasets.DietNotes {
+		_, bundle.DietNotes = splitNoteRows(loaded.Program, self, weeks)
 	}
 	if datasets.WeightLog {
 		bundle.WeightLog = s.weightLogRows(ctx, athlete, weeks)
@@ -192,10 +198,6 @@ func ApplyVideoLinks(bundle *customexport.DatasetBundle, dest customexport.Desti
 	if bundle == nil || len(bundle.Sessions) == 0 {
 		return
 	}
-	videoByID := make(map[string]customexport.BundleVideo)
-	for _, v := range bundle.Videos {
-		videoByID[v.VideoID] = v
-	}
 	for _, row := range bundle.Sessions {
 		week := values.Int(row["session.week_number"], 0)
 		day := values.Str2(row["session.day"])
@@ -244,14 +246,9 @@ func ApplyVideoLinks(bundle *customexport.DatasetBundle, dest customexport.Desti
 					link = ref.WebViewLink
 				}
 			} else if dest.DriveBasePath != "" {
-				basePath := strings.TrimRight(dest.DriveBasePath, "/")
-				filename := ""
-				if v, ok := videoByID[id]; ok {
-					filename = v.Filename
-				}
-				link = fmt.Sprintf("%s/%s/Week %d/%s/%s", basePath, programName, week, day, filename)
+				link = ""
 			} else if dest.DriveBaseFolderURL != "" {
-				link = dest.DriveBaseFolderURL
+				link = ""
 			}
 			if link == "" || seen[link] {
 				continue
@@ -262,9 +259,11 @@ func ApplyVideoLinks(bundle *customexport.DatasetBundle, dest customexport.Desti
 		if len(links) > 0 {
 			row["exercise.video_url"] = links[0]
 			row["exercise.video_links"] = strings.Join(links, "\n")
+			row["exercise.video_link_status"] = ""
 		} else {
 			row["exercise.video_url"] = ""
 			row["exercise.video_links"] = ""
+			row["exercise.video_link_status"] = "Video link will appear after sync"
 		}
 	}
 }
@@ -439,6 +438,41 @@ func logRows(program map[string]any, self bool, weeks map[string]int) []map[stri
 		appendNotes(meta["block_notes"], "block")
 	}
 	return rows
+}
+
+func splitNoteRows(program map[string]any, self bool, weeks map[string]int) ([]map[string]any, []map[string]any) {
+	blockRows := []map[string]any{}
+	dietRows := []map[string]any{}
+	appendNotes := func(notes any, kind string) {
+		for _, note := range values.Maps(notes) {
+			if !self && values.Truthy(note["private"]) {
+				continue
+			}
+			date := dateOnly(note["date"])
+			text := firstSet(note["notes"], note["text"], note["content"], note["note"])
+			row := map[string]any{}
+			if kind == "block" {
+				row["block_note.date"] = date
+				row["block_note.notes"] = text
+				row["block_note.block_id"] = values.Str2(note["block_id"])
+				row["block_note.block"] = values.Str2(note["block"])
+				row["block_note.week"] = weeks[date]
+				blockRows = append(blockRows, row)
+				continue
+			}
+			row["diet_note.date"] = date
+			row["diet_note.notes"] = text
+			row["diet_note.type"] = kind
+			row["diet_note.week"] = weeks[date]
+			dietRows = append(dietRows, row)
+		}
+	}
+	appendNotes(program["block_notes"], "block")
+	appendNotes(program["diet_notes"], "diet")
+	if meta, ok := program["meta"].(map[string]any); ok {
+		appendNotes(meta["block_notes"], "block")
+	}
+	return blockRows, dietRows
 }
 
 func (s *Service) weightLogRows(ctx context.Context, athlete string, weeks map[string]int) []map[string]any {

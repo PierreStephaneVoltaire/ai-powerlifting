@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Badge, Button, Group, Modal, Paper, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { ExternalLink, FileText, Folder, HardDrive, Link2, LogOut, RefreshCw, X } from 'lucide-react'
 import type { CustomExportDestination, GoogleDriveConnection } from '@powerlifting/types'
 import { getGDrivePickerToken } from '@/api/customExports'
@@ -14,6 +14,9 @@ interface GoogleDrivePanelProps {
   onConnect: () => void
   onDisconnect: () => void
   onCreateSheet: (title: string) => void
+  onSaveDriveSettings: () => void
+  savingDriveSettings: boolean
+  driveSettingsState: 'saved' | 'error' | null
 }
 
 const WRITE_MODE_OPTIONS = (Object.keys(WRITE_MODE_LABELS) as Array<CustomExportDestination['write_mode']>).map(
@@ -42,14 +45,20 @@ export function GoogleDrivePanel({
   onConnect,
   onDisconnect,
   onCreateSheet,
+  onSaveDriveSettings,
+  savingDriveSettings,
+  driveSettingsState,
 }: GoogleDrivePanelProps) {
   const [createSheetOpen, setCreateSheetOpen] = useState(false)
   const [sheetTitle, setSheetTitle] = useState('')
+  const [pickerError, setPickerError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (document.getElementById('gapi-script') || (window as unknown as { gapi?: unknown }).gapi) {
+    if ((window as unknown as { gapi?: unknown }).gapi) {
       return
     }
+    const existing = document.getElementById('gapi-script')
+    if (existing) return
     const script = document.createElement('script')
     script.id = 'gapi-script'
     script.src = 'https://apis.google.com/js/api.js'
@@ -58,6 +67,14 @@ export function GoogleDrivePanel({
   }, [])
 
   async function ensurePickerReady(): Promise<void> {
+    if (!(window as unknown as { gapi?: unknown }).gapi) {
+      await new Promise<void>((resolve, reject) => {
+        const script = document.getElementById('gapi-script') as HTMLScriptElement | null
+        if (!script) return reject(new Error('Google Drive picker could not be started. Refresh the page and try again.'))
+        script.addEventListener('load', () => resolve(), { once: true })
+        script.addEventListener('error', () => reject(new Error('Google Drive picker failed to load. Check your connection and try again.')), { once: true })
+      })
+    }
     const gapi = (window as unknown as { gapi?: { load: (modules: string, callback: (err?: unknown) => void) => void } }).gapi
     if (!gapi) throw new Error('Google API script failed to load')
     await new Promise<void>((resolve, reject) => {
@@ -66,12 +83,13 @@ export function GoogleDrivePanel({
   }
 
   async function handlePickSheet() {
+    setPickerError(null)
     try {
       const token = await getGDrivePickerToken()
       await ensurePickerReady()
-      const pickerNs = (window as unknown as { google?: { picker?: { Action: { PICKED: string }; Builder: new () => any; View: new (type: string) => any; ViewId: { SPREADSHEETS: string } } } }).google?.picker
+      const pickerNs = (window as unknown as { google?: { picker?: { Action: { PICKED: string }; PickerBuilder: new () => any; View: new (type: string) => any; ViewId: { SPREADSHEETS: string } } } }).google?.picker
       if (!pickerNs) throw new Error('Google Picker failed to load')
-      const builder = new pickerNs.Builder()
+      const builder = new pickerNs.PickerBuilder()
         .addView(new pickerNs.View(pickerNs.ViewId.SPREADSHEETS))
         .setOAuthToken(token.access_token)
         .setDeveloperKey(token.developer_key)
@@ -94,23 +112,22 @@ export function GoogleDrivePanel({
         })
         .build()
       builder.setVisible(true)
-    } catch {
+    } catch (error) {
+      setPickerError(error instanceof Error ? error.message : 'Could not open Google Drive. Try again.')
     }
   }
 
   async function handlePickFolder() {
+    setPickerError(null)
     try {
       const token = await getGDrivePickerToken()
       await ensurePickerReady()
-      const pickerNs = (window as unknown as { google?: { picker?: { Action: { PICKED: string }; Builder: new () => any; View: new (type: string) => any; ViewId: { FOLDERS: string; SPREADSHEETS: string }; DocsView?: { prototype?: unknown; new (...args: unknown[]): { setSelectFolderEnabled: (enabled: boolean) => unknown } } } } }).google?.picker
+      const pickerNs = (window as unknown as { google?: { picker?: { Action: { PICKED: string }; PickerBuilder: new () => any; View: new (type: string) => any; ViewId: { FOLDERS: string }; DocsView: new (type: string) => { setIncludeFolders: (enabled: boolean) => unknown; setSelectFolderEnabled: (enabled: boolean) => unknown } } } }).google?.picker
       if (!pickerNs) throw new Error('Google Picker failed to load')
-      let folderView: unknown
-      if (pickerNs.DocsView) {
-        folderView = new pickerNs.DocsView().setSelectFolderEnabled(true)
-      } else {
-        folderView = new pickerNs.View(pickerNs.ViewId.FOLDERS)
-      }
-      const builder = new pickerNs.Builder()
+      const folderView = new pickerNs.DocsView(pickerNs.ViewId.FOLDERS)
+      folderView.setIncludeFolders(true)
+      folderView.setSelectFolderEnabled(true)
+      const builder = new pickerNs.PickerBuilder()
         .addView(folderView)
         .setOAuthToken(token.access_token)
         .setDeveloperKey(token.developer_key)
@@ -129,7 +146,8 @@ export function GoogleDrivePanel({
         })
         .build()
       builder.setVisible(true)
-    } catch {
+    } catch (error) {
+      setPickerError(error instanceof Error ? error.message : 'Could not open Google Drive. Try again.')
     }
   }
 
@@ -240,15 +258,7 @@ export function GoogleDrivePanel({
                       <Badge size="sm" variant="light" color="blue" leftSection={<Folder size={12} />} style={{ overflowWrap: 'anywhere' }}>
                         {baseFolder.name}
                       </Badge>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        color="red"
-                        leftSection={<X size={12} />}
-                        onClick={() => updateDestination({ drive_base_folder_id: undefined, drive_base_folder_name: undefined, drive_base_folder_url: undefined })}
-                      >
-                        Clear
-                      </Button>
+                      <Button size="xs" variant="outline" color="red" leftSection={<X size={12} />} onClick={() => updateDestination({ drive_base_folder_id: undefined, drive_base_folder_name: undefined, drive_base_folder_url: undefined })}>Clear</Button>
                       <Button
                         size="xs"
                         component="a"
@@ -261,12 +271,15 @@ export function GoogleDrivePanel({
                         Open folder
                       </Button>
                     </Group>
-                  ) : (
-                    <Button variant="light" color="blue" leftSection={<Folder size={16} />} onClick={handlePickFolder}>
-                      Pick base Drive folder
-                    </Button>
-                  )}
+                  ) : <Text fz="xs" c="dimmed">No base folder selected</Text>}
+                  <Group gap="xs" wrap="wrap">
+                    <Button variant="light" color="blue" leftSection={<Folder size={16} />} onClick={() => void handlePickFolder()}>Pick base Drive folder</Button>
+                    <Button variant="filled" color="teal" loading={savingDriveSettings} onClick={onSaveDriveSettings}>Save Drive settings</Button>
+                  </Group>
                 </Group>
+                {driveSettingsState === 'saved' && <Text fz="xs" c="teal">Drive settings saved.</Text>}
+                {driveSettingsState === 'error' && <Text fz="xs" c="red">Could not save Drive settings. Try again.</Text>}
+                {pickerError && <Alert color="red" title="Google Drive picker">{pickerError}</Alert>}
                 <Text fz="xs" c="dimmed">
                   Base folder used for video storage and as the default prefix for base Drive paths.
                 </Text>
@@ -321,14 +334,15 @@ export function GoogleDrivePanel({
               Used when generating video links in downloaded files (.xlsx/.csv/.md/.txt) before syncing.
             </Text>
             <Select
-              label="Video link target"
+              label="Video links open"
               data={[
-                { value: 'file', label: 'Direct video file link' },
-                { value: 'day_folder', label: 'Day folder link' },
+                { value: 'file', label: 'The video' },
+                { value: 'day_folder', label: "The training day's folder" },
               ]}
               value={destination?.video_link_mode ?? 'file'}
               onChange={(val) => val && updateDestination({ video_link_mode: val as 'file' | 'day_folder' })}
             />
+            <Text fz="xs" c="dimmed">Video links appear after the videos have synced to Google Drive.</Text>
           </Stack>
         </Paper>
 

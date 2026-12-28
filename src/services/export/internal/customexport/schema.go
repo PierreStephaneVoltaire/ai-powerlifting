@@ -17,6 +17,8 @@ type CustomExportDatasets struct {
 	Biometrics  bool `json:"biometrics"`
 	Supplements bool `json:"supplements"`
 	Logs        bool `json:"logs"`
+	BlockNotes  bool `json:"block_notes"`
+	DietNotes   bool `json:"diet_notes"`
 	WeightLog   bool `json:"weight_log"`
 }
 
@@ -24,6 +26,7 @@ type CustomExportColumnMapping struct {
 	Col          string `json:"col"`
 	Header       string `json:"header"`
 	Field        string `json:"field"`
+	Unit         string `json:"unit,omitempty"`
 	FirstRowOnly bool   `json:"first_row_only,omitempty"`
 }
 
@@ -35,6 +38,7 @@ type CustomExportDayBlock struct {
 
 type CustomExportMapping struct {
 	Dataset        string                      `json:"dataset"`
+	Week           string                      `json:"week,omitempty"`
 	SheetTarget    string                      `json:"sheet_target"`
 	Granularity    string                      `json:"granularity"`
 	GroupBy        string                      `json:"group_by"`
@@ -52,10 +56,11 @@ type CustomExportProtectedRange struct {
 }
 
 type CustomExportLayout struct {
-	Mode              string   `json:"mode"`
-	WeekSheetPattern  string   `json:"week_sheet_pattern,omitempty"`
-	TemplateWeekSheet string   `json:"template_week_sheet,omitempty"`
-	SummarySheets     []string `json:"summary_sheets,omitempty"`
+	Mode              string            `json:"mode"`
+	WeekSheetPattern  string            `json:"week_sheet_pattern,omitempty"`
+	TemplateWeekSheet string            `json:"template_week_sheet,omitempty"`
+	SummarySheets     []string          `json:"summary_sheets,omitempty"`
+	WeekSheets        map[string]string `json:"week_sheets,omitempty"`
 }
 
 type CustomExportSpec struct {
@@ -66,6 +71,7 @@ type CustomExportSpec struct {
 	ProtectedRanges []CustomExportProtectedRange `json:"protected_ranges"`
 	Mappings        []CustomExportMapping        `json:"mappings"`
 	TextTemplate    *string                      `json:"text_template"`
+	ReplaceExisting bool                         `json:"replace_existing,omitempty"`
 }
 
 var validFormats = map[string]bool{
@@ -103,6 +109,8 @@ var validDatasets = map[string]bool{
 	"biometrics":  true,
 	"supplements": true,
 	"logs":        true,
+	"block_notes": true,
+	"diet_notes":  true,
 	"weight_log":  true,
 }
 
@@ -117,6 +125,7 @@ var fieldCatalog = map[string][]string{
 		"exercise.rpe", "exercise.notes", "exercise.top_weight_kg",
 		"exercise.reps_summary", "exercise.sets_count", "exercise.video_url",
 		"exercise.video_links",
+		"exercise.video_link_status",
 		"set.reps", "set.kg", "set.rpe", "set.distance_km",
 	},
 	"biometrics": {
@@ -134,6 +143,8 @@ var fieldCatalog = map[string][]string{
 	"logs": {
 		"log.date", "log.type", "log.content", "log.block_id",
 	},
+	"block_notes": {"block_note.date", "block_note.notes", "block_note.block_id", "block_note.block"},
+	"diet_notes":  {"diet_note.date", "diet_note.notes", "diet_note.type"},
 	"weight_log": {
 		"weight_log.date", "weight_log.kg", "weight_log.source",
 	},
@@ -144,6 +155,8 @@ var datasetFields = map[string]map[string]bool{
 	"biometrics":  make(map[string]bool),
 	"supplements": make(map[string]bool),
 	"logs":        make(map[string]bool),
+	"block_notes": make(map[string]bool),
+	"diet_notes":  make(map[string]bool),
 	"weight_log":  make(map[string]bool),
 }
 
@@ -182,6 +195,8 @@ func ValidateSpec(spec CustomExportSpec) error {
 		"biometrics":  spec.Datasets.Biometrics,
 		"supplements": spec.Datasets.Supplements,
 		"logs":        spec.Datasets.Logs,
+		"block_notes": spec.Datasets.BlockNotes,
+		"diet_notes":  spec.Datasets.DietNotes,
 		"weight_log":  spec.Datasets.WeightLog,
 	}
 
@@ -190,13 +205,13 @@ func ValidateSpec(spec CustomExportSpec) error {
 	}
 
 	if spec.Layout.Mode == "one_sheet_per_week" {
-		if spec.Layout.WeekSheetPattern == "" {
+		if spec.Layout.WeekSheetPattern == "" && len(spec.Layout.WeekSheets) == 0 {
 			return errors.New("week_sheet_pattern is required for one_sheet_per_week mode")
 		}
-		if spec.Layout.TemplateWeekSheet == "" {
+		if spec.Layout.TemplateWeekSheet == "" && len(spec.Layout.WeekSheets) == 0 {
 			return errors.New("template_week_sheet is required for one_sheet_per_week mode")
 		}
-		if !strings.Contains(spec.Layout.WeekSheetPattern, "{week}") {
+		if spec.Layout.WeekSheetPattern != "" && !strings.Contains(spec.Layout.WeekSheetPattern, "{week}") {
 			return errors.New("week_sheet_pattern must contain {week} placeholder")
 		}
 	}
@@ -264,6 +279,9 @@ func ValidateSpec(spec CustomExportSpec) error {
 		colRegex := regexp.MustCompile(`^[A-Z]+$`)
 		usedCols := make(map[string]bool)
 		for j, col := range mapping.Columns {
+			if col.Unit != "" && col.Unit != "kg" && col.Unit != "lb" {
+				return fmt.Errorf("mapping %d column %d: unit must be kg or lb", i, j)
+			}
 			if !colRegex.MatchString(col.Col) {
 				return fmt.Errorf("mapping %d column %d: invalid column letter: %s", i, j, col.Col)
 			}

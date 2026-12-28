@@ -4,7 +4,9 @@ export const DATASET_LABELS: Record<keyof CustomExportDatasets, string> = {
   sessions: 'Sessions',
   biometrics: 'Biometrics / Wellness',
   supplements: 'Supplements',
-  logs: 'Block & Diet Logs',
+  logs: 'Legacy notes',
+  block_notes: 'Block notes',
+  diet_notes: 'Diet notes',
   weight_log: 'Weight Log',
 }
 

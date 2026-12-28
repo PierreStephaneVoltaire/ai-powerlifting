@@ -303,15 +303,16 @@ func (s *Service) customExportSave(ctx context.Context, args map[string]any, cal
 		if _, err := customexport.InspectTemplate(filename, data); err != nil {
 			return nil, apperr.Validation(err.Error())
 		}
-		if s.Templates != nil {
-			if previous, ok := item["template"].(map[string]any); ok && values.Str2(previous["version"]) != "" {
-				version = bumpVersion(values.Str2(previous["version"]))
-			}
-			if err := s.Templates.PutTemplate(ctx, caller.Person, exportID, version, filename, data); err != nil {
-				return nil, apperr.Upstream(err.Error())
-			}
-			item["template"] = map[string]any{"filename": filename, "version": version}
+		if s.Templates == nil {
+			return nil, unavailable("Template storage unavailable")
 		}
+		if previous, ok := item["template"].(map[string]any); ok && values.Str2(previous["version"]) != "" {
+			version = bumpVersion(values.Str2(previous["version"]))
+		}
+		if err := s.Templates.PutTemplate(ctx, caller.Person, exportID, version, filename, data); err != nil {
+			return nil, apperr.Upstream(err.Error())
+		}
+		item["template"] = map[string]any{"filename": filename, "version": version}
 	}
 	if s.Store == nil {
 		return nil, unavailable("Definition storage unavailable")
@@ -370,7 +371,14 @@ func (s *Service) customExportPreview(ctx context.Context, args, access map[stri
 	}
 	destination := request.destination(args)
 	ApplyVideoLinks(&bundle, destination)
-	preview, err := customexport.Preview(request.Spec, bundle, s.templateBytes(ctx, caller.Person, request.Definition))
+	templateBytes := request.TemplateBytes
+	if len(templateBytes) == 0 {
+		templateBytes, err = s.templateBytes(ctx, caller.Person, request.Definition)
+		if err != nil {
+			return nil, err
+		}
+	}
+	preview, err := customexport.Preview(request.Spec, bundle, templateBytes)
 	if err != nil {
 		return nil, apperr.Internal(err.Error())
 	}
@@ -382,7 +390,7 @@ func (s *Service) customExportPreview(ctx context.Context, args, access map[stri
 	if hashes == nil {
 		hashes = map[string]string{}
 	}
-	return map[string]any{"sheets": sheets, "week_hashes": hashes, "truncated": preview.Truncated, "warnings": stringList(preview.Warnings)}, nil
+	return map[string]any{"sheets": sheets, "week_hashes": hashes, "truncated": preview.Truncated, "warnings": stringList(preview.Warnings), "conflicts": stringList(preview.Conflicts), "would_overwrite": preview.WouldOverwrite}, nil
 }
 
 func (s *Service) customExportRun(ctx context.Context, args, access map[string]any, caller auth.Caller) (any, error) {
@@ -407,7 +415,14 @@ func (s *Service) customExportRun(ctx context.Context, args, access map[string]a
 		return s.customExportSync(ctx, caller, request, bundle, destination)
 	}
 	ApplyVideoLinks(&bundle, destination)
-	rendered, err := customexport.Render(request.Spec, bundle, s.templateBytes(ctx, caller.Person, request.Definition))
+	templateBytes := request.TemplateBytes
+	if len(templateBytes) == 0 {
+		templateBytes, err = s.templateBytes(ctx, caller.Person, request.Definition)
+		if err != nil {
+			return nil, err
+		}
+	}
+	rendered, err := customexport.Render(request.Spec, bundle, templateBytes)
 	if err != nil {
 		return nil, apperr.Internal(err.Error())
 	}
@@ -416,20 +431,23 @@ func (s *Service) customExportRun(ctx context.Context, args, access map[string]a
 		hashes = map[string]string{}
 	}
 	return map[string]any{
-		"filename":       rendered.Filename,
-		"format":         rendered.Format,
-		"mime_type":      customExportMIME[rendered.Format],
-		"content_base64": base64.StdEncoding.EncodeToString(rendered.Content),
-		"week_hashes":    hashes,
-		"warnings":       stringList(rendered.Warnings),
+		"filename":        rendered.Filename,
+		"format":          rendered.Format,
+		"mime_type":       customExportMIME[rendered.Format],
+		"content_base64":  base64.StdEncoding.EncodeToString(rendered.Content),
+		"week_hashes":     hashes,
+		"warnings":        stringList(rendered.Warnings),
+		"conflicts":       stringList(rendered.Conflicts),
+		"would_overwrite": len(rendered.Conflicts),
 	}, nil
 }
 
 type customExportRequest struct {
-	ExportID   string
-	Spec       customexport.CustomExportSpec
-	Datasets   customexport.CustomExportDatasets
-	Definition map[string]any
+	ExportID      string
+	Spec          customexport.CustomExportSpec
+	Datasets      customexport.CustomExportDatasets
+	Definition    map[string]any
+	TemplateBytes []byte
 }
 
 func (r customExportRequest) destination(args map[string]any) customexport.DestinationConfig {
@@ -475,8 +493,23 @@ func (s *Service) resolveCustomExport(ctx context.Context, args map[string]any, 
 	if raw, present := args["datasets"]; present && raw != nil {
 		request.Datasets = decodeDatasets(raw)
 	}
+	if encoded := values.Str2(args["base64_content"]); encoded != "" {
+		data, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil || len(data) == 0 {
+			return request, apperr.Validation("base64_content must contain valid, non-empty template bytes")
+		}
+		if _, err := customexport.InspectTemplate(values.Str2(args["filename"]), data); err != nil {
+			return request, apperr.Validation(err.Error())
+		}
+		request.TemplateBytes = data
+	} else if values.Str2(args["filename"]) != "" {
+		return request, apperr.Validation("template file bytes are required when filename is provided")
+	}
 	if format := values.Str2(args["format"]); format != "" {
 		request.Spec.Format = format
+	}
+	if raw, ok := args["replace_existing"]; ok {
+		request.Spec.ReplaceExisting = values.Truthy(raw)
 	}
 	if request.Spec.Version == 0 {
 		return request, apperr.Validation("spec or export_id is required")
@@ -487,22 +520,31 @@ func (s *Service) resolveCustomExport(ctx context.Context, args map[string]any, 
 	return request, nil
 }
 
-func (s *Service) templateBytes(ctx context.Context, person string, item map[string]any) []byte {
-	if s.Templates == nil || item == nil {
-		return nil
+func (s *Service) templateBytes(ctx context.Context, person string, item map[string]any) ([]byte, error) {
+	if item == nil {
+		return nil, nil
 	}
 	template, _ := item["template"].(map[string]any)
+	if template == nil {
+		return nil, nil
+	}
+	if s.Templates == nil {
+		return nil, unavailable("Saved export template storage unavailable")
+	}
 	filename := values.Str2(template["filename"])
 	version := values.Str2(template["version"])
 	exportID := values.Str2(item["export_id"])
 	if filename == "" || version == "" || exportID == "" {
-		return nil
+		return nil, nil
 	}
 	data, err := s.Templates.GetTemplate(ctx, person, exportID, version, filename)
 	if err != nil {
-		return nil
+		return nil, apperr.Upstream("saved export template could not be loaded: " + err.Error())
 	}
-	return data
+	if len(data) == 0 {
+		return nil, apperr.Validation("saved export template is empty")
+	}
+	return data, nil
 }
 
 func (s *Service) customExportSync(ctx context.Context, caller auth.Caller, request customExportRequest, bundle customexport.DatasetBundle, destination customexport.DestinationConfig) (any, error) {
@@ -576,7 +618,14 @@ func (s *Service) customExportSync(ctx context.Context, caller auth.Caller, requ
 		}
 		ApplyVideoLinks(&bundle, destination)
 	}
-	rendered, err := customexport.Render(spec, bundle, s.templateBytes(ctx, caller.Person, request.Definition))
+	templateBytes, err := s.templateBytes(ctx, caller.Person, request.Definition)
+	if err != nil {
+		return nil, err
+	}
+	if len(request.TemplateBytes) > 0 {
+		templateBytes = request.TemplateBytes
+	}
+	rendered, err := customexport.Render(spec, bundle, templateBytes)
 	if err != nil {
 		return nil, apperr.Internal(err.Error())
 	}
@@ -644,11 +693,17 @@ func bumpVersion(current string) string {
 func inspectUpload(args map[string]any) (*customexport.TemplateInspection, error) {
 	content := values.Str2(args["base64_content"])
 	if content == "" {
+		if values.Str2(args["filename"]) != "" || values.Truthy(args["template_expected"]) {
+			return nil, apperr.Validation("template file bytes are required when filename is provided")
+		}
 		return nil, nil
 	}
 	data, err := base64.StdEncoding.DecodeString(content)
 	if err != nil {
 		return nil, apperr.Validation("base64_content must be valid base64")
+	}
+	if len(data) == 0 {
+		return nil, apperr.Validation("uploaded template is empty")
 	}
 	inspection, err := customexport.InspectTemplate(values.Str2(args["filename"]), data)
 	if err != nil {
@@ -711,6 +766,8 @@ func datasetMap(datasets customexport.CustomExportDatasets) map[string]any {
 		"biometrics":  datasets.Biometrics,
 		"supplements": datasets.Supplements,
 		"logs":        datasets.Logs,
+		"block_notes": datasets.BlockNotes,
+		"diet_notes":  datasets.DietNotes,
 		"weight_log":  datasets.WeightLog,
 	}
 }
@@ -757,8 +814,18 @@ func customExportWeekRows(spec customexport.CustomExportSpec, rendered *customex
 }
 
 func customExportSheetName(spec customexport.CustomExportSpec, week string) string {
-	if spec.Layout.Mode == "one_sheet_per_week" && spec.Layout.WeekSheetPattern != "" {
-		return strings.ReplaceAll(spec.Layout.WeekSheetPattern, "{week}", week)
+	if spec.Layout.Mode == "one_sheet_per_week" {
+		if name := spec.Layout.WeekSheets[week]; name != "" {
+			return name
+		}
+		for _, mapping := range spec.Mappings {
+			if mapping.Week == week && mapping.SheetTarget != "" {
+				return mapping.SheetTarget
+			}
+		}
+		if spec.Layout.WeekSheetPattern != "" {
+			return strings.ReplaceAll(spec.Layout.WeekSheetPattern, "{week}", week)
+		}
 	}
 	if len(spec.Mappings) > 0 {
 		return spec.Mappings[0].SheetTarget

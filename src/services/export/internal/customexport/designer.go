@@ -651,7 +651,7 @@ func designerSystemPrompt(isDrift bool) string {
 	if isDrift {
 		return `You are a custom export drift reconciliation assistant. Given an existing CustomExportSpec and the current remote Google Sheet headers and formulas, determine if the spec can still be applied or if modifications are needed. Return ONLY strict JSON (no prose) matching {"valid":boolean,"confidence":"high"|"medium"|"low","blockers":string[],"warnings":string[],"spec":object|null}. Set valid=true if compatible, or valid=false with blockers if layout drift prevents safe application.`
 	}
-	return `You are a custom export template designer. Given a template inspection (sheets, headers, formulas, merged cells) and natural language instructions, determine if the template can safely receive NoLift training data and compile a valid CustomExportSpec. The spec must use only enabled datasets and fields from the field catalog. Protected ranges (formula cells) must never be overwritten. Return ONLY strict JSON (no prose) matching {"valid":boolean,"confidence":"high"|"medium"|"low","blockers":string[],"warnings":string[],"spec":object|null}.`
+	return `You are a custom export template designer. Inspect the workbook and selected datasets, infer a safe layout and suggested column mappings even when instructions are blank, and flag unmatched columns. Mapping entries provide additional or corrected mappings. Use only enabled datasets and fields from the complete field catalog. Never map formula or merged cells. Preserve exact workbook tab names and use week_sheets for irregular tabs. Return ONLY strict JSON matching {"valid":boolean,"confidence":"high"|"medium"|"low","blockers":string[],"warnings":string[],"spec":object|null}.`
 }
 
 func designerUserPrompt(req DesignerRequest, isDrift bool) string {
@@ -670,19 +670,23 @@ func designerUserPrompt(req DesignerRequest, isDrift bool) string {
 		}
 		buf.WriteString("\nDetermine if the spec is still compatible. If headers drifted, suggest adjusted column mappings. If formula cells changed, update protected ranges.")
 	} else {
-		buf.WriteString("Template inspection:\n")
-		inspectJSON, _ := json.MarshalIndent(req.Inspection, "", "  ")
-		buf.WriteString(string(inspectJSON))
-		buf.WriteString("\n\nInstructions:\n")
-		buf.WriteString(req.Instructions)
-		buf.WriteString("\n\nEnabled datasets:\n")
+		buf.WriteString("Enabled datasets:\n")
 		datasetsJSON, _ := json.Marshal(req.Datasets)
 		buf.WriteString(string(datasetsJSON))
-		buf.WriteString("\n\nAvailable fields per dataset:\n")
+		buf.WriteString("\n\nAvailable fields per dataset (complete catalog):\n")
 		catalog := FieldCatalog()
 		catalogJSON, _ := json.MarshalIndent(catalog, "", "  ")
 		buf.WriteString(string(catalogJSON))
-		buf.WriteString("\n\nValid layout modes: one_sheet_per_week, single_sheet\nValid granularities: exercise, set, session\nValid group_by: day_of_week, session_date, flat\nValid overflow_policy: truncate_with_warning, append_below, error")
+		buf.WriteString("\n\nTemplate inspection:\n")
+		inspectJSON, _ := json.Marshal(req.Inspection)
+		buf.WriteString(string(inspectJSON))
+		if strings.TrimSpace(req.Instructions) == "" {
+			buf.WriteString("\n\nNo export instructions were supplied. Infer layout and suggested column mappings from tabs, headers, day markers, existing values, formulas, merged cells, hyperlinks, and selected datasets. Flag columns with no reliable match and omit unreliable mappings.\n")
+		} else {
+			buf.WriteString("\n\nOptional export instructions:\n")
+			buf.WriteString(req.Instructions)
+		}
+		buf.WriteString("\n\nFor irregular week tabs, provide exact week_sheets entries and per-tab row blocks. Match Day N to the Nth training session of that week, regardless of calendar weekday. Preserve tab names exactly. Set a mapped column unit to lb only when the template header explicitly indicates pounds; otherwise retain kilograms.\nValid layout modes: one_sheet_per_week, single_sheet\nValid granularities: exercise, set, session\nValid group_by: day_of_week, session_date, flat\nValid overflow_policy: truncate_with_warning, append_below, error")
 	}
 	return buf.String()
 }

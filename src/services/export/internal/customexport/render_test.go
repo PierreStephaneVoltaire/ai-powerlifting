@@ -137,3 +137,48 @@ func TestRenderXLSXProtectsFormulasAndForcesRecalculation(t *testing.T) {
 		t.Fatalf("unexpected week hashes: %#v", hashes)
 	}
 }
+
+func TestRenderXLSXPreservesPopulatedCellsUntilReplaceIsEnabled(t *testing.T) {
+	template := excelize.NewFile()
+	if err := template.SetCellValue("Sheet1", "A1", "template date"); err != nil {
+		t.Fatal(err)
+	}
+	buffer, err := template.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := renderTestSpec("xlsx")
+	rendered, err := Render(spec, renderTestBundle(), buffer.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := excelize.OpenReader(bytes.NewReader(rendered.Content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := book.GetCellValue("Sheet1", "A1")
+	if err != nil || value != "template date" {
+		t.Fatalf("existing value changed: %q %v", value, err)
+	}
+	if len(rendered.Conflicts) != 1 || rendered.Conflicts[0] != "Sheet1!A1" {
+		t.Fatalf("conflicts: %#v", rendered.Conflicts)
+	}
+	_ = book.Close()
+	spec.ReplaceExisting = true
+	rendered, err = Render(spec, renderTestBundle(), buffer.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err = excelize.OpenReader(bytes.NewReader(rendered.Content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	value, err = book.GetCellValue("Sheet1", "A1")
+	if err != nil || value != "2026-11-02" {
+		t.Fatalf("replace_existing did not replace value: %q %v", value, err)
+	}
+	if len(rendered.Conflicts) != 0 {
+		t.Fatalf("unexpected conflicts after replacement: %#v", rendered.Conflicts)
+	}
+}

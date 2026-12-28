@@ -33,9 +33,14 @@ const DATASET_OPTIONS: Array<{
     description: 'Supplement phases and doses',
   },
   {
-    key: 'logs',
+    key: 'block_notes',
     icon: File,
-    description: 'Block notes and diet notes',
+    description: 'Training block notes and decisions',
+  },
+  {
+    key: 'diet_notes',
+    icon: File,
+    description: 'Nutrition and diet notes',
   },
   {
     key: 'weight_log',
@@ -44,6 +49,12 @@ const DATASET_OPTIONS: Array<{
   },
 ]
 
+const LEGACY_LOGS_OPTION = {
+  key: 'logs' as const,
+  icon: File,
+  description: 'Notes from older exports',
+}
+
 export function DatasetSelector({
   datasets,
   onDatasetsChange,
@@ -51,6 +62,7 @@ export function DatasetSelector({
   blockEnd,
   onBlockRangeChange,
 }: DatasetSelectorProps) {
+  const options = datasets.logs ? [...DATASET_OPTIONS, LEGACY_LOGS_OPTION] : DATASET_OPTIONS
   function toggleDataset(key: keyof CustomExportDatasets) {
     if (key === 'sessions') return
     onDatasetsChange({ ...datasets, [key]: !datasets[key] })
@@ -64,7 +76,7 @@ export function DatasetSelector({
           <Text fw={600}>Datasets</Text>
         </Group>
         <Stack gap={0}>
-          {DATASET_OPTIONS.map((option, index) => {
+          {options.map((option, index) => {
             const locked = option.key === 'sessions'
             return (
               <Group
