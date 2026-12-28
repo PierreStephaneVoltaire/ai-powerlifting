@@ -16,9 +16,10 @@ class NoLiftOAuthTest(unittest.TestCase):
         self.mutations = (K8S / "argocd/mutations.tf").read_text()
         self.provider = (K8S / "core/mcp_identity.tf").read_text().split('resource "authentik_application"')[0]
 
-    def test_bridge_uses_the_facades_public_client_and_user_grant(self):
+    def test_bridge_uses_public_client_and_per_user_grant(self):
         self.assertEqual(self.server["auth_type"], '"oauth_delegate"')
         self.assertEqual(self.server["dcr_bridge"], "true")
+        self.assertEqual(json.loads(self.server["access_groups"]), ["nolift-mcp"])
         self.assertEqual(self.server["client_id"], '"nolift-mcp"')
         self.assertRegex(self.provider, r'client_id\s*=\s*"nolift-mcp"')
         self.assertRegex(self.provider, r'client_type\s*=\s*"public"')
@@ -28,7 +29,8 @@ class NoLiftOAuthTest(unittest.TestCase):
             json.loads(self.server["scopes"]),
             ["openid", "profile", "email", "offline_access", "groups", "roles", "powerlifting_identity"],
         )
-        self.assertFalse({"client_secret", "auth_value", "authentication_token", "static_headers"} & self.server.keys())
+        static_credentials = {"client_secret", "auth_value", "authentication_token", "static_headers"}
+        self.assertEqual(static_credentials.intersection(self.server), set())
         self.assertNotIn("authorization", self.server.get("extra_headers", "").lower())
 
     def test_named_resource_and_callback_origins(self):
@@ -41,4 +43,4 @@ class NoLiftOAuthTest(unittest.TestCase):
         deployment = (DEPLOY / "argocd/litellm/litellm.yaml").read_text()
         origins = re.findall(r"- name: MCP_TRUSTED_REDIRECT_ORIGINS\s+value: (.+)", deployment)
         self.assertEqual(origins, ["nolift:private:chat_url"])
-        self.assertRegex(self.mutations, r'chat_url\s*=\s*"https://\$\{local.chat_domain\}"')
+        self.assertRegex(self.mutations, r'\bchat_url\s*=\s*"https://\$\{local.chat_domain\}"')
