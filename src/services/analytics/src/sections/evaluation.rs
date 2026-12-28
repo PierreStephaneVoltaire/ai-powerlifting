@@ -393,7 +393,7 @@ pub(super) fn build(context: &Context<'_>, planned_sessions: &[&Session]) -> Val
                 "lift_transfer": glossary.transfer(&exercise.key),
                 "parent_lift": parent.map(|(lift, _)| lift.key()),
                 "specificity_weight": parent.map(|(_, weight)| weight),
-                "partial_rom": canonical.is_none() && ["rack pull", "block pull", "halting", "board press", "pin press", "half squat"].iter().any(|pattern| exercise.key.contains(pattern)),
+                "partial_rom": canonical.is_none() && ["rack pull", "ack pull", "block pull", "halting", "haltin", "board press", "pin press", "half squat"].iter().any(|pattern| exercise.key.contains(pattern)),
             }));
             let comp_week = comp.entry(week).or_default();
             let combined_week = combined.entry(week).or_default();

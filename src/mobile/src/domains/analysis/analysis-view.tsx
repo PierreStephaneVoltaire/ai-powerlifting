@@ -45,7 +45,6 @@ import { LifetimeComparePanel } from './lifetime-compare-panel'
 import { MeasurementsSection, LiftProfilesSection } from '../dashboard/dashboard-sections'
 import {
   AcwrCard,
-  AlertsStrip,
   BanisterCard,
   ComplianceCard,
   CurrentMaxesCard,
@@ -649,7 +648,6 @@ export function AnalysisView() {
 
       {data ? (
         <>
-          <AlertsStrip alerts={data.alerts} />
           <FlagsCard flags={data.flags} />
           <ComplianceCard data={data} sessionsAnalyzed={data.sessions_analyzed} />
           <FatigueCard data={data} />
