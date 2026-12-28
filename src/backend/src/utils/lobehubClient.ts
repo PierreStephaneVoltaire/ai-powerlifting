@@ -11,44 +11,36 @@ import {
   type LobeHubCallbackEvent,
 } from './lobehubWebhook'
 
-export type AssistantJobStatus =
-  | 'queued'
-  | 'starting'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'cancel_requested'
-  | 'cancelled'
-  | 'uncertain'
+import {
+  InMemoryLobeHubStore,
+  ValkeyLobeHubStore,
+  isTerminalJobStatus,
+  type AssistantJobRecord,
+  type AssistantJobStatus,
+  type AssistantProposalRecord,
+  type LobeHubStore,
+  type TopicMappingRecord,
+} from './lobehubStore'
+import {
+  isInternalMetaMessage,
+  isPlaceholderAssistantText,
+  mapMessagesToTurns,
+  messageContentText,
+  messageErrorText,
+  normalizeMessageRole,
+  type AssistantHistoryTurnRecord,
+} from './lobehubMessages'
 
-export interface AssistantProposalRecord {
-  id: string
-  operation: string
-  summary: string
-  target_id: string
-  destructive: boolean
-  state: string
-  diff: unknown
-  commit_error?: string
-}
-
-export interface AssistantJobRecord {
-  id: string
-  job_id: string
-  status: AssistantJobStatus
-  athlete: string
-  person: string
-  conversation_id: string
-  topic_id?: string
-  kind: 'chat' | 'domain'
-  compact?: boolean
-  created_at: string
-  updated_at: string
-  error?: string
-  result?: { content?: string } | null
-  proposals: AssistantProposalRecord[]
-  activity?: unknown[]
-  progress?: { stage: string; text: string; updated_at: string } | null
+export {
+  InMemoryLobeHubStore,
+  ValkeyLobeHubStore,
+  isTerminalJobStatus,
+  type AssistantHistoryTurnRecord,
+  type AssistantJobRecord,
+  type AssistantJobStatus,
+  type AssistantProposalRecord,
+  type LobeHubStore,
+  type TopicMappingRecord,
 }
 
 export interface AssistantConversationRecord {
@@ -61,30 +53,6 @@ export interface AssistantConversationRecord {
   topic_id?: string
 }
 
-export interface AssistantHistoryTurnRecord {
-  id: string
-  status: string
-  created_at: string
-  summary: string
-  error?: string
-  content?: {
-    request: string
-    reply: string
-    progress?: { stage: string; text: string; updated_at: string }
-    proposals?: AssistantProposalRecord[]
-  }
-}
-
-export interface TopicMappingRecord {
-  conversationId: string
-  topicId: string
-  athlete: string
-  person: string
-  scope: string
-  label: string
-  updatedAt: string
-}
-
 export interface LobeHubConfig {
   baseUrl: string
   botId: string
@@ -94,29 +62,11 @@ export interface LobeHubConfig {
   timeoutMs: number
 }
 
-export interface LobeHubStore {
-  getTopic(conversationId: string): TopicMappingRecord | undefined
-  setTopic(record: TopicMappingRecord): void
-  deleteTopic(conversationId: string): void
-  listTopics(athlete: string, person: string): TopicMappingRecord[]
-  getJob(jobId: string): AssistantJobRecord | undefined
-  setJob(record: AssistantJobRecord): void
-  listJobs(athlete: string): AssistantJobRecord[]
-  findLatestJobByConversation(conversationId: string): AssistantJobRecord | undefined
-  findLatestJobByTopic(topicId: string): AssistantJobRecord | undefined
-  findConversationByTopic(topicId: string): TopicMappingRecord | undefined
-}
-
-const TERMINAL_STATUSES = new Set<AssistantJobStatus>(['succeeded', 'failed', 'cancelled', 'uncertain'])
 const DEFAULT_LOBEHUB_BASE_URL = 'http://lobechat.powerlifting.svc.cluster.local:3210'
 const DEFAULT_WEBHOOK_OWNER_ID = 'nolift-portal'
 const DEFAULT_TIMEOUT_MS = 30_000
 const DEFAULT_POLL_TIMEOUT_MS = 15 * 60_000
 const DEFAULT_POLL_INTERVAL_MS = 250
-
-export function isTerminalJobStatus(status: AssistantJobStatus): boolean {
-  return TERMINAL_STATUSES.has(status)
-}
 
 export function readLobeHubConfig(env: NodeJS.ProcessEnv = process.env): LobeHubConfig {
   const baseUrl = (env.LOBEHUB_BASE_URL || DEFAULT_LOBEHUB_BASE_URL).trim().replace(/\/+$/, '')
@@ -128,59 +78,6 @@ export function readLobeHubConfig(env: NodeJS.ProcessEnv = process.env): LobeHub
   const parsedTimeout = Number(env.LOBEHUB_REQUEST_TIMEOUT_MS)
   const timeoutMs = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : DEFAULT_TIMEOUT_MS
   return { baseUrl, botId, webhookSecret, agentId, maxSkewSeconds, timeoutMs }
-}
-
-export class InMemoryLobeHubStore implements LobeHubStore {
-  private readonly topics = new Map<string, TopicMappingRecord>()
-  private readonly jobs = new Map<string, AssistantJobRecord>()
-
-  getTopic(conversationId: string): TopicMappingRecord | undefined {
-    return this.topics.get(conversationId)
-  }
-
-  setTopic(record: TopicMappingRecord): void {
-    this.topics.set(record.conversationId, record)
-  }
-
-  deleteTopic(conversationId: string): void {
-    this.topics.delete(conversationId)
-  }
-
-  listTopics(athlete: string, person: string): TopicMappingRecord[] {
-    return Array.from(this.topics.values())
-      .filter((topic) => topic.athlete === athlete && topic.person === person)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  }
-
-  getJob(jobId: string): AssistantJobRecord | undefined {
-    return this.jobs.get(jobId)
-  }
-
-  setJob(record: AssistantJobRecord): void {
-    this.jobs.set(record.job_id, record)
-  }
-
-  listJobs(athlete: string): AssistantJobRecord[] {
-    return Array.from(this.jobs.values()).filter((job) => job.athlete === athlete)
-  }
-
-  findLatestJobByConversation(conversationId: string): AssistantJobRecord | undefined {
-    const matches = Array.from(this.jobs.values())
-      .filter((job) => job.conversation_id === conversationId)
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-    return matches.find((job) => !isTerminalJobStatus(job.status)) ?? matches[0]
-  }
-
-  findLatestJobByTopic(topicId: string): AssistantJobRecord | undefined {
-    const matches = Array.from(this.jobs.values())
-      .filter((job) => job.topic_id === topicId)
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
-    return matches.find((job) => !isTerminalJobStatus(job.status)) ?? matches[0]
-  }
-
-  findConversationByTopic(topicId: string): TopicMappingRecord | undefined {
-    return Array.from(this.topics.values()).find((topic) => topic.topicId === topicId)
-  }
 }
 
 export function extractLatestUserText(messages: unknown[]): string {
@@ -254,45 +151,6 @@ function extractMessages(body: unknown): { messages: Array<Record<string, unknow
   }
 }
 
-function messageContentText(message: Record<string, unknown>): string {
-  const value = message.text ?? message.content
-  if (typeof value === 'string') return value
-  if (Array.isArray(value)) {
-    return value
-      .map((part) => {
-        if (typeof part === 'string') return part
-        if (part && typeof part === 'object' && typeof (part as Record<string, unknown>).text === 'string') {
-          return (part as Record<string, unknown>).text as string
-        }
-        return ''
-      })
-      .filter(Boolean)
-      .join('\n')
-  }
-  return ''
-}
-
-function normalizeMessageRole(message: Record<string, unknown>): string {
-  const raw = (asString(message.role) ?? asString(message.sender) ?? 'assistant').toLowerCase()
-  if (raw === 'bot' || raw === 'agent') return 'assistant'
-  return raw
-}
-
-function messageId(message: Record<string, unknown>): string {
-  return asString(message.id) ?? asString(message.messageId) ?? randomUUID()
-}
-
-function messageCreatedAt(message: Record<string, unknown>): string {
-  const raw = message.createdAt ?? message.created_at ?? message.timestamp
-  if (typeof raw === 'number' && Number.isFinite(raw)) return new Date(raw).toISOString()
-  return asString(raw) ?? new Date().toISOString()
-}
-
-function isPlaceholderAssistantText(text: string): boolean {
-  const trimmed = text.trim()
-  return trimmed === '' || trimmed === '...'
-}
-
 function isPendingMessageStatus(status: string | undefined): boolean {
   if (!status) return false
   const lowered = status.toLowerCase()
@@ -307,65 +165,6 @@ function isFailureMessageStatus(status: string | undefined): boolean {
 
 function webhookOwnerId(): string {
   return (process.env.LOBEHUB_WEBHOOK_OWNER_ID || '').trim() || DEFAULT_WEBHOOK_OWNER_ID
-}
-
-function messageErrorText(message: Record<string, unknown>): string | undefined {
-  const raw = message.error
-  if (typeof raw === 'string' && raw.trim()) return raw.trim()
-  if (raw && typeof raw === 'object') {
-    const obj = raw as Record<string, unknown>
-    return asString(obj.message) ?? asString(obj.error)
-  }
-  return undefined
-}
-
-function mapMessagesToTurns(messages: Array<Record<string, unknown>>): AssistantHistoryTurnRecord[] {
-  const turns: AssistantHistoryTurnRecord[] = []
-  let pendingUser: Record<string, unknown> | undefined
-  for (const message of messages) {
-    const role = normalizeMessageRole(message)
-    const text = messageContentText(message)
-    const createdAt = messageCreatedAt(message)
-    const id = messageId(message)
-    if (role === 'user') {
-      if (pendingUser) {
-        const prevText = messageContentText(pendingUser)
-        turns.push({
-          id: messageId(pendingUser),
-          status: 'succeeded',
-          created_at: messageCreatedAt(pendingUser),
-          summary: prevText.slice(0, 120),
-          content: { request: prevText, reply: '' },
-        })
-      }
-      pendingUser = message
-      continue
-    }
-    if (role === 'assistant') {
-      const request = pendingUser ? messageContentText(pendingUser) : ''
-      const turnId = pendingUser ? messageId(pendingUser) : id
-      const isPlaceholder = isPlaceholderAssistantText(text)
-      turns.push({
-        id: turnId,
-        status: isPlaceholder ? 'running' : (asString(message.status) || 'succeeded'),
-        created_at: createdAt,
-        summary: (request || (isPlaceholder ? '' : text)).slice(0, 120),
-        content: { request, reply: isPlaceholder ? '' : text },
-      })
-      pendingUser = undefined
-    }
-  }
-  if (pendingUser) {
-    const prevText = messageContentText(pendingUser)
-    turns.push({
-      id: messageId(pendingUser),
-      status: 'running',
-      created_at: messageCreatedAt(pendingUser),
-      summary: prevText.slice(0, 120),
-      content: { request: prevText, reply: '' },
-    })
-  }
-  return turns
 }
 
 function normalizeCallbackStatus(
@@ -443,11 +242,11 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
   }
 
   async function ensureTopic(conversationId: string, scope: { athlete: string; person: string; scope: string; label?: string }): Promise<string> {
-    const existing = store.getTopic(conversationId)
+    const existing = await store.getTopic(conversationId)
     if (existing?.topicId) return existing.topicId
 
     const now = new Date().toISOString()
-    store.setTopic({
+    await store.setTopic({
       conversationId,
       topicId: conversationId,
       athlete: scope.athlete,
@@ -492,13 +291,13 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     return response.body
   }
 
-  function applyImmediateWebhookResult(job: AssistantJobRecord, body: unknown): void {
+  async function applyImmediateWebhookResult(job: AssistantJobRecord, body: unknown): Promise<void> {
     if (!body || typeof body !== 'object') return
     const record = body as Record<string, unknown>
     const returnedTopicId = extractTopicId(record)
     if (returnedTopicId && returnedTopicId !== job.topic_id) {
       job.topic_id = returnedTopicId
-      store.setTopic({
+      await store.setTopic({
         conversationId: job.conversation_id,
         topicId: returnedTopicId,
         athlete: job.athlete,
@@ -528,14 +327,14 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     const error = typeof record.error === 'string' ? record.error : undefined
     if (error) job.error = error
     job.updated_at = new Date().toISOString()
-    store.setJob(job)
+    await store.setJob(job)
   }
 
   async function clearTopic(
     conversationId: string,
     scope: { athlete: string; person: string; scope: string },
   ) {
-    const existing = store.getTopic(conversationId)
+    const existing = await store.getTopic(conversationId)
     const config = getConfig()
     if (existing?.topicId && config.botId && config.webhookSecret) {
       const response = await postSignedLobeHubWebhook({
@@ -558,7 +357,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
       }
       const nextTopicId = extractTopicId(response.body)
       if (nextTopicId && nextTopicId !== existing.topicId) {
-        store.setTopic({
+        await store.setTopic({
           ...existing,
           topicId: nextTopicId,
           updatedAt: new Date().toISOString(),
@@ -566,7 +365,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
         return { ok: true, cleared: true, command: '/new', conversation_id: conversationId, topic_id: nextTopicId }
       }
     }
-    store.deleteTopic(conversationId)
+    await store.deleteTopic(conversationId)
     return { ok: true, cleared: true, command: '/new', conversation_id: conversationId }
   }
 
@@ -600,7 +399,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
       updated_at: now,
       proposals: [],
     }
-    store.setJob(job)
+    await store.setJob(job)
     const responseBody = await dispatchWebhook({
       config,
       conversationId,
@@ -613,7 +412,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
       kind: 'chat',
       payload: { action: 'compact', compact: true, command: '/compact' },
     })
-    applyImmediateWebhookResult(job, responseBody)
+    await applyImmediateWebhookResult(job, responseBody)
     return publicJob(job)
   }
 
@@ -687,7 +486,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
       updated_at: now,
       proposals: [],
     }
-    store.setJob(job)
+    await store.setJob(job)
     const responseBody = await dispatchWebhook({
       config,
       conversationId: params.conversationId,
@@ -706,7 +505,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
         ...(params.reasoning_effort ? { reasoning_effort: params.reasoning_effort } : {}),
       },
     })
-    applyImmediateWebhookResult(job, responseBody)
+    await applyImmediateWebhookResult(job, responseBody)
     return { statusCode: 202, body: publicJob(job) }
   }
 
@@ -753,7 +552,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
       updated_at: now,
       proposals: [],
     }
-    store.setJob(job)
+    await store.setJob(job)
     const responseBody = await dispatchWebhook({
       config,
       conversationId,
@@ -770,7 +569,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
         arguments: params.arguments,
       },
     })
-    applyImmediateWebhookResult(job, responseBody)
+    await applyImmediateWebhookResult(job, responseBody)
     return publicJob(job)
   }
 
@@ -778,7 +577,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     conversationId: string,
     params: { athlete: string; person: string; limit?: string; before?: string },
   ) {
-    const topic = store.getTopic(conversationId)
+    const topic = await store.getTopic(conversationId)
     if (topic && topic.athlete !== params.athlete) {
       throw new AppError('Unknown conversation', 404, 'NOT_FOUND')
     }
@@ -802,7 +601,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     const resolvedTopicId = returnedTopicId ?? topic?.topicId
     if (returnedTopicId) {
       const scope = conversationId.split(':').slice(4).join(':') || 'general'
-      store.setTopic({
+      await store.setTopic({
         conversationId,
         topicId: returnedTopicId,
         athlete: topic?.athlete ?? params.athlete,
@@ -813,16 +612,25 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
       })
     }
     const { messages, nextBefore } = extractMessages(response.body)
+    const rawTurns = mapMessagesToTurns(messages)
+    const turns = await Promise.all(rawTurns.map(async (turn) => {
+      const job = await store.getJob(turn.id)
+      if (job && job.athlete === params.athlete) {
+        return { ...turn, job_id: job.job_id }
+      }
+      return turn
+    }))
     return {
       conversation_id: conversationId,
       topic_id: resolvedTopicId,
-      turns: mapMessagesToTurns(messages),
+      turns,
       ...(nextBefore ? { next_before: nextBefore } : {}),
     }
   }
 
-  function listConversations(athlete: string, person: string): { conversations: AssistantConversationRecord[] } {
-    const conversations: AssistantConversationRecord[] = store.listTopics(athlete, person).map((topic) => ({
+  async function listConversations(athlete: string, person: string): Promise<{ conversations: AssistantConversationRecord[] }> {
+    const topics = await store.listTopics(athlete, person)
+    const conversations: AssistantConversationRecord[] = topics.map((topic) => ({
       id: topic.conversationId,
       kind: 'web',
       shared: false,
@@ -834,8 +642,8 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     return { conversations }
   }
 
-  function requireOwnedJob(jobId: string, athlete: string): AssistantJobRecord {
-    const job = store.getJob(jobId)
+  async function requireOwnedJob(jobId: string, athlete: string): Promise<AssistantJobRecord> {
+    const job = await store.getJob(jobId)
     if (!job || job.athlete !== athlete) {
       throw new AppError('Job not found', 404, 'NOT_FOUND')
     }
@@ -865,7 +673,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     const returnedTopicId = extractTopicId(response.body)
     if (returnedTopicId && returnedTopicId !== job.topic_id) {
       job.topic_id = returnedTopicId
-      store.setJob(job)
+      await store.setJob(job)
     }
     const { messages } = extractMessages(response.body)
     const sentIndex = messages.findIndex((msg) => asString(msg.id) === job.job_id || asString(msg.messageId) === job.job_id)
@@ -896,28 +704,29 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
         job.status = normalizeCallbackStatus(status || 'failed', 'bot.message.updated')
         if (error) job.error = error
         job.updated_at = new Date().toISOString()
-        store.setJob(job)
+        await store.setJob(job)
         return job
       }
       if (isPendingMessageStatus(status)) return job
       const text = messageContentText(msg)
+      if (isInternalMetaMessage(text)) continue
       if (isPlaceholderAssistantText(text)) return job
       job.result = { content: text }
       job.status = 'succeeded'
       job.updated_at = new Date().toISOString()
-      store.setJob(job)
+      await store.setJob(job)
       return job
     }
     return job
   }
 
   async function getJob(jobId: string, athlete: string) {
-    const job = await refreshJobFromMessages(requireOwnedJob(jobId, athlete))
+    const job = await refreshJobFromMessages(await requireOwnedJob(jobId, athlete))
     return publicJob(job)
   }
 
   async function getJobResult(jobId: string, athlete: string) {
-    const job = await refreshJobFromMessages(requireOwnedJob(jobId, athlete))
+    const job = await refreshJobFromMessages(await requireOwnedJob(jobId, athlete))
     return {
       statusCode: isTerminalJobStatus(job.status) ? 200 : 202,
       body: publicJob(job),
@@ -925,11 +734,11 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
   }
 
   async function cancelJob(jobId: string, athlete: string, person: string) {
-    const job = requireOwnedJob(jobId, athlete)
+    const job = await requireOwnedJob(jobId, athlete)
     if (!isTerminalJobStatus(job.status)) {
       job.status = 'cancelled'
       job.updated_at = new Date().toISOString()
-      store.setJob(job)
+      await store.setJob(job)
       const config = getConfig()
       if (job.topic_id && config.botId && config.webhookSecret) {
         await postSignedLobeHubWebhook({
@@ -952,11 +761,11 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     return publicJob(job)
   }
 
-  function handleWebhookCallback(params: {
+  async function handleWebhookCallback(params: {
     rawBody: string | Buffer
     signatureHeader?: string
     timestampHeader?: string
-  }): { statusCode: number; body: Record<string, unknown> } {
+  }): Promise<{ statusCode: number; body: Record<string, unknown> }> {
     const config = getConfig()
     const verification = verifyLobeHubWebhook(
       params.rawBody,
@@ -991,16 +800,16 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
 
     const now = new Date().toISOString()
     if (callback.topicId && callback.conversationId) {
-      const existingTopic = store.getTopic(callback.conversationId)
+      const existingTopic = await store.getTopic(callback.conversationId)
       if (existingTopic) {
-        store.setTopic({ ...existingTopic, topicId: callback.topicId, updatedAt: now })
+        await store.setTopic({ ...existingTopic, topicId: callback.topicId, updatedAt: now })
       }
     }
 
-    const job = (callback.jobId ? store.getJob(callback.jobId) : undefined)
-      ?? (callback.replyTo ? store.getJob(callback.replyTo) : undefined)
-      ?? (callback.conversationId ? store.findLatestJobByConversation(callback.conversationId) : undefined)
-      ?? (callback.topicId ? store.findLatestJobByTopic(callback.topicId) : undefined)
+    const job = (callback.jobId ? await store.getJob(callback.jobId) : undefined)
+      ?? (callback.replyTo ? await store.getJob(callback.replyTo) : undefined)
+      ?? (callback.conversationId ? await store.findLatestJobByConversation(callback.conversationId) : undefined)
+      ?? (callback.topicId ? await store.findLatestJobByTopic(callback.topicId) : undefined)
 
     if (!job) {
       return { statusCode: 200, body: { ok: true, event: callback.event, matched: false } }
@@ -1022,7 +831,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     if (callback.activity !== undefined) job.activity = callback.activity
     if (callback.progress !== undefined) job.progress = callback.progress
     job.updated_at = now
-    store.setJob(job)
+    await store.setJob(job)
 
     return {
       statusCode: 200,
@@ -1033,7 +842,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
   async function waitForJob(jobId: string, athlete: string, timeoutMs = DEFAULT_POLL_TIMEOUT_MS): Promise<unknown> {
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
-      const job = await refreshJobFromMessages(requireOwnedJob(jobId, athlete))
+      const job = await refreshJobFromMessages(await requireOwnedJob(jobId, athlete))
       if (isTerminalJobStatus(job.status)) {
         if (job.status !== 'succeeded') {
           throw new Error(`Job ${job.status}: ${job.error || 'unknown error'}`)
@@ -1058,7 +867,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
   ): Promise<AssistantProposalRecord> {
     let matchedJob: AssistantJobRecord | undefined
     let matchedProposal: AssistantProposalRecord | undefined
-    for (const job of store.listJobs(athlete)) {
+    for (const job of await store.listJobs(athlete)) {
       const found = job.proposals.find((proposal) => proposal.id === proposalId)
       if (found) {
         matchedJob = job
@@ -1072,7 +881,7 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
     matchedProposal.state = decision
     if (target) matchedProposal.target_id = target
     matchedJob.updated_at = new Date().toISOString()
-    store.setJob(matchedJob)
+    await store.setJob(matchedJob)
 
     const config = getConfig()
     if (matchedJob.topic_id && config.botId && config.webhookSecret) {
@@ -1115,4 +924,4 @@ export function createLobeHubAdapter(options?: LobeHubAdapterOptions) {
   }
 }
 
-export const defaultLobeHubAdapter = createLobeHubAdapter()
+export const defaultLobeHubAdapter = createLobeHubAdapter({ store: new ValkeyLobeHubStore() })

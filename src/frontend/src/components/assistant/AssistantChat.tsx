@@ -24,6 +24,7 @@ import AssistantComposer from './AssistantComposer'
 import ProposalCard from './ProposalCard'
 import AssistantProgress from './AssistantProgress'
 import { refreshAssistantData } from './refreshAssistantData'
+import { activeJobIdForTurn, fetchableJobId, orderHistoryTurns } from './assistantTurns'
 import { requestPartition } from '@/api/context'
 
 const AssistantReply = lazy(() => import('./AssistantReply'))
@@ -56,7 +57,7 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
 
   const loadHistory = useCallback(async () => {
     const history = await fetchHistory(scope, 'all', conversationId)
-    return history.turns.reverse()
+    return orderHistoryTurns(history.turns)
   }, [scope, conversationId])
 
   useEffect(() => {
@@ -79,8 +80,9 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
       if (cancelled) return
       setTurns(history)
       const newest = history.at(-1)
-      if (newest && !conversationId) {
-        const latest = await fetchJob(newest.id)
+      const activeJobId = activeJobIdForTurn(newest, conversationId)
+      if (activeJobId) {
+        const latest = await fetchJob(activeJobId)
         if (!cancelled) setJob(latest)
       }
     })().catch(err => { if (!cancelled) setError(errorMessage(err)) })
@@ -157,7 +159,8 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
   const updateProposal = (next: AssistantProposal, turnId?: string) => {
     setJob((current) => (current ? { ...current, proposals: current.proposals.map((item) => (item.id === next.id ? next : item)) } : current))
     setTurns((current) => current.map((turn) => turn.content ? { ...turn, content: { ...turn.content, proposals: turn.content.proposals?.map((item) => item.id === next.id ? next : item) } } : turn))
-    if (turnId && turnId !== job?.job_id) void fetchJob(turnId).then(setJob).catch((err) => setError(errorMessage(err)))
+    const targetJobId = fetchableJobId(turnId, job?.job_id)
+    if (targetJobId) void fetchJob(targetJobId).then(setJob).catch((err) => setError(errorMessage(err)))
   }
 
   useEffect(() => {
@@ -204,7 +207,7 @@ export default function AssistantChat({ opened = true, onClose, scope, context, 
                   {(live?.status ?? turn.status) === 'cancelled' && <span role="status">{t('common.stopped')}</span>}
                   {failure && <Alert color="red" role="alert">{failure}</Alert>}
                   {(live?.proposals ?? content?.proposals)?.map(proposal => (
-                    <ProposalCard key={proposal.id} proposal={proposal} readOnly={readOnly} onChange={next => updateProposal(next, turn.id)} />
+                    <ProposalCard key={proposal.id} proposal={proposal} readOnly={readOnly} onChange={next => updateProposal(next, turn.job_id ?? turn.id)} />
                   ))}
                 </div>
               </article>
