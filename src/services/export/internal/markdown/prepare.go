@@ -30,9 +30,10 @@ func nearestWeightLog(target time.Time, hasTarget bool, weightLog []M) any {
 	}
 	best := -1
 	var bestValue any
+	today := time.Now().UTC().Truncate(24 * time.Hour)
 	for _, entry := range weightLog {
 		date, ok := parseDate(dateText(getd(entry, "date", "")))
-		if !ok || blank(entry["kg"]) {
+		if !ok || date.After(target) || date.After(today) || blank(entry["kg"]) {
 			continue
 		}
 		delta := daysBetween(date, target)
@@ -55,33 +56,29 @@ func resolveSessionBodyweight(sessions []M, index int, weightLog []M, meta M) (a
 	if !blank(session["body_weight_kg"]) {
 		return num(session["body_weight_kg"]), "session"
 	}
-	prevDistance, nextDistance := 0, 0
-	var prev, next any
-	for offset := 1; offset < len(sessions); offset++ {
-		left, right := index-offset, index+offset
-		if prev == nil && left >= 0 && !blank(sessions[left]["body_weight_kg"]) {
-			prev, prevDistance = sessions[left]["body_weight_kg"], offset
-		}
-		if next == nil && right < len(sessions) && !blank(sessions[right]["body_weight_kg"]) {
-			next, nextDistance = sessions[right]["body_weight_kg"], offset
-		}
-		if prev != nil && next != nil {
-			break
-		}
-	}
-	switch {
-	case prev != nil && next != nil:
-		if prevDistance <= nextDistance {
-			return num(prev), "previous session"
-		}
-		return num(next), "next session"
-	case prev != nil:
-		return num(prev), "previous session"
-	case next != nil:
-		return num(next), "next session"
-	}
 	date, ok := parseDate(dateText(getd(session, "date", "")))
-	if value := nearestWeightLog(date, ok, weightLog); !blank(value) {
+	if !ok || date.After(time.Now().UTC().Truncate(24*time.Hour)) {
+		return "", "fallback"
+	}
+	bestDistance := -1
+	var bestValue any
+	for _, candidate := range sessions {
+		if blank(candidate["body_weight_kg"]) {
+			continue
+		}
+		candidateDate, valid := parseDate(dateText(getd(candidate, "date", "")))
+		if !valid || candidateDate.After(date) || candidateDate.After(time.Now().UTC().Truncate(24*time.Hour)) {
+			continue
+		}
+		distance := daysBetween(candidateDate, date)
+		if bestDistance < 0 || distance < bestDistance {
+			bestDistance, bestValue = distance, candidate["body_weight_kg"]
+		}
+	}
+	if bestDistance >= 0 {
+		return num(bestValue), "previous session"
+	}
+	if value := nearestWeightLog(date, true, weightLog); !blank(value) {
 		return num(value), "weight log"
 	}
 	if fallback := metaBodyweight(meta); !blank(fallback) {
@@ -99,6 +96,15 @@ func resolveDateBodyweight(target any, sessions []M, weightLog []M, meta M) (any
 		}
 		return 0.0, "fallback"
 	}
+	if parsed.After(time.Now().UTC().Truncate(24 * time.Hour)) {
+		for _, session := range sessions {
+			date, valid := parseDate(dateText(getd(session, "date", "")))
+			if valid && date.Equal(parsed) && !blank(session["body_weight_kg"]) {
+				return num(session["body_weight_kg"]), "session"
+			}
+		}
+		return "", "fallback"
+	}
 	bestDelta := -1
 	var bestValue any
 	for _, session := range sessions {
@@ -106,7 +112,7 @@ func resolveDateBodyweight(target any, sessions []M, weightLog []M, meta M) (any
 			continue
 		}
 		date, ok := parseDate(dateText(getd(session, "date", "")))
-		if !ok {
+		if !ok || date.After(parsed) || date.After(time.Now().UTC().Truncate(24*time.Hour)) {
 			continue
 		}
 		delta := daysBetween(date, parsed)
