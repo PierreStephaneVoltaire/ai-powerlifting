@@ -1,9 +1,132 @@
 import { useEffect, useState } from 'react'
 import { Alert, Badge, Button, Group, Modal, Paper, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { ExternalLink, FileText, Folder, HardDrive, Link2, LogOut, RefreshCw, X } from 'lucide-react'
-import type { CustomExportDestination, GoogleDriveConnection } from '@powerlifting/types'
+import type { CustomExportDestination, GoogleDriveConnection, GooglePickerToken } from '@powerlifting/types'
 import { getGDrivePickerToken } from '@/api/customExports'
 import { WRITE_MODE_LABELS } from './labels'
+
+const GAPI_SCRIPT_ID = 'gapi-script'
+const GAPI_SCRIPT_SRC = 'https://apis.google.com/js/api.js'
+const PICKER_LOAD_TIMEOUT_MS = 10000
+const SPREADSHEET_MIME_TYPE = 'application/vnd.google-apps.spreadsheet'
+const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder'
+
+interface PickerDoc {
+  id?: string
+  name?: string
+}
+
+interface PickerResponse {
+  action?: string
+  docs?: PickerDoc[]
+}
+
+interface PickerInstance {
+  setVisible: (visible: boolean) => void
+}
+
+interface DocsViewInstance {
+  setIncludeFolders: (enabled: boolean) => DocsViewInstance
+  setSelectFolderEnabled: (enabled: boolean) => DocsViewInstance
+  setMimeTypes: (mimeTypes: string) => DocsViewInstance
+}
+
+interface PickerBuilderInstance {
+  addView: (view: unknown) => PickerBuilderInstance
+  setOAuthToken: (token: string) => PickerBuilderInstance
+  setDeveloperKey: (key: string) => PickerBuilderInstance
+  setAppId: (appId: string) => PickerBuilderInstance
+  setOrigin: (origin: string) => PickerBuilderInstance
+  setCallback: (callback: (data: PickerResponse) => void) => PickerBuilderInstance
+  build: () => PickerInstance
+}
+
+interface GooglePickerNamespace {
+  Action: { PICKED: string }
+  ViewId: { SPREADSHEETS: string; FOLDERS: string }
+  DocsView: new (viewId: string) => DocsViewInstance
+  PickerBuilder: new () => PickerBuilderInstance
+}
+
+interface GapiLoadOptions {
+  callback: () => void
+  onerror: () => void
+  timeout: number
+  ontimeout: () => void
+}
+
+interface GapiGlobal {
+  load: (modules: string, options: GapiLoadOptions | (() => void)) => void
+}
+
+interface GoogleGlobal {
+  picker?: GooglePickerNamespace
+}
+
+interface PickerWindow extends Window {
+  gapi?: GapiGlobal
+  google?: GoogleGlobal
+}
+
+interface ValidatedPickerToken {
+  accessToken: string
+  developerKey: string
+  appId: string
+}
+
+function validatePickerToken(token: GooglePickerToken): ValidatedPickerToken {
+  const accessToken = token.access_token?.trim() ?? ''
+  const developerKey = token.developer_key?.trim() ?? ''
+  const appId = token.app_id?.trim() ?? ''
+  if (!accessToken) {
+    throw new Error('Google Drive access token is missing. Reconnect Google Drive and try again.')
+  }
+  if (!developerKey) {
+    throw new Error('Google Picker API key is not configured.')
+  }
+  if (!appId) {
+    throw new Error('Google Cloud App ID is not configured.')
+  }
+  return { accessToken, developerKey, appId }
+}
+
+function getOrCreateGapiScript(): HTMLScriptElement {
+  const existing = document.getElementById(GAPI_SCRIPT_ID) as HTMLScriptElement | null
+  if (existing && existing.dataset.loadError !== 'true') {
+    return existing
+  }
+  existing?.remove()
+  const script = document.createElement('script')
+  script.id = GAPI_SCRIPT_ID
+  script.src = GAPI_SCRIPT_SRC
+  script.async = true
+  script.addEventListener('error', () => {
+    script.dataset.loadError = 'true'
+  })
+  document.head.appendChild(script)
+  return script
+}
+
+function createPickerBuilder(
+  pickerNs: GooglePickerNamespace,
+  token: ValidatedPickerToken,
+  view: DocsViewInstance,
+  onPicked: (doc: PickerDoc & { id: string }) => void,
+): PickerInstance {
+  return new pickerNs.PickerBuilder()
+    .addView(view)
+    .setOrigin(window.location.origin)
+    .setOAuthToken(token.accessToken)
+    .setDeveloperKey(token.developerKey)
+    .setAppId(token.appId)
+    .setCallback((data) => {
+      const doc = data.docs?.[0]
+      if (data.action === pickerNs.Action.PICKED && doc?.id) {
+        onPicked({ id: doc.id, name: doc.name })
+      }
+    })
+    .build()
+}
 
 interface GoogleDrivePanelProps {
   connection: GoogleDriveConnection | null
@@ -54,64 +177,73 @@ export function GoogleDrivePanel({
   const [pickerError, setPickerError] = useState<string | null>(null)
 
   useEffect(() => {
-    if ((window as unknown as { gapi?: unknown }).gapi) {
+    const win = window as PickerWindow
+    if (win.gapi) {
       return
     }
-    const existing = document.getElementById('gapi-script')
-    if (existing) return
-    const script = document.createElement('script')
-    script.id = 'gapi-script'
-    script.src = 'https://apis.google.com/js/api.js'
-    script.async = true
-    document.head.appendChild(script)
+    getOrCreateGapiScript()
   }, [])
 
-  async function ensurePickerReady(): Promise<void> {
-    if (!(window as unknown as { gapi?: unknown }).gapi) {
+  async function ensurePickerReady(): Promise<GooglePickerNamespace> {
+    const win = window as PickerWindow
+    if (win.google?.picker) {
+      return win.google.picker
+    }
+    if (!win.gapi) {
       await new Promise<void>((resolve, reject) => {
-        const script = document.getElementById('gapi-script') as HTMLScriptElement | null
-        if (!script) return reject(new Error('Google Drive picker could not be started. Refresh the page and try again.'))
+        const script = getOrCreateGapiScript()
+        if ((window as PickerWindow).gapi) {
+          resolve()
+          return
+        }
         script.addEventListener('load', () => resolve(), { once: true })
-        script.addEventListener('error', () => reject(new Error('Google Drive picker failed to load. Check your connection and try again.')), { once: true })
+        script.addEventListener(
+          'error',
+          () => reject(new Error('Google Drive picker failed to load. Check your connection and try again.')),
+          { once: true },
+        )
       })
     }
-    const gapi = (window as unknown as { gapi?: { load: (modules: string, callback: (err?: unknown) => void) => void } }).gapi
-    if (!gapi) throw new Error('Google API script failed to load')
+    const gapi = (window as PickerWindow).gapi
+    if (!gapi) {
+      throw new Error('Google API script failed to load')
+    }
     await new Promise<void>((resolve, reject) => {
-      gapi.load('picker', (err?: unknown) => (err ? reject(err) : resolve()))
+      gapi.load('picker', {
+        callback: () => resolve(),
+        onerror: () => reject(new Error('Google Picker module failed to load. Try again.')),
+        timeout: PICKER_LOAD_TIMEOUT_MS,
+        ontimeout: () => reject(new Error('Google Picker took too long to load. Refresh the page and try again.')),
+      })
     })
+    const pickerNs = (window as PickerWindow).google?.picker
+    if (!pickerNs) {
+      throw new Error('Google Picker failed to load')
+    }
+    return pickerNs
   }
 
   async function handlePickSheet() {
     setPickerError(null)
     try {
-      const token = await getGDrivePickerToken()
-      await ensurePickerReady()
-      const pickerNs = (window as unknown as { google?: { picker?: { Action: { PICKED: string }; PickerBuilder: new () => any; View: new (type: string) => any; ViewId: { SPREADSHEETS: string } } } }).google?.picker
-      if (!pickerNs) throw new Error('Google Picker failed to load')
-      const builder = new pickerNs.PickerBuilder()
-        .addView(new pickerNs.View(pickerNs.ViewId.SPREADSHEETS))
-        .setOAuthToken(token.access_token)
-        .setDeveloperKey(token.developer_key)
-        .setAppId(token.app_id)
-        .setCallback((data: any) => {
-          if (data.action === pickerNs.Action.PICKED && data.docs?.[0]?.id) {
-            const id = data.docs[0].id
-            onDestinationChange({
-              ...(destination ?? emptyDestination()),
-              provider: 'google_sheets',
-              spreadsheet_id: id,
-              spreadsheet_title: data.docs[0].name ?? id,
-              spreadsheet_url: `https://docs.google.com/spreadsheets/d/${id}/edit`,
-              write_mode: destination?.write_mode ?? 'sync_missing_weeks',
-              template_source_sheet: destination?.template_source_sheet ?? '',
-              week_hashes: destination?.spreadsheet_id === id ? (destination?.week_hashes ?? {}) : {},
-              last_synced_at: destination?.spreadsheet_id === id ? (destination?.last_synced_at ?? '') : '',
-            })
-          }
+      const token = validatePickerToken(await getGDrivePickerToken())
+      const pickerNs = await ensurePickerReady()
+      const sheetView = new pickerNs.DocsView(pickerNs.ViewId.SPREADSHEETS)
+        .setMimeTypes(SPREADSHEET_MIME_TYPE)
+      const picker = createPickerBuilder(pickerNs, token, sheetView, (doc) => {
+        onDestinationChange({
+          ...(destination ?? emptyDestination()),
+          provider: 'google_sheets',
+          spreadsheet_id: doc.id,
+          spreadsheet_title: doc.name ?? doc.id,
+          spreadsheet_url: `https://docs.google.com/spreadsheets/d/${doc.id}/edit`,
+          write_mode: destination?.write_mode ?? 'sync_missing_weeks',
+          template_source_sheet: destination?.template_source_sheet ?? '',
+          week_hashes: destination?.spreadsheet_id === doc.id ? (destination?.week_hashes ?? {}) : {},
+          last_synced_at: destination?.spreadsheet_id === doc.id ? (destination?.last_synced_at ?? '') : '',
         })
-        .build()
-      builder.setVisible(true)
+      })
+      picker.setVisible(true)
     } catch (error) {
       setPickerError(error instanceof Error ? error.message : 'Could not open Google Drive. Try again.')
     }
@@ -120,32 +252,22 @@ export function GoogleDrivePanel({
   async function handlePickFolder() {
     setPickerError(null)
     try {
-      const token = await getGDrivePickerToken()
-      await ensurePickerReady()
-      const pickerNs = (window as unknown as { google?: { picker?: { Action: { PICKED: string }; PickerBuilder: new () => any; View: new (type: string) => any; ViewId: { FOLDERS: string }; DocsView: new (type: string) => { setIncludeFolders: (enabled: boolean) => unknown; setSelectFolderEnabled: (enabled: boolean) => unknown } } } }).google?.picker
-      if (!pickerNs) throw new Error('Google Picker failed to load')
+      const token = validatePickerToken(await getGDrivePickerToken())
+      const pickerNs = await ensurePickerReady()
       const folderView = new pickerNs.DocsView(pickerNs.ViewId.FOLDERS)
-      folderView.setIncludeFolders(true)
-      folderView.setSelectFolderEnabled(true)
-      const builder = new pickerNs.PickerBuilder()
-        .addView(folderView)
-        .setOAuthToken(token.access_token)
-        .setDeveloperKey(token.developer_key)
-        .setAppId(token.app_id)
-        .setCallback((data: any) => {
-          if (data.action === pickerNs.Action.PICKED && data.docs?.[0]?.id) {
-            const id = data.docs[0].id
-            const base = destination ?? emptyDestination()
-            onDestinationChange({
-              ...base,
-              drive_base_folder_id: id,
-              drive_base_folder_name: data.docs[0].name ?? id,
-              drive_base_folder_url: `https://drive.google.com/drive/folders/${id}`,
-            })
-          }
+        .setIncludeFolders(true)
+        .setMimeTypes(FOLDER_MIME_TYPE)
+        .setSelectFolderEnabled(true)
+      const picker = createPickerBuilder(pickerNs, token, folderView, (doc) => {
+        const base = destination ?? emptyDestination()
+        onDestinationChange({
+          ...base,
+          drive_base_folder_id: doc.id,
+          drive_base_folder_name: doc.name ?? doc.id,
+          drive_base_folder_url: `https://drive.google.com/drive/folders/${doc.id}`,
         })
-        .build()
-      builder.setVisible(true)
+      })
+      picker.setVisible(true)
     } catch (error) {
       setPickerError(error instanceof Error ? error.message : 'Could not open Google Drive. Try again.')
     }
@@ -287,7 +409,7 @@ export function GoogleDrivePanel({
             </Paper>
 
             <Group gap="sm" wrap="wrap">
-              <Button variant="light" color="blue" leftSection={<Link2 size={16} />} onClick={handlePickSheet}>
+              <Button variant="light" color="blue" leftSection={<Link2 size={16} />} onClick={() => void handlePickSheet()}>
                 Pick existing Google Sheet
               </Button>
               <Button variant="light" leftSection={<FileText size={16} />} onClick={() => setCreateSheetOpen(true)}>
